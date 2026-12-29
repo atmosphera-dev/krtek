@@ -169,10 +169,11 @@ pub fn rule_statuses(
     policy
         .rules
         .iter()
-        .map(|rule| {
+        .enumerate()
+        .map(|(index, rule)| {
             let readiness = if !policy.enabled {
                 Err(InactiveReason::PolicyOff)
-            } else if !rule.enabled {
+            } else if !rule.enabled || policy.rule_fault(index).is_some() {
                 Err(InactiveReason::RuleOff)
             } else {
                 observation
@@ -354,6 +355,21 @@ mod tests {
     }
     fn inactive(reason: InactiveReason) -> RuleState {
         RuleState::Inactive(reason)
+    }
+
+    #[test]
+    fn a_damaged_rule_is_shown_as_off_and_the_other_as_it_is() {
+        let mut policy = policy(false);
+        let mut damaged = policy.rules[0].clone();
+        damaged.id = Uuid::from_u128(1);
+        damaged.name = "n".repeat(65);
+        policy.rules.push(damaged);
+        let state = |rule: &LocalRuleStatus| rule.state.clone();
+        let states: Vec<_> = rule_statuses(&policy, None).iter().map(state).collect();
+        assert_eq!(
+            states,
+            [InactiveReason::ObserverUnavailable, InactiveReason::RuleOff].map(RuleState::Inactive)
+        );
     }
 
     #[test]

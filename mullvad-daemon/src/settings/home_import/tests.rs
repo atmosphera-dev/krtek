@@ -1,5 +1,5 @@
 use super::*;
-use crate::settings::home_tunnel::{CredentialRef, KeyError, Unavailable};
+use crate::settings::home_tunnel::{CredentialRef, KeyError, StoreError, Unavailable};
 use std::{
     path::PathBuf,
     sync::{
@@ -268,9 +268,9 @@ async fn inline_split_dns_and_home_import_publish_and_persist_one_policy() {
 }
 
 impl Vault for TestVault {
-    fn stage(&self, r: CredentialRef, c: &Credentials) -> Result<(), Unavailable> {
+    fn stage(&self, r: CredentialRef, c: &Credentials) -> Result<(), StoreError> {
         self.1.fetch_add(1, Ordering::Relaxed);
-        *self.0.lock().unwrap() = Some((r, Credentials::decode(c.as_bytes())?));
+        *self.0.lock().unwrap() = Some((r, Credentials::decode(c.as_bytes()).unwrap()));
         Ok(())
     }
 

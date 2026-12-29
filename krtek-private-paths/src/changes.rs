@@ -91,7 +91,7 @@ pub fn import_candidate(
         next.split_dns = dns;
     }
     next.home_tunnels = vec![profile];
-    next.validate()?;
+    next.validate_replacement(current)?;
     Ok(next)
 }
 
@@ -198,7 +198,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tunnel_with_unreadable_settings_can_only_be_left_off() {
+    fn a_tunnel_with_unreadable_settings_can_only_be_left_or_turned_off() {
         let mut saved = with_tunnel();
         saved.home_tunnels[0].enabled = true;
         saved.home_tunnels[0].amnezia = Some(HomeAmnezia {
@@ -220,14 +220,17 @@ mod tests {
             );
         }
 
-        for current in [&saved, &off] {
-            let mut on = saved.clone();
-            on.enabled = true;
-            assert_eq!(
-                replace_policy(current, on, Some(current)),
-                Err(home_tunnel::PolicyError::InvalidAmnezia.into())
-            );
-        }
+        let mut on = saved.clone();
+        on.enabled = true;
+        // It doesn't run anyway, and doesn't lock the rest.
+        assert_eq!(
+            replace_policy(&saved, on.clone(), Some(&saved)),
+            Ok(on.clone())
+        );
+        assert_eq!(
+            replace_policy(&off, on, Some(&off)),
+            Err(home_tunnel::PolicyError::InvalidAmnezia.into())
+        );
         let mut other = off.clone();
         other.home_tunnels[0].amnezia.as_mut().unwrap().parameters = "Later = 2".into();
         assert_eq!(
@@ -297,6 +300,25 @@ mod tests {
             import_candidate(&current, &empty, imported, None),
             Err(PolicyError::Conflict)
         );
+    }
+
+    #[test]
+    fn a_damaged_rule_does_not_keep_a_tunnel_from_being_imported() {
+        use mullvad_types::settings::local_network_access::LocalBypassRule;
+        let current = LocalNetworkAccess {
+            rules: vec![LocalBypassRule {
+                id: Uuid::from_u128(7),
+                name: "n".repeat(65),
+                enabled: true,
+                cidrs: vec!["10.7.0.0/16".parse().unwrap()],
+                ssid_ids: vec![],
+            }],
+            ..Default::default()
+        };
+        assert!(current.validate().is_err());
+        let next = import_candidate(&current, &current, home_profile(false), None).unwrap();
+        assert_eq!(next.rules, current.rules);
+        assert_eq!(next.home_tunnels.len(), 1);
     }
 
     #[test]

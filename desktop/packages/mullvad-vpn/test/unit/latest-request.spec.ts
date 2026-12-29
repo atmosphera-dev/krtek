@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { LatestRequest } from '../../src/main/latest-request';
+import { LatestRequest, sendExpecting } from '../../src/main/latest-request';
+import TunnelStateHandler from '../../src/main/tunnel-state';
+import { TunnelState } from '../../src/shared/daemon-rpc-types';
 
 describe('What the user wanted last', () => {
   beforeEach(() => void vi.useFakeTimers());
@@ -36,6 +38,46 @@ describe('What the user wanted last', () => {
     const send = vi.fn(() => new Promise<void>(() => {}));
     expect(await settle(new LatestRequest().send(send))).toBe('failed');
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('should assume a state once for all attempts', async () => {
+    const states: string[] = [];
+    const update = ({ state }: TunnelState) => void states.push(state);
+    const handler = new TunnelStateHandler({ handleTunnelStateUpdate: update });
+    const requests = new LatestRequest();
+    const send = vi.fn(refuse);
+    const result = sendExpecting(requests, handler, 'connecting', send);
+    result.catch(() => {});
+    // Longer than an assumption lasts without an answer.
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(states).toEqual(['connecting']);
+    expect(await settle(result)).toBe('failed');
+    expect(send).toHaveBeenCalledTimes(7);
+    expect(states).toEqual(['connecting', 'disconnected']);
+  });
+
+  it('should go back to the last real state when a newer request fails, too', async () => {
+    const handler = new TunnelStateHandler({ handleTunnelStateUpdate: () => {} });
+    const requests = new LatestRequest();
+    const connecting = sendExpecting(requests, handler, 'connecting', refuse);
+    await vi.advanceTimersByTimeAsync(100);
+    const disconnecting = sendExpecting(requests, handler, 'disconnecting', refuse);
+    expect(await settle(disconnecting)).toBe('failed');
+    expect(await settle(connecting)).toBe('done');
+    expect(handler.tunnelState.state).toBe('disconnected');
+  });
+
+  it('should not connect any more after a logout', async () => {
+    const handler = new TunnelStateHandler({ handleTunnelStateUpdate: () => {} });
+    const send = vi.fn(refuse);
+    let isLoggedIn = true;
+    const isAllowed = () => isLoggedIn;
+    const result = sendExpecting(new LatestRequest(), handler, 'connecting', send, isAllowed);
+    await vi.advanceTimersByTimeAsync(100);
+    isLoggedIn = false;
+    expect(await settle(result)).toBe('done');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(handler.tunnelState.state).toBe('disconnected');
   });
 
   // Otherwise "connect" could come after a "disconnect" from the tray.

@@ -248,14 +248,16 @@ describe('Hooks', () => {
       await switching;
     });
     // There is nothing to lose on this page.
-    expect(rules.current.errorText).toBe('Could not save the rules. Try again.');
+    expect(rules.current.errorText).toBe('Krtek’s service does not answer. This may not be saved.');
     expect(isKept()).toBe(false);
 
     app.privateNetworks.readPolicy.mockResolvedValue({ reconnected: false });
     const editor = render(() => useRuleEditor(rule));
     act(() => editor.current.update((draft) => ({ ...draft, name: 'Mine' })));
     await act(() => editor.current.save());
-    expect(editor.current.errorText).toBe('Could not save the rules. Try again.');
+    expect(editor.current.errorText).toBe(
+      'Krtek’s service does not answer. This may not be saved.',
+    );
     act(() => editor.current.update((draft) => ({ ...draft, name: 'Mine too' })));
     expect(isKept()).toBe(true);
     act(() => root.render(null));
@@ -388,7 +390,7 @@ describe('Hooks', () => {
     setPolicy(localNetworkAccess());
     app.privateNetworks.previewImport.mockResolvedValue({ type: 'error', error: 'invalid-input' });
     await act(() => result.current.previewText('PrivateKey = canary'));
-    expect(result.current.errorText).toBe('Check your WireGuard configuration and try again.');
+    expect(result.current.errorText).toBe('This is not a WireGuard or AmneziaWG configuration.');
     expect(JSON.stringify([store.getState(), result.current])).not.toContain('canary');
   });
 
@@ -462,6 +464,23 @@ describe('Hooks', () => {
     expect(editor.current.errorText).toBe(text);
   });
 
+  it('should only offer to delete a second rule with the same ID', () => {
+    setPolicy(localNetworkAccess({ rules: [rule, { ...rule, name: 'Twin' }] }));
+    const { rules } = render(useLocalRules).current;
+    expect(rules.map(({ canEdit }) => canEdit)).toEqual([true, false]);
+    expect(rules[1].stateText).toBe('Damaged, so it is off. Delete it.');
+
+    // Also behind more rules than there can be.
+    const id = (index: number) => `00000000-0000-0000-0001-${`${index}`.padStart(12, '0')}`;
+    const many = Array.from({ length: 64 }, (_, index) => localRule({ id: id(index) }));
+    for (const last of [many[0], localRule({ id: id(64) })]) {
+      setPolicy(localNetworkAccess({ rules: [...many, last] }));
+      const shown = render(useLocalRules).current.rules;
+      expect(shown[64]).toMatchObject({ canEdit: false, stateText: rules[1].stateText });
+      expect(shown[63].canEdit).toBe(true);
+    }
+  });
+
   it('should list, change and delete local rules', async () => {
     const policy = localNetworkAccess({ rules: [rule] });
     setPolicy(policy);
@@ -478,6 +497,7 @@ describe('Hooks', () => {
     expect(result.current.rules).toEqual([
       {
         rule,
+        canEdit: true,
         name: 'Home',
         rangesText: '192.168.1.0/24',
         networkText: 'Wi-Fi: Burrow',
@@ -560,14 +580,17 @@ describe('Hooks', () => {
     const page = render(useSplitDns);
     expect(page.current).toMatchObject({ needsRepair: true, canChange: false });
     expect(page.current.conditionText).toMatch(/Edit them to fix this/);
-    expect(render(useLocalRules).current.conditionText).toMatch(/Editing is unavailable/);
+    expect(render(useLocalRules).current).toMatchObject({
+      canChange: true,
+      conditionText: undefined,
+    });
   });
 
   it('should not offer to change settings that it can not read', async () => {
     const result = render(useLocalRules);
     setPolicy('unreadable');
     expect(result.current).toMatchObject({ canChange: false, rules: [] });
-    expect(result.current.conditionText).toMatch(/could not be read/);
+    expect(result.current.conditionText).toMatch(/Update Krtek/);
     await act(() => result.current.setEnabled(true));
     expect(app.privateNetworks.setPolicy).not.toHaveBeenCalled();
   });

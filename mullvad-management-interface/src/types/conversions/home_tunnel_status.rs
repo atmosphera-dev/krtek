@@ -42,16 +42,28 @@ impl From<HomeTunnelProblem> for wire::Problem {
     fn from(problem: HomeTunnelProblem) -> Self {
         match problem {
             HomeTunnelProblem::KeysUnreadable => Self::KeysUnreadable,
+            HomeTunnelProblem::ServerNotFound => Self::ServerNotFound,
+            HomeTunnelProblem::NoNetwork => Self::NoNetwork,
+            HomeTunnelProblem::NoAnswer => Self::NoAnswer,
+            HomeTunnelProblem::SystemRefused => Self::SystemRefused,
+            HomeTunnelProblem::ConfigurationUnusable => Self::ConfigurationUnusable,
+            HomeTunnelProblem::MullvadNotConnected => Self::MullvadNotConnected,
         }
     }
 }
 
 /// One that only a newer service knows is none.
 fn problem(problem: i32) -> Option<HomeTunnelProblem> {
-    match wire::Problem::try_from(problem).unwrap_or_default() {
-        wire::Problem::NoProblem => None,
-        wire::Problem::KeysUnreadable => Some(HomeTunnelProblem::KeysUnreadable),
-    }
+    Some(match wire::Problem::try_from(problem).unwrap_or_default() {
+        wire::Problem::NoProblem => return None,
+        wire::Problem::KeysUnreadable => HomeTunnelProblem::KeysUnreadable,
+        wire::Problem::ServerNotFound => HomeTunnelProblem::ServerNotFound,
+        wire::Problem::NoNetwork => HomeTunnelProblem::NoNetwork,
+        wire::Problem::NoAnswer => HomeTunnelProblem::NoAnswer,
+        wire::Problem::SystemRefused => HomeTunnelProblem::SystemRefused,
+        wire::Problem::ConfigurationUnusable => HomeTunnelProblem::ConfigurationUnusable,
+        wire::Problem::MullvadNotConnected => HomeTunnelProblem::MullvadNotConnected,
+    })
 }
 
 impl TryFrom<proto::HomeTunnelStatus> for HomeTunnelStatus {
@@ -226,7 +238,17 @@ mod tests {
 
     #[test]
     fn a_problem_that_is_not_known_here_is_left_out() {
-        for known in [None, Some(HomeTunnelProblem::KeysUnreadable)] {
+        use HomeTunnelProblem::*;
+        for known in [
+            None,
+            Some(KeysUnreadable),
+            Some(ServerNotFound),
+            Some(NoNetwork),
+            Some(NoAnswer),
+            Some(SystemRefused),
+            Some(ConfigurationUnusable),
+            Some(MullvadNotConnected),
+        ] {
             let status = HomeTunnelStatus {
                 revision: 1,
                 state: HomeTunnelState::Connecting,

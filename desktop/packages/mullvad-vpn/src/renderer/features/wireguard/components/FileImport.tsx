@@ -15,7 +15,7 @@ interface FileImportProps {
 
 /** 3d, after a file that could not be used. */
 export function FileImport({ reading, errorText, onChooseFile, onClose }: FileImportProps) {
-  const tryAgain = React.useCallback(async () => {
+  const chooseAnother = React.useCallback(async () => {
     await onChooseFile();
     return false;
   }, [onChooseFile]);
@@ -25,8 +25,8 @@ export function FileImport({ reading, errorText, onChooseFile, onClose }: FileIm
       title={getWireGuardSettingsTitle()}
       dirty={false}
       errorText={errorText}
-      saveText={messages.gettext('Try again')}
-      onSave={tryAgain}
+      saveText={messages.pgettext('wireguard-tunnel-feature', 'Choose another file')}
+      onSave={chooseAnother}
       onClose={onClose}>
       <PlainHeading>
         {messages.pgettext('wireguard-tunnel-feature', 'Choose .conf or .vpn file')}

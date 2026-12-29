@@ -19,6 +19,7 @@ import {
 } from '../../../lib/krtek';
 import { generateRoutePath } from '../../../lib/routeHelpers';
 import { useLocalRules } from '../../private-networks/hooks';
+import { canChangePolicy } from '../../private-networks/utils/policy';
 import { ruleName } from '../../private-networks/utils/texts';
 
 // Four lines, which is what the longest of these texts takes in the smallest window. The rules below
@@ -52,7 +53,7 @@ export function LocalRules() {
   );
   const deletion = useRuleDeletion(rules, focusAddButton);
 
-  const canChange = condition === 'ready';
+  const canChange = canChangePolicy(condition);
   // The question about deleting shows its own errors.
   const problem = conditionText ?? (deletion.open ? undefined : errorText);
 
@@ -129,8 +130,14 @@ export function LocalRules() {
       </Section>
       {rules.rules.length > 0 ? (
         <StyledRules>
-          {rules.rules.map((item) => (
-            <RuleItem key={item.rule.id} {...item} canChange={canChange} onDelete={deletion.ask} />
+          {rules.rules.map((item, index) => (
+            // A damaged file can have an ID twice.
+            <RuleItem
+              key={`${item.rule.id}-${index}`}
+              {...item}
+              canChange={canChange}
+              onDelete={deletion.ask}
+            />
           ))}
         </StyledRules>
       ) : (
@@ -262,6 +269,7 @@ function RuleItem({
   networkText,
   stateText,
   canChange,
+  canEdit,
   onDelete,
 }: RuleItemProps) {
   const history = useHistory();
@@ -281,7 +289,7 @@ function RuleItem({
         {stateText}
       </StyledRuleState>
       <StyledRuleActions>
-        <TextAction disabled={!canChange} aria-describedby={nameId} onClick={editRule}>
+        <TextAction disabled={!canChange || !canEdit} aria-describedby={nameId} onClick={editRule}>
           {messages.pgettext('local-network-rules-feature', 'Edit')}
         </TextAction>
         <TextAction disabled={!canChange} aria-describedby={nameId} onClick={deleteRule}>

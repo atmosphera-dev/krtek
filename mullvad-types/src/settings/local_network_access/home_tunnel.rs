@@ -109,6 +109,18 @@ pub struct HomeTunnelStatus {
 pub enum HomeTunnelProblem {
     /// The keys may be there, and can't be read now.
     KeysUnreadable,
+    /// The server's name was not found.
+    ServerNotFound,
+    /// This device has no network.
+    NoNetwork,
+    /// The server is asked and doesn't answer.
+    NoAnswer,
+    /// The system refused the interface, the socket, the routes or the firewall rules.
+    SystemRefused,
+    /// The configuration can't be used, at least not on this network.
+    ConfigurationUnusable,
+    /// The tunnel goes through Mullvad, which is not connected.
+    MullvadNotConnected,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -349,29 +361,63 @@ pub(super) fn validate(
         if let Some(amnezia) = &tunnel.amnezia {
             amnezia.config()?;
         }
-        for route in &tunnel.routed_prefixes {
-            if route.ip() != route.network() || route.prefix() == 0 {
-                return Err(PolicyError::InvalidRoute);
-            }
-            if rules
-                .iter()
-                .flat_map(|rule| &rule.cidrs)
-                .any(|local| local.network() == *route)
-            {
-                return Err(PolicyError::LocalCollision);
-            }
-        }
+        validate_routes(tunnel, rules)?;
     }
     Ok(())
 }
 
-/// Whether the one tunnel is off and has exactly the AmneziaWG settings that are saved for it.
-pub(super) fn keeps_amnezia_off(next: &[HomeTunnel], saved: &[HomeTunnel]) -> bool {
-    matches!(
-        (next, saved),
-        ([next], [saved])
-            if !next.enabled && next.id == saved.id && next.amnezia == saved.amnezia
-    )
+fn validate_routes(tunnel: &HomeTunnel, rules: &[LocalBypassRule]) -> Result<(), PolicyError> {
+    let fault = route_faults(tunnel, rules).next();
+    fault.map_or(Ok(()), |(_, fault)| Err(fault))
+}
+
+/// Each range that the tunnel can't have. One can have both faults, so that each can be put right
+/// alone.
+fn route_faults(
+    tunnel: &HomeTunnel,
+    rules: &[LocalBypassRule],
+) -> impl Iterator<Item = (IpNetwork, PolicyError)> {
+    tunnel.routed_prefixes.iter().flat_map(|route| {
+        let mut local = rules.iter().flat_map(|rule| &rule.cidrs);
+        // The range is reserved, also if it isn't written properly.
+        let range = super::canonical(*route);
+        let is_invalid = range != *route || route.prefix() == 0;
+        let is_local = local.any(|local| local.network() == range);
+        let invalid = is_invalid.then_some((*route, PolicyError::InvalidRoute));
+        let collision = is_local.then_some((*route, PolicyError::LocalCollision));
+        invalid.into_iter().chain(collision)
+    })
+}
+
+type Tunnels<'a> = (&'a [HomeTunnel], &'a [LocalBypassRule]);
+
+/// Validate tunnels that would replace `saved`. A damaged part of one can stay as it is, so that
+/// everything else can still be changed, but the tunnel can't be turned on with it.
+pub(super) fn validate_replacement(
+    next: Tunnels<'_>,
+    saved: Tunnels<'_>,
+) -> Result<(), PolicyError> {
+    if next.0.len() > saved.0.len().max(1) {
+        return Err(PolicyError::TooManyTunnels);
+    }
+    for tunnel in next.0 {
+        let is_old = |old: &&HomeTunnel| old.id == tunnel.id && (old.enabled || !tunnel.enabled);
+        let old = saved.0.iter().find(is_old);
+        let keeps = |is_same: fn(&HomeTunnel, &HomeTunnel) -> bool| {
+            old.is_some_and(|old| is_same(old, tunnel))
+        };
+        if !tunnel.conditions.valid() && !keeps(|old, new| old.conditions == new.conditions) {
+            return Err(PolicyError::InvalidConditions);
+        }
+        if tunnel.amnezia_unusable() && !keeps(|old, new| old.amnezia == new.amnezia) {
+            return Err(PolicyError::InvalidAmnezia);
+        }
+        let old: Vec<_> = old.map_or(vec![], |old| route_faults(old, saved.1).collect());
+        if let Some((_, fault)) = route_faults(tunnel, next.1).find(|fault| !old.contains(fault)) {
+            return Err(fault);
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -400,6 +446,78 @@ mod tests {
             secret_ref: Uuid::new_v4(),
             amnezia: None,
         }
+    }
+
+    #[test]
+    fn a_damaged_range_hides_no_new_collision() {
+        let rule = |cidr: &str| LocalBypassRule {
+            id: Uuid::new_v4(),
+            name: "Local".into(),
+            enabled: false,
+            cidrs: vec![cidr.parse().unwrap()],
+            ssid_ids: vec![],
+        };
+        for damaged in ["10.1.2.3/16", "10.7.0.0/16"] {
+            let mut tunnel = profile();
+            tunnel.routed_prefixes =
+                vec![damaged.parse().unwrap(), "192.168.50.0/24".parse().unwrap()];
+            let saved = LocalNetworkAccess {
+                rules: vec![rule("10.7.0.0/16")],
+                home_tunnels: vec![tunnel],
+                ..Default::default()
+            };
+            assert!(saved.validate().is_err());
+            let mut next = saved.clone();
+            next.rules.push(rule("192.168.60.0/24"));
+            assert_eq!(next.validate_replacement(&saved), Ok(()), "{damaged}");
+            for new in ["192.168.50.0/24", "10.1.0.0/16"] {
+                let mut next = next.clone();
+                next.rules.push(rule(new));
+                let is_collision = new != "10.1.0.0/16" || damaged == "10.1.2.3/16";
+                let refused = Err(PolicyError::LocalCollision.into());
+                assert_eq!(
+                    next.validate_replacement(&saved),
+                    if is_collision { refused } else { Ok(()) },
+                    "{damaged} {new}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_collision_can_be_removed_although_the_range_stays_damaged() {
+        let mut tunnel = profile();
+        tunnel.routed_prefixes = vec!["10.1.2.3/16".parse().unwrap()];
+        let saved = LocalNetworkAccess {
+            rules: vec![LocalBypassRule {
+                id: Uuid::new_v4(),
+                name: "Local".into(),
+                enabled: true,
+                cidrs: vec!["10.1.0.0/16".parse().unwrap()],
+                ssid_ids: vec![],
+            }],
+            home_tunnels: vec![tunnel],
+            ..Default::default()
+        };
+        let mut next = saved.clone();
+        next.rules.clear();
+        assert_eq!(next.validate_replacement(&saved), Ok(()));
+        // Neither do other ranges have to wait for it.
+        let mut wider = saved.clone();
+        let other = "192.168.60.0/24".parse().unwrap();
+        wider.home_tunnels[0].routed_prefixes.push(other);
+        assert_eq!(wider.validate_replacement(&saved), Ok(()));
+        assert_eq!(saved.validate_replacement(&wider), Ok(()));
+        wider.home_tunnels[0].routed_prefixes[1] = "0.0.0.0/0".parse().unwrap();
+        assert_eq!(
+            wider.validate_replacement(&saved),
+            Err(PolicyError::InvalidRoute.into())
+        );
+        // And the other way round it is new.
+        assert_eq!(
+            saved.validate_replacement(&next),
+            Err(PolicyError::LocalCollision.into())
+        );
     }
 
     #[test]
@@ -508,7 +626,7 @@ mod tests {
     }
 
     #[test]
-    fn a_replacement_may_only_keep_unreadable_amnezia_settings_of_a_tunnel_that_is_off() {
+    fn a_replacement_may_keep_unreadable_amnezia_settings_but_not_turn_them_on() {
         let policy = |enabled, parameters: &str| {
             let mut tunnel = profile();
             tunnel.id = Uuid::nil();
@@ -553,7 +671,17 @@ mod tests {
         let mut second_fault = off.clone();
         second_fault.home_tunnels[0].routed_prefixes = vec!["::/0".parse().unwrap()];
         assert_eq!(
-            second_fault.validate_replacement(&second_fault),
+            second_fault.validate_replacement(&off),
+            Err(PolicyError::InvalidRoute.into())
+        );
+        assert_eq!(second_fault.validate_replacement(&second_fault), Ok(()));
+        // One after the other can be put right.
+        let mut repaired = second_fault.clone();
+        repaired.home_tunnels[0].amnezia = None;
+        assert_eq!(repaired.validate_replacement(&second_fault), Ok(()));
+        repaired.home_tunnels[0].enabled = true;
+        assert_eq!(
+            repaired.validate_replacement(&second_fault),
             Err(PolicyError::InvalidRoute.into())
         );
         // Readable settings need no exception and get none.

@@ -2683,6 +2683,8 @@ export class HomeImportRefusal extends jspb.Message {
     setReason(value: HomeImportRefusal.Reason): HomeImportRefusal;
     getField(): string;
     setField(value: string): HomeImportRefusal;
+    getFault(): HomeImportRefusal.Fault;
+    setFault(value: HomeImportRefusal.Fault): HomeImportRefusal;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): HomeImportRefusal.AsObject;
@@ -2698,6 +2700,7 @@ export namespace HomeImportRefusal {
     export type AsObject = {
         reason: HomeImportRefusal.Reason,
         field: string,
+        fault: HomeImportRefusal.Fault,
     }
 
     export enum Reason {
@@ -2711,6 +2714,12 @@ export namespace HomeImportRefusal {
     AMBIGUOUS = 7,
     INCOMPLETE = 8,
     INVALID_FIELD = 9,
+    }
+
+    export enum Fault {
+    WRONG = 0,
+    MISSING = 1,
+    TWICE = 2,
     }
 
 }
@@ -4014,6 +4023,12 @@ export namespace HomeTunnelStatus {
     export enum Problem {
     NO_PROBLEM = 0,
     KEYS_UNREADABLE = 1,
+    SERVER_NOT_FOUND = 2,
+    NO_NETWORK = 3,
+    NO_ANSWER = 4,
+    SYSTEM_REFUSED = 5,
+    CONFIGURATION_UNUSABLE = 6,
+    MULLVAD_NOT_CONNECTED = 7,
     }
 
 

@@ -62,6 +62,15 @@ pub enum ImportError {
     Link(Refusal),
 }
 
+/// What is wrong with a setting.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Fault {
+    Missing,
+    /// Also one that doesn't fit the others.
+    Wrong,
+    Twice,
+}
+
 /// Why a configuration cannot be imported, in the terms the user is told.
 /// It names a setting at most, and never holds anything from the input.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -79,17 +88,17 @@ pub enum Refusal {
     Ambiguous,
     /// A link without a client configuration.
     Incomplete,
-    InvalidField(&'static str),
+    InvalidField(&'static str, Fault),
 }
 
 impl From<&ImportError> for Refusal {
     fn from(error: &ImportError) -> Self {
         match error {
             ImportError::TooLarge => Self::TooLarge,
-            ImportError::Missing(field)
-            | ImportError::Field { field, .. }
-            | ImportError::Duplicate { field, .. } => Self::InvalidField(field),
-            ImportError::Amnezia(error) => Self::InvalidField(error.field()),
+            ImportError::Missing(field) => Self::InvalidField(field, Fault::Missing),
+            ImportError::Field { field, .. } => Self::InvalidField(field, Fault::Wrong),
+            ImportError::Duplicate { field, .. } => Self::InvalidField(field, Fault::Twice),
+            ImportError::Amnezia(error) => Self::InvalidField(error.field(), Fault::Wrong),
             ImportError::Link(refusal) => *refusal,
             // The last two only concern the review of an imported tunnel.
             ImportError::Encoding

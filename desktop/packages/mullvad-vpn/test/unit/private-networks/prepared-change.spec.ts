@@ -21,6 +21,7 @@ import {
 } from '../../../src/renderer/features/private-networks/utils/prepared-change';
 import { createRow } from '../../../src/renderer/features/private-networks/utils/rows';
 import { ruleDraftFrom } from '../../../src/renderer/features/private-networks/utils/rule-draft';
+import { LocalNetworkAccess } from '../../../src/shared/private-networks/types';
 import {
   burrow,
   localNetworkAccess,
@@ -102,12 +103,18 @@ describe('Changes to settings that changed in the meantime', () => {
     expect(prepareConditions(saved, policy, conditions)).toEqual(unchanged);
     expect(prepareRule(saved, rule, editedRule)).toEqual(unchanged);
     expect(prepareRule(saved, undefined, editedRule)).toEqual(unchanged);
-    expect(prepareRuleDeletion({ ...policy, rules: [] }, rule.id)).toEqual(unchanged);
+    expect(prepareRuleDeletion({ ...policy, rules: [] }, rule)).toEqual(unchanged);
+    // Nothing may look as if it worked when nobody knows which one is meant.
+    const twins = [
+      { ...rule, name: 'A' },
+      { ...rule, name: 'B' },
+    ];
+    expect(prepareRuleDeletion({ ...policy, rules: twins }, rule)).toEqual(conflict);
     expect(prepareTunnelDeletion({ ...policy, tunnels: [] }, tunnel)).toEqual(unchanged);
   });
 
   it('should delete what was confirmed and nothing else', () => {
-    expect(prepareRuleDeletion(newer, rule.id)).toEqual({
+    expect(prepareRuleDeletion(newer, rule)).toEqual({
       type: 'change',
       policy: { ...newer, rules: [] },
     });
@@ -147,12 +154,22 @@ describe('Switches', () => {
     });
   });
 
-  it('should not touch invalid settings', () => {
-    const invalid = { ...policy, rules: [rule, rule] };
-    // Neither may look as if it worked.
-    const refused = { type: 'problem', problem: 'invalid-rule' };
-    expect(prepareSwitch(invalid, (policy) => ({ ...policy, enabled: true }))).toEqual(refused);
-    expect(prepareRuleDeletion(invalid, rule.id)).toEqual(refused);
+  it('should work beside a damaged rule, which can be deleted but not turned on', () => {
+    const long = { ...rule, id: otherRuleId, name: 'n'.repeat(65), enabled: false };
+    const damaged = { ...policy, rules: [rule, long] };
+    expect(prepareSwitch(damaged, (policy) => ({ ...policy, enabled: true }))).toEqual({
+      type: 'change',
+      policy: { ...damaged, enabled: true },
+    });
+    expect(prepareRuleDeletion(damaged, long)).toEqual({
+      type: 'change',
+      policy: { ...damaged, rules: [rule] },
+    });
+    const turnOn = (policy: LocalNetworkAccess) => ({
+      ...policy,
+      rules: [rule, { ...long, enabled: true }],
+    });
+    expect(prepareSwitch(damaged, turnOn)).toEqual({ type: 'problem', problem: 'invalid-rule' });
   });
 
   it('should turn on split DNS only when its settings are complete', () => {
@@ -275,6 +292,11 @@ describe('Split DNS editor', () => {
   it('should repair settings together with the rule that they need', () => {
     const lost = localNetworkAccess({ splitDns });
     const state = openSplitDnsEditor(lost, { stagedRule: rule });
+    // The new rule counts, too, if there are more of them now.
+    const id = (index: number) => `00000000-0000-0000-0001-${`${index}`.padStart(12, '0')}`;
+    const full = Array.from({ length: 64 }, (_, index) => localRule({ id: id(index) }));
+    expect(prepareSplitDns({ ...lost, rules: full }, state).type).toBe('problem');
+    expect(prepareSplitDns({ ...lost, rules: full.slice(1) }, state).type).toBe('change');
     expect(isSplitDnsEditorDirty(state)).toBe(true);
     expect(prepareSplitDns(lost, state)).toMatchObject({
       type: 'change',

@@ -112,7 +112,7 @@ export function WireGuardSettingsView() {
         <Page title={getWireGuardSettingsTitle()}>
           {tunnel ? (
             <TunnelDetails tunnel={tunnel} details={details} />
-          ) : condition === 'unreadable' || condition === 'invalid' ? (
+          ) : condition === 'unreadable' ? (
             <Note $color="nosePink">{conditionText}</Note>
           ) : (
             condition !== 'loading' &&

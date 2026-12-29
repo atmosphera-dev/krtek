@@ -112,7 +112,7 @@ test.describe('Split DNS', () => {
 
     await util.ipc.privateNetworks.setPolicy.handle({ type: 'error', error: 'failed' });
     await enable().click();
-    await expect(page.getByTestId('split-dns-status')).toContainText('Could not save');
+    await expect(page.getByTestId('split-dns-status')).toContainText('Not saved');
     await expect(enable()).toBeChecked();
     expect(await positions(buttons)).toEqual(before);
   });

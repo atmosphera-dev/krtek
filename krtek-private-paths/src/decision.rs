@@ -131,7 +131,6 @@ impl PathInputs {
     /// Does an enabled rule cover this destination, permitted or not?
     pub fn selects_local(&self, destination: IpAddr, reserved: &[IpNetwork]) -> bool {
         self.policy.enabled
-            && self.policy.validate_local_rules().is_ok()
             && !is_reserved(reserved, destination)
             && !destination.is_unspecified()
             && !destination.is_loopback()

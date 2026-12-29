@@ -8,6 +8,7 @@ use mullvad_types::settings::local_network_access::{
     home_tunnel::{
         HomeConditionMode, HomeConditionNetwork, HomeConditionTransport, HomeConditions,
         HomePauseReason, HomeTunnel, HomeTunnelProblem, HomeTunnelState,
+        PolicyError as TunnelFault,
     },
     status::UnprotectedReason,
 };
@@ -239,11 +240,11 @@ fn read_limited(source: impl Read) -> io::Result<Vec<u8>> {
 
 /// The words of the apps. A setting is named, its value never.
 fn describe_refusal(refusal: &types::HomeImportRefusal) -> String {
-    use types::home_import_refusal::Reason;
+    use types::home_import_refusal::{Fault, Reason};
     let text = match refusal.reason() {
-        Reason::Unrecognized => "Check your WireGuard configuration and try again",
+        Reason::Unrecognized => "This is not a WireGuard or AmneziaWG configuration",
         Reason::TooLarge => "This configuration is too large",
-        Reason::Damaged => "This link is damaged or incomplete. Try again",
+        Reason::Damaged => "This link is cut off or changed. Copy the whole link again",
         Reason::NewerFormat => "This link was made by a newer Amnezia version",
         Reason::Subscription => "Amnezia Premium and Free keys aren't supported",
         Reason::AdminLink => "This link gives full access to a server. Share a connection instead",
@@ -251,7 +252,12 @@ fn describe_refusal(refusal: &types::HomeImportRefusal) -> String {
         Reason::Ambiguous => "This link has several connections. Share just one",
         Reason::Incomplete => "This link has no connection to import",
         Reason::InvalidField => {
-            return format!("Check {} in your configuration", refusal.field);
+            let fault = match refusal.fault() {
+                Fault::Missing => "is missing",
+                Fault::Wrong => "has a wrong value",
+                Fault::Twice => "is there twice",
+            };
+            return format!("{} {fault}", refusal.field);
         }
     };
     text.to_owned()
@@ -284,12 +290,25 @@ async fn status() -> Result<()> {
     let status = rpc.get_home_tunnel_status().await?;
     let unprotected = rpc.get_local_network_status().await?.unprotected;
     let now = chrono::Utc::now().timestamp();
+    if is_damaged(&policy) {
+        println!("{DAMAGED}");
+    }
     let (state, problem) = (&status.state, status.problem);
     print!(
         "{}",
         describe_tunnel(tunnel, state, problem, unprotected, now)
     );
     Ok(())
+}
+
+const DAMAGED: &str = "Something in the settings of this tunnel is damaged, so it is off. Set its \
+                       ranges and conditions again, or import it again";
+
+/// Damaged AmneziaWG settings are in the status, as keys that can't be used.
+fn is_damaged(policy: &LocalNetworkAccess) -> bool {
+    policy
+        .tunnel_fault()
+        .is_some_and(|fault| fault != TunnelFault::InvalidAmnezia)
 }
 
 fn describe_tunnel(
@@ -341,11 +360,10 @@ fn describe_state(
             let seconds = now.saturating_sub(*last_handshake_unix_seconds).max(0);
             format!("Connected, last handshake {seconds} seconds ago")
         }
-        HomeTunnelState::Connecting => match problem {
-            None => "Connecting".to_owned(),
-            Some(HomeTunnelProblem::KeysUnreadable) => {
-                blocked("Its keys can't be read now, trying again")
-            }
+        HomeTunnelState::Connecting | HomeTunnelState::CarrierFailed => match problem {
+            Some(problem) => blocked(describe_problem(problem)),
+            None if *state == HomeTunnelState::Connecting => "Connecting".to_owned(),
+            None => blocked("Failed, trying again"),
         },
         HomeTunnelState::Inactive => blocked("Not running"),
         HomeTunnelState::WaitingForMullvad => blocked("Waiting for Mullvad to connect"),
@@ -353,13 +371,26 @@ fn describe_state(
         HomeTunnelState::CredentialsUnavailable => {
             blocked("Its keys are gone or damaged. Import the tunnel again")
         }
-        HomeTunnelState::CarrierFailed => blocked("Failed, trying again"),
         HomeTunnelState::PausedByCondition { reason } => blocked(match reason {
             HomePauseReason::MatchingSsid(_) => "Paused on this Wi-Fi network",
             HomePauseReason::MatchingCidr(_) => "Paused on this network",
             HomePauseReason::NoMatch => "Paused, not on one of its networks",
             HomePauseReason::Unknown => "Paused, the Wi-Fi name is not known",
         }),
+    }
+}
+
+fn describe_problem(problem: HomeTunnelProblem) -> &'static str {
+    match problem {
+        HomeTunnelProblem::KeysUnreadable => "Its keys can't be read now, trying again",
+        HomeTunnelProblem::ServerNotFound => "The server's name was not found, trying again",
+        HomeTunnelProblem::NoNetwork => "There is no network, trying again",
+        HomeTunnelProblem::NoAnswer => "No answer from the server, trying again",
+        HomeTunnelProblem::SystemRefused => "The system refused the tunnel, trying again",
+        HomeTunnelProblem::ConfigurationUnusable => {
+            "Its configuration can't be used here, trying again"
+        }
+        HomeTunnelProblem::MullvadNotConnected => "Waiting for Mullvad to connect",
     }
 }
 
@@ -886,6 +917,11 @@ mod tests {
             text,
             "Its keys can't be read now, trying again. Its ranges are blocked"
         );
+        let silent = Some(HomeTunnelProblem::NoAnswer);
+        for state in [HomeTunnelState::Connecting, HomeTunnelState::CarrierFailed] {
+            let text = describe_state(true, &state, silent, false, 107);
+            assert_eq!(text, "No answer from the server, trying again");
+        }
         for state in [
             HomeTunnelState::WaitingForMullvad,
             HomeTunnelState::WaitingForNetwork,
@@ -914,18 +950,30 @@ mod tests {
 
     #[test]
     fn a_refusal_says_why_and_names_the_setting() {
-        use types::home_import_refusal::Reason;
+        use types::home_import_refusal::{Fault, Reason};
         let describe = |reason, field: &str| {
             describe_refusal(&types::HomeImportRefusal {
                 reason,
                 field: field.into(),
+                ..Default::default()
             })
         };
         let mut texts: Vec<_> = (0..10).map(|reason| describe(reason, "MTU")).collect();
         assert_eq!(
             texts[Reason::InvalidField as usize],
-            "Check MTU in your configuration"
+            "MTU has a wrong value"
         );
+        for (fault, expected) in [
+            (Fault::Missing, "MTU is missing"),
+            (Fault::Twice, "MTU is there twice"),
+        ] {
+            let refusal = types::HomeImportRefusal {
+                reason: Reason::InvalidField.into(),
+                field: "MTU".into(),
+                fault: fault.into(),
+            };
+            assert_eq!(describe_refusal(&refusal), expected);
+        }
         // A reason that this version does not know.
         assert_eq!(describe(99, ""), texts[Reason::Unrecognized as usize]);
         texts.sort();

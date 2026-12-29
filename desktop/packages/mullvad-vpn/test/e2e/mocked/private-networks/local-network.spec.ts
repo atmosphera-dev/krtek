@@ -164,7 +164,7 @@ test.describe('Local network sharing', () => {
     const controls = page.getByTestId('page-column').locator('button');
     const before = await positions(controls);
     await toggle('Excluded apps skip local rules').click();
-    await expect(status()).toHaveText('Could not save the rules. Try again.');
+    await expect(status()).toHaveText('Not saved. The settings from before still apply.');
     await expect(toggle('Excluded apps skip local rules')).toBeChecked();
     expect(await positions(controls)).toEqual(before);
   });
@@ -405,7 +405,9 @@ test.describe('Local network sharing', () => {
     await button('Save rule').click();
     await util.ipc.daemon.disconnected.notify();
     await helpers.endAbsence({ reconnected: false });
-    await expect(page.getByRole('alert')).toHaveText('Could not save the rules. Try again.');
+    await expect(page.getByRole('alert')).toHaveText(
+      'Krtek’s service does not answer. This may not be saved.',
+    );
     await expect(field('Name')).toHaveValue('Den');
 
     // Without the page nothing keeps the app from the launch screen.

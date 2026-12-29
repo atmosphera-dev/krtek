@@ -107,6 +107,11 @@ and can't be read, it is read again three times within ten seconds, then every f
 every change of the settings, the networks or Mullvad. After the first ten seconds the status names
 the problem. No engine runs meanwhile. The ranges are blocked as without a tunnel.
 
+While the tunnel doesn't connect, `HomeTunnelStatus.problem` says why with a fixed word, never with
+a name, an address or a key. The engine's words are in `home_native::Problem`; "no answer" comes once
+the search counts the server as silent. The state stays what it is, so an app that doesn't know the
+field shows the same as before.
+
 #### The system layer on Linux
 
 The `krtek-native-paths` crate brings the system to one `SystemPlan`: every
@@ -807,13 +812,21 @@ waiting for a new event; fresh same-SSID observations remain observable. The
 editor's five-second explanation deadline does not cancel its pending request.
 Policy reads retain exact representable values and their validation result.
 Unrepresentable Local protobufs stay at the management conversion boundary and
-are exposed as a Local read error, never as an OFF/empty replacement. Local
-replacements still require valid input and a representable read. The expected
+are exposed as a Local read error, never as an OFF/empty replacement. A damaged
+rule, tunnel or split DNS entry is off by itself (`rule_fault`, `tunnel_fault`); its
+ranges stay blocked if they can be read. `validate_replacement` lets a replacement
+keep such an entry as it is, or turn it off, so that everything else can be changed.
+A new fault is refused, and so is turning a damaged entry on. When the user deletes
+a rule and another one loses its fault by that, for example the 65th, that one works
+as the user configured it. The expected
 snapshot is an exact comparison token, including representable invalid policy,
 so a valid replacement can repair it without changing unrelated settings.
 The exclusion preference participates in that token: a legacy expected policy
 with an absent field means ON and conflicts with current OFF. Omitting the whole
 expected token retains the existing unconditional update semantics.
+A save that fails names its reason as one word in the details of the gRPC status:
+`not_saved_disk_full`, `not_saved_disk_not_writable` or `range_used_twice`. The codes
+are the same as without it.
 Unrepresentable reads remain unavailable. Upstream disk loading, defaults and
 malformed-file recovery are unchanged.
 
@@ -1010,8 +1023,8 @@ An import can also be AmneziaWG, versions 1.0 to 3.1. Its parameters are saved w
 the tunnel as text, and its header protection key is sealed with the other keys. If
 either cannot be read, or they do not match, the tunnel does not start. It never falls
 back to plain WireGuard. Only another import can change these settings. A policy with
-parameters that cannot be read is saved only if they are the ones already saved and the
-tunnel is off in it. So a damaged tunnel can be turned off, and then deleted or left,
+parameters that cannot be read is saved only if they are the ones already saved and it
+does not turn the tunnel on. So a damaged tunnel can be turned off, deleted or left,
 without blocking other changes. The parameters are checked whenever a policy is loaded or
 saved. If they cannot be used, the status asks for another import, whether the tunnel is
 on or off, and the app does not let the user turn it on. The sealed keys are only checked
@@ -1023,7 +1036,8 @@ none, and the DNS servers for Amnezia's two placeholders in a DNS line; the same
 reads it. Links are unpacked within fixed limits. A link that carries access to a server
 or a subscription is refused. Its secrets are skipped in the unpacked input, never copied
 out of it, and wiped with it. The preview answers with a draft or with a reason, which
-names a setting at most and never holds anything from the input.
+names a setting at most, with what is wrong with it (missing, a wrong value or there
+twice), and never holds anything from the input.
 
 Amnezia shows a link as a series of QR codes. The Android app collects their parts in
 memory, in any order, and only gives the daemon the whole link. The parts are wiped when

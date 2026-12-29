@@ -435,7 +435,10 @@ impl ManagementService for ManagementServiceImpl {
                 .map_err(|error| match error {
                     DeleteError::Conflict => Status::aborted(error.to_string()),
                     DeleteError::SplitDnsInUse => Status::failed_precondition(error.to_string()),
-                    DeleteError::Persistence(_) => Status::internal(error.to_string()),
+                    DeleteError::Persistence(ref cause) => {
+                        let details = cause.not_saved_because().unwrap_or_default();
+                        Status::with_details(Code::Internal, error.to_string(), details.into())
+                    }
                     DeleteError::Vault(_) => Status::unavailable(error.to_string()),
                 })?;
             Ok(Response::new(()))
@@ -454,7 +457,8 @@ impl ManagementService for ManagementServiceImpl {
         log::debug!("reset_settings");
         let (tx, rx) = oneshot::channel();
         self.send_command_to_daemon(DaemonCommand::ResetSettings(tx, preserved))?;
-        self.wait_for_result(rx).await??;
+        let result = self.wait_for_result(rx).await?;
+        result.map_err(|error| without_reason(&error.into()))?;
         Ok(Response::new(()))
     }
 
@@ -1942,15 +1946,31 @@ fn map_version_check_error(error: crate::version::Error) -> Status {
     }
 }
 
+/// The words for a failed save also say that the settings from before still apply. That is not so
+/// after a reset, which uses the default settings even if they could not be saved.
+fn without_reason(status: &Status) -> Status {
+    Status::new(status.code(), status.message())
+}
+
 fn map_protobuf_type_err(err: types::FromProtobufTypeError) -> Status {
-    match err {
-        types::FromProtobufTypeError::InvalidArgument(err) => Status::invalid_argument(err),
-    }
+    err.into()
 }
 
 #[cfg(test)]
 mod test {
-    use super::{Code, RestError, map_daemon_error};
+    use super::{Code, RestError, Status, map_daemon_error, without_reason};
+
+    #[test]
+    fn a_failed_reset_does_not_say_that_the_old_settings_apply() {
+        use mullvad_management_interface::NOT_SAVED_DISK_FULL_DETAILS as FULL;
+        let failed = Status::with_details(Code::FailedPrecondition, "failed", FULL.into());
+        let status = without_reason(&failed);
+        assert_eq!(
+            (status.code(), status.message()),
+            (failed.code(), failed.message())
+        );
+        assert!(status.details().is_empty());
+    }
     use crate::{Error, device};
 
     /// The apps only say that the number does not match when that is the reason.

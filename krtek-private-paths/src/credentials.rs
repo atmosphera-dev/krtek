@@ -117,6 +117,17 @@ impl Credentials {
 #[error("Home tunnel credentials unavailable")]
 pub struct Unavailable;
 
+/// Why keys were not stored.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum StoreError {
+    #[error("There is no room for the keys")]
+    Full,
+    #[error("The keys can't be stored")]
+    Unknown,
+    #[error("The keys can't be written")]
+    NotWritable,
+}
+
 /// Why stored keys can't be used.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum KeyError {
@@ -187,8 +198,7 @@ impl From<&HomeTunnel> for CredentialRef {
 }
 
 pub trait Vault: Send + Sync {
-    fn stage(&self, reference: CredentialRef, credentials: &Credentials)
-    -> Result<(), Unavailable>;
+    fn stage(&self, reference: CredentialRef, credentials: &Credentials) -> Result<(), StoreError>;
     fn read(&self, reference: CredentialRef) -> Result<Credentials, KeyError>;
     fn discard(&self, reference: CredentialRef);
     /// Durably remove all credential revisions of a deleted profile. Idempotent.

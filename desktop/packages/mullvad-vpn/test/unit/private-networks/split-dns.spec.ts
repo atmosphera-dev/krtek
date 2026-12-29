@@ -196,7 +196,9 @@ describe('Split DNS draft', () => {
       skipLocalRulesForExcludedApps: false,
     });
     expect(withSplitDns(current, draft)).toEqual({ ...current, splitDns });
-    expect(withSplitDns({ ...current, rules: [rule, rule] }, draft)).toBeUndefined();
+    // Two rules with one ID are damaged already, and stay as they are.
+    const damaged = { ...current, rules: [rule, rule] };
+    expect(withSplitDns(damaged, draft)).toEqual({ ...damaged, splitDns });
   });
 
   it('should need the tunnel that was chosen', () => {

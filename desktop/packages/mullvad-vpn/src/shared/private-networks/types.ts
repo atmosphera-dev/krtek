@@ -100,7 +100,14 @@ export type WireGuardState =
   | { type: 'paused'; reason: PauseReason };
 
 /** Why the tunnel doesn't connect, while the daemon keeps trying. */
-export type WireGuardProblem = 'keys-unreadable';
+export type WireGuardProblem =
+  | 'keys-unreadable'
+  | 'server-not-found'
+  | 'no-network'
+  | 'no-answer'
+  | 'system-refused'
+  | 'configuration-unusable'
+  | 'mullvad-not-connected';
 
 export interface WireGuardStatus {
   revision: number;
@@ -195,10 +202,19 @@ export interface SentOver {
   connection?: number;
 }
 
-export type PolicyChangeError = 'conflict' | 'invalid' | 'unsupported' | 'failed';
+/** Why the daemon could not save anything. The settings from before still apply. */
+export type SaveProblem = 'disk-full' | 'disk-not-writable' | 'range-used-twice';
+
+/** With `failed`, nobody knows whether the change was saved. */
+export type PolicyChangeError = 'conflict' | 'invalid' | 'unsupported' | 'failed' | SaveProblem;
 export type PolicyChangeResult = Result<void, PolicyChangeError> & SentOver;
 
-export type DeleteTunnelError = 'conflict' | 'in-use-by-split-dns' | 'unsupported' | 'failed';
+export type DeleteTunnelError =
+  | 'conflict'
+  | 'in-use-by-split-dns'
+  | 'unsupported'
+  | 'failed'
+  | SaveProblem;
 export type DeleteTunnelResult = Result<void, DeleteTunnelError> & SentOver;
 
 /** The settings as the daemon has them now, read to go on with a change that was not saved. */
@@ -253,6 +269,8 @@ export interface ImportConfirmation {
   splitDns?: SplitDnsPolicy;
 }
 
+export type SettingFault = 'wrong' | 'missing' | 'twice';
+
 export type ImportError =
   | 'invalid-input'
   | 'input-too-large'
@@ -264,8 +282,11 @@ export type ImportError =
   | 'several-connections'
   | 'no-client-configuration'
   /** `name` is a fixed name of the daemon, never something from the configuration. */
-  | { type: 'invalid-setting'; name: string }
+  | { type: 'invalid-setting'; name: string; fault: SettingFault }
   | 'file-unreadable'
+  | 'no-qr-code'
+  | 'picture-too-large'
+  | SaveProblem
   | 'preview-expired'
   | 'policy-changed'
   | 'unsupported'

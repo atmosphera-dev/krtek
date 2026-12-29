@@ -95,6 +95,7 @@ async fn a_tunnel_through_mullvad_waits_and_never_uses_the_plain_network() {
     // Its interface does not exist, so nothing can be sent, and nothing else may be tried.
     connected.send_replace(Some(mullvad()));
     wait_for(&home, &changed, HomeCarrierStatus::Failed).await;
+    assert_eq!(home.problem(), Some(Problem::NoMullvad));
     connected.send_replace(None);
     wait_for(&home, &changed, HomeCarrierStatus::WaitingForMullvad).await;
     tokio::time::timeout(TIMEOUT, home.stop())
@@ -182,6 +183,12 @@ async fn a_failed_lookup_is_reported_and_tried_again() {
         changed.clone(),
     );
     wait_for(&home, &changed, HomeCarrierStatus::Failed).await;
+    // A machine for tests may have no network.
+    let problem = home.problem();
+    assert!(
+        matches!(problem, Some(Problem::ServerNotFound | Problem::NoNetwork)),
+        "{problem:?}"
+    );
     tokio::time::timeout(TIMEOUT, async {
         while system.0.load(Ordering::SeqCst) < 2 {
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -192,6 +199,26 @@ async fn a_failed_lookup_is_reported_and_tried_again() {
     home.revoke();
     assert_eq!(home.status(), HomeCarrierStatus::Connecting);
     home.stop().await.unwrap();
+}
+
+#[test]
+fn the_reason_stays_until_the_server_answers() {
+    let no_answer = Some(Problem::NoAnswer);
+    for (before, offline, silent, had_handshake, expected) in [
+        (None, false, false, false, None),
+        (None, false, true, false, no_answer),
+        (None, false, true, true, no_answer),
+        (no_answer, false, false, false, no_answer),
+        (no_answer, false, false, true, None),
+        (no_answer, true, true, true, Some(Problem::NoNetwork)),
+        (Some(Problem::NoNetwork), false, false, false, None),
+    ] {
+        let now = problem_now(before, offline, silent, had_handshake);
+        assert_eq!(
+            now, expected,
+            "{before:?} {offline} {silent} {had_handshake}"
+        );
+    }
 }
 
 /// A socket to `peer` that sends only while its connection may.
