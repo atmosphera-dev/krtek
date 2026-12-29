@@ -4,3 +4,4 @@
 	Paste
 	Select All
 	Unknown
+api-access-methods-view	Failed to open method

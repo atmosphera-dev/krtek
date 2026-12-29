@@ -16,6 +16,8 @@
 #include "private-networks/rules-page.h"
 #include "private-networks/split-dns-page.h"
 #include "private-networks/tunnel-page.h"
+#include "settings/access-method-form.h"
+#include "settings/overrides-page.h"
 #include "tools/tool-pages.h"
 
 #include <qqmlregistration.h>
@@ -114,6 +116,13 @@ struct NetworksForQml {
     QML_NAMED_ELEMENT(Networks)
 };
 
+// The enums of krtek::proxies, as `Proxies.Shadowsocks`.
+struct ProxiesForQml {
+    Q_GADGET
+    QML_FOREIGN_NAMESPACE(krtek::proxies)
+    QML_NAMED_ELEMENT(Proxies)
+};
+
 struct LeaveQuestionForQml {
     Q_GADGET
     QML_FOREIGN(krtek::LeaveQuestion)
@@ -172,6 +181,18 @@ struct PingPageForQml {
 struct DnsCheckPageForQml {
     Q_GADGET
     QML_FOREIGN(krtek::tools::DnsCheckPage)
+    QML_ANONYMOUS
+};
+
+struct OverridesPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::settings::OverridesPage)
+    QML_ANONYMOUS
+};
+
+struct ProxyFieldsForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::proxies::ProxyFields)
     QML_ANONYMOUS
 };
 

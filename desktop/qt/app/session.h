@@ -32,6 +32,11 @@ struct SessionOptions {
     std::chrono::milliseconds leastVoucherTime = std::chrono::milliseconds(500);
     // How long the result of an import of server addresses stays on the screen.
     std::chrono::milliseconds importResultTime = std::chrono::seconds(10);
+    // At least this long the user sees that a way to the API is tested, and this long what came of it.
+    std::chrono::milliseconds leastApiTestTime = std::chrono::milliseconds(500);
+    std::chrono::milliseconds apiResultTime = std::chrono::seconds(5);
+    // Then a method that works is saved.
+    std::chrono::milliseconds apiReachableTime = std::chrono::milliseconds(1500);
     // Then the app never connects by itself.
     bool isDevelopment = versions::isDevelopment(productVersion());
 };

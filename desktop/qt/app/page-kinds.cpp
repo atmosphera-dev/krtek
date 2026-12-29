@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "page-kinds.h"
 
+#include "access-method-controller.h"
 #include "account-controller.h"
 #include "active-features-controller.h"
+#include "api-access-controller.h"
 #include "auto-connect-controller.h"
 #include "add-time-controller.h"
 #include "connection-details-controller.h"
@@ -89,6 +91,10 @@ PageKind pageKind(Route route) {
     case Route::Shadowsocks:
     case Route::UdpOverTcp:
         return pageAbout<PortController>(u"PortPage.qml"_s);
+    case Route::ApiAccessMethods:
+        return page<ApiAccessController>(u"ApiAccessPage.qml"_s);
+    case Route::EditApiAccessMethods:
+        return pageAbout<AccessMethodController>(u"AccessMethodPage.qml"_s);
     case Route::SettingsImport:
         return page<OverridesController>(u"OverridesPage.qml"_s);
     case Route::SettingsTextImport:

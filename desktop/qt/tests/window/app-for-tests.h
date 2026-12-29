@@ -31,6 +31,8 @@ public:
         std::chrono::milliseconds resetDelay = std::chrono::minutes(2);
         std::chrono::milliseconds loginResultTime{0};
         std::chrono::milliseconds importResultTime = std::chrono::minutes(2);
+        std::chrono::milliseconds apiResultTime = std::chrono::minutes(2);
+        std::chrono::milliseconds apiReachableTime{0};
         std::function<void(krtek::PreferenceValues &)> preferences{};
     };
     explicit AppForTests(const Options &options);

@@ -32,6 +32,9 @@ app::SessionOptions sessionOptions(const FakeService &service, const AppForTests
             .loginResultTime = options.loginResultTime,
             .leastVoucherTime = std::chrono::milliseconds(0),
             .importResultTime = options.importResultTime,
+            .leastApiTestTime = std::chrono::milliseconds(0),
+            .apiResultTime = options.apiResultTime,
+            .apiReachableTime = options.apiReachableTime,
             .isDevelopment = false};
 }
 
