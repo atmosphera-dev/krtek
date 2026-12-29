@@ -33,7 +33,9 @@ ColumnLayout {
         text: root.name
     }
 
+    // A stored rule can be without any, and then there is no empty line.
     InkNote {
+        Layout.preferredHeight: text !== "" ? implicitHeight : 0
         text: root.ranges
     }
 

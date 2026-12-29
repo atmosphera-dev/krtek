@@ -67,6 +67,11 @@ RowLayout {
             color: Theme.value
         }
 
+        StrongText {
+            Layout.preferredWidth: 300
+            text: "<b>Some words</b>, but not all, are bold in a text of several lines."
+        }
+
         LineText {
             Layout.preferredWidth: 200
             text: "One line that is too long for its place"

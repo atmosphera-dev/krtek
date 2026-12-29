@@ -18,13 +18,10 @@ ToolPage {
     running: controller.state.isRunning
     available: controller.state.isAvailable
     actionText: controller.state.isRunning ? Tr.now.text("tools-feature", "Stop") : Tr.now.text("tools-feature", "Ping")
+    spoken: controller.state.spoken
     onEdited: text => controller.edit(text)
     onEntered: controller.start()
     onActionRequested: controller.state.isRunning ? controller.stop() : controller.start()
-
-    Announcer {
-        text: root.controller.state.spoken
-    }
 
     RouteSection {
         routes: root.controller.routes
@@ -87,23 +84,29 @@ ToolPage {
                     }
                 }
 
-                UiText {
+                // It has its space from the start.
+                ColumnLayout {
                     Layout.fillWidth: true
-                    visible: text !== ""
-                    look: Theme.body
-                    text: root.controller.state.counts
-                    wrapMode: Text.Wrap
-                }
+                    spacing: 6
 
-                Note {
-                    visible: text !== ""
-                    text: root.controller.state.average
-                }
+                    UiText {
+                        Layout.fillWidth: true
+                        visible: text !== ""
+                        look: Theme.body
+                        text: root.controller.state.counts
+                        wrapMode: Text.Wrap
+                    }
 
-                Note {
-                    visible: text !== ""
-                    text: root.controller.state.message
-                    color: Theme.nosePink
+                    Note {
+                        visible: text !== ""
+                        text: root.controller.state.average
+                    }
+
+                    Note {
+                        visible: text !== ""
+                        text: root.controller.state.message
+                        color: Theme.nosePink
+                    }
                 }
             }
         }

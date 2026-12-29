@@ -72,6 +72,10 @@ private slots:
         QVERIFY(!app.isOn(rulesSwitch));
         QCOMPARE(app.route(), Route::LocalNetworkSharing);
         app.push(rulesSwitch);
+        QTRY_VERIFY(!app.dialogText().isEmpty());
+        // It opens again right after Escape has closed it.
+        app.press(Qt::Key_Escape);
+        app.push(rulesSwitch);
         app.answer(u"Enable"_s);
         QTRY_VERIFY(app.isOn(rulesSwitch));
         app.push(rulesSwitch);

@@ -19,13 +19,10 @@ ToolPage {
     available: controller.state.isAvailable
     actionText: Tr.now.text("tools-feature", "Check")
     waiting: controller.state.isRunning
+    spoken: controller.state.spoken
     onEdited: text => controller.edit(text)
     onEntered: controller.start()
     onActionRequested: controller.start()
-
-    Announcer {
-        text: root.controller.state.spoken
-    }
 
     RouteSection {
         routes: root.controller.routes

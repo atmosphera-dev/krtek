@@ -48,6 +48,16 @@ ControlCase {
         Theme.reducedMotion = false;
     }
 
+    function test_thePageEndsAtTheBottomWithoutButtons() {
+        const page = make(pages);
+        const area = parts(page, "ScrollArea")[0];
+        const end = () => area.mapToItem(page, 0, area.height).y;
+        verify(end() < page.height - 44);
+        page.hasFooter = false;
+        waitForRendering(page);
+        compare(end(), page.height);
+    }
+
     function test_theTitleAndTheButtonsStay() {
         const page = make(pages);
         const title = shownParts(page, "LineText")[0];

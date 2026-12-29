@@ -9,8 +9,6 @@ PageFrame {
     // `controller` of the page
     required property EditorController editor
     property string saveText: Tr.now.text("", "Save")
-    // Cancel and Save, for a page that has steps without them.
-    property bool hasFooter: true
 
     // A page with steps declares this function again.
     function save() {
@@ -20,11 +18,11 @@ PageFrame {
     locked: editor.isSaving
 
     footer: EditorFooter {
-        visible: root.hasFooter
         cancelText: Tr.now.text("", "Cancel")
         saveText: root.saveText
         errorText: root.editor.errorText
-        canSave: root.editor.canSave
+        // The button that was pressed keeps the focus and its look. It does nothing until the end.
+        canSave: root.editor.canSave || root.editor.isSaving
         onCancelRequested: root.editor.cancel()
         onSaveRequested: root.save()
     }

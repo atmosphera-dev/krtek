@@ -30,7 +30,7 @@ BaseButton {
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     implicitHeight: Math.max(44, implicitContentHeight + topPadding + bottomPadding)
     horizontalPadding: 16
-    verticalPadding: 4
+    verticalPadding: 6
     Accessible.description: description
 
     contentItem: Item {

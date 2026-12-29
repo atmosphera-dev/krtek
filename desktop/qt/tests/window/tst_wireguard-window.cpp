@@ -133,6 +133,9 @@ private slots:
             // The step was left, and not the page.
             QCOMPARE(app.route(), Route::WireGuardSettings);
             QVERIFY(app.onPage(pasteRow)->isEnabled());
+            // Which has all of its place again.
+            const auto *area = app.items(u"ScrollArea"_s).last();
+            QCOMPARE(area->mapToScene({0, area->height()}).y(), qreal(app.window.height()));
             // Who clicks Back stays there.
             QCOMPARE(app.focusName(), way == u"Back" ? way : u"WireGuard settings"_s);
             app.click(u"Back"_s);
@@ -237,6 +240,10 @@ private slots:
         }
         app.push(u"Remove range 1"_s);
         QCOMPARE(app.valueOf(u"Routed range"_s), u"10.8.0.0/24"_s);
+        // A second press saves nothing twice.
+        QVERIFY(app.onPage(u"Save"_s)->isEnabled());
+        app.push(u"Save"_s);
+        QVERIFY(!app.service.takeCalls().contains(u"ConfirmHomeImport"_s));
         // Nobody leaves in the middle of it.
         app.press(Qt::Key_Escape);
         QCOMPARE(app.dialogText(), QString());

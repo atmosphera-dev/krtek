@@ -75,6 +75,10 @@ Routes are in `core/navigation-rules.h`. A page opens with `session.navigation.p
 slides it in, gives the focus to its title and brings the user back to where they had scrolled. Until a page
 exists, its route shows `PlaceholderPage.qml`.
 
+A page with Cancel and Save is an `EditorPage.qml`. A page that shows a step inside of itself, such as the
+review of an import, calls `setInnerStep()` of `EditorController`: Back then leaves the step, and not the page.
+Keys that the user types are only in their fields (`keepsText` and `FormText`), never in a property.
+
 Tests: the function in `tests/core/`, and the page in `tests/window/` with `AppForTests`. That opens the
 real window on a scene of the fake service and finds controls by their accessible names:
 
@@ -83,6 +87,9 @@ AppForTests app(u"tunnel-saved"_s);
 app.click(u"WireGuard"_s, QAccessible::CheckBox);
 QTRY_COMPARE(app.description(u"WireGuard"_s), u"Connected"_s);
 ```
+
+`NetworkApp` adds what the longer pages need: it scrolls to what it clicks, finds one of several controls with the
+same name, reads dialogs, and measures whether anything has moved.
 
 Classes behind a page can be tested without a window, with `SessionForTests`.
 

@@ -12,6 +12,8 @@ Rectangle {
     radius: 16
     color: checked ? Theme.hatYellow : Theme.background
     opacity: checked && !enabled ? Theme.dimmed : 1
+    // As one picture. Otherwise the track shines through the thumb.
+    layer.enabled: opacity < 1
     border.width: 2
     border.color: checked ? Theme.hatYellow : enabled ? Theme.controlOutline : Theme.edge
 

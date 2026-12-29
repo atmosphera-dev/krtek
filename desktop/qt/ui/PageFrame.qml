@@ -10,6 +10,8 @@ Page {
     property alias actions: actions.data
     default property alias body: column.data
     property alias footer: footer.data
+    // For a page with steps that have no footer.
+    property bool hasFooter: true
     // Stays between the title and the body.
     property alias header: header.data
     property alias contentY: scroll.contentY
@@ -69,6 +71,8 @@ Page {
             id: header
 
             Layout.fillWidth: true
+            // A layout in a layout takes all of the height that it can get.
+            Layout.fillHeight: false
             Layout.topMargin: 4
             Layout.bottomMargin: 12
             Layout.leftMargin: Theme.pageLeft
@@ -120,9 +124,10 @@ Page {
             id: footer
 
             Layout.fillWidth: true
+            Layout.fillHeight: false
             Layout.leftMargin: Theme.pageLeft
             Layout.rightMargin: Theme.pageRight
-            visible: children.length > 0
+            visible: root.hasFooter && children.length > 0
         }
     }
 }

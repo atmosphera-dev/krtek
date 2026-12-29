@@ -11,6 +11,7 @@ ControlCase {
     readonly property string longText: "Far too long for four lines. ".repeat(20)
 
     Component { id: notice; NoticeBox { width: 296 } }
+    Component { id: strongText; StrongText { width: 200; text: "<b>Take &lt;care&gt;</b>, and read all of this text before you go on" } }
     Component { id: busyBar; BusyBar { width: 200 } }
     Component { id: progressBar; ProgressBar { width: 200; description: "Download" } }
     Component { id: spinner; Spinner {} }
@@ -34,6 +35,31 @@ ControlCase {
         for (const part of [title, message, parts(box, "TextButton")[0], parts(box, "BusyBar")[0]])
             verifyInside(part, box);
         compare(shownParts(box, "Icon").length, Theme.compact ? 0 : 1);
+    }
+
+    function test_wordsInBoldAreBold() {
+        const box = make(strongText);
+        const words = shownParts(box, "UiText");
+        compare(words.slice(0, 4).map(word => word.text), ["Take", "<care>", ",", "and"]);
+        compare(words.slice(0, 4).map(word => word.look === Theme.strongText), [true, true, false, false]);
+        verify(Qt.colorEqual(words[1].color, Theme.ink) && Qt.colorEqual(words[3].color, Theme.value));
+        // Bold letters are wider, which one can only see in the picture and in the width.
+        const plain = make(strongText, { text: "Take" });
+        verify(words[0].implicitWidth > shownParts(plain, "UiText")[0].implicitWidth + 0.5);
+        compare(box.Accessible.name, "Take <care>, and read all of this text before you go on");
+        // It takes as many lines as a text does, and none is wider than its place.
+        compare(box.implicitHeight % 20, 0);
+        verify(box.implicitHeight >= 40);
+        for (const word of words)
+            verifyInside(word, box);
+        // The comma belongs to its word.
+        fuzzyCompare(words[2].mapToItem(box, 0, 0).x, words[1].mapToItem(box, 0, 0).x + words[1].width, 0.01);
+    }
+
+    function test_aTextWithoutSpacesBreaks() {
+        const box = make(strongText, { width: 60, text: "Wordwithoutanyspaceinit" });
+        verifyInside(shownParts(box, "UiText")[0], box);
+        verify(box.implicitHeight > 20);
     }
 
     function test_aDotTakesThePlaceOfTheIcon() {

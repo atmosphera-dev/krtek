@@ -122,7 +122,7 @@ FocusScope {
         anchors.leftMargin: 16
         anchors.rightMargin: 16
         anchors.top: parent.top
-        anchors.topMargin: root.labelAbove ? 7 : 17
+        anchors.topMargin: root.labelAbove ? 8 : 17
         look: root.labelAbove ? Theme.small : Theme.body
         text: root.label
         color: Theme.ink

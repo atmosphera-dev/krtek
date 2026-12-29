@@ -20,9 +20,17 @@ PageFrame {
     // It can't be stopped, so the button waits for the end.
     property bool waiting: false
 
+    // Read to screen readers when it changes.
+    required property string spoken
+
     signal edited(text: string)
     signal entered
     signal actionRequested
+
+    onSpokenChanged: {
+        if (spoken !== "")
+            Accessible.announce(spoken);
+    }
 
     header: Section {
         FilledField {
