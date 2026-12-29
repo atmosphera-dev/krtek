@@ -79,6 +79,8 @@ EditorPage {
         id: fileDialog
 
         objectName: "own-file-dialog"
+        // It is a window of its own, and takes no place here.
+        visible: false
     }
 
     Connections {

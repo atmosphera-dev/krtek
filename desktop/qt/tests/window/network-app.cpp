@@ -181,6 +181,18 @@ qreal NetworkApp::scrolled() {
     return scrollArea()->property("contentY").toReal();
 }
 
+qreal NetworkApp::emptyEnd() {
+    auto *area = scrollArea();
+    qreal last = 0;
+    for (const auto *item : shownIn(area)) {
+        const bool isText =
+            item->inherits("QQuickText") && !item->property("text").toString().isEmpty();
+        if (isText || item->inherits("QQuickAbstractButton"))
+            last = qMax(last, item->mapRectToItem(area, item->boundingRect()).bottom());
+    }
+    return area->property("contentHeight").toReal() - scrolled() - last;
+}
+
 void NetworkApp::scrollToText(const QString &text) {
     auto *area = scrollArea();
     for (const auto *item : shownIn(page())) {
@@ -283,9 +295,12 @@ void NetworkApp::sendStatus(const QString &kind, QJsonObject status) {
 }
 
 QQuickItem *NetworkApp::part(const QString &objectName) {
-    for (auto *item : shownIn(page())) {
+    QList<QQuickItem *> items{page()};
+    while (!items.isEmpty()) {
+        auto *item = items.takeFirst();
         if (item->objectName() == objectName)
             return item;
+        items << item->childItems();
     }
     qFatal("There is no %ls on the page", qUtf16Printable(objectName));
 }

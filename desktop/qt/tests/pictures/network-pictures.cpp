@@ -264,7 +264,7 @@ QList<NetworkPicture> tunnelPictures() {
     for (const auto *name : {"saved", "connected", "connecting", "failed", "without-keys",
                              "without-network", "waits-for-mullvad", "paused", "with-conditions"}) {
         const QString scene = u"tunnel-"_s + QString::fromLatin1(name);
-        pictures << NetworkPicture{u"S17_"_s + scene, scene, wire};
+        pictures << NetworkPicture{u"S17_"_s + scene, scene, wire, scene == u"tunnel-connected"};
     }
     return pictures;
 }

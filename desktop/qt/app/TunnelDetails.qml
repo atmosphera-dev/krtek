@@ -98,10 +98,8 @@ WireGuardStep {
         }
 
         // The last thing on the page, so that it moves nothing.
-        Note {
+        LiveNote {
             text: root.controller.tunnel.note
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
         }
     }
 }

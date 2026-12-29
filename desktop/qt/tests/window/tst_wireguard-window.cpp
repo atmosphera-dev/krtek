@@ -232,6 +232,18 @@ private slots:
         QCOMPARE(app.objectsWith(key), QStringList());
     }
 
+    void endsBelowItsLastLine() {
+        NetworkApp app;
+        app.open(toAdd);
+        openReview(app);
+        // What is not seen takes no place.
+        QVERIFY2(app.emptyEnd() < 17, qPrintable(QString::number(app.emptyEnd())));
+        app.press(Qt::Key_Escape);
+        app.push(u"Enter manually"_s);
+        // The space around the last field, and the gap before the line that says "Reading ...".
+        QVERIFY2(app.emptyEnd() < 53, qPrintable(QString::number(app.emptyEnd())));
+    }
+
     void setsUpSplitDnsWithTheTunnel() {
         NetworkApp app;
         app.open(toAdd);

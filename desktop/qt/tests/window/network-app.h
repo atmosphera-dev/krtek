@@ -32,6 +32,8 @@ public:
 
     void scroll(qreal contentY);
     qreal scrolled();
+    // How much of the page is empty below its last text or control.
+    qreal emptyEnd();
     // Until this text is in the middle.
     void scrollToText(const QString &text);
     // By most of what is seen of the page. False at its end.
@@ -44,7 +46,7 @@ public:
     // The dialog that is open, as one text. Empty without one.
     QString dialogText();
     void answer(const QString &button);
-    // Something on the page without a name for screen readers.
+    // Something on the page without a name for screen readers, also if it isn't shown.
     QQuickItem *part(const QString &objectName);
     // Everything that is written on the page.
     QString pageText();
