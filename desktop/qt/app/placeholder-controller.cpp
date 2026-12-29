@@ -27,8 +27,6 @@ QString PlaceholderController::title() const {
         return m_catalog.text(translatable("", "Add time"));
     case Route::ManageDevices:
         return m_catalog.text(translatable("device-management", "Manage devices"));
-    case Route::WireGuardSettings:
-        return home::wireGuardName;
     case Route::SelectLocation:
         return m_catalog.text(translatable("select-location-nav", "Select location"));
     case Route::ProblemReport:
@@ -47,8 +45,6 @@ QString PlaceholderController::title() const {
         return m_catalog.text(translatable("wireguard-settings-view", "Multihop"));
     case Route::SplitTunneling:
         return home::splitTunnelingName;
-    case Route::LocalNetworkSharing:
-        return m_catalog.text(translatable("vpn-settings-view", "Local network sharing"));
     case Route::SettingsImport:
         return m_catalog.text(translatable("settings-import", "Server IP override"));
     default:

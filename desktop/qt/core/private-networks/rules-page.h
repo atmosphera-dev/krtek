@@ -13,14 +13,14 @@ struct RuleRow {
     Q_PROPERTY(QString name MEMBER name)
     Q_PROPERTY(QString ranges MEMBER ranges)
     Q_PROPERTY(QString network MEMBER network)
-    Q_PROPERTY(QString state MEMBER state)
+    Q_PROPERTY(QString status MEMBER status)
 
 public:
     QString key{}; // the id of the rule
     QString name{};
     QString ranges{};
     QString network{};
-    QString state{};
+    QString status{};
 
     bool operator==(const RuleRow &) const = default;
 };
