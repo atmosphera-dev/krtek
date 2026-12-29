@@ -36,7 +36,11 @@ Session::Session(const Catalog &catalog, Preferences &preferences, SessionOption
         navigation.setConnectedToDaemon(service.contact() == Service::Contact::Connected);
     });
     QObject::connect(&service, &Service::connected, &serviceSwitch, &ServiceSwitch::check);
-    QObject::connect(&service, &Service::contactLost, &serviceSwitch, &ServiceSwitch::check);
+    // Also after each attempt that failed: only by then systemd may have given up.
+    QObject::connect(&client, &service::DaemonClient::closed, &serviceSwitch, [this](bool planned) {
+        if (!planned)
+            serviceSwitch.check();
+    });
     QObject::connect(&service, &Service::connected, &connection, [this](bool isFirst) {
         qCInfo(log) << "Connected to the service";
         if (isFirst)

@@ -28,7 +28,7 @@ public:
         bool showWindow = true;
         // The user has seen the changes in this version, so there is no notice about them.
         bool changesSeen = true;
-        QStringList serviceCommand{QStringLiteral("echo"), QStringLiteral("active")};
+        QStringList serviceCommand{QStringLiteral("echo"), QStringLiteral("ActiveState=active")};
         krtek::app::Account::Clock clock = &QDateTime::currentDateTimeUtc;
         // The clocks of the app and the service stand still at this moment.
         QDateTime now{};

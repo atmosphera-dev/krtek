@@ -56,6 +56,8 @@ const QList<Picture> pictures{
     {u"main-logged-out-blocked"_s, u"logged-out-blocked"_s},
     {u"main-unprotected"_s, u"unprotected"_s},
     {u"main-logged-out-unprotected"_s, u"logged-out-locked-down-unprotected"_s},
+    {u"main-nothing-blocked"_s, u"blocked-without-firewall"_s},
+    {u"main-nothing-blocked-connected"_s, u"connected-without-firewall"_s},
     {u"main-close-to-expiry"_s, u"close-to-expiry"_s},
     {u"main-update"_s, u"upgrade-available"_s},
     {u"main-beta"_s, u"beta-available"_s},
@@ -112,12 +114,16 @@ void save(AppForTests &app, const QDir &folder, const QString &name, const QSize
 
 // The state while the service is away has no scene.
 void takeLaunchPictures(const QDir &folder, const QString &only) {
-    for (const auto &answer : {u"active"_s, u"inactive"_s}) {
-        const QString name = answer == u"active" ? u"launch"_s : u"launch-service-off"_s;
-        const QString dialog = answer == u"active" ? u"dialog-launch"_s : name;
+    const std::pair<QString, QString> states[]{{u"active"_s, u"launch"_s},
+                                               {u"inactive"_s, u"launch-service-off"_s},
+                                               {u"failed"_s, u"launch-service-fails"_s}};
+    for (const auto &[state, name] : states) {
+        const QString dialog = state == u"active" ? u"dialog-launch"_s : name;
         if (!isWanted(name, only) && !isWanted(dialog, only))
             continue;
-        AppForTests app({.startService = false, .serviceCommand = {u"echo"_s, answer}, .now = now});
+        AppForTests app({.startService = false,
+                         .serviceCommand = {u"echo"_s, u"ActiveState="_s + state},
+                         .now = now});
         QTest::qWait(300);
         if (isWanted(name, only)) {
             for (const auto &size : sizes)

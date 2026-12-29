@@ -2,6 +2,8 @@
 // From test/e2e/mocked/launch.
 #include "app-for-tests.h"
 
+#include <QTemporaryDir>
+
 using namespace Qt::StringLiterals;
 using namespace krtek;
 
@@ -38,19 +40,49 @@ private slots:
     }
 
     void saysHowToTurnTheServiceOn() {
-        AppForTests app({.startService = false, .serviceCommand = {u"echo"_s, u"inactive"_s}});
+        AppForTests app(
+            {.startService = false, .serviceCommand = {u"echo"_s, u"ActiveState=inactive"_s}});
         QTRY_VERIFY(app.has(isOff));
         QVERIFY(app.has(command));
         QVERIFY(!app.has(cannotContact));
         QVERIFY(!app.has(u"Learn more"_s));
     }
 
-    void doesNotCallAFailedServiceTurnedOff() {
-        for (const auto &answer : {u"failed"_s, u"activating"_s}) {
-            AppForTests app({.startService = false, .serviceCommand = {u"echo"_s, answer}});
-            QTest::qWait(100);
-            QVERIFY(app.has(cannotContact));
-        }
+    void saysHowToGetOnlineWithoutAServiceThatFails() {
+        AppForTests app(
+            {.startService = false, .serviceCommand = {u"echo"_s, u"ActiveState=failed"_s}});
+        QTRY_VERIFY(app.has(u"Krtek’s system service can’t be started. The network can stay "
+                            "blocked until it runs again. To see why it fails:"_s));
+        QVERIFY(app.has(u"journalctl --unit krtek-daemon"_s));
+        QVERIFY(app.has(u"To get back online without Krtek:"_s));
+        QVERIFY(app.has(u"sudo systemctl disable --now krtek-daemon\n"
+                        "sudo /opt/Krtek/resources/krtek-setup reset-firewall"_s));
+        QVERIFY(!app.has(isOff));
+        QVERIFY(!app.has(cannotContact));
+        QVERIFY(app.has(u"Learn more"_s));
+    }
+
+    // systemd gives up only after some time.
+    void noticesLaterThatTheServiceFails() {
+        const QTemporaryDir folder;
+        const QString file = folder.filePath(u"state"_s);
+        const auto write = [&file](const QByteArray &state) {
+            QFile out(file);
+            QVERIFY(out.open(QIODevice::WriteOnly) && out.write(state) == state.size());
+        };
+        write("ActiveState=activating\nNRestarts=1\n");
+        AppForTests app({.startService = false, .serviceCommand = {u"cat"_s, file}});
+        QTest::qWait(100);
+        QVERIFY(app.has(cannotContact));
+        write("ActiveState=failed\nNRestarts=5\n");
+        QTRY_VERIFY_WITH_TIMEOUT(app.has(u"To get back online without Krtek:"_s), 20'000);
+    }
+
+    void doesNotCallAServiceThatStartsTurnedOff() {
+        AppForTests starting(
+            {.startService = false, .serviceCommand = {u"echo"_s, u"ActiveState=activating"_s}});
+        QTest::qWait(100);
+        QVERIFY(starting.has(cannotContact));
         AppForTests app({.startService = false, .serviceCommand = {u"/no/such/program"_s}});
         QTest::qWait(100);
         QVERIFY(app.has(cannotContact));
