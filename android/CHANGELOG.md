@@ -51,6 +51,8 @@ Line wrap the file at 100 chars.                                              Th
 ### Security
 - Keep the VPN interface when WireGuard is turned on or off. Android can let packets out directly
   while it replaces an interface.
+- Delete the old keys when you replace your WireGuard connection. Before, they stayed until you
+  deleted the connection.
 
 
 ## [android/0.1.1] - 2026-12-26

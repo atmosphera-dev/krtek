@@ -92,6 +92,11 @@ network that comes back or a system that wakes up (`home_native::search`).
 On Linux the WireGuard keys are in `wireguard-keys` in the settings directory, in files that
 only root can read (`FileVault`), not in `settings.json`. Resetting the settings deletes them.
 
+Each import stores its keys under a new ID. Keys that no tunnel uses are deleted after an import,
+and at a start whose settings file could be read. The copy of the settings and a kept damaged file
+count too: as long as one of them names a key, or can't be read, the key stays. Android's
+`HomeTunnelVault` follows the same rules.
+
 An AmneziaWG tunnel is imported, saved and checked on Linux as [on Android](#home-tunnel-settings),
 and the engine carries out its settings, directly and through Mullvad. `into_runtime` is the only
 way from a saved tunnel to an engine. It fails if the settings can't be read or don't belong to the

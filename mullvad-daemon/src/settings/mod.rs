@@ -195,6 +195,13 @@ impl SettingsPersister {
         let loaded = storage::load(&path).await;
         let source = loaded.source;
         let unreadable = loaded.unreadable;
+        // `test` must not stand in for Linux. Its tests would pass without this in the daemon.
+        #[cfg(any(
+            target_os = "android",
+            target_os = "linux",
+            all(test, not(target_os = "linux"))
+        ))]
+        let was_read = source == SettingsSource::File && loaded.settings.is_ok();
         let LoadSettingsResult {
             settings,
             mut should_save,
@@ -231,11 +238,23 @@ impl SettingsPersister {
                 "{}",
                 error.display_chain_with_msg("Failed to resume Home tunnel retirement")
             );
-            return persister;
+            should_save = false;
         }
 
         if should_save {
             persister.save_at_start().await;
+        }
+
+        // If the settings were damaged or missing, somebody may still bring the old ones back.
+        #[cfg(any(
+            target_os = "android",
+            target_os = "linux",
+            all(test, not(target_os = "linux"))
+        ))]
+        if let Some(vault) = vault
+            && was_read
+        {
+            persister.delete_orphaned_keys(vault).await;
         }
 
         persister
