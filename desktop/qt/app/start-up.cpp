@@ -17,6 +17,8 @@ StartUp::StartUp(service::DaemonClient &client, const service::ServiceState &ser
     connect(&preferences, &Preferences::changed, this, &StartUp::onPreferencesChanged);
     connect(&autostart, &Autostart::changed, this, &StartUp::tellService);
     connect(&autostart, &Autostart::changed, this, &StartUp::changed);
+    connect(&service, &service::ServiceState::settingsChanged, this, [this] { m_taken.reset(); });
+    connect(&service, &service::ServiceState::connected, this, &StartUp::sendWanted);
 }
 
 void StartUp::setConnects(bool on) {
@@ -32,14 +34,31 @@ void StartUp::onPreferencesChanged() {
 }
 
 void StartUp::tellService() {
-    const bool connectsByItself = m_connects && launchesApp();
-    if (connectsByItself == m_service.settings().autoConnect)
+    m_wanted = m_connects && launchesApp();
+    sendWanted();
+}
+
+// One at a time, so that the last choice is the one that stays. What the service could not take is sent again
+// after the next connect. Changes that others make in the service are left alone.
+void StartUp::sendWanted() {
+    if (!m_wanted || m_isSending ||
+        m_service.contact() != service::ServiceState::Contact::Connected)
         return;
-    m_client.setAutoConnect(connectsByItself)
-        .then(this, [](const Result<Done, service::CallError> &result) {
-            if (!result)
+    if (*m_wanted == m_taken.value_or(m_service.settings().autoConnect)) {
+        m_wanted.reset();
+        return;
+    }
+    m_isSending = true;
+    m_client.setAutoConnect(*m_wanted).then(
+        this, [this, sent = *m_wanted](const Result<Done, service::CallError> &result) {
+            m_isSending = false;
+            if (!result) {
                 qCWarning(log).noquote()
                     << "Changing auto-connect of the service failed:" << result.error().message;
+                return;
+            }
+            m_taken = sent;
+            sendWanted();
         });
 }
 
