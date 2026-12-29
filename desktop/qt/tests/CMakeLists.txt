@@ -38,6 +38,8 @@ krtek_add_cpp_tests(core krtek-core)
 # Names of domains that the tests of the service and of Android read too.
 target_compile_definitions(core-split-dns
     PRIVATE "SPLIT_DNS_NAMES=\"${KRTEK_REPOSITORY}/test/fixtures/split_dns_names.json\"")
+target_compile_definitions(core-desktop-entry
+    PRIVATE "KRTEK_ASSETS=\"${PROJECT_SOURCE_DIR}/assets\"")
 krtek_add_cpp_tests(service krtek-service krtek-rpc krtek-test-support)
 # Messages that the tests of the service and of Android read too.
 target_compile_definitions(service-network-conversions
