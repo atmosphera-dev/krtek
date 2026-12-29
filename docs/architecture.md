@@ -384,6 +384,16 @@ A high-level overview of the tunnel state machine can be seen in the diagram bel
 
 [security document]: security.md
 
+#### Trying again after an error
+
+The state machine stays in its error state until it is told to connect. On Linux the daemon does that
+by itself (`keep_trying`) if the firewall, the system's DNS or the start of the tunnel failed: after 5
+seconds, then after pauses that double up to 5 minutes. If even blocking failed, it does so after any
+error, and the first pause is one second. The pauses begin from the start again after a connection, a
+change of the settings or of the network, or a click. A try is the same `Connect` command as a click,
+so the firewall goes from blocking to connecting in one transaction and nothing else is opened. Once
+the user disconnects there is no next try.
+
 #### State machine inputs
 
 There are two types of inputs that the tunnel state machine reacts to. The first one is commands sent

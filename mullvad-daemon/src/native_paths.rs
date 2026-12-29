@@ -51,6 +51,8 @@ pub struct LocalNetworkRuntime {
     /// Another plan was made because of the network, and has to be applied. Or split DNS or a local
     /// network has another state, and somebody has to be told.
     network_changed: Arc<Notify>,
+    /// This machine is on another network than before.
+    other_network: Arc<Notify>,
     /// The daemon will be back soon, or the machine is about to stop.
     keeps_blocks: bool,
 }
@@ -99,6 +101,7 @@ impl LocalNetworkRuntime {
             paths,
             status_changed,
             network_changed,
+            other_network: Arc::default(),
             keeps_blocks: false,
         })
     }
@@ -111,6 +114,7 @@ impl LocalNetworkRuntime {
             paths: self.paths.shared(),
             status_changed: self.status_changed.clone(),
             network_changed: self.network_changed.clone(),
+            other_network: self.other_network.clone(),
         };
         self.paths.end_with_paths(tokio::spawn(observer.run()));
     }
@@ -162,6 +166,10 @@ impl LocalNetworkRuntime {
 
     pub fn home_status_notifier(&self) -> Option<Arc<Notify>> {
         Some(self.status_changed.clone())
+    }
+
+    pub fn other_network_notifier(&self) -> Arc<Notify> {
+        self.other_network.clone()
     }
 
     /// Returns whether it differs from the last sample.
@@ -325,6 +333,7 @@ struct NetworkObserver {
     paths: Arc<Shared>,
     status_changed: Arc<Notify>,
     network_changed: Arc<Notify>,
+    other_network: Arc<Notify>,
 }
 
 impl NetworkObserver {
@@ -351,10 +360,17 @@ impl NetworkObserver {
 
     /// Until they are no longer watched.
     async fn follow(&self, mut networks: watch::Receiver<Option<Networks>>) {
+        let mut last = None;
         loop {
             // A copy, so that the next change can be reported meanwhile.
             let current = networks.borrow_and_update().clone();
             self.observe(current.as_ref());
+            if let Some(current) = current {
+                if last.as_ref().is_some_and(|last| is_another(last, &current)) {
+                    self.other_network.notify_one();
+                }
+                last = Some(current);
+            }
             if networks.changed().await.is_err() {
                 return;
             }
@@ -385,11 +401,28 @@ impl NetworkObserver {
     }
 }
 
+/// Whether what Krtek or Mullvad could not do on `last` may work on `current`. What a tunnel changes
+/// itself doesn't count, such as the DNS servers.
+fn is_another(last: &Networks, current: &Networks) -> bool {
+    let connections = |networks: &Networks| -> Vec<_> {
+        let list = networks.list.iter();
+        list.map(|network| {
+            (
+                network.interface,
+                network.connection(),
+                network.addresses.clone(),
+            )
+        })
+        .collect()
+    };
+    last.selected != current.selected || connections(last) != connections(current)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use fixtures::{home_policy, local_rule, network, networks};
-    use krtek_native_paths::Transport;
+    use krtek_native_paths::{MacAddress, Transport};
     use mullvad_types::settings::local_network_access::status::RuleState;
 
     #[test]
@@ -436,6 +469,41 @@ mod tests {
             ),
         ] {
             assert_eq!(of(&saved, local, ranges), (forwarding, state));
+        }
+    }
+
+    #[test]
+    fn only_another_connection_or_address_is_another_network() {
+        let wifi = network(3, Transport::Wifi, "192.168.7.5/24", Some(b"home"));
+        let cable = network(4, Transport::Cable, "192.168.8.5/24", None);
+        let at_home = networks(&[wifi.clone(), cable.clone()]);
+        assert!(!is_another(&at_home, &at_home));
+
+        let mut same = at_home.clone();
+        same.list[0].dns_servers = vec!["192.168.7.1".parse().unwrap()];
+        same.list[1].count = Some(7);
+        same.unsettled = vec![same.list[0].interface];
+        same.is_dns_outdated = true;
+        assert!(!is_another(&at_home, &same));
+
+        let mut other_address = at_home.clone();
+        other_address.list[1].addresses = vec!["192.168.9.5/24".parse().unwrap()];
+        let mut other_wifi = at_home.clone();
+        other_wifi.list[0].wifi.as_mut().unwrap().access_point = MacAddress([3; 6]);
+        let mut unplugged = at_home.clone();
+        unplugged.list[1].carrier_losses = Some(1);
+        let swapped = Networks {
+            selected: Some(cable.interface),
+            ..at_home.clone()
+        };
+        for other in [
+            other_address,
+            other_wifi,
+            unplugged,
+            swapped,
+            networks(&[wifi]),
+        ] {
+            assert!(is_another(&at_home, &other), "{other:?}");
         }
     }
 

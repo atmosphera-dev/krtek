@@ -254,12 +254,18 @@ impl Network {
         Some(Confirmed {
             interface: self.interface,
             count: self.count,
-            connection: Connection {
-                access_point: wifi.map(|wifi| wifi.access_point),
-                since: wifi.and_then(|wifi| wifi.since),
-                carrier_losses: self.carrier_losses,
-            },
+            connection: self.connection(),
         })
+    }
+
+    /// Also of one that can't be confirmed.
+    pub fn connection(&self) -> Connection {
+        let wifi = self.wifi.as_ref().or(self.wifi_below.as_ref());
+        Connection {
+            access_point: wifi.map(|wifi| wifi.access_point),
+            since: wifi.and_then(|wifi| wifi.since),
+            carrier_losses: self.carrier_losses,
+        }
     }
 }
 
