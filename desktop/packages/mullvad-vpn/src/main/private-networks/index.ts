@@ -18,11 +18,16 @@ import {
   unknownSupport,
   WireGuardStatus,
 } from '../../shared/private-networks/types';
+import { growingPauses, tryAgain } from '../../shared/try-again';
 import { IpcMainEventChannel } from '../ipc-event-channel';
-import { convertToImportConfiguration, unavailableLocalNetworkStatus } from './grpc-conversions';
+import { convertToImportConfiguration } from './grpc-conversions';
 import { readImportFile, readImportText, ReadQrCode } from './import-file';
 import { ping } from './ping';
 import type { PrivateNetworksRpc } from './rpc';
+
+// The daemon may only be busy for a moment, so the first ones are short.
+const firstStatusPause = 500;
+const longestStatusPause = 30_000;
 
 /**
  * What the daemon reports about the WireGuard tunnel and local network, for the time of one
@@ -69,14 +74,14 @@ export default class PrivateNetworks {
     const connection = this.reset();
     const isCurrent = () => connection === this.connection;
     await Promise.all([
-      this.rpc
-        .getWireGuardStatus()
-        .catch(() => undefined)
-        .then((status) => isCurrent() && this.handleWireGuardStatus(status)),
-      this.rpc
-        .getLocalNetworkStatus()
-        .catch(() => unavailableLocalNetworkStatus(0))
-        .then((status) => isCurrent() && this.handleLocalNetworkStatus(status)),
+      this.askForStatus(
+        () => this.rpc.getWireGuardStatus(),
+        () => isCurrent() && this.stateValue.wireGuardStatus === undefined,
+      ).then((status) => isCurrent() && this.handleWireGuardStatus(status)),
+      this.askForStatus(
+        () => this.rpc.getLocalNetworkStatus(),
+        () => isCurrent() && this.stateValue.localNetworkStatus === undefined,
+      ).then((status) => isCurrent() && status && this.handleLocalNetworkStatus(status)),
       this.rpc
         .getSupport()
         .then(
@@ -109,6 +114,11 @@ export default class PrivateNetworks {
     if (latest === undefined || status.revision >= latest.revision) {
       this.update({ localNetworkStatus: status });
     }
+  }
+
+  /** Until there is an answer, or until an event has brought the status meanwhile. */
+  private askForStatus<T>(ask: () => Promise<T | undefined>, isMissing: () => boolean) {
+    return tryAgain(ask, growingPauses(firstStatusPause, longestStatusPause), isMissing);
   }
 
   private reset(): number {

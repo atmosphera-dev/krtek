@@ -148,15 +148,47 @@ describe('Status of one daemon connection', () => {
     expect(privateNetworks.state.localNetworkStatus).toEqual(localStatus(1));
   });
 
-  it('should go on without a status that can not be read', async () => {
-    const { privateNetworks } = create({
-      getWireGuardStatus: () => Promise.reject(new Error('old daemon')),
-      getLocalNetworkStatus: () => Promise.reject(new Error('old daemon')),
-    });
-    await privateNetworks.onDaemonConnected();
-    expect(privateNetworks.state.wireGuardStatus).toBeUndefined();
-    expect(privateNetworks.state.localNetworkStatus?.forwarding).toBe('not-available');
-    expect(privateNetworks.state.support).toEqual(supported);
+  it('should ask for the first status until there is an answer', async () => {
+    vi.useFakeTimers();
+    try {
+      const getWireGuardStatus = vi
+        .fn<PrivateNetworksRpc['getWireGuardStatus']>()
+        .mockRejectedValueOnce(new Error('on purpose'))
+        // One that can't be read.
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValue(wireGuardStatus(3));
+      const getLocalNetworkStatus = vi.fn(() => Promise.reject(new Error('on purpose')));
+      const { privateNetworks } = create({ getWireGuardStatus, getLocalNetworkStatus });
+      void privateNetworks.onDaemonConnected();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(privateNetworks.state).toEqual({ support: supported });
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(privateNetworks.state.wireGuardStatus).toEqual(wireGuardStatus(3));
+      // An event brings the other one.
+      expect(getLocalNetworkStatus).toHaveBeenCalledTimes(3);
+      privateNetworks.handleLocalNetworkStatus(localStatus(5));
+      await vi.runAllTimersAsync();
+      expect(getLocalNetworkStatus).toHaveBeenCalledTimes(3);
+      expect(getWireGuardStatus).toHaveBeenCalledTimes(3);
+      expect(privateNetworks.state.localNetworkStatus).toEqual(localStatus(5));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('should not go on asking a daemon that is gone', async () => {
+    vi.useFakeTimers();
+    try {
+      const getWireGuardStatus = vi.fn(() => Promise.reject(new Error('on purpose')));
+      const { privateNetworks } = create({ getWireGuardStatus });
+      void privateNetworks.onDaemonConnected();
+      await vi.advanceTimersByTimeAsync(0);
+      privateNetworks.onDaemonDisconnected();
+      await vi.runAllTimersAsync();
+      expect(getWireGuardStatus).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('should learn from a real call what the daemon supports', async () => {

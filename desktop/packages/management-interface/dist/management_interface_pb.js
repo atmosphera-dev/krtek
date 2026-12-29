@@ -128,6 +128,7 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportRoutes', 
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeTunnel', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeTunnelStatus', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeTunnelStatus.Error', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeTunnelStatus.Problem', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeTunnelStatus.StateCase', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.IpVersion', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LeakInfo', null, global);
@@ -30865,7 +30866,8 @@ proto.mullvad_daemon.management_interface.HomeTunnelStatus.toObject = function(i
     error: jspb.Message.getFieldWithDefault(msg, 5, 0),
     pausedByCondition: (f = msg.getPausedByCondition()) && proto.mullvad_daemon.management_interface.HomeConditionPause.toObject(includeInstance, f),
     waitingForNetwork: (f = msg.getWaitingForNetwork()) && google_protobuf_empty_pb.Empty.toObject(includeInstance, f),
-    network: (f = msg.getNetwork()) && proto.mullvad_daemon.management_interface.HomeConditionNetwork.toObject(includeInstance, f)
+    network: (f = msg.getNetwork()) && proto.mullvad_daemon.management_interface.HomeConditionNetwork.toObject(includeInstance, f),
+    problem: jspb.Message.getFieldWithDefault(msg, 9, 0)
   };
 
   if (includeInstance) {
@@ -30938,6 +30940,10 @@ proto.mullvad_daemon.management_interface.HomeTunnelStatus.deserializeBinaryFrom
       var value = new proto.mullvad_daemon.management_interface.HomeConditionNetwork;
       reader.readMessage(value,proto.mullvad_daemon.management_interface.HomeConditionNetwork.deserializeBinaryFromReader);
       msg.setNetwork(value);
+      break;
+    case 9:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.HomeTunnelStatus.Problem} */ (reader.readEnum());
+      msg.setProblem(value);
       break;
     default:
       reader.skipField();
@@ -31029,6 +31035,13 @@ proto.mullvad_daemon.management_interface.HomeTunnelStatus.serializeBinaryToWrit
       proto.mullvad_daemon.management_interface.HomeConditionNetwork.serializeBinaryToWriter
     );
   }
+  f = message.getProblem();
+  if (f !== 0.0) {
+    writer.writeEnum(
+      9,
+      f
+    );
+  }
 };
 
 
@@ -31040,6 +31053,14 @@ proto.mullvad_daemon.management_interface.HomeTunnelStatus.Error = {
   CREDENTIALS_UNAVAILABLE: 1,
   CARRIER_FAILED: 2,
   WAITING_FOR_MULLVAD: 3
+};
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.Problem = {
+  NO_PROBLEM: 0,
+  KEYS_UNREADABLE: 1
 };
 
 /**
@@ -31314,6 +31335,24 @@ proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.clearNetwor
  */
 proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.hasNetwork = function() {
   return jspb.Message.getField(this, 8) != null;
+};
+
+
+/**
+ * optional Problem problem = 9;
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnelStatus.Problem}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.getProblem = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.HomeTunnelStatus.Problem} */ (jspb.Message.getFieldWithDefault(this, 9, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.HomeTunnelStatus.Problem} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnelStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.setProblem = function(value) {
+  return jspb.Message.setProto3EnumField(this, 9, value);
 };
 
 

@@ -48,6 +48,7 @@ import Expectation from './expectation';
 import { ConnectionObserver } from './grpc-client';
 import { IpcMainEventChannel } from './ipc-event-channel';
 import { isServiceTurnedOff } from './krtek-service';
+import { LatestRequest } from './latest-request';
 import { findIconPath } from './linux-desktop-entry';
 import { loadTranslations } from './load-translations';
 import {
@@ -110,6 +111,7 @@ class ApplicationMain
   private privateNetworks: PrivateNetworks;
   private userInterface?: UserInterface;
   private tunnelState = new TunnelStateHandler(this);
+  private mullvadRequest = new LatestRequest();
 
   private daemonEventListener?: SubscriptionListener<DaemonEvent>;
   private daemonAppUpgradeEventListener?: SubscriptionListener<DaemonAppUpgradeEvent>;
@@ -262,30 +264,16 @@ class ApplicationMain
     }
   }
 
-  public connectTunnel = async (): Promise<void> => {
-    if (this.tunnelState.allowConnect(this.daemonRpc.isConnected, this.account.isLoggedIn())) {
-      this.tunnelState.expectNextTunnelState('connecting');
-      await this.daemonRpc.connectTunnel();
-    }
-  };
-
-  public reconnectTunnel = async (): Promise<void> => {
-    if (this.tunnelState.allowReconnect(this.daemonRpc.isConnected, this.account.isLoggedIn())) {
-      this.tunnelState.expectNextTunnelState('connecting');
-      await this.daemonRpc.reconnectTunnel();
-    }
-  };
-
-  public disconnectTunnel = async (source: DisconnectSource): Promise<void> => {
-    if (this.tunnelState.allowDisconnect(this.daemonRpc.isConnected)) {
-      this.tunnelState.expectNextTunnelState('disconnecting');
-      await this.daemonRpc.disconnectTunnel(source);
-    }
-  };
+  // For the tray, which has no place for a problem.
+  public connectTunnel = () => this.logFailure(this.requestConnect());
+  public reconnectTunnel = () => this.logFailure(this.requestReconnect());
+  public disconnectTunnel = (source: DisconnectSource) =>
+    this.logFailure(this.requestDisconnect(source));
 
   public isLoggedIn = () => this.account.isLoggedIn();
 
   public disconnectAndQuit = async (source: DisconnectSource) => {
+    this.mullvadRequest.replace();
     if (this.daemonRpc.isConnected) {
       try {
         await this.daemonRpc.disconnectTunnel(source);
@@ -561,9 +549,7 @@ class ApplicationMain
     log.info('Connected to the daemon');
     void this.checkService();
 
-    this.notificationController.closeNotificationsInCategory(
-      SystemNotificationCategory.tunnelState,
-    );
+    this.notificationController.forgetTunnelState();
 
     // subscribe to events
     try {
@@ -742,6 +728,50 @@ class ApplicationMain
     }
   };
 
+  private requestConnect(): Promise<void> {
+    return this.mullvadRequest.send(async () => {
+      this.checkDaemon();
+      if (this.tunnelState.allowConnect(true, this.account.isLoggedIn())) {
+        await this.tunnelState.expectAfter('connecting', () => this.daemonRpc.connectTunnel());
+      }
+    });
+  }
+
+  private requestReconnect(): Promise<void> {
+    return this.mullvadRequest.send(async () => {
+      this.checkDaemon();
+      if (this.tunnelState.allowReconnect(true, this.account.isLoggedIn())) {
+        await this.tunnelState.expectAfter('connecting', () => this.daemonRpc.reconnectTunnel());
+      }
+    });
+  }
+
+  private requestDisconnect(source: DisconnectSource): Promise<void> {
+    return this.mullvadRequest.send(async () => {
+      this.checkDaemon();
+      if (this.tunnelState.allowDisconnect(true)) {
+        await this.tunnelState.expectAfter('disconnecting', () =>
+          this.daemonRpc.disconnectTunnel(source),
+        );
+      }
+    });
+  }
+
+  private checkDaemon() {
+    if (!this.daemonRpc.isConnected) {
+      throw new Error('The daemon is not connected');
+    }
+  }
+
+  private async logFailure(request: Promise<void>): Promise<void> {
+    try {
+      await request;
+    } catch (e) {
+      const error = e as Error;
+      log.error(`Failed to change the tunnel: ${error.message}`);
+    }
+  }
+
   private onDaemonDisconnected = (wasConnected: boolean, error?: Error, planned?: boolean) => {
     if (this.daemonEventListener) {
       this.daemonRpc.unsubscribeDaemonEventListener(this.daemonEventListener);
@@ -753,9 +783,7 @@ class ApplicationMain
     this.daemonEventListener = undefined;
     this.daemonAppUpgradeEventListener = undefined;
 
-    this.notificationController.closeNotificationsInCategory(
-      SystemNotificationCategory.tunnelState,
-    );
+    this.notificationController.forgetTunnelState();
 
     if (this.tunnelState.tunnelState.state !== 'disconnected' && !planned) {
       this.notificationController.notifyDaemonDisconnected(
@@ -932,9 +960,9 @@ class ApplicationMain
       };
     });
 
-    IpcMainEventChannel.tunnel.handleConnect(this.connectTunnel);
-    IpcMainEventChannel.tunnel.handleReconnect(this.reconnectTunnel);
-    IpcMainEventChannel.tunnel.handleDisconnect((source) => this.disconnectTunnel(source));
+    IpcMainEventChannel.tunnel.handleConnect(() => this.requestConnect());
+    IpcMainEventChannel.tunnel.handleReconnect(() => this.requestReconnect());
+    IpcMainEventChannel.tunnel.handleDisconnect((source) => this.requestDisconnect(source));
 
     IpcMainEventChannel.guiSettings.handleSetPreferredLocale((locale: string) => {
       this.settings.gui.preferredLocale = locale;

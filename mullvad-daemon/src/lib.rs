@@ -16,6 +16,7 @@ pub mod device;
 mod dns;
 pub mod exception_logging;
 mod geoip;
+mod keep_trying;
 mod leak_checker;
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 #[cfg_attr(target_os = "linux", expect(dead_code))]
@@ -804,6 +805,7 @@ pub struct Daemon {
     rx: mpsc::UnboundedReceiver<InternalDaemonEvent>,
     tx: DaemonEventSender<InternalDaemonEvent>,
     reconnection_job: Option<AbortHandle>,
+    keep_trying: keep_trying::KeepTrying,
     management_interface: ManagementInterfaceServer,
     migration_complete: migrations::MigrationComplete,
     settings: SettingsPersister,
@@ -1285,6 +1287,7 @@ impl Daemon {
             rx: internal_event_rx,
             tx: internal_event_tx,
             reconnection_job: None,
+            keep_trying: keep_trying::KeepTrying::default(),
             management_interface,
             migration_complete,
             settings,
@@ -1452,10 +1455,16 @@ impl Daemon {
             Owner,
             Broker,
             Home,
+            Network,
+            Try,
         }
         loop {
             let wake = {
                 let home_changed = self.local_network.home_status_notifier();
+                #[cfg(target_os = "linux")]
+                let other_network = Some(self.local_network.other_network_notifier());
+                #[cfg(not(target_os = "linux"))]
+                let other_network: Option<Arc<tokio::sync::Notify>> = None;
                 let (feed, owner, broker) = self.local_network.notifications();
                 tokio::select! {
                     event = self.rx.next() => Wake::Event(event),
@@ -1468,6 +1477,13 @@ impl Daemon {
                             None => std::future::pending().await,
                         }
                     } => Wake::Home,
+                    _ = async {
+                        match other_network {
+                            Some(notifier) => notifier.notified().await,
+                            None => std::future::pending().await,
+                        }
+                    } => Wake::Network,
+                    _ = self.keep_trying.is_due() => Wake::Try,
                 }
             };
             match wake {
@@ -1486,6 +1502,8 @@ impl Daemon {
                 Wake::Home => {
                     self.home_tunnel_status();
                 }
+                Wake::Network => self.keep_trying.start_over(tokio::time::Instant::now()),
+                Wake::Try => self.try_mullvad_again(),
                 Wake::Owner => {
                     let status = self.local_network.owner_changed(
                         &self.settings.local_network_access,
@@ -1526,6 +1544,7 @@ impl Daemon {
             HomeTunnelStatus {
                 revision: 1,
                 state: HomeTunnelState::Inactive,
+                problem: None,
                 network: None,
             }
         }
@@ -1610,6 +1629,7 @@ impl Daemon {
             DeviceMigrationEvent(event) => self.handle_device_migration_event(event),
             LocationEvent(location_data) => self.handle_location_event(location_data),
             SettingsChanged => {
+                self.keep_trying.start_over(tokio::time::Instant::now());
                 self.update_feature_indicators_on_settings_changed();
                 self.update_local_network_status().await;
             }
@@ -1691,6 +1711,11 @@ impl Daemon {
             self.api_handle.availability.resume_background();
         }
 
+        // `keep_trying` tries again every few seconds then, for as long as it lasts.
+        if cfg!(target_os = "linux") {
+            logging::leave_out_repeats(keep_trying::is_unblocked(&tunnel_state));
+        }
+
         log::debug!("New tunnel state: {:?}", tunnel_state);
 
         match tunnel_state {
@@ -1726,6 +1751,13 @@ impl Daemon {
                 }
             }
             _ => {}
+        }
+
+        // Not on the other systems yet. On Android, the cause can be another VPN app that the user has
+        // just turned on, and a try would take the VPN away from it.
+        if cfg!(target_os = "linux") {
+            self.keep_trying
+                .observe(&tunnel_state, tokio::time::Instant::now());
         }
 
         self.tunnel_state = tunnel_state.clone();
@@ -1869,6 +1901,13 @@ impl Daemon {
             }
             _ => (),
         };
+    }
+
+    fn try_mullvad_again(&mut self) {
+        log::info!("Trying again to connect to Mullvad");
+        // Another one is planned if this one fails, too.
+        self.keep_trying.pause_until_failure();
+        self.reconnect_tunnel();
     }
 
     fn schedule_reconnect(&mut self, delay: Duration) {
@@ -2406,6 +2445,7 @@ impl Daemon {
 
     fn on_reconnect(&mut self, tx: oneshot::Sender<bool>) {
         if *self.target_state == TargetState::Secured || self.tunnel_state.is_in_error_state() {
+            self.keep_trying.stop();
             self.connect_tunnel();
             Self::oneshot_send(tx, true, "reconnect issued");
         } else {
@@ -4073,6 +4113,7 @@ impl Daemon {
                 self.dns_target.publish(new_state);
                 self.location_handler.abort_current_request();
             }
+            self.keep_trying.stop();
             self.target_state.set(new_state).await;
 
             match *self.target_state {

@@ -402,10 +402,10 @@ test.describe('WireGuard', () => {
       ['Paused on Burrow', { type: 'paused', reason: { type: 'wifi', wifiName: burrow } }],
       ['Couldn’t connect to the WireGuard tunnel.', { type: 'failed' }],
       [
-        'Tunnel keys are unavailable. Import the configuration again.',
+        'The keys of this tunnel are gone or damaged. Import the configuration again.',
         { type: 'keys-unavailable' },
       ],
-      ['WireGuard tunnel status is unavailable.', { type: 'inactive' }],
+      ['Connecting...', { type: 'inactive' }],
     ];
 
     for (const size of [defaultWindowSize, minWindowSize]) {

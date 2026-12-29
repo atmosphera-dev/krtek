@@ -21,7 +21,8 @@ import { unprotectedText } from '../../private-networks/utils/texts';
 import { useOpenFromShell } from '../../shell/hooks';
 import { useWireGuard } from '../../wireguard';
 import { NoticeAction, useHomeState, useUnblock } from '../hooks';
-import { getNotice, getTrafficNoteLabel, wireGuardName } from '../utils';
+import { useMullvadAction } from '../MullvadActionContext';
+import { getNotice, getTrafficNoteLabel, mullvadName, wireGuardName } from '../utils';
 import { NoticeBox, noticeTextStyles } from './NoticeBox';
 
 // The space is always there, so nothing moves when a notice comes or goes. The heights leave room
@@ -82,6 +83,7 @@ export function NoticeSlot() {
 function Notice() {
   const { known, mullvad, access, unprotected, trafficNote } = useHomeState();
   const { problemText: wireGuardProblem } = useWireGuard();
+  const { problemText: mullvadProblem } = useMullvadAction();
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
   const closeDialog = React.useCallback(() => setIsDialogOpen(false), []);
   const notification = useInAppNotification(closeDialog);
@@ -93,6 +95,7 @@ function Notice() {
     access,
     trafficNote,
     unprotected,
+    mullvadProblem,
     wireGuardProblem,
     hasNotification: notification !== undefined,
   });
@@ -118,9 +121,14 @@ function Notice() {
           {unprotectedText()}
         </NoticeBox>
       );
+    case 'mullvad-problem':
     case 'wireguard-problem':
       return (
-        <NoticeBox icon={blockIcon} title={wireGuardName} titleTestId="title" action={unblock}>
+        <NoticeBox
+          icon={blockIcon}
+          title={notice.type === 'mullvad-problem' ? mullvadName : wireGuardName}
+          titleTestId="title"
+          action={unblock}>
           {notice.text}
         </NoticeBox>
       );

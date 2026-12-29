@@ -12,7 +12,7 @@ use std::{
 };
 
 use super::storage::with_settings_room;
-use krtek_private_paths::{CredentialRef, Credentials, Unavailable, Vault};
+use krtek_private_paths::{CredentialRef, Credentials, KeyError, Unavailable, Vault};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -123,11 +123,15 @@ impl Vault for FileVault {
             .map_err(|error| unavailable("store", &error))
     }
 
-    fn read(&self, reference: CredentialRef) -> Result<Credentials, Unavailable> {
-        let bytes = self
-            .load(reference)
-            .map_err(|error| unavailable("read", &error))?;
-        Credentials::decode(&bytes)
+    fn read(&self, reference: CredentialRef) -> Result<Credentials, KeyError> {
+        let bytes = self.load(reference).map_err(|error| {
+            unavailable("read", &error);
+            match error.kind() {
+                io::ErrorKind::NotFound => KeyError::Missing,
+                _ => KeyError::Unreadable,
+            }
+        })?;
+        Ok(Credentials::decode(&bytes)?)
     }
 
     fn discard(&self, reference: CredentialRef) {
@@ -346,12 +350,18 @@ mod tests {
         let path = vault.file(reference(1, 1));
 
         fs::set_permissions(&path, Permissions::from_mode(0o640)).unwrap();
-        assert_eq!(vault.read(reference(1, 1)).err(), Some(Unavailable));
+        assert_eq!(
+            vault.read(reference(1, 1)).err(),
+            Some(KeyError::Unreadable)
+        );
         fs::set_permissions(&path, Permissions::from_mode(0o600)).unwrap();
         assert!(vault.read(reference(1, 1)).is_ok());
 
         std::os::unix::fs::symlink(&path, vault.file(reference(1, 2))).unwrap();
-        assert_eq!(vault.read(reference(1, 2)).err(), Some(Unavailable));
+        assert_eq!(
+            vault.read(reference(1, 2)).err(),
+            Some(KeyError::Unreadable)
+        );
 
         let elsewhere = dir.0.join("elsewhere");
         fs::create_dir(&elsewhere).unwrap();
@@ -372,7 +382,7 @@ mod tests {
         fs::write(&temporary, b"half a key").unwrap();
 
         assert!(vault.read(reference(1, 1)).is_ok());
-        assert_eq!(vault.read(reference(1, 2)).err(), Some(Unavailable));
+        assert_eq!(vault.read(reference(1, 2)).err(), Some(KeyError::Missing));
         let new = Credentials::new(&[2; 32], None);
         vault.stage(reference(1, 2), &new).unwrap();
         assert_eq!(
@@ -390,7 +400,7 @@ mod tests {
         vault.stage(reference(1, 1), &stored).unwrap();
         for bytes in [vec![], vec![0; 64], vec![0; SIZE_LIMIT + 1]] {
             fs::write(vault.file(reference(1, 1)), bytes).unwrap();
-            assert_eq!(vault.read(reference(1, 1)).err(), Some(Unavailable));
+            assert_eq!(vault.read(reference(1, 1)).err(), Some(KeyError::Damaged));
         }
     }
 
@@ -515,6 +525,6 @@ mod tests {
         vault.clear().unwrap();
         assert!(!vault.root().exists());
         assert!(dir.0.join("settings.json").exists());
-        assert_eq!(vault.read(reference(1, 1)).err(), Some(Unavailable));
+        assert_eq!(vault.read(reference(1, 1)).err(), Some(KeyError::Missing));
     }
 }

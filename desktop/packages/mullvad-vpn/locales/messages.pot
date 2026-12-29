@@ -1521,6 +1521,18 @@ msgctxt "home-view"
 msgid "Location"
 msgstr ""
 
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may not have reconnected."
+msgstr ""
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be on."
+msgstr ""
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be off."
+msgstr ""
+
 #. Status while traffic to private addresses is not blocked, but should be.
 msgctxt "home-view"
 msgid "Not protected"
@@ -4423,6 +4435,14 @@ msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "The app could not finish deleting the WireGuard tunnel."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel are gone or damaged. Import the configuration again."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel can’t be read now. Krtek keeps trying."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"

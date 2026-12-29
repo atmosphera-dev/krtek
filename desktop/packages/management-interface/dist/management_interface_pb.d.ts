@@ -3976,6 +3976,8 @@ export class HomeTunnelStatus extends jspb.Message {
     clearNetwork(): void;
     getNetwork(): HomeConditionNetwork | undefined;
     setNetwork(value?: HomeConditionNetwork): HomeTunnelStatus;
+    getProblem(): HomeTunnelStatus.Problem;
+    setProblem(value: HomeTunnelStatus.Problem): HomeTunnelStatus;
 
     getStateCase(): HomeTunnelStatus.StateCase;
 
@@ -3999,6 +4001,7 @@ export namespace HomeTunnelStatus {
         pausedByCondition?: HomeConditionPause.AsObject,
         waitingForNetwork?: google_protobuf_empty_pb.Empty.AsObject,
         network?: HomeConditionNetwork.AsObject,
+        problem: HomeTunnelStatus.Problem,
     }
 
     export enum Error {
@@ -4006,6 +4009,11 @@ export namespace HomeTunnelStatus {
     CREDENTIALS_UNAVAILABLE = 1,
     CARRIER_FAILED = 2,
     WAITING_FOR_MULLVAD = 3,
+    }
+
+    export enum Problem {
+    NO_PROBLEM = 0,
+    KEYS_UNREADABLE = 1,
     }
 
 

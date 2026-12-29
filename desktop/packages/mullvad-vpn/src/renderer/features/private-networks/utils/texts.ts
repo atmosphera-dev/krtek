@@ -16,6 +16,7 @@ import {
   SplitDnsPath,
   SplitDnsState,
   WifiUnknownReason,
+  WireGuardProblem,
   WireGuardState,
   WireGuardStatus,
   WireGuardTunnel,
@@ -323,8 +324,23 @@ export function wireGuardStatusText(
             'wireguard-tunnel-feature',
             'Waiting. Conditions are not available yet.',
           );
+    case 'connecting':
+      return status.problem === undefined
+        ? stateText(status.state)
+        : wireGuardProblemText(status.problem);
     default:
       return stateText(status?.state);
+  }
+}
+
+/** Why the tunnel doesn't connect yet. */
+function wireGuardProblemText(problem: WireGuardProblem): string {
+  switch (problem) {
+    case 'keys-unreadable':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'The keys of this tunnel can’t be read now. Krtek keeps trying.',
+      );
   }
 }
 
@@ -375,8 +391,6 @@ export function blockedRangesText(ranges: string[], allowedIps: string[]): strin
 // The states that read the same everywhere.
 function stateText(state?: WireGuardState): string {
   switch (state?.type) {
-    case 'connecting':
-      return messages.pgettext('wireguard-tunnel-feature', 'Connecting...');
     case 'waiting-for-mullvad':
       return messages.pgettext('wireguard-tunnel-feature', 'Waiting for Mullvad');
     case 'waiting-for-network':
@@ -389,13 +403,11 @@ function stateText(state?: WireGuardState): string {
     case 'keys-unavailable':
       return messages.pgettext(
         'wireguard-tunnel-feature',
-        'Tunnel keys are unavailable. Import the configuration again.',
+        'The keys of this tunnel are gone or damaged. Import the configuration again.',
       );
+    // The daemon starts it, or has not answered yet and is asked again.
     default:
-      return messages.pgettext(
-        'wireguard-tunnel-feature',
-        'WireGuard tunnel status is unavailable.',
-      );
+      return messages.pgettext('wireguard-tunnel-feature', 'Connecting...');
   }
 }
 
@@ -549,6 +561,7 @@ export function forwardingText(
   }
   switch (status?.forwarding) {
     case undefined:
+    case 'unknown':
       return undefined;
     case 'not-available':
       return messages.pgettext(
@@ -619,7 +632,7 @@ function forwardingOffText(policy: LocalNetworkAccess): string {
 
 /** The body of "Enable local network rules?", in paragraphs. */
 export function enableRulesText(status?: LocalNetworkStatus): string {
-  if (status === undefined || status.forwarding === 'not-available') {
+  if (status?.forwarding === 'not-available') {
     return messages.pgettext(
       'local-network-rules-feature',
       'You can add rules now. Local forwarding is not available in this version yet.',

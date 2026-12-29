@@ -102,6 +102,11 @@ and the engine carries out its settings, directly and through Mullvad. `into_run
 way from a saved tunnel to an engine. It fails if the settings can't be read or don't belong to the
 keys, and then no engine starts.
 
+Keys that are gone or damaged can only be imported again, and the status says so. If the file is there
+and can't be read, it is read again three times within ten seconds, then every five minutes and at
+every change of the settings, the networks or Mullvad. After the first ten seconds the status names
+the problem. No engine runs meanwhile. The ranges are blocked as without a tunnel.
+
 #### The system layer on Linux
 
 The `krtek-native-paths` crate brings the system to one `SystemPlan`: every
@@ -383,6 +388,20 @@ A high-level overview of the tunnel state machine can be seen in the diagram bel
                                                error
 
 [security document]: security.md
+
+#### Trying again after an error
+
+The state machine stays in its error state until it is told to connect. On Linux the daemon does that
+by itself (`keep_trying`) if the firewall, the system's DNS or the start of the tunnel failed: after 5
+seconds, then after pauses that double up to 5 minutes. The pauses begin from the start again after a
+connection, a change of the settings or of the network, or a click. A try is the same `Connect`
+command as a click, so the firewall goes from blocking to connecting in one transaction and nothing
+else is opened. Once the user disconnects there is no next try.
+
+If even blocking failed, traffic goes out directly until a try works. So it tries again after any
+error: first after one second, and never later than five seconds after the last try, for as long as
+it lasts. Such a try starts no tunnel, since the firewall comes first. The log has each line of these
+tries once, and again every ten minutes (`logging::repeats`).
 
 #### State machine inputs
 

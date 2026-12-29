@@ -94,12 +94,20 @@ describe('WireGuard texts', () => {
     const damaged = status({ type: 'keys-unavailable' });
     for (const enabled of [false, true]) {
       expect(wireGuardStatusText({ ...tunnel, enabled }, damaged, 0)).toBe(
-        'Tunnel keys are unavailable. Import the configuration again.',
+        'The keys of this tunnel are gone or damaged. Import the configuration again.',
       );
     }
-    expect(wireGuardStatusText(tunnel, undefined, 0)).toBe(
-      'WireGuard tunnel status is unavailable.',
+    expect(text({ type: 'connecting' })).toBe('Connecting...');
+    // The daemon is asked again.
+    expect(wireGuardStatusText(tunnel, undefined, 0)).toBe('Connecting...');
+  });
+
+  it('should say what keeps the tunnel from connecting', () => {
+    const unreadable = { ...status({ type: 'connecting' }), problem: 'keys-unreadable' as const };
+    expect(wireGuardStatusText(tunnel, unreadable, 0)).toBe(
+      'The keys of this tunnel can’t be read now. Krtek keeps trying.',
     );
+    expect(wireGuardStatusText({ ...tunnel, enabled: false }, unreadable, 0)).toBe('Off');
   });
 
   it('should say why it waits when the daemon knows no networks', () => {
@@ -198,9 +206,10 @@ describe('Local network texts', () => {
   it('should not promise anything that the daemon has not reported', () => {
     const unavailable = 'Local forwarding is not available in this version yet.';
     expect(forwardingText(policy, undefined)).toBeUndefined();
+    expect(forwardingText(policy, status('unknown'))).toBeUndefined();
+    expect(enableRulesText(undefined)).not.toContain(unavailable);
     expect(forwardingText(policy, status('not-available'))).toBe(unavailable);
     expect(enableRulesText(status('not-available'))).toContain(unavailable);
-    expect(enableRulesText(undefined)).toContain(unavailable);
     expect(enableRulesText(status('off'))).toMatch(
       /^Krtek delivers .*\n\nWhile Mullvad is disconnected/,
     );
@@ -220,7 +229,14 @@ describe('Local network texts', () => {
   });
 
   it('should say first that ranges are not protected', () => {
-    for (const forwarding of ['not-available', 'off', 'active', 'paused', 'failed'] as const) {
+    for (const forwarding of [
+      'unknown',
+      'not-available',
+      'off',
+      'active',
+      'paused',
+      'failed',
+    ] as const) {
       const unprotected = { ...status(forwarding), unprotected: 'interrupted' } as const;
       expect(forwardingText(policy, unprotected)).toBe(unprotectedText());
       expect(forwardingText({ ...policy, enabled: false }, unprotected)).toBe(unprotectedText());
