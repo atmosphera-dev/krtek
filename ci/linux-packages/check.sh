@@ -6,12 +6,17 @@ set -euo pipefail
 
 distribution=$1
 package=(/package/*)
+# Only for the scenarios that need them. See run.sh.
+electron_package=(/electron-package/*)
 state=/var/tmp/state
+app_id=io.github.alexindigo.krtek
+tester_config=/home/tester/.config
 mkdir -p "$state"
+
 # AppArmor on the computer around the container may forbid them to read keys and to set `sysctl`, by
 # their paths.
 for tool in wg wg-quick; do
-    cp "$(command -v "$tool")" "/usr/local/bin/$tool-for-tests"
+    if command -v "$tool" > /dev/null; then cp "$(command -v "$tool")" "/usr/local/bin/$tool-for-tests"; fi
 done
 
 function fail {
@@ -53,12 +58,48 @@ function within {
     return 1
 }
 
-function install_krtek {
+# Without the network: some tests have none.
+function install_file {
     case $distribution in
-        debian) dpkg --install "${package[0]}" ;;
-        fedora) rpm --upgrade --replacepkgs --verbose "${package[0]}" ;;
-        arch) pacman --upgrade --noconfirm "${package[0]}" ;;
+        debian) dpkg --install "$1" ;;
+        fedora) rpm --upgrade --replacepkgs --verbose "$1" ;;
+        arch) pacman --upgrade --noconfirm "$1" ;;
     esac
+}
+
+function install_krtek {
+    install_file "${package[0]}"
+}
+
+# From the distribution, what a package needs.
+function install_what_it_needs {
+    local needs
+    case $distribution in
+        debian)
+            needs=$(dpkg-deb --field "$1" Depends)
+            [[ -z $needs ]] || apt-get satisfy --yes --no-install-recommends "$needs"
+            ;;
+        fedora)
+            rpm --query --package --requires "$1" | grep -v '^rpmlib(' | sort --unique \
+                | xargs --delimiter '\n' dnf install --assumeyes --setopt install_weak_deps=False
+            ;;
+        arch)
+            bsdtar -xOf "$1" .PKGINFO | sed -n 's/^depend = //p' \
+                | xargs pacman --sync --noconfirm --needed
+            ;;
+    esac
+}
+
+function install_from_distribution {
+    case $distribution in
+        debian) apt-get install --yes --no-install-recommends "$@" ;;
+        fedora) dnf install --assumeyes --setopt install_weak_deps=False "$@" ;;
+        arch) pacman --sync --noconfirm --needed "$@" ;;
+    esac
+}
+
+function prepare {
+    expect "what the package needs is there" install_what_it_needs "${package[0]}"
 }
 
 function remove_krtek {
@@ -448,6 +489,230 @@ function beside_mullvad_after_reboot {
     snapshot removed
     expect_same "removing Krtek changes nothing" rebooted removed
     expect "Mullvad VPN still blocks the internet" is_offline
+}
+
+# The app, as a user with a session bus and folders of their own.
+function as_tester {
+    install --directory --owner tester --mode 700 /run/tester
+    runuser --user tester -- env --chdir /home/tester HOME=/home/tester XDG_RUNTIME_DIR=/run/tester LC_ALL=C.UTF-8 \
+        QT_FORCE_STDERR_LOGGING=1 "QT_MESSAGE_PATTERN=[%{category}] %{message}" \
+        dbus-run-session -- "$@"
+}
+
+function app_is_running {
+    pgrep --exact krtek-gui
+}
+
+function app_is_gone {
+    ! app_is_running
+}
+
+# From the start to the first picture, without a screen.
+function app_opens {
+    as_tester env QT_QPA_PLATFORM=offscreen timeout 60 "$@" --quit-after-load > "$state/app" 2>&1 \
+        || { cat "$state/app"; return 1; }
+    cat "$state/app"
+    # What Qt says about QML has a category of it, or names a line.
+    ! grep --extended-regexp '\[(qml|js|qt\.qml|qt\.quick)[].]|(file|qrc):[^ ]*:[0-9]+: |[Cc]ould not (find|load)|not installed' "$state/app"
+}
+
+function install_on_bare_system {
+    case $distribution in
+        debian) apt-get install --yes --no-install-recommends "${package[0]}" ;;
+        fedora) dnf install --assumeyes --setopt install_weak_deps=False "${package[0]}" ;;
+        arch) pacman --upgrade --noconfirm "${package[0]}" ;;
+    esac
+}
+
+function package_files {
+    case $distribution in
+        debian) dpkg --listfiles krtek ;;
+        fedora) rpm --query --list krtek ;;
+        arch) pacman --query --list --quiet krtek-bin ;;
+    esac
+}
+
+function has_packages_for_developers {
+    case $distribution in
+        debian) dpkg-query --show --showformat '${Package}\n' | grep -E '^(lib.*|qt6.*)-dev(-tools)?$|^(gcc|g\+\+|cmake)$' ;;
+        fedora) rpm --query --all --queryformat '%{NAME}\n' | grep -E -- '-devel$|^(gcc|gcc-c\+\+|cmake)$' ;;
+        # Arch has headers and libraries in one package.
+        arch) pacman --query --quiet | grep -E '^(gcc|cmake|ninja|base-devel)$' ;;
+    esac
+}
+
+# Of the package, and of what Qt loads by itself for the two kinds of desktops.
+function libraries_are_there {
+    local file plugins missing=0 plugin
+    plugins=$(find /usr/lib /usr/lib64 -path '*/platforms/libqxcb.so' -printf '%h\n' | head -1)
+    [[ -n $plugins ]] || { echo "No plugin for X11"; return 1; }
+    for plugin in "$plugins"/libqxcb.so "$plugins"/libqwayland*.so "$plugins"/../imageformats/libq{svg,webp,jpeg}.so; do
+        [[ -e $plugin ]] || { echo "Missing: $plugin"; missing=1; }
+    done
+    while read -r file; do
+        if ldd "$file" 2> /dev/null | grep 'not found'; then echo "in $file"; missing=1; fi
+    done < <(package_files | grep -E '^/(usr/bin|opt)/'; ls "$plugins"/libq{xcb,wayland*}.so "$plugins"/../imageformats/*.so)
+    return "$missing"
+}
+
+function files_are_in_order {
+    local file wrong=0
+    while read -r file; do
+        [[ $file != /usr/local/* ]] || { echo "In /usr/local: $file"; wrong=1; }
+        [[ $(stat --format %U:%G "$file") == root:root ]] || { echo "Of others: $file"; wrong=1; }
+        [[ -L $file || -z $(find "$file" -maxdepth 0 -perm /022) ]] || { echo "Others can write: $file"; wrong=1; }
+    done < <(package_files | sed 's|/$||' | grep .)
+    return "$wrong"
+}
+
+# Every page of the app in the scenes of a stand-in for the service, by the program that takes its
+# pictures. It has the same code as the app, and finds only what the package has brought to this system.
+function pages_open {
+    mkdir -p /var/tmp/pages/pictures
+    env TMPDIR=/var/tmp/pages QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+        LD_LIBRARY_PATH=/pages "$(cat /pages/repository)/desktop/qt/tests/test-env" \
+        /pages/krtek-pictures /var/tmp/pages/pictures
+}
+
+function bare {
+    [[ $distribution != debian ]] || apt-get update > /dev/null
+    expect "a bare system can install it" install_on_bare_system
+    expect_not "nothing for developers comes with it" has_packages_for_developers
+    expect "all libraries and plugins are there" libraries_are_there
+    expect "the app opens" app_opens krtek-gui
+    expect "the files are where they belong" files_are_in_order
+    [[ $distribution != arch ]] || systemctl enable --now krtek-daemon > /dev/null 2>&1
+    expect "the service runs" within 30 is_running
+    if [[ -e /pages/krtek-pictures ]]; then
+        case $distribution in
+            debian) install_from_distribution libprotobuf-dev protobuf-compiler python3-grpcio python3-protobuf ;;
+            fedora) install_from_distribution protobuf-compiler protobuf-devel python3-grpcio python3-protobuf ;;
+            arch) install_from_distribution protobuf python-grpcio python-protobuf ;;
+        esac > /dev/null 2>&1
+        expect "all pages open" pages_open
+        find /var/tmp/pages/pictures -name '*.png' | wc -l
+    fi
+}
+
+function install_for_electron_app {
+    install_what_it_needs "${electron_package[0]}"
+    case $distribution in
+        # That package names nothing that it needs.
+        debian) install_from_distribution libasound2t64 libgbm1 libgtk-3-0t64 libnss3 libxss1 xvfb ;;
+        fedora) install_from_distribution alsa-lib gtk3 mesa-libgbm nss xorg-x11-server-Xvfb ;;
+        arch) install_from_distribution mesa xorg-server-xvfb ;;
+    esac
+}
+
+function electron_app_has_caches {
+    app_is_running && [[ -d $tester_config/Krtek/GPUCache && -d "$tester_config/Krtek/Local Storage" ]]
+}
+
+function start_electron_app {
+    Xvfb :7 -screen 0 1280x800x24 > /dev/null 2>&1 &
+    sleep 1
+    as_tester env DISPLAY=:7 "/opt/Krtek/$app_id" --no-sandbox --disable-gpu > "$state/electron" 2>&1 &
+    within 60 electron_app_has_caches || { cat "$state/electron" >&2; return 1; }
+    sleep 3
+}
+
+function start_app {
+    as_tester env QT_QPA_PLATFORM=offscreen krtek-gui > "$state/app" 2>&1 &
+    within 20 app_is_running
+    sleep 3
+}
+
+function services_state {
+    systemctl is-enabled krtek-daemon krtek-early-boot-blocking || true
+}
+
+function nothing_of_electron_is_left {
+    ! find /opt/Krtek -mindepth 1 -maxdepth 1 -not -name resources | grep . \
+        && ! find /opt/Krtek/resources -name '*asar*' -o -name '*apparmor*' | grep . \
+        && [[ ! -e /etc/apparmor.d/krtek ]]
+}
+
+# Everything that the user has chosen in the app.
+function chosen_in_app {
+    python3 -c '
+import json, sys
+settings = json.load(open(sys.argv[1]))
+settings.pop("changelogDisplayedForVersion", None)
+print(json.dumps(settings, sort_keys=True))' "$tester_config/Krtek/gui_settings.json"
+}
+
+function caches_are_gone {
+    ! find "$tester_config/Krtek" -mindepth 1 -type d -not -name logs | grep .
+}
+
+function purge_krtek {
+    case $distribution in
+        debian) dpkg --purge krtek ;;
+        *) remove_krtek ;;
+    esac
+}
+
+# What the system itself keeps about packages is not Krtek's.
+function finds_files {
+    find / -xdev \( -path /proc -o -path /sys -o -path /test -o -path /pages -o -path "$state" \
+        -o -path /package -o -path /electron-package -o -path /var/log/journal -o -path /run/tester \) -prune \
+        -o -iname '*krtek*' -print | grep .
+}
+
+function from_electron {
+    local packets link=$tester_config/autostart/$app_id.desktop
+    expect "what the old app needs is there" install_for_electron_app
+    # A system on which that package installs its profile.
+    mkdir -p /etc/apparmor.d/abi
+    touch /etc/apparmor.d/abi/4.0
+    expect "the package with the Electron app can be installed" install_file "${electron_package[0]}"
+    [[ $distribution == arch ]] || expect "it has installed its profile" test -e /etc/apparmor.d/krtek
+    [[ $distribution != arch ]] || systemctl enable --now krtek-daemon > /dev/null 2>&1
+    within 30 is_running
+    start_home
+    connect_home
+    expect "its tunnel connects" within 20 is_connected
+    install --directory --owner tester "$tester_config" "$tester_config/autostart" "$tester_config/Krtek"
+    runuser --user tester -- ln -s "/usr/share/applications/$app_id.desktop" "$link"
+    echo '{"preferredLocale": "de", "autoConnect": true, "enableSystemNotifications": false, "monochromaticIcon": true, "startMinimized": false, "unpinnedWindow": true, "browsedForSplitTunnelingApplications": ["/usr/bin/true"], "changelogDisplayedForVersion": "", "updateDismissedForVersion": "", "animateMap": false}' \
+        | runuser --user tester -- tee "$tester_config/Krtek/gui_settings.json" > /dev/null
+    expect "the Electron app runs" start_electron_app
+    ls "$tester_config/Krtek"
+
+    services_state > "$state/services"
+    cp /etc/krtek/settings.json "$state/settings.json"
+    chosen_in_app > "$state/chosen"
+    packets=$(packets_outside install_krtek)
+    [[ $packets == 0 ]] || fail "nothing gets out during the update, but $packets packets did"
+    pass "nothing gets out during the update"
+    expect "the old app has ended, and no new one was started" app_is_gone
+    expect "nothing of Electron is left" nothing_of_electron_is_left
+    expect "the services are as before" diff "$state/services" <(services_state)
+    expect "the daemon runs" within 30 is_running
+    expect "the settings of the service are the same" cmp /etc/krtek/settings.json "$state/settings.json"
+    expect "the tunnel connects again" within 20 is_connected
+    expect "the settings of the app are the same" diff "$state/chosen" <(chosen_in_app)
+
+    # As the desktop does it when the user logs in.
+    # shellcheck disable=SC2046 # The command can have arguments.
+    expect "the link for the start with the system opens the new app" app_opens $(sed -n 's/^Exec=//p' "$link")
+    expect "the caches of the Electron app are gone" caches_are_gone
+    expect "the app has kept its settings" diff "$state/chosen" <(chosen_in_app)
+
+    expect "the new app runs" start_app
+    expect "can be updated" install_krtek
+    expect "the app has ended, and was not started again" app_is_gone
+    expect "the daemon runs after that" within 30 is_running
+    expect "the app runs again" start_app
+    expect "can be removed" remove_krtek
+    expect "the app has ended with it" app_is_gone
+    expect "nothing is left of the service" leaves_nothing
+    if [[ $distribution != fedora ]]; then
+        expect "the settings of the service stay" test -e /etc/krtek/settings.json
+        expect "the settings of the app stay" diff "$state/chosen" <(chosen_in_app)
+    fi
+    [[ $distribution != debian ]] || expect "can be purged" purge_krtek
+    if [[ $distribution != arch ]]; then expect_not "no file is left" finds_files; fi
 }
 
 "$2"

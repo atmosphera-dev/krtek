@@ -1,6 +1,12 @@
-FROM docker.io/library/archlinux:latest
-RUN pacman --sync --refresh --sysupgrade --noconfirm --needed \
-    alsa-lib curl dbus diffutils gtk3 iproute2 iputils libnotify nftables nss procps-ng python \
-    wireguard-tools
+# A system with nothing that Krtek needs.
+FROM docker.io/library/archlinux:latest AS bare
+# The image leaves out documentation of all packages, which other systems don't.
+RUN sed --in-place '/^NoExtract/d' /etc/pacman.conf
+RUN pacman --sync --refresh --sysupgrade --noconfirm --needed dbus
+RUN useradd --create-home tester
+
+FROM bare
+RUN pacman --sync --noconfirm --needed \
+    curl diffutils iproute2 iputils nftables procps-ng python wireguard-tools
 # Not installed yet: that is a part of the test.
 RUN pacman --sync --noconfirm --downloadonly mullvad-vpn-daemon
