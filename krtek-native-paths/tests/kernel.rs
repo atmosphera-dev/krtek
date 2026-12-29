@@ -259,6 +259,50 @@ fn everything_is_gone_after_clear() {
     });
 }
 
+/// The first test builds had these. An update keeps what is blocked, and so the rules.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn an_update_leaves_no_rule_of_an_earlier_version() {
+    in_namespace(async || {
+        let before = system();
+        let leave_rules = || {
+            for family in ["-4", "-6"] {
+                for (place, rule) in [
+                    "fwmark 0x6b76 lookup main",
+                    "fwmark 0x6b73 lookup 1836018789",
+                    "fwmark 0x6b75 lookup main",
+                    "fwmark 0x6b78 lookup 27512",
+                    "lookup 27506",
+                ]
+                .iter()
+                .enumerate()
+                {
+                    let place = 32760 + place;
+                    sh(&format!("ip {family} rule add {rule} priority {place}"));
+                }
+            }
+        };
+        leave_rules();
+        let (paths, _) = native_paths();
+        paths.apply(plan(1)).await.unwrap();
+        for family in ["-4", "-6"] {
+            assert!(own_rules_are_first(family));
+            let rules = sh(&format!("ip {family} rule"));
+            assert_eq!(rules.matches("lookup 27506").count(), 1, "{rules}");
+            assert!(!rules.contains("0x6b75") && !rules.contains("0x6b76"));
+        }
+        assert!(is_unreachable("192.168.60.20"));
+        assert!(!is_unreachable("192.168.60.20 mark 0x3069"));
+        paths.clear().await.unwrap();
+        assert_eq!(system(), before);
+
+        // It may also be off, or be removed.
+        leave_rules();
+        paths.apply(SystemPlan::off(2)).await.unwrap();
+        assert_eq!(system(), before);
+    });
+}
+
 #[test]
 #[ignore = "needs root in a disposable machine"]
 fn without_private_paths_nothing_is_touched() {
