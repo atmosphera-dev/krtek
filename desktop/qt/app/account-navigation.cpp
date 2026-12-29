@@ -22,7 +22,7 @@ void AccountNavigation::onAccountChanged() {
     const auto before = std::exchange(m_before, login);
     // The next account must not get to see anything of this one.
     if (login.phase != account::LoginPhase::LoggedIn)
-        m_navigation.forget(account::isForgottenWithAccount);
+        m_navigation.forget([](Route route) { return account::isForgottenWithAccount(route); });
     go(account::nextAccountRoute(m_navigation.current().route, login, m_account.timeState(),
                                  before));
 }
