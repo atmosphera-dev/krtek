@@ -462,6 +462,16 @@ public:
 enum class ToolError { Unsupported, Failed };
 Q_ENUM_NS(ToolError)
 
+// What the page of WireGuard consists of right now. The pages of an import are part of it instead of the
+// history, because nothing about an import may outlive it.
+enum class WireGuardStep { Nothing, Unavailable, Choices, Tunnel, Paste, File, Manual, Review };
+Q_ENUM_NS(WireGuardStep)
+
+// The same for split DNS. Editor and Rule are also the two steps that repair settings without a
+// connection.
+enum class SplitDnsStep { Nothing, Unavailable, NeedsConnection, Summary, Editor, Rule };
+Q_ENUM_NS(SplitDnsStep)
+
 // Everything that can go wrong in an editor of the private networks, or with a switch.
 enum class EditorProblem {
     Conflict,

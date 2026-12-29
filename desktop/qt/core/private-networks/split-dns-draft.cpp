@@ -12,13 +12,8 @@
 namespace krtek::networks {
 namespace {
 
-QStringList filled(QStringList texts) {
-    texts.removeAll(QString());
-    return texts;
-}
-
 SplitDnsDraft content(SplitDnsDraft draft) {
-    draft.domains = filled(draft.domains);
+    draft.domains = filledTexts(draft.domains);
     draft.importedResolver = false;
     return draft;
 }
@@ -55,7 +50,7 @@ SplitDns splitDnsOf(const SplitDnsDraft &draft, const QList<LocalRule> &rules,
                       .resolver = normalizeAddress(draft.resolver),
                       .localRuleId = selectedLocalRuleId(draft, rules),
                       .tunnel = tunnel};
-    for (const QString &text : filled(draft.domains))
+    for (const QString &text : filledTexts(draft.domains))
         splitDns.suffixes << normalizeDomain(text).value_or(text);
     if (draft.explicitPath)
         splitDns.path = draft.path;
@@ -209,7 +204,7 @@ MaybeProblem resolverProblem(const SplitDnsDraft &draft, const std::optional<Dns
 MaybeProblem splitDnsProblem(const SplitDnsDraft &draft, const QList<LocalRule> &rules,
                              const std::optional<DnsTunnel> &tunnel) {
     const auto resolver = normalizeAddress(draft.resolver);
-    const QStringList texts = filled(draft.domains);
+    const QStringList texts = filledTexts(draft.domains);
     QSet<QString> domains;
     for (const QString &text : texts) {
         const auto domain = normalizeDomain(text);

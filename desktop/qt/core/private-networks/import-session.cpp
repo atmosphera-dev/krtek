@@ -2,6 +2,7 @@
 #include "private-networks/import-session.h"
 
 #include "private-networks/import-texts.h"
+#include "private-networks/policy-rules.h"
 #include "private-networks/routed-ranges.h"
 
 #include <QPointer>
@@ -10,11 +11,6 @@
 
 namespace krtek::networks {
 namespace {
-
-QStringList filled(QStringList texts) {
-    texts.removeAll(QString());
-    return texts;
-}
 
 std::optional<SplitDns> splitDnsToSave(const ImportState &state, const Policy &policy) {
     if (!state.preview || !state.usesSplitDns || !state.splitDns || !policy.supportsSplitDnsPaths)
@@ -25,7 +21,7 @@ std::optional<SplitDns> splitDnsToSave(const ImportState &state, const Policy &p
 ImportConfirmation confirmationOf(const ImportState &state, const Policy &policy) {
     ImportConfirmation confirmation{.draftId = state.preview->draftId,
                                     .splitDns = splitDnsToSave(state, policy)};
-    if (const auto ranges = filled(state.ranges); ranges != state.preview->routedRanges)
+    if (const auto ranges = filledTexts(state.ranges); ranges != state.preview->routedRanges)
         confirmation.routedRanges = ranges;
     return confirmation;
 }
@@ -33,7 +29,7 @@ ImportConfirmation confirmationOf(const ImportState &state, const Policy &policy
 } // namespace
 
 MaybeProblem importProblem(const ImportState &state, const Policy &policy) {
-    if (const auto problem = rangesProblem(filled(state.ranges), policy))
+    if (const auto problem = rangesProblem(filledTexts(state.ranges), policy))
         return problem;
     return state.usesSplitDns && !splitDnsToSave(state, policy)
                ? MaybeProblem(EditorProblem::SplitDnsIncomplete)

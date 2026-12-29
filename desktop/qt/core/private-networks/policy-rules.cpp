@@ -28,6 +28,11 @@ std::optional<LocalRule> withoutDoubles(std::optional<LocalRule> rule) {
 
 } // namespace
 
+QStringList filledTexts(QStringList texts) {
+    texts.removeAll(QString());
+    return texts;
+}
+
 std::optional<PolicyFault> policyFault(const Policy &policy) {
     if (policy.tunnels.size() > maxTunnels)
         return TooManyTunnels;

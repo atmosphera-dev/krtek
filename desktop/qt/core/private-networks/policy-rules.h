@@ -12,6 +12,9 @@ inline constexpr int maxRuleNameLength = 64;
 inline constexpr int maxRangesPerRule = 32;
 inline constexpr int maxWifiNamesPerRule = 16;
 
+// Without the empty fields, which are only there to be typed in.
+QStringList filledTexts(QStringList texts);
+
 enum class PolicyFault {
     TooManyTunnels,
     TooManyRules,

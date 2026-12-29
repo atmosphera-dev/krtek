@@ -4,7 +4,6 @@ service/daemon-client-account.cpp:createAccount              # for the account p
 service/daemon-client-account.cpp:deleteAccount              # for the account pages
 service/daemon-client-account.cpp:listDevices                # for the account pages
 service/daemon-client-account.cpp:submitVoucher              # for the account pages
-service/daemon-client-networks.cpp:deleteTunnel              # for the pages of the private networks
 service/daemon-client-settings.cpp:abortUpgrade              # only on macOS and Windows
 service/daemon-client-settings.cpp:addSplitTunnelApp         # only on macOS and Windows
 service/daemon-client-settings.cpp:checkVolumes              # only on macOS and Windows
@@ -53,10 +52,7 @@ core/navigation.h:leaveGuard  # for the editors
 core/navigation.h:length  # for the tests
 core/field-rows.cpp:paste  # called by QML
 core/field-rows.cpp:setDescribe  # for the pages of private networks
-core/field-rows.cpp:setTexts  # for the pages of private networks
 core/field-rows.h:canAdd  # called by QML
-core/field-rows.h:setSplit  # for the pages of private networks
-core/field-rows.h:texts  # for the pages of private networks
 core/field-rows.cpp:splitRanges  # for the pages of private networks
 core/private-networks/conditions.cpp:addTypedRange  # for the pages of private networks and tools
 core/private-networks/conditions.cpp:addTypedWifiName  # for the pages of private networks and tools
@@ -75,29 +71,20 @@ core/private-networks/policy-rules.cpp:hasSplitDnsConnection  # for the pages of
 core/private-networks/policy-rules.cpp:policyCondition  # for the pages of private networks and tools
 core/private-networks/prepared-change.cpp:isChanged  # for the pages of private networks and tools
 core/private-networks/prepared-change.cpp:openSplitDnsEdit  # for the pages of private networks and tools
-core/private-networks/prepared-change.cpp:prepareConditions  # for the pages of private networks and tools
 core/private-networks/prepared-change.cpp:prepareExcludedAppsSwitch  # for the pages of private networks and tools
-core/private-networks/prepared-change.cpp:prepareRanges  # for the pages of private networks and tools
-core/private-networks/prepared-change.cpp:prepareRule  # for the pages of private networks and tools
 core/private-networks/prepared-change.cpp:prepareRuleDeletion  # for the pages of private networks and tools
 core/private-networks/prepared-change.cpp:prepareRulesSwitch  # for the pages of private networks and tools
-core/private-networks/prepared-change.cpp:prepareSplitDns  # for the pages of private networks and tools
 core/private-networks/prepared-change.cpp:prepareSplitDnsSwitch  # for the pages of private networks and tools
 core/private-networks/prepared-change.cpp:prepareTunnelDeletion  # for the pages of private networks and tools
-core/private-networks/prepared-change.cpp:rebased  # for the pages of private networks and tools
 core/private-networks/routed-ranges.cpp:defaultRoutes  # for the pages of private networks and tools
-core/private-networks/rule-draft.cpp:newRuleDraft  # for the pages of private networks and tools
-core/private-networks/rule-draft.cpp:ruleDraft  # for the pages of private networks and tools
 core/private-networks/rule-draft.cpp:ruleRangeProblem  # for the pages of private networks and tools
 core/private-networks/rule-draft.cpp:sameRuleDraft  # for the pages of private networks and tools
 core/private-networks/rule-draft.cpp:suggestedRuleRange  # for the pages of private networks and tools
-core/private-networks/rule-draft.cpp:withWifiName  # for the pages of private networks and tools
 core/private-networks/rule-texts.cpp:enableRulesText  # for the pages of private networks and tools
 core/private-networks/rule-texts.cpp:forwardingText  # for the pages of private networks and tools
 core/private-networks/rule-texts.cpp:localGuardText  # for the pages of private networks and tools
 core/private-networks/rule-texts.cpp:ruleLabel  # for the pages of private networks and tools
 core/private-networks/rule-texts.cpp:ruleStateText  # for the pages of private networks and tools
-core/private-networks/rule-texts.cpp:wifiRequestProblem  # for the pages of private networks and tools
 core/private-networks/rule-texts.cpp:wifiRequestText  # for the pages of private networks and tools
 core/private-networks/split-dns-draft.cpp:domainProblem  # for the pages of private networks and tools
 core/private-networks/split-dns-draft.cpp:localRuleNote  # for the pages of private networks and tools
@@ -140,3 +127,4 @@ core/private-networks/import-file.cpp:readImportFile  # for the pages of private
 core/private-networks/manual-tunnel.cpp:manualFieldLabel  # for the pages of private networks and tools
 core/private-networks/manual-tunnel.cpp:manualProgress  # for the pages of private networks and tools
 core/private-networks/manual-tunnel.cpp:readManualTunnel  # for the pages of private networks and tools
+core/row-list.h:setRows  # for the pages of private networks and tools

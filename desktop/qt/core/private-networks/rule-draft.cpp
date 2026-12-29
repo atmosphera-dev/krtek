@@ -16,11 +16,6 @@ std::optional<WifiName> nameOf(const WifiRow &row) {
     return row.exactName ? row.exactName : wifiNameFromText(row.text);
 }
 
-QStringList filled(QStringList texts) {
-    texts.removeAll(QString());
-    return texts;
-}
-
 } // namespace
 
 WifiRow typedWifiRow(const QString &text) {
@@ -48,7 +43,7 @@ RuleDraft ruleDraft(const LocalRule &rule) {
 
 std::optional<LocalRule> ruleFromDraft(const RuleDraft &draft) {
     LocalRule rule{.id = draft.id, .name = draft.name, .enabled = draft.enabled};
-    for (const QString &text : filled(draft.ranges)) {
+    for (const QString &text : filledTexts(draft.ranges)) {
         const RangeResult range = parseLocalCidr(QStringView(text).trimmed());
         const auto *cidr = std::get_if<Cidr>(&range);
         if (!cidr)
@@ -81,7 +76,7 @@ std::optional<QString> suggestedRuleRange(const RuleDraft &draft) {
 
 bool sameRuleDraft(const RuleDraft &a, const RuleDraft &b) {
     return a.id == b.id && a.name == b.name && a.enabled == b.enabled &&
-           filled(a.ranges) == filled(b.ranges) &&
+           filledTexts(a.ranges) == filledTexts(b.ranges) &&
            std::ranges::equal(a.wifiNames, b.wifiNames, [](const WifiRow &a, const WifiRow &b) {
                return a.text == b.text && a.exactName == b.exactName;
            });
