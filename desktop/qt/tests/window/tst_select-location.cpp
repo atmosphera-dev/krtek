@@ -642,6 +642,35 @@ private slots:
         QTRY_VERIFY(!rows(app).contains(u"Japan"_s));
     }
 
+    void asksAgainAfterAFailure() {
+        AppForTests app;
+        open(app);
+        QTRY_VERIFY(rows(app).contains(u"Japan"_s));
+        const auto setOwnership = [&app](relays::Ownership ownership) {
+            waitFor(app.session.mullvadSettings.changeRelays([ownership](RelayChoice newest) {
+                newest.ownership = ownership;
+                return newest;
+            }));
+        };
+        app.service.takeCalls();
+        for (int i = 0; i < 2; ++i)
+            app.service.failNext(u"PartitionRelays"_s, u"INTERNAL"_s);
+        setOwnership(relays::Ownership::MullvadOwned);
+        QTRY_VERIFY(!rows(app).contains(u"Japan"_s));
+        QCOMPARE(app.service.takeCalls().count(u"PartitionRelays"_s), 3);
+
+        // Nobody looks at them on another page. The next visit asks at once.
+        goBack(app, Route::Main);
+        app.service.failNext(u"PartitionRelays"_s, u"INTERNAL"_s);
+        setOwnership(relays::Ownership::Any);
+        waitForCall(app.service, u"PartitionRelays"_s);
+        QTest::qWait(800);
+        QVERIFY(!app.service.takeCalls().contains(u"PartitionRelays"_s));
+        openLocations(app);
+        QTRY_VERIFY(rows(app).contains(u"Japan"_s));
+        QCOMPARE(app.service.takeCalls().count(u"PartitionRelays"_s), 1);
+    }
+
 private:
     static void chooseMultihop(AppForTests &app) {
         change(app, {{u"relay_settings"_s,

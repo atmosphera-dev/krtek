@@ -18,8 +18,24 @@ MatchingServers::MatchingServers(service::DaemonClient &client,
     : QObject(parent), m_client(client), m_service(service) {
     connect(&service, &Service::settingsChanged, this, &MatchingServers::ask);
     connect(&service, &Service::relayListChanged, this, &MatchingServers::askAgain);
-    // What was asked while the service went away has failed.
-    connect(&service, &Service::connected, this, &MatchingServers::ask);
+    connect(&service, &Service::connected, this, &MatchingServers::askWhatHasFailed);
+    for (const auto hop : {Hop::Entry, Hop::Exit}) {
+        auto &retry = m_hops[size_t(hop)].retry;
+        retry.setSingleShot(true);
+        connect(&retry, &QTimer::timeout, this, [this, hop] { askFor(hop); });
+    }
+}
+
+void MatchingServers::neededBy(const QObject *page) {
+    ++m_pages;
+    connect(page, &QObject::destroyed, this, [this] { --m_pages; });
+    askWhatHasFailed();
+}
+
+void MatchingServers::askWhatHasFailed() {
+    for (auto &hop : m_hops)
+        hop.pause = firstPause;
+    ask();
 }
 
 void MatchingServers::ask() {
@@ -39,6 +55,7 @@ void MatchingServers::askFor(Hop hop) {
     if (!question || state.asked == question)
         return;
     state.asked = question;
+    state.retry.stop();
     const auto number = ++state.number;
     m_client.partitionRelays(*question).then(
         this, [this, &state, number](const Result<relays::Partitions, service::CallError> &result) {
@@ -47,12 +64,22 @@ void MatchingServers::askFor(Hop hop) {
             if (!result) {
                 qCWarning(log).noquote()
                     << "Asking for the servers failed:" << result.error().message;
-                state.asked.reset();
+                onFailed(state);
                 return;
             }
+            state.pause = firstPause;
             state.answer = result.value();
             emit changed();
         });
+}
+
+// Without a connection, the next one asks.
+void MatchingServers::onFailed(OfHop &hop) {
+    hop.asked.reset();
+    if (m_pages == 0 || m_service.contact() != Service::Contact::Connected)
+        return;
+    hop.retry.start(hop.pause);
+    hop.pause = std::min(hop.pause * 2, longestPause);
 }
 
 } // namespace krtek::app

@@ -17,6 +17,7 @@ SelectLocationController::SelectLocationController(Session &session, const PageE
     connect(&session.matchingServers, &MatchingServers::changed, this, update);
     connect(&session.catalog, &Catalog::languageChanged, this, update);
     connect(&session.locationChoice, &LocationChoice::hopChanged, this, update);
+    session.matchingServers.neededBy(this);
     this->update();
 }
 
