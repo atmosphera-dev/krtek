@@ -1712,10 +1712,9 @@ impl Daemon {
         }
 
         // `keep_trying` tries again every few seconds then, for as long as it lasts.
-        #[cfg(target_os = "linux")]
-        logging::leave_out_repeats(
-            matches!(&tunnel_state, TunnelState::Error(error) if !error.is_blocking()),
-        );
+        if cfg!(target_os = "linux") {
+            logging::leave_out_repeats(keep_trying::is_unblocked(&tunnel_state));
+        }
 
         log::debug!("New tunnel state: {:?}", tunnel_state);
 

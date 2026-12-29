@@ -94,6 +94,12 @@ impl KeepTrying {
     }
 }
 
+/// Whether the firewall was refused, so that traffic goes out directly. A try that is refused, too,
+/// goes from this state to the same one. In any other the firewall has been set again.
+pub fn is_unblocked(state: &TunnelState) -> bool {
+    matches!(state, TunnelState::Error(error) if !error.is_blocking())
+}
+
 /// `None` for what only the user can change, and for what is tried again elsewhere.
 fn pauses_for(error: &ErrorState) -> Option<Range> {
     if !error.is_blocking() {
@@ -210,6 +216,18 @@ mod tests {
         assert_eq!(pause(&mut trying, &leaking, now), Some(1));
         assert_eq!(pause(&mut trying, &leaking, now), Some(2));
         assert_eq!(pauses(&mut trying, 2), [5, 10]);
+    }
+
+    #[test]
+    fn only_a_refused_firewall_leaves_traffic_unblocked() {
+        assert!(is_unblocked(&unblocked(ErrorStateCause::SetDnsError)));
+        for state in [
+            blocked(ErrorStateCause::SetDnsError),
+            disconnected(),
+            TunnelState::Disconnecting(ActionAfterDisconnect::Block),
+        ] {
+            assert!(!is_unblocked(&state));
+        }
     }
 
     /// Every pause is time in which traffic goes out directly.
