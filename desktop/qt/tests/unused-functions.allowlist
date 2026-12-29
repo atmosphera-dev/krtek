@@ -4,11 +4,7 @@ service/daemon-client-account.cpp:createAccount              # for the account p
 service/daemon-client-account.cpp:deleteAccount              # for the account pages
 service/daemon-client-account.cpp:listDevices                # for the account pages
 service/daemon-client-account.cpp:submitVoucher              # for the account pages
-service/daemon-client-networks.cpp:cancelImport              # for the pages of the private networks
-service/daemon-client-networks.cpp:confirmImport             # for the pages of the private networks
 service/daemon-client-networks.cpp:deleteTunnel              # for the pages of the private networks
-service/daemon-client-networks.cpp:previewImport             # for the pages of the private networks
-service/daemon-client-networks.cpp:previewManualImport       # for the pages of the private networks
 service/daemon-client-settings.cpp:abortUpgrade              # only on macOS and Windows
 service/daemon-client-settings.cpp:addSplitTunnelApp         # only on macOS and Windows
 service/daemon-client-settings.cpp:checkVolumes              # only on macOS and Windows
@@ -90,7 +86,6 @@ core/private-networks/prepared-change.cpp:prepareSplitDnsSwitch  # for the pages
 core/private-networks/prepared-change.cpp:prepareTunnelDeletion  # for the pages of private networks and tools
 core/private-networks/prepared-change.cpp:rebased  # for the pages of private networks and tools
 core/private-networks/routed-ranges.cpp:defaultRoutes  # for the pages of private networks and tools
-core/private-networks/routed-ranges.cpp:initialRanges  # for the pages of private networks and tools
 core/private-networks/rule-draft.cpp:newRuleDraft  # for the pages of private networks and tools
 core/private-networks/rule-draft.cpp:ruleDraft  # for the pages of private networks and tools
 core/private-networks/rule-draft.cpp:ruleRangeProblem  # for the pages of private networks and tools
@@ -108,7 +103,6 @@ core/private-networks/split-dns-draft.cpp:domainProblem  # for the pages of priv
 core/private-networks/split-dns-draft.cpp:localRuleNote  # for the pages of private networks and tools
 core/private-networks/split-dns-draft.cpp:needsPathSelection  # for the pages of private networks and tools
 core/private-networks/split-dns-draft.cpp:resolverProblem  # for the pages of private networks and tools
-core/private-networks/split-dns-draft.cpp:splitDnsForImport  # for the pages of private networks and tools
 core/private-networks/split-dns-draft.cpp:splitDnsPaths  # for the pages of private networks and tools
 core/private-networks/split-dns-draft.cpp:withResolver  # for the pages of private networks and tools
 core/private-networks/split-dns-texts.cpp:domainHelp  # for the pages of private networks and tools
@@ -142,3 +136,7 @@ core/tools/tool-texts.cpp:pingProbeText  # for the pages of private networks and
 core/tools/tool-texts.cpp:routeDetails  # for the pages of private networks and tools
 core/tools/tool-texts.cpp:routeIcon  # for the pages of private networks and tools
 core/tools/tool-texts.cpp:routeTitle  # for the pages of private networks and tools
+core/private-networks/import-file.cpp:readImportFile  # for the pages of private networks and tools
+core/private-networks/manual-tunnel.cpp:manualFieldLabel  # for the pages of private networks and tools
+core/private-networks/manual-tunnel.cpp:manualProgress  # for the pages of private networks and tools
+core/private-networks/manual-tunnel.cpp:readManualTunnel  # for the pages of private networks and tools
