@@ -136,9 +136,9 @@ server, or have no answer. All other names are looked up as without Krtek.
 ## With systemd-resolved
 
 systemd-resolved chooses a DNS server for each name: the one with the closest claim to it,
-such as `Domains=~home.example`. If several have the same claim, it asks them all. Krtek
-claims your domains and nothing else, so your other settings, VPNs and `resolved.conf`
-keep working. Two things follow from the way it chooses.
+such as `Domains=~home.example`. If several have the same claim, it asks them all. While
+Mullvad is off, Krtek claims your domains and nothing else, so your other settings, VPNs and
+`resolved.conf` keep working. Two things follow from the way it chooses.
 
 A server that is asked over port 53 is no problem: Krtek sees each question, and sends those
 for your domains to your server. It can't look into questions to a server with encryption
@@ -181,6 +181,12 @@ such as a browser with its own secure DNS, are not concerned.
   restart of systemd-resolved have no such gap. The same goes for somebody who takes Krtek's
   claim away by hand, with `resolvectl revert krtek-names`. While Krtek's service is dead,
   nobody notices such a change until it is back.
+- **A name without a dot, after a setting was deleted without loading that.** Such a name of
+  yours can go to a DNS server that Krtek can't look into, if `ResolveUnicastSingleLabel=yes` was
+  loaded from the file `/run/systemd/resolved.conf` or the folder `/run/systemd/resolved.conf.d`,
+  and that file or whole folder was deleted before Krtek first looked. Nothing tells what
+  systemd-resolved has loaded then: the time of `/run/systemd` changes with every startup. It
+  ends when systemd-resolved is reloaded or restarted.
 - **A program can ask for one connection by name**, as `resolvectl query -i eth0` does. Then
   systemd-resolved leaves out all claims. If Krtek can't look into the questions to that
   connection's DNS server, it gets the name, also one of your domains.
