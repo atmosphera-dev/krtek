@@ -28,6 +28,16 @@ The scripts run only in a virtual machine or a container. `KRTEK_QT_ALLOW_HOST=1
 The code that Qt generates from the protos is the slow part: one file takes a minute or two and
 up to 2.6 GB. With ccache it is compiled only when the protos change.
 
+## Install and package
+
+`cmake --install <build folder>` installs the program, the desktop file and the icons.
+[docs/linux-packages.md](../../docs/linux-packages.md) tells how to make packages. They are built as Release
+and without ccache.
+
+What the app needs while it runs, but doesn't link, is listed in `dist-assets/linux/qt/`: the QML modules, the
+plugins for pictures and for Wayland, and programs such as `ping`. Add a new one there too, or the app opens here
+and not for users. The workflow `linux-packages.yml` notices that.
+
 ## Parts
 
 | Folder | Library | What it is |
