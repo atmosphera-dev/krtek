@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <QPointer>
+#include <QQuickItem>
+
+namespace krtek::ui {
+
+// Scrolls to what gets the focus, when the user goes through a page with the keyboard.
+class FocusFollower : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    // A Flickable.
+    Q_PROPERTY(QQuickItem *view READ view WRITE setView NOTIFY viewChanged FINAL)
+
+public:
+    using QObject::QObject;
+
+    QQuickItem *view() const { return m_view; }
+    void setView(QQuickItem *view);
+
+    // As little as needed to see all of the item, with some space around it.
+    Q_INVOKABLE void show(QQuickItem *item);
+
+signals:
+    void viewChanged();
+
+private:
+    void watch(QQuickWindow *window);
+    void onFocusChanged();
+
+    QPointer<QQuickItem> m_view;
+    QMetaObject::Connection m_connection;
+};
+
+} // namespace krtek::ui

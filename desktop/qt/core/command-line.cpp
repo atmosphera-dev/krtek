@@ -17,6 +17,7 @@ CommandLine parseCommandLine(const QStringList &arguments) {
     return {
         .help = arguments.contains("--help"_L1) || arguments.contains("-h"_L1),
         .version = arguments.contains("--version"_L1),
+        .ignoreSocketUidCheck = arguments.contains("--ignore-socket-uid-check"_L1),
         .quitAfterLoad = arguments.contains("--quit-after-load"_L1),
     };
 }

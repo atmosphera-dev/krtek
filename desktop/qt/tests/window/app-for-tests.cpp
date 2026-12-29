@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "app-for-tests.h"
+
+#include "app-info.h"
+#include "fonts.h"
+
+#include <QTemporaryDir>
+
+#include <algorithm>
+
+using namespace Qt::StringLiterals;
+using namespace krtek;
+
+namespace {
+
+constexpr int patience = 20'000;
+QStringList announcements;
+
+void listen(QAccessibleEvent *event) {
+    if (event->type() == QAccessible::Announcement)
+        announcements << static_cast<QAccessibleAnnouncementEvent *>(event)->message();
+}
+
+app::SessionOptions sessionOptions(const FakeService &service, const AppForTests::Options &options,
+                                   QList<QUrl> &openedLinks) {
+    return {.client = optionsFor(service),
+            .serviceCommand = options.serviceCommand,
+            .openLink = [&openedLinks](const QUrl &url) { openedLinks << url; },
+            .clock = options.clock,
+            .resetDelay = options.resetDelay,
+            .isDevelopment = false};
+}
+
+void collect(QAccessibleInterface *from, QList<QAccessibleInterface *> &found) {
+    for (int i = 0; i < from->childCount(); ++i) {
+        auto *child = from->child(i);
+        if (!child || child->state().invisible)
+            continue;
+        found << child;
+        collect(child, found);
+    }
+}
+
+void collectItems(QQuickItem *from, QList<QQuickItem *> &found) {
+    for (auto *child : from->childItems()) {
+        if (child->isVisible()) {
+            found << child;
+            collectItems(child, found);
+        }
+    }
+}
+
+} // namespace
+
+AppForTests::AppForTests(const QString &scene) : AppForTests(Options{.scene = scene}) {}
+
+// Not the settings of whoever starts a test or takes pictures without test-env.
+FoldersForTests::FoldersForTests() {
+    static const QTemporaryDir folder;
+    if (!folder.isValid())
+        qFatal("There is no place for the settings of a test");
+    for (const char *name :
+         {"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"})
+        qputenv(name, QFile::encodeName(folder.filePath(QString::fromLatin1(name))));
+}
+
+// Everything that has to be there before the session starts.
+AppForTests::Prepared::Prepared(const Options &options, FakeService &service,
+                                Preferences &preferences) {
+    ui::installFonts();
+    QAccessible::setActive(true);
+    if (options.startService)
+        service.start(options.scene);
+    // Tests in the same program have the same file.
+    preferences.change([&](auto &values) {
+        values = {};
+        if (options.changesSeen)
+            values.changelogDisplayedForVersion = versions::shownVersion(productVersion());
+        if (options.preferences)
+            options.preferences(values);
+    });
+}
+
+AppForTests::AppForTests(const Options &options)
+    : prepared(options, service, preferences),
+      session(catalog, preferences, sessionOptions(service, options, openedLinks)),
+      mainWindow(session), window(*mainWindow.window()) {
+    QAccessible::installUpdateHandler(listen);
+    announcements.clear();
+    mainWindow.setReducedMotion(true);
+    window.show();
+    window.requestActivate();
+    if (!QTest::qWaitForWindowActive(&window, patience))
+        qFatal("The window does not open");
+    if (options.startService &&
+        !QTest::qWaitFor([this] { return route() == Route::Main && items(u"Page"_s).size() == 1; },
+                         patience))
+        qFatal("The app does not connect");
+}
+
+AppForTests::~AppForTests() {
+    QAccessible::installUpdateHandler(nullptr);
+}
+
+void AppForTests::release(const QString &call) {
+    waitForCall(service, call);
+    service.release(call);
+}
+
+QString AppForTests::waitForRequest(const QString &call) {
+    QJsonValue request = QJsonValue::Undefined;
+    if (!QTest::qWaitFor([&] { return !(request = service.takeRequest(call)).isUndefined(); },
+                         patience))
+        qFatal("The service never got %ls", qUtf16Printable(call));
+    return request.toString();
+}
+
+void AppForTests::showScene(const QString &name) {
+    const auto last = service.showScene(name);
+    const auto hasArrived = [this, last] {
+        const auto &local = session.service.networks().local;
+        return local && local->revision >= last;
+    };
+    if (!QTest::qWaitFor(hasArrived, patience))
+        qFatal("The scene %ls does not arrive", qUtf16Printable(name));
+    // Mullvad's answer about the time is on its way.
+    if (session.account.isLoggedIn())
+        waitFor(session.client.getExpiry(session.service.device().accountNumber));
+    QTest::qWait(0);
+    // Layouts are done before the next frame.
+    window.grabWindow();
+}
+
+void AppForTests::resize(const QSize &size) {
+    window.resize(size);
+    if (!QTest::qWaitFor([&] { return window.contentItem()->size() == QSizeF(size); }, patience))
+        qFatal("The window does not get its size");
+    // Layouts are done before the next frame.
+    window.grabWindow();
+}
+
+QList<QAccessibleInterface *> AppForTests::everything() {
+    window.grabWindow();
+    QList<QAccessibleInterface *> found;
+    collect(QAccessible::queryAccessibleInterface(&window), found);
+    return found;
+}
+
+QAccessibleInterface *AppForTests::find(const QString &name, QAccessible::Role role) {
+    for (auto *control : everything()) {
+        // A group can have the name of what is in it.
+        if (control->text(QAccessible::Name) == name &&
+            (role == QAccessible::NoRole ? control->role() != QAccessible::Grouping
+                                         : control->role() == role))
+            return control;
+    }
+    return nullptr;
+}
+
+QQuickItem *AppForTests::control(const QString &name, QAccessible::Role role) {
+    if (auto *found = find(name, role))
+        return qobject_cast<QQuickItem *>(found->object());
+    QStringList names;
+    for (auto *control : everything())
+        names << control->text(QAccessible::Name);
+    qFatal("Nothing is called \"%ls\". There is: %ls", qUtf16Printable(name),
+           qUtf16Printable(names.join(u" | ")));
+}
+
+bool AppForTests::has(const QString &name, QAccessible::Role role) {
+    return find(name, role) != nullptr;
+}
+
+bool AppForTests::isEnabled(const QString &name) {
+    return control(name)->isEnabled();
+}
+
+QString AppForTests::description(const QString &name) {
+    auto *interface = QAccessible::queryAccessibleInterface(control(name));
+    return interface->text(QAccessible::Description);
+}
+
+QQuickItem *AppForTests::item(const QString &objectName) {
+    if (auto *found = window.findChild<QQuickItem *>(objectName))
+        return found;
+    qFatal("There is no item %ls", qUtf16Printable(objectName));
+}
+
+QList<QQuickItem *> AppForTests::items(const QString &type) {
+    QList<QQuickItem *> found;
+    collectItems(window.contentItem(), found);
+    found.removeIf([&](const QQuickItem *item) {
+        // Types that build on it have it as a super class.
+        for (const auto *meta = item->metaObject(); meta; meta = meta->superClass()) {
+            const auto name = QString::fromLatin1(meta->className());
+            if (name == type || name.startsWith(type + "_QML"_L1))
+                return false;
+        }
+        return true;
+    });
+    return found;
+}
+
+void AppForTests::click(const QString &name, QAccessible::Role role) {
+    click(control(name, role));
+}
+
+void AppForTests::click(QQuickItem *item) {
+    const QPointF middle(item->width() / 2, item->height() / 2);
+    QTest::mouseClick(&window, Qt::LeftButton, {}, item->mapToScene(middle).toPoint());
+}
+
+void AppForTests::press(Qt::Key key, Qt::KeyboardModifiers modifiers) {
+    QTest::keyClick(&window, key, modifiers);
+}
+
+QString AppForTests::focusName() const {
+    auto *item = window.activeFocusItem();
+    auto *interface = item ? QAccessible::queryAccessibleInterface(item) : nullptr;
+    return interface ? interface->text(QAccessible::Name) : QString();
+}
+
+QStringList AppForTests::takeAnnouncements() {
+    return std::exchange(announcements, {});
+}

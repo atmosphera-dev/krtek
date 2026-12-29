@@ -1,2 +1,54 @@
 # Functions that the program doesn't use yet, each with the reason: <file>:<function>  # <reason>
-service/status-message.cpp:decodeStatusMessage  # for the client of the service, which comes next
+service/daemon-client-account.cpp:clearAccountHistory        # for the account pages
+service/daemon-client-account.cpp:createAccount              # for the account pages
+service/daemon-client-account.cpp:deleteAccount              # for the account pages
+service/daemon-client-account.cpp:listDevices                # for the account pages
+service/daemon-client-account.cpp:submitVoucher              # for the account pages
+service/daemon-client-settings.cpp:abortUpgrade              # only on macOS and Windows
+service/daemon-client-settings.cpp:addSplitTunnelApp         # only on macOS and Windows
+service/daemon-client-settings.cpp:checkVolumes              # only on macOS and Windows
+service/daemon-client-settings.cpp:getUpgradeCacheFolder     # only on macOS and Windows
+service/daemon-client-settings.cpp:needsFullDiskPermissions  # only on macOS and Windows
+service/daemon-client-settings.cpp:prepareRestart            # only on macOS and Windows
+service/daemon-client-settings.cpp:removeSplitTunnelApp      # only on macOS and Windows
+service/daemon-client-settings.cpp:setSplitTunnel            # only on macOS and Windows
+service/daemon-client-settings.cpp:startUpgrade              # only on macOS and Windows
+service/daemon-client-settings.cpp:addAccessMethod           # for the pages about API access
+service/daemon-client-settings.cpp:removeAccessMethod        # for the pages about API access
+service/daemon-client-settings.cpp:testAccessMethod          # for the pages about API access
+service/daemon-client-settings.cpp:testProxy                 # for the pages about API access
+service/daemon-client-settings.cpp:updateAccessMethod        # for the pages about API access
+service/daemon-client-settings.cpp:useAccessMethod           # for the pages about API access
+service/service-state.h:currentAccessMethod                  # for the pages about API access
+service/service-state.h:shadowsocksCiphers                   # for the pages about API access
+service/daemon-client-settings.cpp:applyJsonSettings         # for the settings pages
+service/daemon-client-settings.cpp:clearRelayOverrides       # for the settings pages
+service/daemon-client-settings.cpp:setAutoConnect            # for the settings pages
+service/daemon-client-settings.cpp:setDaita                  # for the settings pages
+service/daemon-client-settings.cpp:setDnsOptions             # for the settings pages
+service/daemon-client-settings.cpp:setEnableIpv6             # for the settings pages
+service/daemon-client-settings.cpp:setObfuscation            # for the settings pages
+service/daemon-client-settings.cpp:setQuantumResistant       # for the settings pages
+service/daemon-client-settings.cpp:setRelayChoice            # for the settings pages
+service/daemon-client-settings.cpp:setShowBetaReleases       # for the settings pages
+service/daemon-client-settings.cpp:clearMigrations           # nothing shows them yet, as in the old app
+service/service-state.h:migrations                           # nothing shows them yet, as in the old app
+service/daemon-client-settings.cpp:createCustomList          # for the page with the servers
+service/daemon-client-settings.cpp:deleteCustomList          # for the page with the servers
+service/daemon-client-settings.cpp:partitionRelays           # for the page with the servers
+service/daemon-client-settings.cpp:setEnableRecents          # for the page with the servers
+service/daemon-client-settings.cpp:updateCustomList          # for the page with the servers
+service/service-state.h:accountHistory                       # for the account pages
+service/service-state.h:lossWasPlanned                       # for the notifications of the desktop
+core/catalog-language.cpp:languages  # for the page with the languages
+core/catalog.h:language  # for the page with the languages
+core/navigation-guard.cpp:discard  # for the editors
+core/navigation-guard.cpp:keepEditing  # for the editors
+core/navigation.cpp:pop  # for the editors
+core/navigation.cpp:rememberSection  # for the pages with sections that open
+core/navigation.h:length  # for the tests
+core/field-rows.cpp:paste  # called by QML
+core/field-rows.h:canAdd  # called by QML
+core/private-networks/policy-rules.cpp:policyCondition  # used in a header
+core/private-networks/prepared-change.cpp:isChanged  # used in a header
+core/private-networks/rule-draft.cpp:sameRuleDraft  # used in a header

@@ -33,6 +33,12 @@ private slots:
         QTEST(commandLine.quitAfterLoad, "quitAfterLoad");
     }
 
+    void trustsAnySocketOnlyWhenAsked() {
+        QVERIFY(!krtek::parseCommandLine({}).ignoreSocketUidCheck);
+        QVERIFY(krtek::parseCommandLine({u"--show-changes"_s, u"--ignore-socket-uid-check"_s})
+                    .ignoreSocketUidCheck);
+    }
+
     void helpIsThatOfTheOldApp() {
         QCOMPARE(krtek::helpText(), u"Krtek\n"
                                     "Graphical interface for managing the Krtek daemon\n"

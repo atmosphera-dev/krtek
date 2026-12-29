@@ -17,7 +17,9 @@ if(CCACHE AND NOT DEFINED CMAKE_CXX_COMPILER_LAUNCHER)
 endif()
 
 set(KRTEK_SANITIZE "" CACHE STRING "Sanitizers to build with: address (with UBSan) or empty")
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Quick Protobuf ProtobufWellKnownTypes Grpc)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core DBus Gui Quick Svg Protobuf
+    ProtobufWellKnownTypes Grpc)
+find_package(ZXing REQUIRED)
 qt_standard_project_setup(REQUIRES 6.8)
 
 # How our own code is compiled. The code that Qt generates from the protos doesn't link this.
@@ -36,6 +38,21 @@ function(krtek_add_executable name)
     qt_add_executable(${name} ${ARGN})
     set_target_properties(${name} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
     target_link_libraries(${name} PRIVATE krtek-options)
+endfunction()
+
+# CMake runs moc again when a file has changed that it already knew, but not for a new file. So this
+# removes the mark of the last run when the list of files is another one.
+function(krtek_run_moc_for_new_files target)
+    get_target_property(sources ${target} SOURCES)
+    set(list "${CMAKE_CURRENT_BINARY_DIR}/${target}-sources.txt")
+    set(before "")
+    if(EXISTS "${list}")
+        file(READ "${list}" before)
+    endif()
+    if(NOT before STREQUAL "${sources}")
+        file(WRITE "${list}" "${sources}")
+        file(REMOVE "${CMAKE_CURRENT_BINARY_DIR}/${target}_autogen/timestamp")
+    endif()
 endfunction()
 
 get_filename_component(KRTEK_REPOSITORY "${PROJECT_SOURCE_DIR}/../.." ABSOLUTE)

@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "page-kinds.h"
+
+#include "active-features-controller.h"
+#include "connection-details-controller.h"
+#include "launch-controller.h"
+#include "main-controller.h"
+#include "placeholder-controller.h"
+
+using namespace Qt::StringLiterals;
+
+namespace krtek::app {
+namespace {
+
+template <typename Controller> PageKind page(const QString &file) {
+    return {file, [](Session &session, const PageEntry &) {
+                return std::make_unique<Controller>(session);
+            }};
+}
+
+// For pages that are about something, for example a rule: the controller also gets the entry.
+template <typename Controller> PageKind pageAbout(const QString &file) {
+    return {file, [](Session &session, const PageEntry &entry) {
+                return std::make_unique<Controller>(session, entry);
+            }};
+}
+
+} // namespace
+
+PageKind pageKind(Route route) {
+    switch (route) {
+    case Route::Launch:
+        return page<LaunchController>(u"LaunchPage.qml"_s);
+    case Route::Main:
+        return page<MainController>(u"MainPage.qml"_s);
+    case Route::ActiveFeatures:
+        return page<ActiveFeaturesController>(u"ActiveFeaturesPage.qml"_s);
+    case Route::ConnectionDetails:
+        return page<ConnectionDetailsController>(u"ConnectionDetailsPage.qml"_s);
+    default:
+        // Not made yet. The last one of them takes the placeholder away.
+        return pageAbout<PlaceholderController>(u"PlaceholderPage.qml"_s);
+    }
+}
+
+} // namespace krtek::app

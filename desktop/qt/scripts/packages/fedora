@@ -6,8 +6,13 @@ ccache
 clang-tools-extra
 cppcheck
 python3
+python3-grpcio
+python3-protobuf
 dbus-daemon
 findutils
 qt6-qtbase-devel
 qt6-qtdeclarative-devel
 qt6-qtgrpc-devel
+qt6-qtimageformats
+qt6-qtsvg-devel
+zxing-cpp-devel

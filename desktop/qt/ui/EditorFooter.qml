@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtQuick.Layouts
+
+// The end of a page that changes something. An error is above the buttons, which stay where they are.
+ColumnLayout {
+    id: root
+
+    property string errorText: ""
+    required property string cancelText
+    required property string saveText
+    property bool canSave: true
+    // Saving takes something away for good.
+    property bool destructive: false
+
+    signal cancelRequested
+    signal saveRequested
+
+    Layout.fillWidth: true
+    spacing: 0
+
+    Rectangle {
+        Layout.fillWidth: true
+        Layout.bottomMargin: 12
+        implicitHeight: 1
+        color: Theme.edge
+    }
+
+    Note {
+        Layout.bottomMargin: 8
+        visible: text !== ""
+        text: root.errorText
+        color: Theme.nosePink
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: text
+    }
+
+    ButtonPair {
+        Layout.bottomMargin: 12
+
+        ActionButton {
+            kind: ActionButton.Cancel
+            text: root.cancelText
+            onClicked: root.cancelRequested()
+        }
+
+        ActionButton {
+            kind: root.destructive ? ActionButton.Destructive : ActionButton.Main
+            text: root.saveText
+            enabled: root.canSave
+            onClicked: root.saveRequested()
+        }
+    }
+}

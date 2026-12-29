@@ -16,7 +16,7 @@ mkdir -m 700 "$XDG_RUNTIME_DIR"
 export DBUS_SYSTEM_BUS_ADDRESS=unix:path=$work/no-system-bus
 export QT_FORCE_STDERR_LOGGING=1 QT_MESSAGE_PATTERN='[%{category}] %{message}'
 export LC_ALL=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
-unset DISPLAY WAYLAND_DISPLAY
+unset DISPLAY WAYLAND_DISPLAY LANGUAGE
 
 status=0
 dbus-run-session --config-file="$here/session-bus.conf" -- "$@" 2>&1 | tee "$work/output" || status=$?

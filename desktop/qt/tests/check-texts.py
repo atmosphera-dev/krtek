@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Every text of the program is in messages.pot, with its context, or in new-texts.txt.
+
+C++ makes a text with translatable(context, id) or translatablePlural(context, one, many), QML with
+Tr.now.text, Tr.now.plural or Tr.now.styled. Context and text have to be written out there.
+new-texts.txt has one text per line, with a tab between context, text and plural.
+"""
+import re
+import sys
+from pathlib import Path
+
+PROGRAM = ("core", "service", "ui", "app")
+# Call, and how many of its arguments make the text.
+CPP = {r"\btranslatable": 2, r"\btranslatablePlural": 3}
+QML = {r"\bTr\s*\.\s*now\s*\.\s*(?:text|styled)": 2, r"\bTr\s*\.\s*now\s*\.\s*plural": 3}
+# The functions themselves.
+DEFINITIONS = {"core/catalog-message.h"}
+# Names are the same in every language.
+NOT_TRANSLATED = {"Krtek", "Mullvad", "WireGuard", "XXXX-XXXX-XXXX-XXXX"}
+
+STRING = re.compile(r'"((?:\\.|[^"\\\n])*)"')
+# QML has both kinds of quotes. In C++ the other one is for single letters.
+QML_STRING = re.compile(r'''(?:"((?:\\.|[^"\\\n])*)"|'((?:\\.|[^'\\\n])*)')''')
+COMMENT = r"//[^\n]*|/\*.*?\*/"
+SHOWN = re.compile(r"\b(?:text|title|subtitle|label|placeholder\w*|name|description)\s*:")
+TRANSLATED = re.compile(r"\bTr\s*\.\s*now\s*\.\s*\w+\s*\((?:\s*[,+]?\s*" + QML_STRING.pattern + ")*")
+COMPARED = re.compile(r"[=!]==?\s*$")
+COMPARES = re.compile(r"\s*[=!]==?")
+# At the end of a line or at the start of the next one: the value isn't complete yet.
+GOES_ON = tuple("?:+&|=<>(,.")
+ESCAPES = {"n": "\n", "t": "\t", "r": "\r"}
+
+
+def unescaped(text):
+    return re.sub(r"\\(.)", lambda match: ESCAPES.get(match.group(1), match.group(1)), text)
+
+
+def read_po(source):
+    """The texts as (context, id, plural or None)."""
+    texts, entry, keyword = set(), {}, None
+
+    def finish():
+        if entry.get("msgid"):
+            texts.add((entry.get("msgctxt", ""), entry["msgid"], entry.get("msgid_plural")))
+        entry.clear()
+
+    for line in map(str.strip, source.splitlines()):
+        match = re.fullmatch(r'(?:(msg\w+(?:\[\d\])?)\s+)?"(.*)"', line)
+        if not match:
+            continue
+        if match.group(1):
+            keyword = match.group(1)
+            if keyword in ("msgctxt", "msgid") and any(key.startswith("msgstr") for key in entry):
+                finish()
+            entry[keyword] = ""
+        entry[keyword] += unescaped(match.group(2))
+    finish()
+    return texts
+
+
+def blank(match):
+    return re.sub(r"[^\n]", " ", match.group())
+
+
+def content(match):
+    """What is between the quotes, of either kind."""
+    return unescaped(next(group for group in match.groups() if group is not None))
+
+
+def without_comments(source, string):
+    def blank_comment(match):
+        return match.group() if match.group().startswith(('"', "'")) else blank(match)
+    return re.sub(f"{string.pattern}|{COMMENT}", blank_comment, source, flags=re.DOTALL)
+
+
+def written_out(source, position, count, string, joint):
+    """The first `count` arguments, or None when one of them isn't a plain text."""
+    arguments = []
+    for number in range(count):
+        parts = []
+        while match := re.compile(r"\s*" + (joint if parts else "") + string.pattern).match(source, position):
+            parts.append(content(match))
+            position = match.end()
+        end = re.compile(r"\s*,").match(source, position)
+        if not parts or (not end and number < count - 1):
+            return None
+        if not end and not re.compile(r"\s*\)").match(source, position):
+            return None
+        arguments.append("".join(parts))
+        position = end.end() if end else position
+    return arguments
+
+
+def used_texts(source, is_qml):
+    """Yields the line and the text, or None for one that is not written out."""
+    string = QML_STRING if is_qml else STRING
+    code = without_comments(source, string)
+    for call, count in (QML if is_qml else CPP).items():
+        for match in re.finditer(call + r"\s*\(", code):
+            arguments = written_out(code, match.end(), count, string, r"\+\s*" if is_qml else "")
+            yield (code.count("\n", 0, match.start()) + 1,
+                   arguments and (*arguments, *[None] * (3 - count)))
+
+
+def end_of_value(code, position):
+    """Where the value of a property ends: with its line, unless something is still open there."""
+    depth, last = 0, ":"
+    while position < len(code):
+        letter = code[position]
+        if text := QML_STRING.match(code, position):
+            position, last = text.end(), letter
+            continue
+        if letter in "([{":
+            depth += 1
+        elif letter in ")]}":
+            depth -= 1
+        ends = letter in ";," or (letter == "\n" and last not in GOES_ON
+                                  and not code[position:].lstrip().startswith(GOES_ON))
+        if depth < 0 or (depth == 0 and ends):
+            break
+        last = last if letter.isspace() else letter
+        position += 1
+    return position
+
+
+def untranslated(source):
+    """Texts in QML that are shown as they are."""
+    code = TRANSLATED.sub(blank, without_comments(source, QML_STRING))
+    found = {}
+    for shown_value in SHOWN.finditer(code):
+        end = end_of_value(code, shown_value.end())
+        for match in QML_STRING.finditer(code, shown_value.end(), end):
+            text = content(match)
+            is_compared = (COMPARED.search(code, 0, match.start())
+                           or COMPARES.match(code, match.end()))
+            if re.search(r"[A-Za-z]{2}", text) and text not in NOT_TRANSLATED and not is_compared:
+                found[match.start()] = text
+    for position, text in sorted(found.items()):
+        yield code.count("\n", 0, position) + 1, text
+
+
+def read_new_texts(path):
+    texts = set()
+    for line in path.read_text().splitlines():
+        if line and not line.startswith("#"):
+            fields = [unescaped(field) for field in line.split("\t")]
+            texts.add((*fields, *[None] * (3 - len(fields))))
+    return texts
+
+
+def shown(text):
+    return " | ".join(part.replace("\n", "\\n") for part in text if part is not None)
+
+
+def check(root, known, new):
+    used, problems = set(), []
+    for path in sorted(path for folder in PROGRAM for path in (root / folder).rglob("*")
+                       if path.suffix in (".cpp", ".h", ".qml")):
+        name = str(path.relative_to(root))
+        if name in DEFINITIONS:
+            continue
+        source = path.read_text()
+        for line, text in used_texts(source, path.suffix == ".qml"):
+            if text is None:
+                problems.append(f"{name}:{line}: context and text have to be written out")
+                continue
+            used.add(text)
+            if text not in known and text not in new:
+                problems.append(f"{name}:{line}: not in messages.pot: {shown(text)}")
+        if path.suffix == ".qml":
+            problems += [f"{name}:{line}: use Tr for this text: {text}"
+                         for line, text in untranslated(source)]
+    problems += [f"new-texts.txt: is in messages.pot: {shown(text)}" for text in new & known]
+    problems += [f"new-texts.txt: is not used: {shown(text)}" for text in new - used]
+    return problems
+
+
+def self_test():
+    known = read_po('msgid ""\nmsgstr "Header: x\\n"\n\n#. note\nmsgctxt "home"\nmsgid "Con"\n'
+                    '"nected"\nmsgstr ""\nmsgid "Two\\n\\"lines\\""\nmsgstr ""\n\nmsgid "%d day"\n'
+                    'msgid_plural "%d days"\nmsgstr[0] ""\nmsgstr[1] ""\n')
+    assert known == {("home", "Connected", None), ("", 'Two\n"lines"', None),
+                     ("", "%d day", "%d days")}, known
+
+    def texts(source, is_qml=False):
+        return [text for _, text in used_texts(source, is_qml)]
+
+    assert texts('translatable("home", "Con"\n    "nected"); translatable("",\n"b // c")') == [
+        ("home", "Connected", None), ("", "b // c", None)]
+    assert texts('// translatable("a", "b")\ntranslatablePlural("", "%d day", "%d days")') == [
+        ("", "%d day", "%d days")]
+    assert texts("translatable(context, id)") == [None]
+    assert texts('translatable("a", first ? "b" : "c")') == [None]
+    assert texts('text: Tr.now.text("home", "Con" + "nected", { x: 1 })', True) == [
+        ("home", "Connected", None)]
+    assert texts('text: Tr.now.styled("a", "b") + Tr.now.plural("", "c", "d", 2)', True) == [
+        ("a", "b", None), ("", "c", "d")]
+    assert texts('Tr.now.text("a", on ? "b" : "c")', True) == [None]
+    assert texts("text: Tr.now.text('', 'Can' + \"cel\")", True) == [("", "Cancel", None)]
+
+    def shown_as_they_are(source):
+        return [text for _, text in untranslated(source)]
+
+    assert shown_as_they_are(
+        'title: "Krtek"; text: "Hello"; name: "x"; // text: "No"\nstate: "on"') == ["Hello"]
+    assert shown_as_they_are("text: 'Hello'") == ["Hello"]
+    assert shown_as_they_are('text: ("Hello")\nstate: "on"') == ["Hello"]
+    assert shown_as_they_are('text: on ? "Hello" : Tr.now.text("a", "b" + "cd")') == ["Hello"]
+    assert shown_as_they_are('text: on\n    ? "Hello"\n    : "Bye"\nstate: "on"') == ["Hello", "Bye"]
+    assert shown_as_they_are('text: { return "Hello" }') == ["Hello"]
+    assert not shown_as_they_are('text: state === "on" ? page.text : ""\nstate: "off"')
+    assert not shown_as_they_are('text: ("on" === state) ? page.text : ""')
+    assert shown_as_they_are('text: "on" != state ? "Hello" : ""') == ["Hello"]
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "--self-test":
+        self_test()
+    else:
+        directory = Path(sys.argv[1])
+        pot = directory / "../packages/mullvad-vpn/locales/messages.pot"
+        found = check(directory, read_po(pot.read_text()),
+                      read_new_texts(directory / "tests/new-texts.txt"))
+        print("\n".join(found))
+        sys.exit(1 if found else 0)

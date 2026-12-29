@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+
+// An option in an `OptionStack`.
+BaseRow {
+    id: root
+
+    property bool selected: false
+    property string subtitle: ""
+
+    level: 1
+    leftPadding: 33
+    rightPadding: 17
+    implicitHeight: Math.max(Theme.rowHeight, implicitContentHeight + 10)
+    description: subtitle
+    RovingStop.selected: selected
+    Accessible.role: Accessible.ListItem
+    Accessible.selectable: true
+    Accessible.selected: selected
+
+    contentItem: OptionLabel {
+        text: root.text
+        subtitle: root.subtitle
+        selected: root.selected
+        opacity: root.enabled ? 1 : 0.4
+    }
+}

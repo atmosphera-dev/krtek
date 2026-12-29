@@ -40,11 +40,75 @@ up to 2.6 GB. With ccache it is compiled only when the protos change.
 QML only shows state and forwards what the user does. Files are found by folder, so a new one needs
 no change in CMake.
 
+## Controls
+
+`Krtek.Ui` has the theme and all controls. A control shows the value it is given and asks for another one
+with a signal. It knows neither the page nor the app. The sizes and colors are those of the Electron app.
+
+The gallery shows them in all their states:
+
+```sh
+build-dev/tests/krtek-gallery --list
+build-dev/tests/krtek-gallery --page Rows
+build-dev/tests/krtek-gallery --page Fields --size 820x900 --language pl --save fields.png
+```
+
+A page is a file `tests/ui/gallery/<Name>Page.qml`.
+
+## Adding a page
+
+`Session` in `app/` owns everything behind the window: the client, the state of the service, settings,
+navigation, and the parts that act on them (`Connection`, `WireGuard`, `Account` ...). A page is four things:
+
+1. **What it shows**, in `core/`: a struct with a property for everything on the page, and a function that
+   makes it from the state and the `Catalog`. All decisions and texts are here. See `core/home/main-page.h`.
+2. **A controller** in `app/`, `MainController`: gets the `Session`, calls that function when something has
+   changed and emits `changed()`. It has one `Q_INVOKABLE` for each thing the user can do, which it hands on.
+   A list is a `RowsOf<Row>` of `core/row-list.h`: its rows stay the same while others come and go, and a
+   delegate gets the properties of `Row`. A page with Cancel and Save is an `EditorController`, which asks
+   before changes are lost.
+3. **The file** in `app/`, `MainPage.qml`: a `PageFrame` with `required property MainController controller`.
+   It binds to `controller.state` and calls the controller. It asks nothing else, and nobody reaches into it.
+4. **A line in `pageKind()`** in `app/page-kinds.cpp`, which connects the route with both.
+
+Routes are in `core/navigation-rules.h`. A page opens with `session.navigation.push(Route::Main)`. The window
+slides it in, gives the focus to its title and brings the user back to where they had scrolled. Until a page
+exists, its route shows `PlaceholderPage.qml`.
+
+Tests: the function in `tests/core/`, and the page in `tests/window/` with `AppForTests`. That opens the
+real window on a scene of the fake service and finds controls by their accessible names:
+
+```cpp
+AppForTests app(u"tunnel-saved"_s);
+app.click(u"WireGuard"_s, QAccessible::CheckBox);
+QTRY_COMPARE(app.description(u"WireGuard"_s), u"Connected"_s);
+```
+
+Classes behind a page can be tested without a window, with `SessionForTests`.
+
+Pictures: a line in `tests/pictures/main.cpp`. This takes all of them, in both sizes, or those that start with
+a name:
+
+```sh
+build-dev/tests/krtek-pictures <folder> --only main
+```
+
+## Texts
+
+The texts and translations are those of `desktop/packages/mullvad-vpn/locales`. C++ writes
+`catalog.text(translatable("home-view", "Connected"))`, QML `Tr.now.text("home-view", "Connected")`,
+each with the context and the text of `messages.pot`. `check-texts.py` fails for any other text. New
+wording goes into `tests/new-texts.txt` until it is approved.
+
 ## Tests
 
 `tests/<part>/tst_<name>.cpp` (Qt Test) or `.qml` (Qt Quick Test, in `ui/`) becomes the test
 `<part>-<name>`. `tests/test-env` gives each a home, a runtime folder and a session bus of its own, and
 lets it fail for any warning from QML.
+
+`tests/fake-service` stands in for the service, with named scenes. See its README.
+`tests/real-service/check-real-service.sh` tries the client on the installed service, in a virtual
+machine that is only for tests.
 
 `check-qml-is-ui-only.py` finds logic in QML. `check-unused-functions.py` finds functions of `core/`
 and `service/` that the program doesn't use. Exceptions are in `unused-functions.allowlist`, each with

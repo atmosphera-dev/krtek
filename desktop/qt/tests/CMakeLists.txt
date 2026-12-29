@@ -1,12 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Every file tests/<library>/tst_<name> is a test, named <library>-<name>.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Test QuickTest)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Network Test QuickTest)
 find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+
+# Ends a test that hangs. It says nothing about how fast a test has to be.
+set(longest_test 180)
+if(KRTEK_SANITIZE)
+    set(longest_test 600)
+endif()
 
 # Each test has a home, a runtime folder and a session bus of its own, and draws in memory.
 function(krtek_add_test name)
     add_test(NAME ${name} COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/test-env" ${ARGN})
-    set_tests_properties(${name} PROPERTIES TIMEOUT 60
+    set_tests_properties(${name} PROPERTIES TIMEOUT ${longest_test}
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endfunction()
 
@@ -21,9 +27,34 @@ function(krtek_add_cpp_tests folder)
     endforeach()
 endfunction()
 
+# What tests of several parts use.
+add_library(krtek-test-support STATIC support/fake-service.cpp support/fake-service.h)
+target_include_directories(krtek-test-support INTERFACE support)
+target_compile_definitions(krtek-test-support
+    PRIVATE "FAKE_SERVICE=\"${CMAKE_CURRENT_SOURCE_DIR}/fake-service/fake-service\"")
+target_link_libraries(krtek-test-support PUBLIC Qt6::Network PRIVATE krtek-options)
+
 krtek_add_cpp_tests(core krtek-core)
-krtek_add_cpp_tests(service krtek-service krtek-rpc)
-krtek_add_cpp_tests(window krtek-app krtek-appplugin)
+# Names of domains that the tests of the service and of Android read too.
+target_compile_definitions(core-split-dns
+    PRIVATE "SPLIT_DNS_NAMES=\"${KRTEK_REPOSITORY}/test/fixtures/split_dns_names.json\"")
+krtek_add_cpp_tests(service krtek-service krtek-rpc krtek-test-support)
+# Messages that the tests of the service and of Android read too.
+target_compile_definitions(service-network-conversions
+    PRIVATE "SHARED_TESTDATA=\"${KRTEK_REPOSITORY}/mullvad-management-interface/testdata\"")
+krtek_add_cpp_tests(ui krtek-ui krtek-uiplugin)
+add_library(krtek-window-test-support STATIC window/app-for-tests.cpp window/app-for-tests.h
+    window/session-for-tests.cpp window/session-for-tests.h)
+target_include_directories(krtek-window-test-support INTERFACE window)
+target_link_libraries(krtek-window-test-support PUBLIC krtek-test-support krtek-app Qt6::Test
+    PRIVATE krtek-options)
+krtek_add_cpp_tests(window krtek-window-test-support krtek-app krtek-appplugin)
+# Draws the QR code that it reads.
+target_link_libraries(window-wireguard-pages PRIVATE ZXing::ZXing)
+
+# Needs the installed service, so it is built here and run by hand.
+krtek_add_executable(check-real-service real-service/check-real-service.cpp)
+target_link_libraries(check-real-service PRIVATE Qt6::Test krtek-service)
 
 krtek_add_executable(krtek-ui-tests ui/main.cpp)
 target_link_libraries(krtek-ui-tests PRIVATE Qt6::QuickTest krtek-ui krtek-uiplugin)
@@ -34,16 +65,28 @@ foreach(file IN LISTS files)
     krtek_add_test(${name} $<TARGET_FILE:krtek-ui-tests> -input "${file}")
 endforeach()
 
+# For the eye: the controls in all their states. See DEVELOPMENT.md.
+krtek_add_executable(krtek-gallery ui/gallery/main.cpp)
+target_link_libraries(krtek-gallery PRIVATE krtek-ui krtek-uiplugin)
+target_compile_definitions(krtek-gallery PRIVATE
+    KRTEK_GALLERY="${CMAKE_CURRENT_SOURCE_DIR}/ui/gallery")
+krtek_add_test(gallery "${CMAKE_CURRENT_SOURCE_DIR}/check-gallery" $<TARGET_FILE:krtek-gallery>)
+
+# The pages of the app, each in a scene of the fake service. See DEVELOPMENT.md.
+krtek_add_executable(krtek-pictures pictures/main.cpp)
+target_link_libraries(krtek-pictures PRIVATE krtek-window-test-support krtek-app krtek-appplugin)
+
 krtek_add_test(program "${CMAKE_CURRENT_SOURCE_DIR}/check-program" $<TARGET_FILE:krtek-gui>
-    "${KRTEK_REPOSITORY}/dist-assets/desktop-product-version.txt")
+    "${KRTEK_VERSION}")
 
 # Checks of the sources, and of the checks themselves.
 krtek_add_test(sources-product-version
     "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-product-version.cmake")
-foreach(check IN ITEMS qml-is-ui-only unused-functions)
+foreach(check IN ITEMS qml-is-ui-only texts unused-functions)
     set(command "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/check-${check}.py")
     krtek_add_test(sources-${check} ${command} "${PROJECT_SOURCE_DIR}")
     krtek_add_test(sources-${check}-self-test ${command} --self-test)
 endforeach()
+krtek_add_test(fake-service-self-test "${CMAKE_CURRENT_SOURCE_DIR}/fake-service/self-test")
 krtek_add_test(test-env-self-test "${CMAKE_CURRENT_SOURCE_DIR}/check-test-env"
     $<TARGET_FILE:krtek-ui-tests>)

@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtQuick.Templates as T
+
+// The card of a menu, with its shadow. Under its item, or above it.
+T.Popup {
+    id: root
+
+    property real gap: 8
+    readonly property bool above: place.above
+    readonly property real room: place.room
+
+    // Has to come before it opens, once its content is there.
+    function findPlace() {
+        place.measure(parent, implicitHeight, gap);
+    }
+
+    y: place.above ? -height - gap : (parent ? parent.height : 0) + gap
+    height: Math.min(implicitHeight, place.room)
+    implicitWidth: implicitContentWidth + leftPadding + rightPadding
+    implicitHeight: implicitContentHeight + topPadding + bottomPadding
+    margins: 0
+
+    enter: Transition {
+        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.menuMotion }
+    }
+
+    background: Rectangle {
+        radius: Theme.radius
+        color: Theme.menuPanel
+        border.color: Theme.menuEdge
+
+        SoftShadow {
+            z: -1
+            anchors.fill: parent
+            anchors.margins: -blur
+            anchors.topMargin: root.above ? -blur - 8 : -blur + 8
+            anchors.bottomMargin: root.above ? -blur + 8 : -blur - 8
+        }
+    }
+
+    readonly property MenuPlace place: MenuPlace {}
+}

@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Directs a running fake service: control <socket> <command> [name=value...]. See README.md."""
+import json
+import socket
+import sys
+
+
+def read_value(text):
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text
+
+
+def main():
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
+    path, command, *arguments = sys.argv[1:]
+    question = {"do": command.replace("-", "_")}
+    for argument in arguments:
+        name, _, value = argument.partition("=")
+        question[name] = read_value(value)
+    with socket.socket(socket.AF_UNIX) as connection:
+        connection.connect(path + ".control")
+        connection.sendall(json.dumps(question).encode() + b"\n")
+        answer = json.loads(connection.makefile().readline())
+    if not answer["ok"]:
+        sys.exit(answer["error"])
+    if answer["value"] is not None:
+        print(json.dumps(answer["value"], indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Stands in for Krtek's service in tests. See README.md."""
+import argparse
+import asyncio
+import base64
+import contextlib
+import json
+import os
+import signal
+import sys
+
+import grpc
+
+import clock
+import scenes
+from messages import calls, message_class, new, to_json, update
+from service import Refusal, Service, new_queue
+
+LONGEST_LINE = 64 * 1024 * 1024
+STREAMS = {"EventsListen": "listeners", "AppUpgradeEventsListen": "upgrade_listeners"}
+
+
+class Faults:
+    """What the next calls run into, by the name of the call."""
+
+    def __init__(self):
+        self.next = {}
+        self.released = {}
+        self.running = asyncio.Event()
+        self.running.set()
+
+    def plan(self, call, times, **fault):
+        self.next.setdefault(call, []).extend([fault] * times)
+
+    async def meet(self, call):
+        """Waits or raises as planned. Gives the planned answer, if there is one."""
+        await self.running.wait()
+        planned = self.next.get(call)
+        if not planned:
+            return None
+        fault = planned.pop(0)
+        if "seconds" in fault:
+            await asyncio.sleep(fault["seconds"])
+        if "hold" in fault:
+            await self.released.setdefault(call, asyncio.Event()).wait()
+        # Frozen in the meantime.
+        await self.running.wait()
+        if "code" in fault:
+            raise Refusal(grpc.StatusCode[fault["code"]], fault["message"], fault["details"])
+        return fault.get("answer")
+
+    def release(self, call):
+        self.released.pop(call, asyncio.Event()).set()
+
+
+class Front:
+    """Takes the calls of the clients and of the tests."""
+
+    def __init__(self, service):
+        self.service = service
+        self.faults = Faults()
+        self.record = []
+
+    async def refuse(self, context, refusal):
+        metadata = (("grpc-status-details-bin", refusal.details),) if refusal.details else ()
+        await context.abort(refusal.code, refusal.message, metadata)
+
+    def answer_with(self, name, answer_class):
+        async def answer(request, context):
+            self.record.append({"call": name, "request": to_json(request)})
+            try:
+                planned = await self.faults.meet(name)
+                if planned is not None:
+                    return planned
+                method = getattr(self.service, name, None)
+                if method is None or name in self.service.unknown_calls:
+                    raise Refusal(grpc.StatusCode.UNIMPLEMENTED, f"{name} is unknown")
+                return method(request) or answer_class()
+            except Refusal as refusal:
+                return await self.refuse(context, refusal)
+        return answer
+
+    def stream_of(self, name):
+        async def stream(request, context):
+            self.record.append({"call": name, "request": to_json(request)})
+            listeners = getattr(self.service, STREAMS[name])
+            queue = new_queue(listeners)
+            try:
+                await self.faults.meet(name)
+                while (message := await queue.get()) is not None:
+                    await self.faults.running.wait()
+                    yield message
+            except Refusal as refusal:
+                await self.refuse(context, refusal)
+            finally:
+                listeners.discard(queue)
+        return stream
+
+    def handlers(self):
+        services = {}
+        for service, name, request, answer in calls():
+            make = grpc.unary_stream_rpc_method_handler if name in STREAMS \
+                else grpc.unary_unary_rpc_method_handler
+            behavior = self.stream_of(name) if name in STREAMS else self.answer_with(name, answer)
+            services.setdefault(service, {})[name] = make(
+                behavior, request_deserializer=request.FromString,
+                response_serializer=answer.SerializeToString)
+        return [grpc.method_handlers_generic_handler(*each) for each in services.items()]
+
+    # What a test can ask for. The name of the method is the word after "do".
+
+    def do_scenes(self):
+        return scenes.names()
+
+    def do_scene(self, name):
+        self.service.show(name)
+        self.service.publish(self.service.everything())
+        # The number of the last event, for a client that waits for all of it.
+        return self.service.revision
+
+    def do_fail(self, call, code, message="", details="", times=1):
+        self.faults.plan(call, times, code=code, message=message,
+                         details=base64.b64decode(details))
+
+    def do_answer(self, call, type, value, times=1):  # pylint: disable=redefined-builtin
+        self.faults.plan(call, times, answer=new(type, value))
+
+    def do_capture(self, call, seconds=None):
+        # Asked only once, because a call can change something.
+        given = next(answer for _, name, _, answer in calls() if name == call)()
+        given.MergeFrom(getattr(self.service, call)(None) or type(given)())
+        wait = {"hold": True} if seconds is None else {"seconds": seconds}
+        self.faults.plan(call, 1, answer=given, **wait)
+
+    def do_delay(self, call, seconds, times=1):
+        self.faults.plan(call, times, seconds=seconds)
+
+    def do_hold(self, call, times=1):
+        self.faults.plan(call, times, hold=True)
+
+    def do_release(self, call):
+        self.faults.release(call)
+
+    def do_freeze(self):
+        self.faults.running.clear()
+
+    def do_thaw(self):
+        self.faults.running.set()
+
+    def do_end_streams(self):
+        for queue in self.service.listeners | self.service.upgrade_listeners:
+            queue.put_nowait(None)
+
+    def do_kill(self):
+        os.kill(os.getpid(), signal.SIGKILL)
+
+    def do_calls(self):
+        record, self.record = self.record, []
+        return record
+
+    def do_event(self, value):
+        self.service.send(new("DaemonEvent", value))
+
+    def do_upgrade_event(self, value):
+        for queue in self.service.upgrade_listeners:
+            queue.put_nowait(new("AppUpgradeEvent", value))
+
+    def do_change_settings(self, value):
+        update(self.service.settings, value)
+        self.service.publish([{"settings": self.service.settings}])
+
+    def do_set(self, name, value):
+        if not hasattr(self.service, name):
+            raise KeyError(name)
+        setattr(self.service, name, value)
+
+    def do_policy(self):
+        return base64.b64encode(self.service.policy.SerializeToString()).decode()
+
+    def do_store_policy(self, value):
+        policy = message_class("LocalNetworkAccess").FromString(base64.b64decode(value))
+        self.service.policy.CopyFrom(policy)
+        self.service.publish([{"settings": self.service.settings}])
+
+    def do_expire_draft(self):
+        self.service.draft = None
+
+    async def control(self, reader, writer):
+        """One line of JSON for each question and for each answer."""
+        while line := await reader.readline():
+            try:
+                question = json.loads(line)
+                answer = {"ok": True, "value": getattr(
+                    self, "do_" + question.pop("do"))(**question)}
+            except Exception as error:  # pylint: disable=broad-except
+                answer = {"ok": False, "error": f"{type(error).__name__}: {error}"}
+            writer.write(json.dumps(answer).encode() + b"\n")
+            await writer.drain()
+        writer.close()
+
+
+async def wait_for_parent():
+    """Until standard input is closed, which also happens when the program that started this dies."""
+    await asyncio.get_running_loop().run_in_executor(None, sys.stdin.buffer.read)
+
+
+async def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("socket", help="where to listen. Tests are heard at <socket>.control")
+    parser.add_argument("--scene", default="logged-in", choices=scenes.names())
+    parser.add_argument("--version", help="what to report as the version of the service")
+    parser.add_argument("--now", type=clock.parse,
+                        help="the time at which its clock stands still: 2026-12-28T12:00:00Z")
+    parser.add_argument("--with-parent", action="store_true",
+                        help="end when standard input is closed")
+    arguments = parser.parse_args()
+
+    clock.stop_at(arguments.now)
+    service = Service(arguments.version)
+    service.show(arguments.scene)
+    front = Front(service)
+    sockets = (arguments.socket, arguments.socket + ".control")
+    for path in sockets:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(path)
+
+    server = grpc.aio.server()
+    server.add_generic_rpc_handlers(front.handlers())
+    server.add_insecure_port(f"unix:{sockets[0]}")
+    await server.start()
+    await asyncio.start_unix_server(front.control, sockets[1], limit=LONGEST_LINE)
+    print("ready", flush=True)
+
+    stopped = asyncio.Event()
+    for number in (signal.SIGTERM, signal.SIGINT):
+        asyncio.get_running_loop().add_signal_handler(number, stopped.set)
+    ends = [asyncio.create_task(stopped.wait())]
+    if arguments.with_parent:
+        ends.append(asyncio.create_task(wait_for_parent()))
+    await asyncio.wait(ends, return_when=asyncio.FIRST_COMPLETED)
+    for path in sockets:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(path)
+    # Without waiting for clients that are still connected.
+    os._exit(0)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

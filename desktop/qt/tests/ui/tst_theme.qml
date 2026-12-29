@@ -4,14 +4,76 @@ import QtTest
 import Krtek.Ui
 
 TestCase {
+    id: test
+
     name: "Theme"
 
-    function test_backgroundIsBlackAndOpaque() {
-        verify(Qt.colorEqual(Theme.background, "black"));
+    Component {
+        id: lines
+
+        UiText {}
+    }
+
+    function cleanup() {
+        Theme.windowSize = Qt.size(Theme.windowWidth, Theme.windowHeight);
+        Theme.reducedMotion = false;
     }
 
     function test_smallestWindowIsNotLargerThanTheFirst() {
         verify(Theme.smallestWindowWidth <= Theme.windowWidth);
         verify(Theme.smallestWindowHeight <= Theme.windowHeight);
+    }
+
+    function test_aSmallWindowHasSmallerSlots_data() {
+        return [
+            { size: Qt.size(800, 640), compact: false },
+            { size: Qt.size(720, 560), compact: false },
+            { size: Qt.size(719, 640), compact: true },
+            { size: Qt.size(800, 559), compact: true }
+        ];
+    }
+
+    function test_aSmallWindowHasSmallerSlots(data) {
+        Theme.windowSize = data.size;
+        compare(Theme.compact, data.compact);
+        compare(Theme.titleBarHeight, data.compact ? 52 : 64);
+        compare(Theme.noticeHeight, data.compact ? 164 : 172);
+    }
+
+    function test_nothingMovesWithReducedMotion() {
+        compare(Theme.pageMotion, 450);
+        Theme.reducedMotion = true;
+        compare([Theme.quick, Theme.menuMotion, Theme.dialogMotion, Theme.pageMotion], [0, 0, 0, 0]);
+    }
+
+    function test_aTextIsAsHighAsItsLines_data() {
+        return [Theme.pageTitle, Theme.title, Theme.text, Theme.noticeText, Theme.accountNumber]
+            .map(look => ({ tag: look.size, look: look }));
+    }
+
+    function test_aTextIsAsHighAsItsLines(data) {
+        const text = createTemporaryObject(lines, test, { look: data.look, text: "One" });
+        compare(text.implicitHeight, data.look.lineHeight);
+        text.text = "One\nTwo\nThree";
+        compare(text.implicitHeight, 3 * data.look.lineHeight);
+    }
+
+    // The baselines that Chromium has for the same fonts, sizes and lines.
+    function test_theLettersStandWhereABrowserPutsThem_data() {
+        return [
+            { tag: "status", baseline: 35 },
+            { tag: "wordmark", baseline: 25 },
+            { tag: "pageTitle", baseline: 23 },
+            { tag: "heading", baseline: 18 },
+            { tag: "title", baseline: 16 },
+            { tag: "text", baseline: 15 },
+            { tag: "small", baseline: 12 },
+            { tag: "noticeText", baseline: 13 }
+        ];
+    }
+
+    function test_theLettersStandWhereABrowserPutsThem(data) {
+        const text = createTemporaryObject(lines, test, { look: Theme[data.tag], text: "Hx" });
+        fuzzyCompare(text.baselineOffset, data.baseline, 0.02);
     }
 }
