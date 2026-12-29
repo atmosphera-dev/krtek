@@ -3,6 +3,8 @@
 // lwo-settings.spec.ts.
 #include "page-steps.h"
 
+#include <QJsonArray>
+
 using namespace Qt::StringLiterals;
 using namespace krtek;
 using namespace krtek::settings;
@@ -140,6 +142,65 @@ private slots:
         goBack(app, Route::AntiCensorship);
         // The other ports and the method are as they were.
         QCOMPARE(stored(app), Obfuscation());
+    }
+
+    void choosesAPortOnlyWithTheRow_data() { choosesPorts_data(); }
+
+    void choosesAPortOnlyWithTheRow() {
+        QFETCH(QString, button);
+        QFETCH(Route, route);
+        AppForTests app;
+        openMethods(app);
+        openRow(app, button, route);
+        const auto port = [&] {
+            return route == Route::Lwo ? stored(app).lwoPort : stored(app).wireGuardPort;
+        };
+        const auto elsewhere = [&] {
+            app.items(u"InfoButton"_s).first()->forceActiveFocus(Qt::TabFocusReason);
+        };
+        const auto fill = [&](const QString &text) {
+            customField(app)->forceActiveFocus(Qt::TabFocusReason);
+            for (int i = 0; i < 5; ++i)
+                app.press(Qt::Key_Backspace);
+            app.type(text);
+        };
+        const auto text = [&] { return customField(app)->property("text").toString(); };
+        const auto isInvalid = [&] { return customField(app)->property("invalid").toBool(); };
+
+        fill(u"4001"_s);
+        app.click(customField(app));
+        QVERIFY(isChosen(app, u"Automatic"_s));
+        // The last valid number comes back, also after one that is too small and after none.
+        elsewhere();
+        QCOMPARE(text(), u"4001"_s);
+        for (const auto &wrong : {u"123"_s, u""_s}) {
+            fill(wrong);
+            QVERIFY(isInvalid());
+            elsewhere();
+            QCOMPARE(text(), u"4001"_s);
+            QVERIFY(!isInvalid());
+        }
+        QVERIFY(!app.service.takeCalls().contains(u"SetObfuscationSettings"_s));
+
+        auto *row = app.control(u"Custom"_s, QAccessible::ListItem);
+        QTest::mouseClick(&app.window, Qt::LeftButton, {},
+                          row->mapToScene(QPointF(60, row->height() / 2)).toPoint());
+        QTRY_COMPARE(port(), 4001u);
+        QTRY_VERIFY(isChosen(app, u"Custom"_s));
+    }
+
+    void checksAgainWhenTheRangesChange() {
+        AppForTests app;
+        openMethods(app);
+        openRow(app, u"WireGuard port settings"_s, Route::WireguardPort);
+        app.click(u"Custom"_s, QAccessible::ListItem);
+        app.type(u"4001"_s);
+        QVERIFY(!customField(app)->property("invalid").toBool());
+        const QJsonObject range{{u"first"_s, 51820}, {u"last"_s, 51820}};
+        const QJsonObject ports{{u"port_ranges"_s, QJsonArray{range}}};
+        const QJsonObject list{{u"endpoint_data"_s, ports}};
+        app.service.control(u"event"_s, {{u"value"_s, QJsonObject{{u"relay_list"_s, list}}}});
+        QTRY_VERIFY(customField(app)->property("invalid").toBool());
     }
 
     void takesAnyPortForShadowsocks() {
