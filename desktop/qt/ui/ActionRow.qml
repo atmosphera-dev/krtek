@@ -43,17 +43,23 @@ BaseRow {
             subtitleColor: root.subtitleColor
         }
 
-        LineText {
+        // Takes all of the space that is left, so that the title starts where it does in other rows.
+        Item {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            Layout.maximumWidth: 190
-            Layout.alignment: Qt.AlignRight
+            Layout.fillHeight: true
             Layout.rightMargin: root.opensPage || root.opensBrowser ? 0 : 8
             visible: root.hasValue
-            text: root.value
-            color: root.valueColor
-            horizontalAlignment: Text.AlignRight
-            Accessible.ignored: true
+
+            LineText {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, parent.width, 190)
+                text: root.value
+                color: root.valueColor
+                horizontalAlignment: Text.AlignRight
+                Accessible.ignored: true
+            }
         }
 
         // The drawing starts a third into the icon. A long title can use that space.

@@ -56,6 +56,15 @@ ControlCase {
         compare(clicked.count, 4);
     }
 
+    function test_twoButtonsAreAlikeWhenOneHasMoreLines() {
+        const buttons = parts(make(pair), "ActionButton");
+        buttons[1].text = "Yes";
+        tryVerify(() => buttons[0].height === 44 && buttons[1].height === 44);
+        buttons[1].text = "An answer that is so long that it takes more than one line";
+        tryVerify(() => buttons[1].height > 44);
+        compare([buttons[0].width, buttons[0].height], [buttons[1].width, buttons[1].height]);
+    }
+
     function test_anIconButtonIsLargerThanItLooks() {
         const button = make(iconButton, { text: "Close", iconName: "close" });
         const clicked = spy(button, "clicked");

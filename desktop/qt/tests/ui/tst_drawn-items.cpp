@@ -55,6 +55,14 @@ private slots:
         QCOMPARE(image.pixelColor(0, 0).alpha(), 0);
     }
 
+    void anIconWithAMaskIsNotDimmed() {
+        krtek::ui::Icon icon;
+        icon.setGlyph(u"icon-info-circle"_s);
+        icon.setColor(Qt::white);
+        // In the filled part, beside the letter.
+        QCOMPARE(icon.draw({24, 24}, 1).pixelColor(5, 12), QColor(Qt::white));
+    }
+
     void saysWhenThereIsNoSuchIcon() {
         ui::Icon icon;
         icon.setGlyph(u"no-such-icon"_s);

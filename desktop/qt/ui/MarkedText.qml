@@ -7,32 +7,29 @@ UiText {
     id: root
 
     readonly property bool marked: textFormat === Text.StyledText
+    // Without its tags, as it is read to screen readers.
+    readonly property string spokenText: marked ? plain.text : text
     readonly property bool hasLink: marked && text.includes("<a ")
+
+    // For screen readers, if the text says too little about where its link goes.
+    property string linkName: ""
 
     textFormat: Text.StyledText
     linkColor: Theme.ink
     wrapMode: Text.Wrap
     activeFocusOnTab: hasLink
     Accessible.role: hasLink ? Accessible.Link : Accessible.StaticText
-    Accessible.name: marked ? plain.text : text
+    Accessible.name: spokenText
+    Accessible.description: hasLink ? linkName : ""
     Accessible.onPressAction: linkActivated("a")
     Keys.onReturnPressed: linkActivated("a")
     Keys.onEnterPressed: linkActivated("a")
     Keys.onSpacePressed: linkActivated("a")
 
-    // Reads the text without its tags.
-    TextEdit {
-        id: source
-
-        visible: false
-        textFormat: TextEdit.RichText
-        text: root.marked ? root.text : ""
-    }
-
-    QtObject {
+    PlainText {
         id: plain
 
-        readonly property string text: source.getText(0, source.length)
+        marked: root.marked ? root.text : ""
     }
 
     HoverHandler {

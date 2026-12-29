@@ -3,10 +3,9 @@ import QtQuick
 import QtQuick.Layouts
 
 // A page: a title that stays, a body that scrolls, and at the bottom what belongs to the whole page.
-FocusScope {
+Page {
     id: root
 
-    required property string title
     // At the right end of the title.
     property alias actions: actions.data
     default property alias body: column.data
@@ -26,6 +25,8 @@ FocusScope {
         scroll.show(item);
     }
 
+    titleItem: name
+    scrollArea: area
     onLockedChanged: {
         if (locked && scroll.activeFocus)
             focusTitle();

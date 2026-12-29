@@ -10,6 +10,8 @@ T.Popup {
 
     required property bool shown
     required property string title
+    // For screen readers.
+    property string name: title
     property string iconName: ""
     property color iconColor: Theme.ink
     property bool busy: false
@@ -82,7 +84,7 @@ T.Popup {
     contentItem: FocusScope {
         implicitHeight: content.implicitHeight
         Accessible.role: Accessible.Dialog
-        Accessible.name: root.title
+        Accessible.name: root.name
 
         ColumnLayout {
             id: content

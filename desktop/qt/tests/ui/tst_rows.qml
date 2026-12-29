@@ -112,6 +112,13 @@ ControlCase {
         verifySameLine([both, ...shownParts(both, "Icon"), ...parts(both, "RowTexts"), ...parts(both, "SwitchTrack")]);
     }
 
+    function test_aValueDoesNotMoveTheTitle() {
+        const texts = value => parts(make(actionRow, { title: "Active features", iconName: "auto-awesome", opensPage: true, value: value }), "RowTexts")[0].mapToItem(test, 0, 0).x;
+        const place = texts("");
+        for (const value of ["1", "None", "10.8.0.0/24, 192.168.0.0/16, 172.16.0.0/12, fd00:1234::/32"])
+            compare(texts(value), place, value);
+    }
+
     function test_theThumbIsInTheMiddleOfItsSide() {
         const row = make(switchRow, { title: "Title", on: false });
         const track = parts(row, "SwitchTrack")[0];

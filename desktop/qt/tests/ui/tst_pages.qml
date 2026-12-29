@@ -67,6 +67,16 @@ ControlCase {
         verify(title.truncated);
     }
 
+    function test_aPageTakesTheFocusWhereItIsNeeded() {
+        const page = make(pages);
+        page.takeFocus();
+        verify(shownParts(page, "LineText")[0].activeFocus, "the title is read first");
+        page.initialFocus = page.last;
+        page.takeFocus();
+        verify(page.last.activeFocus);
+        verify(page.scrollArea.contentY > 0);
+    }
+
     function test_theButtonsAskThePage() {
         const page = make(pages);
         const [cancelled, saved] = [spy(page.foot, "cancelRequested"), spy(page.foot, "saveRequested")];

@@ -16,6 +16,7 @@ ColumnLayout {
     spacing: 0
 
     LineText {
+        objectName: "title"
         Layout.fillWidth: true
         look: Theme.title
         text: root.title

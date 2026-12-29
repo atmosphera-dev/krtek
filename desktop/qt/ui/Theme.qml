@@ -32,9 +32,13 @@ QtObject {
     readonly property color noticeEdge: Qt.alpha(nosePink, 0.3)
     readonly property color noticeTrack: Qt.alpha(nosePink, 0.12)
     readonly property color grassGreen: "#6ec244"
+    // The status of a connection: positive, neutral, muted, paused, negative.
+    readonly property list<color> toneColors: [hatYellow, ink, value, grassGreen, nosePink]
     readonly property color ink: "#f5efe6"
     readonly property color value: "#a59b8f"
     readonly property color chevron: "#6e655b"
+    // For a text that is only there while nothing else is.
+    readonly property color faint: Qt.alpha(ink, 0.4)
     readonly property color controlOutline: "#544c40"
     readonly property color scrim: Qt.rgba(0, 0, 0, 0.67)
     // What is in a row: options under it, and what is under the mouse or pressed there.
@@ -75,6 +79,7 @@ QtObject {
     readonly property int leftColumnMost: 344
     readonly property int rightColumnLeast: 364
     readonly property int rightColumnMost: 480
+    readonly property real leftColumnWidth: Math.min(leftColumnMost, leftColumnLeast + (windowSize.width - smallestWindowWidth) / 2)
 
     readonly property int sidePadding: compact ? 14 : 24
     readonly property int titleBarHeight: compact ? 52 : 64

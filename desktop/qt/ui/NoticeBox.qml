@@ -13,8 +13,13 @@ Rectangle {
     property string text: ""
     property bool marked: false
     property int textLines: 4
+    // For screen readers, instead of the text of the link.
+    property string linkName: ""
+    readonly property string spokenText: message.spokenText
     property string iconName: "block"
     property color iconColor: Theme.nosePink
+    // A dot instead of the icon.
+    property bool dotted: false
     property string actionText: ""
     property bool actionEnabled: true
     property bool inProgress: false
@@ -32,7 +37,7 @@ Rectangle {
     border.color: Theme.noticeEdge
     Accessible.role: Accessible.Notification
     Accessible.name: title
-    Accessible.description: message.Accessible.name
+    Accessible.description: spokenText
 
     ColumnLayout {
         id: content
@@ -53,9 +58,19 @@ Rectangle {
 
             Icon {
                 Layout.alignment: Qt.AlignTop
-                visible: Theme.noticeIcon && root.iconName !== ""
-                glyph: root.iconName !== "" ? root.iconName : "add"
+                visible: Theme.noticeIcon && !root.dotted
+                glyph: root.iconName
                 size: 20
+                color: root.iconColor
+            }
+
+            Dot {
+                Layout.alignment: Qt.AlignTop
+                Layout.margins: 5
+                visible: Theme.noticeIcon && root.dotted
+                implicitWidth: 10
+                implicitHeight: 10
+                radius: 5
                 color: root.iconColor
             }
 
@@ -84,6 +99,7 @@ Rectangle {
                     textFormat: root.marked ? Text.StyledText : Text.PlainText
                     elide: Text.ElideRight
                     maximumLineCount: root.textLines
+                    linkName: root.linkName
                     onLinkActivated: link => root.linkActivated(link)
                 }
 
@@ -100,7 +116,7 @@ Rectangle {
             RowLayout {
                 id: side
 
-                Layout.alignment: Qt.AlignTop
+                Layout.alignment: Qt.AlignVCenter
                 visible: children.length > 0
             }
         }

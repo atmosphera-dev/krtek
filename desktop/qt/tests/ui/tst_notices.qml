@@ -36,6 +36,22 @@ ControlCase {
         compare(shownParts(box, "Icon").length, Theme.compact ? 0 : 1);
     }
 
+    function test_aDotTakesThePlaceOfTheIcon() {
+        const box = make(notice, { title: "Update", dotted: true, iconColor: Theme.hatYellow });
+        compare(shownParts(box, "Icon").length, 0);
+        const dots = shownParts(box, "Dot");
+        compare([dots.length, dots[0].width, dots[0].color], [1, 10, Theme.hatYellow]);
+        Theme.windowSize = Qt.size(640, 480);
+        tryVerify(() => shownParts(box, "Dot").length === 0);
+    }
+
+    function test_aLinkCanSayMoreThanItsText() {
+        const box = make(notice, { title: "Update", marked: true, text: "<a href=\"a\">Click here</a>", linkName: "Opens the download page" });
+        const message = parts(box, "MarkedText")[0];
+        compare([message.Accessible.name, message.Accessible.description], ["Click here", "Opens the download page"]);
+        compare(box.spokenText, "Click here");
+    }
+
     function test_theActionAndTheLinkWorkWithTheKeyboard() {
         const box = make(notice, { title: "Blocking", marked: true, text: "Turn off <a href=\"a\">Lockdown mode</a> &amp; go on.", actionText: "Go" });
         const action = spy(box, "actionRequested");
