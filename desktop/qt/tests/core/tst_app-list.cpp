@@ -96,6 +96,10 @@ private slots:
         QCOMPARE(commandOfFile(u"/opt/My app/run"_s), QStringList{u"/opt/My app/run"_s});
         QCOMPARE(commandOfFile(addApp(u"one"_s, "Name=One\nExec=\"my app\" -x %f\n")),
                  (QStringList{u"my app"_s, u"-x"_s}));
+        const QString titled = addApp(u"titled"_s, "Name=Mole\nExec=run --title %c %k\n");
+        const QStringList command{u"run"_s, u"--title"_s, u"Mole"_s, titled};
+        QCOMPARE(commandOfFile(titled), command);
+        QCOMPARE(appFrom(titled, {}, {}, IconFinder({}, {})).value_or(App()).command, command);
         QVERIFY(!commandOfFile(addApp(u"two"_s, "Name=Two\n")));
         QVERIFY(!commandOfFile(addApp(u"three"_s, "Name=Three\nExec='\n")));
         QVERIFY(!commandOfFile(u"/nothing/here.desktop"_s));

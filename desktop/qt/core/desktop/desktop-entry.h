@@ -37,8 +37,15 @@ bool isInMenu(const DesktopEntry &entry, const QStringList &desktops);
 // Of the desktop that runs now.
 QStringList currentDesktops();
 
+// What the placeholders in a command stand for.
+struct EntryValues {
+    QString name{};
+    QString icon{};
+    QString path{}; // of the desktop file
+};
+
 // The program and its arguments, without the placeholders for files. Missing if a quote has no end or
 // nothing is left.
-std::optional<QStringList> splitExec(const QString &exec);
+std::optional<QStringList> splitExec(const QString &exec, const EntryValues &entry = {});
 
 } // namespace krtek::desktop
