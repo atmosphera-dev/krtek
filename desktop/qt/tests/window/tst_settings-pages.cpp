@@ -163,8 +163,9 @@ private slots:
         auto *button = quitButton(app);
         const auto place = button->mapToItem(button->parentItem(), QPointF());
         app.click(button);
-        app.waitFor(u"Could not save the rules. Try again."_s);
-        QVERIFY(app.has(u"Could not save the rules. Try again."_s, QAccessible::AlertMessage));
+        app.waitFor(u"Not saved. The settings from before still apply."_s);
+        QVERIFY(app.has(u"Not saved. The settings from before still apply."_s,
+                        QAccessible::AlertMessage));
         QTRY_VERIFY(button->isEnabled());
         QCOMPARE(button->mapToItem(button->parentItem(), QPointF()), place);
         QCOMPARE(app.timesEnded, 0);

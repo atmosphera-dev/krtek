@@ -411,7 +411,7 @@ private slots:
         const auto expected = app.positions();
         app.service.failNext(u"SetLocalNetworkAccess"_s, u"INTERNAL"_s);
         app.push(useTunnel);
-        app.waitFor(u"Could not save the rules. Try again."_s);
+        app.waitFor(u"Not saved. The settings from before still apply."_s);
         QVERIFY(!app.isOn(useTunnel));
         // The notice brings its own button.
         const auto now = app.positions();

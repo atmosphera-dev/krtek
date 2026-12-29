@@ -316,11 +316,12 @@ private slots:
     }
 
     void hasATextForEveryProblem() {
-        checkTexts<EditorProblem>([](auto problem) { return problemText(problem, catalog); });
+        // A range that is used twice is found by the app or by the service.
+        checkTexts<EditorProblem>([](auto problem) { return problemText(problem, catalog); }, 1);
         QCOMPARE(problemText(MaybeProblem(), catalog), QString());
         checkTexts<DeleteTunnelError>(
             [](auto error) { return deleteTunnelErrorText(error, catalog); });
-        // 16 reasons, 15 texts.
+        // Only the last two share one.
         checkTexts<ImportProblem>(
             [](auto problem) { return importErrorText({.problem = problem}, catalog); }, 1);
         QCOMPARE(importErrorText({ImportProblem::InvalidSetting, u"MTU"_s}, catalog),
@@ -333,6 +334,40 @@ private slots:
             policyConditionText(SplitDnsInvalid, catalog).contains(u"Editing is unavailable"_s));
     }
 
+    void saysWhatWasNotSavedAndWhy() {
+        const auto saving = [](EditorProblem problem) { return problemText(problem, catalog); };
+        const auto importing = [](ImportProblem problem) {
+            return importSaveErrorText({.problem = problem}, catalog);
+        };
+        const QString notSaved = u"Not saved. The settings from before still apply."_s;
+        const QString full =
+            u"Not saved: the disk is full. The settings from before still apply."_s;
+        const QString readOnly =
+            u"Not saved: the disk can’t be written to. The settings from before still apply."_s;
+        const QString twice = u"A routed range is already used by a local network rule."_s;
+        const QString away = u"Krtek’s service does not answer. This may not be saved."_s;
+        QCOMPARE(saving(EditorProblem::SaveFailed), notSaved);
+        QCOMPARE(saving(EditorProblem::DiskFull), full);
+        QCOMPARE(saving(EditorProblem::DiskNotWritable), readOnly);
+        QCOMPARE(saving(EditorProblem::RangeUsedTwice), twice);
+        QCOMPARE(saving(EditorProblem::ServiceAway), away);
+        QCOMPARE(importing(ImportProblem::Unexpected), notSaved);
+        QCOMPARE(importing(ImportProblem::InvalidInput), notSaved);
+        QCOMPARE(importing(ImportProblem::DiskFull), full);
+        QCOMPARE(importing(ImportProblem::DiskNotWritable), readOnly);
+        QCOMPARE(importing(ImportProblem::RangeUsedTwice), twice);
+        QCOMPARE(importing(ImportProblem::Unavailable), away);
+        const auto deleting = [](DeleteTunnelError error) {
+            return deleteTunnelErrorText(error, catalog);
+        };
+        QCOMPARE(deleting(DeleteTunnelError::Failed), u"The tunnel was not deleted."_s);
+        QCOMPARE(deleting(DeleteTunnelError::DiskFull), u"Not deleted: the disk is full."_s);
+        QCOMPARE(deleting(DeleteTunnelError::DiskNotWritable),
+                 u"Not deleted: the disk can’t be written to."_s);
+        QCOMPARE(deleting(DeleteTunnelError::ServiceAway),
+                 u"Krtek’s service does not answer. The tunnel may not be deleted."_s);
+    }
+
     void doesNotAdviseToTryAgainWhenTheImportIsGone() {
         const auto text = [](ImportProblem problem) {
             return importSaveErrorText({.problem = problem}, catalog);
@@ -341,7 +376,6 @@ private slots:
             u"This review expired. Cancel and import the configuration again."_s;
         QCOMPARE(text(ImportProblem::PreviewExpired), expired);
         QCOMPARE(text(ImportProblem::PolicyChanged), expired);
-        QVERIFY(text(ImportProblem::Unexpected).endsWith(u"Review them and try again."_s));
         QCOMPARE(text(ImportProblem::Unsupported), u"This is not available in this version yet."_s);
     }
 

@@ -158,9 +158,9 @@ QString conditionsErrorText(const ConditionsDraft &draft, const MaybeProblem &pr
                             const Catalog &catalog) {
     if (!problem)
         return problemText(conditionsProblem(draft), catalog);
-    const bool hasOwnText =
-        problem == EditorProblem::Unsupported || problem == EditorProblem::Conflict;
-    return problemText(hasOwnText ? *problem : EditorProblem::ConditionsSaveFailed, catalog);
+    // The text about an invalid rule names fields that are not on this page.
+    return problemText(problem == EditorProblem::InvalidRule ? EditorProblem::SaveFailed : *problem,
+                       catalog);
 }
 
 QList<TextRow> wifiRows(const QList<WifiName> &names) {

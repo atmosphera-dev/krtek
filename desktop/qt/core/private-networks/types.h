@@ -321,10 +321,29 @@ public:
     bool operator==(const Support &) const = default;
 };
 
-enum class PolicyError { Conflict, Invalid, Unsupported, Failed };
+// With Failed, nobody knows whether it was saved.
+enum class PolicyError {
+    Conflict,
+    Invalid,
+    Unsupported,
+    Failed,
+    // Nothing was saved.
+    DiskFull,
+    DiskNotWritable,
+    RangeUsedTwice,
+};
 Q_ENUM_NS(PolicyError)
 
-enum class DeleteTunnelError { Conflict, InUseBySplitDns, Unsupported, Failed };
+enum class DeleteTunnelError {
+    Conflict,
+    InUseBySplitDns,
+    Unsupported,
+    Failed,
+    DiskFull,
+    DiskNotWritable,
+    RangeUsedTwice,
+    ServiceAway,
+};
 Q_ENUM_NS(DeleteTunnelError)
 
 // The form "Enter manually", as typed. Never store, log or show it anywhere else.
@@ -404,6 +423,9 @@ enum class ImportProblem {
     NoClientConfiguration,
     InvalidSetting,
     FileUnreadable,
+    DiskFull,
+    DiskNotWritable,
+    RangeUsedTwice,
     PreviewExpired,
     PolicyChanged,
     Unsupported,
@@ -514,8 +536,11 @@ enum class EditorProblem {
     Conflict,
     InvalidRule,
     SaveFailed,
+    ServiceAway, // so it may be saved or not
+    DiskFull,
+    DiskNotWritable,
+    RangeUsedTwice,
     Unsupported,
-    ConditionsSaveFailed,
     // Routed ranges
     RangeInvalid,
     DefaultRoute,

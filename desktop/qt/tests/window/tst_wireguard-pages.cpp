@@ -363,7 +363,7 @@ private slots:
         // Somebody else is faster.
         app.changePolicy({{u"home_tunnels"_s, QJsonArray()}});
         page.save();
-        QTRY_COMPARE(page.errorText(), u"Could not save the rules. Try again."_s);
+        QTRY_COMPARE(page.errorText(), u"Not saved. The settings from before still apply."_s);
         QCOMPARE(app.route(), Route::WireGuardRanges);
         page.cancel();
         QVERIFY(page.question()->asking());

@@ -631,6 +631,28 @@ private slots:
         QCOMPARE(readDnsAnswers(response)[0].server, u"10.4.200.53"_s);
     }
 
+    // The word beside the code is worth more than the code.
+    void readsWhyNothingWasSaved() {
+        const QList<std::tuple<QByteArray, PolicyError, DeleteTunnelError, ImportProblem>> words{
+            {"not_saved_disk_full"_ba, PolicyError::DiskFull, DeleteTunnelError::DiskFull,
+             ImportProblem::DiskFull},
+            {"not_saved_disk_not_writable"_ba, PolicyError::DiskNotWritable,
+             DeleteTunnelError::DiskNotWritable, ImportProblem::DiskNotWritable},
+            {"range_used_twice"_ba, PolicyError::RangeUsedTwice, DeleteTunnelError::RangeUsedTwice,
+             ImportProblem::RangeUsedTwice},
+            {"something_newer"_ba, PolicyError::Failed, DeleteTunnelError::Failed,
+             ImportProblem::Unexpected}};
+        for (const auto &[details, saving, deleting, importing] : words) {
+            const CallError error{.code = StatusCode::Internal, .details = details};
+            QCOMPARE(policyError(error), saving);
+            QCOMPARE(deleteTunnelError(error), deleting);
+            QCOMPARE(importError(error).problem, importing);
+        }
+        const CallError refused{.code = StatusCode::InvalidArgument,
+                                .details = "range_used_twice"_ba};
+        QCOMPARE(policyError(refused), PolicyError::RangeUsedTwice);
+    }
+
     void namesWhatWentWrongWithoutTheMessage() {
         using enum StatusCode;
         QCOMPARE(policyError(refusedWith(Aborted)), PolicyError::Conflict);

@@ -296,7 +296,7 @@ const QList<PagePicture> &settingsPictures() {
                                              {u"code"_s, u"INTERNAL"_s},
                                              {u"times"_s, 9}});
              press(app, u"Disconnect & quit"_s);
-             app.waitFor(u"Could not save the rules. Try again."_s);
+             app.waitFor(u"Not saved. The settings from before still apply."_s);
          },
          scrollToEnd},
         {u"S29_off"_s, u"logged-in"_s, openAutoConnect},

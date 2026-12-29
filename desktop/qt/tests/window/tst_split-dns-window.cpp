@@ -118,7 +118,7 @@ private slots:
             QTRY_VERIFY(app.isOn(useSplitDns));
             app.service.failNext(u"SetLocalNetworkAccess"_s, u"INTERNAL"_s);
             app.click(app.onPage(useSplitDns));
-            QTRY_VERIFY(app.pageText().contains(u"Could not save"_s));
+            QTRY_VERIFY(app.pageText().contains(u"Not saved"_s));
             QVERIFY(app.isOn(useSplitDns));
             QCOMPARE(app.positions(), before);
             app.click(app.onPage(useSplitDns));

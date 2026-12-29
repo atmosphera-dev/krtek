@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "private-networks/tunnel-texts.h"
 
+#include "private-networks/editor-texts.h"
 #include "private-networks/routed-ranges.h"
 #include "private-networks/wifi-name.h"
 
@@ -273,10 +274,21 @@ QString deleteTunnelErrorText(DeleteTunnelError error, const Catalog &catalog) {
     case DeleteTunnelError::Unsupported:
         return catalog.text(
             translatable("wireguard-tunnel-feature", "This is not available in this version yet."));
+    case DeleteTunnelError::DiskFull:
+        return catalog.text(
+            translatable("wireguard-tunnel-feature", "Not deleted: the disk is full."));
+    case DeleteTunnelError::DiskNotWritable:
+        return catalog.text(
+            translatable("wireguard-tunnel-feature", "Not deleted: the disk can’t be written to."));
+    case DeleteTunnelError::RangeUsedTwice:
+        return problemText(EditorProblem::RangeUsedTwice, catalog);
+    case DeleteTunnelError::ServiceAway:
+        return catalog.text(
+            translatable("wireguard-tunnel-feature",
+                         "Krtek’s service does not answer. The tunnel may not be deleted."));
     case DeleteTunnelError::Failed:
-        return catalog.text(translatable("wireguard-tunnel-feature",
-                                         "The app could not finish deleting the WireGuard "
-                                         "tunnel."));
+        return catalog.text(
+            translatable("wireguard-tunnel-feature", "The tunnel was not deleted."));
     }
     Q_UNREACHABLE_RETURN({});
 }

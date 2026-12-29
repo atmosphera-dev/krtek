@@ -164,7 +164,7 @@ private slots:
         app.click(u"WireGuard"_s, QAccessible::CheckBox);
         QTRY_VERIFY(app.isChecked(u"WireGuard"_s));
         QCOMPARE(app.service.takeCalls().count(u"SetLocalNetworkAccess"_s), 2);
-        QVERIFY(!app.has(u"Could not save the rules. Try again."_s));
+        QVERIFY(!app.has(u"Not saved. The settings from before still apply."_s));
     }
 
     void switchesAfterTheServiceCameBack() {
@@ -189,7 +189,7 @@ private slots:
                         ->findChild<QObject *>(u"notice"_s)
                         ->property("text")
                         .toString()
-                        .contains(u"Could not save the rules."));
+                        .contains(u"Not saved."));
         QVERIFY(!app.isChecked(u"WireGuard"_s));
         QVERIFY(app.isEnabled(u"WireGuard"_s));
     }

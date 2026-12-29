@@ -247,6 +247,7 @@ private slots:
         const auto change = service.make(turnOff);
         QCOMPARE(change.next(), Step::Error);
         QVERIFY(change.isServiceAway());
+        QCOMPARE(change.problem(), EditorProblem::ServiceAway);
         QCOMPARE(service.saves.size(), 1);
     }
 
@@ -272,6 +273,9 @@ private slots:
         QCOMPARE(problemAfter(PolicyError::Invalid), EditorProblem::InvalidRule);
         QCOMPARE(problemAfter(PolicyError::Unsupported), EditorProblem::Unsupported);
         QCOMPARE(problemAfter(PolicyError::Failed), EditorProblem::SaveFailed);
+        QCOMPARE(problemAfter(PolicyError::DiskFull), EditorProblem::DiskFull);
+        QCOMPARE(problemAfter(PolicyError::DiskNotWritable), EditorProblem::DiskNotWritable);
+        QCOMPARE(problemAfter(PolicyError::RangeUsedTwice), EditorProblem::RangeUsedTwice);
     }
 };
 

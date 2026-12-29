@@ -218,7 +218,7 @@ QList<NetworkPicture> importPictures() {
          openReview() + [](App &app) { app.service.control(u"expire_draft"_s); } +
              press(u"Save"_s) + sees(u"expired"_s)},
         {u"S17_review-save-failed"_s, u"logged-in"_s,
-         openReview() + fail(u"ConfirmHomeImport"_s) + press(u"Save"_s) + sees(u"Couldn’t save"_s)},
+         openReview() + fail(u"ConfirmHomeImport"_s) + press(u"Save"_s) + sees(u"Not saved"_s)},
     };
     for (const auto *reason : {"TOO_LARGE", "DAMAGED", "NEWER_FORMAT", "SUBSCRIPTION", "ADMIN_LINK",
                                "OTHER_PROTOCOL", "AMBIGUOUS", "INCOMPLETE"}) {
@@ -245,7 +245,7 @@ QList<NetworkPicture> tunnelPictures() {
          hold(u"SetLocalNetworkAccess"_s) + wire + useTunnel},
         {u"S17_tunnel-not-saved"_s, u"tunnel-saved"_s,
          fail(u"SetLocalNetworkAccess"_s) + wire + useTunnel +
-             [](App &app) { app.waitFor(u"Could not save the rules. Try again."_s); }},
+             [](App &app) { app.waitFor(u"Not saved. The settings from before still apply."_s); }},
         {u"S17_tunnel-through-mullvad"_s, u"tunnel-waits-for-mullvad"_s,
          [](App &app) { app.click(u"Mullvad"_s, QAccessible::CheckBox); } + wire},
         {u"S17_question-delete"_s, u"tunnel-saved"_s, askToDelete},
@@ -286,7 +286,7 @@ QList<NetworkPicture> rangesPictures() {
              press(save)},
         {u"S18_not-saved"_s, u"tunnel-saved"_s,
          ranges + fail(u"SetLocalNetworkAccess"_s) + fill(field, u"192.168.1.0/24"_s) +
-             press(save) + sees(u"Could not save"_s)},
+             press(save) + sees(u"Not saved"_s)},
         {u"S18_many"_s, u"long-names"_s, ranges, isLong},
     };
 }
@@ -380,10 +380,10 @@ QList<NetworkPicture> localNetworkPictures() {
         {u"S20_question-enable"_s, u"logged-in"_s, lan + press(u"Local network rules"_s)},
         {u"S20_question-delete"_s, u"rules"_s, lan + press(u"Delete"_s)},
         {u"S20_question-delete-failed"_s, u"rules"_s,
-         lan + press(u"Delete"_s) + refuse + answer(u"Delete"_s) + sees(u"Could not save"_s)},
+         lan + press(u"Delete"_s) + refuse + answer(u"Delete"_s) + sees(u"Not saved"_s)},
         {u"S20_saving"_s, u"rules"_s, lan + change + press(excluded)},
         {u"S20_not-saved"_s, u"rules"_s,
-         lan + refuse + press(excluded) + sees(u"Could not save"_s) + scrollTo(excluded)},
+         lan + refuse + press(excluded) + sees(u"Not saved"_s) + scrollTo(excluded)},
         {u"S20_unreadable"_s, u"unreadable-policy"_s, lan + scrollTo(excluded)},
         {u"S20_invalid"_s, u"invalid-policy"_s, lan + scrollTo(excluded)},
         {u"S20_old-service"_s, u"old-service"_s, lan, isLong},
@@ -437,7 +437,7 @@ QList<NetworkPicture> rulePictures() {
          add + hold(u"SetLocalNetworkAccess"_s) + fill(range, u"10.1.0.0/24"_s) + save},
         {u"S21_not-saved"_s, u"rules"_s,
          add + fail(u"SetLocalNetworkAccess"_s) + fill(range, u"10.1.0.0/24"_s) + save +
-             sees(u"Could not save"_s)},
+             sees(u"Not saved"_s)},
         {u"S21_long-names"_s, u"long-names"_s, lan + page(u"Edit"_s, 2), isLong},
         {u"S21_sixteen-names"_s, u"rules"_s,
          add +
@@ -474,7 +474,7 @@ QList<NetworkPicture> splitDnsPictures() {
         {u"S22_needs-attention"_s, u"split-dns-needs-attention"_s, dns, isLong},
         {u"S22_saving"_s, u"split-dns"_s, dns + hold(u"SetLocalNetworkAccess"_s) + use},
         {u"S22_not-saved"_s, u"split-dns"_s,
-         dns + fail(u"SetLocalNetworkAccess"_s) + use + sees(u"Could not save"_s)},
+         dns + fail(u"SetLocalNetworkAccess"_s) + use + sees(u"Not saved"_s)},
         {u"S23_unchanged"_s, u"split-dns"_s, editor, isLong},
         {u"S23_two-domains"_s, u"split-dns"_s,
          editor + press(u"Add domain"_s) + fill(domain, u"nas.lan"_s, 2), isLong},

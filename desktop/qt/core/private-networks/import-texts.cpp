@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "private-networks/import-texts.h"
 
+#include "private-networks/editor-texts.h"
+
 using namespace Qt::StringLiterals;
 
 namespace krtek::networks {
@@ -47,6 +49,10 @@ Message importMessage(ImportProblem problem) {
     case ImportProblem::Unsupported:
         return translatable("wireguard-tunnel-feature",
                             "This is not available in this version yet.");
+    // These have the texts of the other pages that save.
+    case ImportProblem::DiskFull:
+    case ImportProblem::DiskNotWritable:
+    case ImportProblem::RangeUsedTwice:
     case ImportProblem::Unavailable:
     case ImportProblem::Unexpected:
         return translatable("wireguard-tunnel-feature",
@@ -58,9 +64,18 @@ Message importMessage(ImportProblem problem) {
 } // namespace
 
 QString importErrorText(const ImportError &error, const Catalog &catalog) {
-    if (error.problem == ImportProblem::InvalidSetting)
+    switch (error.problem) {
+    case ImportProblem::InvalidSetting:
         return catalog.text(importMessage(error.problem), {{u"setting"_s, error.setting}});
-    return catalog.text(importMessage(error.problem));
+    case ImportProblem::DiskFull:
+        return problemText(EditorProblem::DiskFull, catalog);
+    case ImportProblem::DiskNotWritable:
+        return problemText(EditorProblem::DiskNotWritable, catalog);
+    case ImportProblem::RangeUsedTwice:
+        return problemText(EditorProblem::RangeUsedTwice, catalog);
+    default:
+        return catalog.text(importMessage(error.problem));
+    }
 }
 
 bool isDraftGone(const ImportError &error) {
@@ -71,10 +86,15 @@ bool isDraftGone(const ImportError &error) {
 QString importSaveErrorText(const ImportError &error, const Catalog &catalog) {
     if (isDraftGone(error))
         return catalog.text(importMessage(ImportProblem::PreviewExpired));
-    if (error.problem == ImportProblem::Unsupported)
-        return catalog.text(importMessage(ImportProblem::Unsupported));
-    return catalog.text(translatable("wireguard-tunnel-feature",
-                                     "Couldn’t save your settings. Review them and try again."));
+    switch (error.problem) {
+    case ImportProblem::Unavailable:
+        return problemText(EditorProblem::ServiceAway, catalog);
+    case ImportProblem::InvalidInput:
+    case ImportProblem::Unexpected:
+        return problemText(EditorProblem::SaveFailed, catalog);
+    default:
+        return importErrorText(error, catalog);
+    }
 }
 
 QString endpointText(const QString &host, uint port) {

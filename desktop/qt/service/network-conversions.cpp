@@ -596,7 +596,25 @@ QList<DnsAnswer> readDnsAnswers(const rpc::DnsCheckResponse &response) {
     return answers;
 }
 
+namespace {
+
+// The word that the service puts beside the code when nothing was saved. They are in
+// mullvad-management-interface/src/lib.rs.
+template <typename Error> std::optional<Error> saveProblem(const CallError &error) {
+    if (error.details == "not_saved_disk_full")
+        return Error::DiskFull;
+    if (error.details == "not_saved_disk_not_writable")
+        return Error::DiskNotWritable;
+    if (error.details == "range_used_twice")
+        return Error::RangeUsedTwice;
+    return {};
+}
+
+} // namespace
+
 PolicyError policyError(const CallError &error) {
+    if (const auto problem = saveProblem<PolicyError>(error))
+        return *problem;
     switch (error.code) {
     case StatusCode::Aborted:
         return PolicyError::Conflict;
@@ -610,6 +628,8 @@ PolicyError policyError(const CallError &error) {
 }
 
 DeleteTunnelError deleteTunnelError(const CallError &error) {
+    if (const auto problem = saveProblem<DeleteTunnelError>(error))
+        return *problem;
     switch (error.code) {
     case StatusCode::Aborted:
         return DeleteTunnelError::Conflict;
@@ -623,6 +643,8 @@ DeleteTunnelError deleteTunnelError(const CallError &error) {
 }
 
 ImportError importError(const CallError &error) {
+    if (const auto problem = saveProblem<ImportProblem>(error))
+        return {*problem, {}};
     switch (error.code) {
     case StatusCode::InvalidArgument:
         return {ImportProblem::InvalidInput, {}};

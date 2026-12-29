@@ -162,7 +162,7 @@ private slots:
         QCOMPARE(page.future, QString());
         QCOMPARE(conditionsErrorText({}, EditorProblem::Unsupported, catalog), unsupported);
         QCOMPARE(conditionsErrorText({}, EditorProblem::InvalidRule, catalog),
-                 u"Could not save changes. Try again."_s);
+                 u"Not saved. The settings from before still apply."_s);
     }
 
     // A control character is shown as the replacement character, which is a name of its own.
@@ -205,7 +205,7 @@ private slots:
         QVERIFY(page.guard.startsWith(u"Best effort"_s));
         page = rulesPage({.policy = policyWith({}), .problem = EditorProblem::SaveFailed}, catalog);
         QVERIFY(page.isEmpty && page.statusIsProblem && !page.hasGuard);
-        QCOMPARE(page.status, u"Could not save the rules. Try again."_s);
+        QCOMPARE(page.status, u"Not saved. The settings from before still apply."_s);
     }
 
     void doesNotOfferToChangeSettingsThatItCanNotRead() {
@@ -234,7 +234,8 @@ private slots:
         QCOMPARE(text({}), QString());
         QVERIFY(text(EditorProblem::InvalidRule)
                     .endsWith(u"Wi-Fi names. Use 192.168.1.0/24 instead."_s));
-        QCOMPARE(text(EditorProblem::SaveFailed), u"Could not save the rules. Try again."_s);
+        QCOMPARE(text(EditorProblem::SaveFailed),
+                 u"Not saved. The settings from before still apply."_s);
         QVERIFY(text({}, false).contains(u"Editing is unavailable"_s));
     }
 
@@ -258,7 +259,8 @@ private slots:
         input.report.state = SplitDnsState::Failed;
         QVERIFY(splitDnsPage(input, catalog).statusIsProblem);
         input.problem = EditorProblem::SaveFailed;
-        QCOMPARE(splitDnsPage(input, catalog).status, u"Could not save the rules. Try again."_s);
+        QCOMPARE(splitDnsPage(input, catalog).status,
+                 u"Not saved. The settings from before still apply."_s);
 
         const auto broken = policyWith({rule}, {}, {.enabled = true, .suffixes = {u"home."_s}});
         const auto condition = policyCondition(true, broken);

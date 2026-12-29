@@ -160,13 +160,13 @@ private slots:
         ChangeSession page(access);
         const auto turnOn = [](const Policy &policy) { return prepareRulesSwitch(policy, true); };
         QVERIFY(page.save(turnOn));
-        QCOMPARE(page.problem(), EditorProblem::SaveFailed);
+        QCOMPARE(page.problem(), EditorProblem::ServiceAway);
         // There is nothing to lose on this page.
         QCOMPARE(access.keptPages, 0);
         auto editor = std::make_unique<RuleEditor>(access, rule);
         editor->setName(u"Mine"_s);
         editor->save();
-        QCOMPARE(editor->problem(), EditorProblem::SaveFailed);
+        QCOMPARE(editor->problem(), EditorProblem::ServiceAway);
         editor->setName(u"Mine too"_s);
         QCOMPARE(editor->problem(), MaybeProblem());
         QCOMPARE(access.keptPages, 1);
