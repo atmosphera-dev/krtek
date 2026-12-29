@@ -285,6 +285,19 @@ private slots:
         QCOMPARE(lost, (QList<QVariantList>{{true}, {false}}));
     }
 
+    // It answers again, but not to everything.
+    void tellsWhenTheServiceFailsAfterTheSleep() {
+        connectTo(u"connected"_s);
+        QSignalSpy lost(m_state.get(), &ServiceState::contactLost);
+        m_client->close();
+        m_service->failNext(u"GetSettings"_s, u"UNAVAILABLE"_s, u"busy"_s);
+        QTest::ignoreMessage(QtWarningMsg,
+                             QRegularExpression(u"^No connection to the service: .*busy$"_s));
+        m_client->open();
+        QTRY_COMPARE(m_state->contact(), Contact::Connected);
+        QCOMPARE(lost, (QList<QVariantList>{{true}, {false}}));
+    }
+
     void sleepsBeforeItHasEverConnected() {
         QSignalSpy lost(m_state.get(), &ServiceState::contactLost);
         m_client->open();

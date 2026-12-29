@@ -149,11 +149,13 @@ void ServiceState::onStarted() {
 void ServiceState::onClosed(bool planned) {
     resetNetworks();
     const bool isNewLoss = m_contact == Contact::Connected;
-    const bool failedToReturn = m_contact == Contact::Lost && m_lossWasPlanned && !planned;
+    // Also when the service has begun to answer again.
+    const bool failedToReturn = m_lossWasPlanned && !planned;
     if (isNewLoss || !planned)
         m_lossWasPlanned = m_wasConnected && planned;
+    const bool wasLost = m_contact == Contact::Lost;
     setContact(m_wasConnected ? Contact::Lost : Contact::Never);
-    if (failedToReturn)
+    if (failedToReturn && wasLost)
         emit contactChanged(); // the contact is the same, but the loss is a real one now
     if (isNewLoss || failedToReturn)
         emit contactLost(planned);
