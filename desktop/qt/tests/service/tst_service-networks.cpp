@@ -94,8 +94,36 @@ private slots:
         const networks::Support nothing{Supported::No, Supported::No, Supported::No, Supported::No};
         QTRY_COMPARE(m_state->networks().support, nothing);
         QVERIFY(!m_state->networks().tunnel);
-        QTRY_COMPARE(m_state->networks().local, networks::LocalStatus());
+        QVERIFY(!m_state->networks().local);
         QCOMPARE(m_client->era(), 1u);
+    }
+
+    // It may only have been busy for a moment.
+    void asksForTheFirstStatusUntilThereIsOne() {
+        m_service->start(u"tunnel-connected"_s);
+        m_service->failNext(u"GetHomeTunnelStatus"_s, u"UNAVAILABLE"_s);
+        m_service->failNext(u"GetLocalNetworkStatus"_s, u"UNAVAILABLE"_s);
+        m_client->open();
+        QTRY_COMPARE(m_state->contact(), Contact::Connected);
+        QVERIFY(!m_state->networks().tunnel && !m_state->networks().local);
+        QTRY_VERIFY(m_state->networks().tunnel && m_state->networks().local);
+        QCOMPARE(m_state->networks().tunnel->phase, networks::TunnelPhase::Connected);
+        const auto calls = m_service->takeCalls();
+        QCOMPARE(calls.count(u"GetHomeTunnelStatus"_s), 2);
+        QCOMPARE(calls.count(u"GetLocalNetworkStatus"_s), 2);
+    }
+
+    void doesNotAskAgainForWhatAnEventHasBrought() {
+        m_service->start();
+        m_service->failNext(u"GetHomeTunnelStatus"_s, u"UNAVAILABLE"_s);
+        m_client->open();
+        QTRY_COMPARE(m_state->contact(), Contact::Connected);
+        sendEvent(u"home_tunnel_status"_s, {{u"revision"_s, 20}, {u"connecting"_s, QJsonObject()}});
+        QTRY_VERIFY(m_state->networks().tunnel);
+        // Longer than the first pause.
+        QTest::qWait(700);
+        QCOMPARE(m_service->takeCalls().count(u"GetHomeTunnelStatus"_s), 1);
+        QCOMPARE(m_state->networks().tunnel->revision, 20u);
     }
 
     // What a real call shows is worth more than the first question, also when that is answered later.

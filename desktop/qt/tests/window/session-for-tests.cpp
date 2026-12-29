@@ -85,9 +85,8 @@ SessionForTests::SessionForTests(const QString &scene, const QString &pingProgra
         using enum networks::Supported;
         const auto &networks = session.service.networks();
         const auto &support = networks.support;
-        // An old service has no status for the tunnel.
-        const bool hasStatus =
-            networks.local && (networks.tunnel || support.importTunnel == networks::Supported::No);
+        // An old service has no status at all.
+        const bool hasStatus = (networks.local && networks.tunnel) || support.importTunnel == No;
         return m_isStarted && session.policySaver.isRead() && hasStatus &&
                support.importTunnel != Unknown && support.deleteTunnel != Unknown &&
                support.ping != Unknown && support.dnsCheck != Unknown &&

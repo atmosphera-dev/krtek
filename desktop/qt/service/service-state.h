@@ -2,6 +2,7 @@
 #pragma once
 
 #include "daemon-client.h"
+#include "growing-pause.h"
 
 #include <array>
 #include <functional>
@@ -114,6 +115,9 @@ private:
     void takeEvent(const networks::LocalStatus &status);
 
     void readNetworks();
+    template <typename Status>
+    void askForStatus(DaemonClient::Answer<Status> (DaemonClient::*ask)(),
+                      std::optional<Status> Networks::*place, GrowingPause pause);
     void probe(NetworkFeature feature);
     void setSupport(NetworkFeature feature, networks::Supported supported);
     void resetNetworks();
