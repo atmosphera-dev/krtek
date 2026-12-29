@@ -76,7 +76,8 @@ enum Sent {
 }
 
 impl SharedOpenings {
-    /// Replace all openings, and apply the current policy again if there is one.
+    /// Replace all openings, and apply the current policy again if there is one. If there should be
+    /// none but the table could not be removed, that is tried again.
     ///
     /// When this returns `Ok`, openings that are no longer listed are gone. After an error no local
     /// range is open, or the previous table is still there. The next policy has the new openings in
@@ -123,10 +124,9 @@ impl SharedOpenings {
 
     /// Bring the table to what was asked for last, if the kernel had refused that.
     pub fn try_again(&self) -> Result<()> {
-        self.change(|state| match (state.status.is_behind, &state.wanted) {
-            (false, _) => Ok(()),
-            (true, Some(_)) => state.send_everything(),
-            (true, None) => state.remove(&Firewall::removal()),
+        self.change(|state| match state.status.is_behind {
+            false => Ok(()),
+            true => state.send_everything(),
         })
     }
 
@@ -172,6 +172,10 @@ impl State {
 
     fn send(&mut self) -> Result<Sent> {
         let Some((firewall, policy)) = &self.wanted else {
+            // Old openings are only gone together with the table.
+            if self.status.is_behind {
+                self.remove(&Firewall::removal())?;
+            }
             return Ok(Sent::Everything);
         };
         let send = |openings: &Openings| {
@@ -788,6 +792,9 @@ mod test {
         assert!(firewall.openings.apply(&firewall, &other).is_err());
         assert_eq!(*status.borrow(), behind);
         assert!(firewall.reset_policy().is_err());
+        assert_eq!(*status.borrow(), behind);
+        // Nobody may believe that the openings in it are gone.
+        assert!(firewall.openings.set(Openings::default()).is_err());
         assert_eq!(*status.borrow(), behind);
         firewall.openings.lock().kernel.send = |_| Ok(());
         firewall.openings.try_again().unwrap();

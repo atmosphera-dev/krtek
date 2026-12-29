@@ -21,7 +21,8 @@ const MOST_ROOM: usize = (i32::MAX / 2) as usize;
 const LEAST_ROOM: usize = 1 << 17;
 
 /// Send one transaction and wait until the kernel has confirmed every part of it. After an error the
-/// firewall is as it was before.
+/// firewall is as it was before. The exception is an error while the confirmations are read: then the
+/// whole transaction can be in place, and [`table_handle`] tells whether there is another table.
 pub fn send(batch: &FinalizedBatch) -> io::Result<u32> {
     send_over(&mnl::Socket::new(mnl::Bus::Netfilter)?, batch)
 }
