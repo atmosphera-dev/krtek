@@ -50,7 +50,7 @@ bool canSwitchTunnel(const Tunnel &tunnel, const std::optional<TunnelStatus> &st
 std::optional<LocalRule> ruleOf(const Policy &policy, const std::optional<QString> &id);
 
 // Whether split DNS is not what the user has set up. Its page says why.
-bool splitDnsNeedsAttention(PolicyCondition condition, SplitDnsState state);
+bool splitDnsNeedsAttention(PolicyCondition condition, const SplitDnsReport &report);
 bool hasSplitDnsSettings(const Policy &policy);
 // Split DNS can only be set up with something to send the questions through.
 bool hasSplitDnsConnection(const Policy &policy);

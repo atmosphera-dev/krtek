@@ -351,6 +351,21 @@ def tunnel_failed(service):
     tunnel_in_phase(service, error="CARRIER_FAILED")
 
 
+def tunnel_with_problem(problem):
+    def show(service):
+        """The WireGuard tunnel can't connect, and the service says why"""
+        # Without an answer it still waits for the first one.
+        phase = {"connecting": {}} if problem == "NO_ANSWER" else {"error": "CARRIER_FAILED"}
+        tunnel_in_phase(service, problem=problem, **phase)
+    show.__name__ = f"tunnel_problem_{problem.lower()}"
+    return show
+
+
+for each in ("KEYS_UNREADABLE", "SERVER_NOT_FOUND", "NO_NETWORK", "NO_ANSWER", "SYSTEM_REFUSED",
+             "CONFIGURATION_UNUSABLE", "MULLVAD_NOT_CONNECTED"):
+    scene(tunnel_with_problem(each))
+
+
 @scene
 def tunnel_without_keys(service):
     """The keys of the WireGuard tunnel are lost"""
@@ -523,6 +538,19 @@ def split_dns(service):
     update(service.settings.local_network_access, {"split_dns": {
         "enabled": True, "suffixes": ["home.arpa"], "home_resolver": "10.8.0.1",
         "home_tunnel": {"profile_id": TUNNEL}, "path_mode": "SPLIT_DNS_PATH_MODE_TUNNEL"}})
+
+
+def split_dns_blocked_by(reason, domain=""):
+    def show(service):
+        """Split DNS is on, but a DNS server of this computer is blocked"""
+        split_dns(service)
+        service.blocked_dns = [{"address": "192.0.2.53:53", "reason": reason, "domain": domain}]
+    show.__name__ = f"split_dns_blocked_{reason.lower()}"
+    return show
+
+
+for each in (("SAME_DOMAIN", "lab.home.arpa"), ("ONE_LABEL", "nas"), ("EARLIER_LOOKUPS",)):
+    scene(split_dns_blocked_by(*each))
 
 
 @scene

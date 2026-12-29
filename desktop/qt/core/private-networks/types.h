@@ -170,6 +170,19 @@ enum class TunnelPhase {
 };
 Q_ENUM_NS(TunnelPhase)
 
+// Why the tunnel doesn't connect, while the service keeps trying.
+enum class TunnelProblem {
+    None,
+    KeysUnreadable,
+    ServerNotFound,
+    NoNetwork,
+    NoAnswer,
+    SystemRefused,
+    ConfigurationUnusable,
+    MullvadNotConnected,
+};
+Q_ENUM_NS(TunnelProblem)
+
 enum class PauseReason { Unknown, Wifi, Range, NoMatch };
 Q_ENUM_NS(PauseReason)
 
@@ -186,12 +199,14 @@ public:
     qint64 lastHandshake = 0;                       // with Connected, in seconds since 1970
     PauseReason pauseReason = PauseReason::Unknown; // with Paused
     QString pauseMatch{};                           // the Wi-Fi name or the range of the reason
+    TunnelProblem problem = TunnelProblem::None;    // with Connecting and Failed
     std::optional<CurrentNetwork> network{};
 
     bool operator==(const TunnelStatus &) const = default;
 };
 
-enum class Forwarding { NotAvailable, Off, Active, Paused, Failed };
+// Unknown: the service has said something that this version can't read.
+enum class Forwarding { NotAvailable, Off, Active, Paused, Failed, Unknown };
 Q_ENUM_NS(Forwarding)
 
 enum class WifiUnknown { PermissionMissing, LocationOff, NotOnWifi, MultipleWifi, Pending };
@@ -240,6 +255,18 @@ Q_ENUM_NS(Unprotected)
 enum class SplitDnsState { NotReported, Off, Changing, Active, PortInUse, Failed };
 Q_ENUM_NS(SplitDnsState)
 
+// Why systemd-resolved may not ask a DNS server: it would get names there that split DNS is for.
+enum class BlockedDnsReason { SameDomain, OneLabel, EarlierLookups };
+Q_ENUM_NS(BlockedDnsReason)
+
+struct BlockedDns {
+    BlockedDnsReason reason = BlockedDnsReason::SameDomain;
+    // That the server is also set for, or a name without a dot. Not with EarlierLookups.
+    QString domain{};
+
+    bool operator==(const BlockedDns &) const = default;
+};
+
 // What closes the local networks when this computer moves to another one.
 enum class LocalGuard { NotReported, Closed, System, BestEffort, SeveralCables };
 Q_ENUM_NS(LocalGuard)
@@ -255,16 +282,24 @@ struct LocalStatus {
 public:
     quint64 revision = 0;
     bool observerAvailable = false;
-    Forwarding forwarding = Forwarding::NotAvailable;
+    Forwarding forwarding = Forwarding::Unknown;
     ConnectedWifi connectedWifi = WifiUnknown::Pending;
     QList<RuleStatus> rules{};
     // Also about the ranges of the WireGuard tunnel, even while it is off.
     std::optional<Unprotected> unprotected{};
     SplitDnsState splitDns = SplitDnsState::NotReported;
     LocalGuard localGuard = LocalGuard::NotReported;
+    QList<BlockedDns> blockedDns{}; // one for each server
 
     bool operator==(const LocalStatus &) const = default;
 };
+
+// The part of it about split DNS.
+struct SplitDnsReport {
+    SplitDnsState state = SplitDnsState::NotReported;
+    QList<BlockedDns> blocked{};
+};
+SplitDnsReport splitDnsReport(const std::optional<LocalStatus> &status);
 
 // Unknown until the service has answered.
 enum class Supported { Unknown, Yes, No };

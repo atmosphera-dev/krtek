@@ -358,6 +358,12 @@ std::optional<RuleStatus> readRuleStatus(const rpc::LocalRuleStatus &from) {
     return rule;
 }
 
+std::optional<BlockedDns> readBlockedDns(const rpc::BlockedDnsServer &from) {
+    const auto reason = sameValue(from.reason(), BlockedDnsReason::EarlierLookups);
+    return reason ? std::optional(BlockedDns{.reason = *reason, .domain = from.domain()})
+                  : std::nullopt;
+}
+
 ImportError readRefusal(const rpc::HomeImportRefusal &refusal) {
     using From = rpc::HomeImportRefusal::Reason;
     switch (refusal.reason()) {
@@ -474,7 +480,10 @@ std::optional<rpc::LocalNetworkAccess> writePolicy(const rpc::LocalNetworkAccess
 }
 
 std::optional<TunnelStatus> readTunnelStatus(const rpc::HomeTunnelStatus &from) {
-    TunnelStatus status{.revision = from.revision()};
+    TunnelStatus status{.revision = from.revision(),
+                        // One that only a newer service knows is none.
+                        .problem = sameValue(from.problem(), TunnelProblem::MullvadNotConnected)
+                                       .value_or(TunnelProblem::None)};
     if (status.revision == 0 || !readPhase(status, from))
         return {};
     if (from.hasNetwork()) {
@@ -503,7 +512,8 @@ LocalStatus readLocalStatus(const rpc::LocalNetworkStatus &from) {
         take(status.connectedWifi,
              readConnectedWifi(valueOf(from, &rpc::LocalNetworkStatus::hasCurrentWifi,
                                        &rpc::LocalNetworkStatus::currentWifi))) &&
-        take(status.rules, readAll<RuleStatus>(from.rules(), readRuleStatus));
+        take(status.rules, readAll<RuleStatus>(from.rules(), readRuleStatus)) &&
+        take(status.blockedDns, readAll<BlockedDns>(from.blockedDns(), readBlockedDns));
     return isReadable ? status : LocalStatus{.revision = from.revision()};
 }
 

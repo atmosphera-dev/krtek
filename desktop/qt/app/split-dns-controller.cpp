@@ -24,12 +24,11 @@ void SplitDnsController::update() {
     const auto condition = m_session.policySaver.condition();
     const auto &local = m_session.service.networks().local;
     const Catalog &catalog = m_session.catalog;
-    m_state = networks::splitDnsPage(
-        {.condition = condition,
-         .policy = policy,
-         .state = local ? local->splitDns : networks::SplitDnsState::NotReported,
-         .problem = m_changes.problem()},
-        catalog);
+    m_state = networks::splitDnsPage({.condition = condition,
+                                      .policy = policy,
+                                      .report = networks::splitDnsReport(local),
+                                      .problem = m_changes.problem()},
+                                     catalog);
     if (!m_editing && !m_isRuleOpen) {
         m_step = networks::splitDnsStep(condition, policy);
         if (m_step == SplitDnsStep::Editor && policy->snapshot != m_savedOver)

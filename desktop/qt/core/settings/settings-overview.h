@@ -44,7 +44,7 @@ struct OverviewInput {
     bool hasAccount = false;
     Settings settings{};
     networks::PolicyCondition condition = networks::PolicyCondition::Loading;
-    networks::SplitDnsState splitDnsState = networks::SplitDnsState::NotReported;
+    networks::SplitDnsReport splitDns{};
     QString version{};
     bool hasUpdate = false;
 };

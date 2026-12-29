@@ -74,6 +74,30 @@ private slots:
         QVERIFY(app.policy().splitDns.enabled);
     }
 
+    void saysWhyADnsServerIsBlockedWithoutMovingAnything() {
+        NetworkApp app(u"split-dns"_s);
+        app.open(Route::SplitDns);
+        for (const auto &size : bothSizes) {
+            app.showScene(u"split-dns"_s);
+            app.resize(size);
+            app.scroll(0);
+            const auto before = app.positions();
+            const QMap<QString, QString> scenes{
+                {u"split-dns-blocked-same-domain"_s, u"it is also set for lab.home.arpa"_s},
+                {u"split-dns-blocked-one-label"_s, u"would send it \"nas\""_s},
+                {u"split-dns-blocked-earlier-lookups"_s,
+                 u"earlier lookups could still reach it"_s}};
+            for (const auto &[scene, text] : scenes.asKeyValueRange()) {
+                app.showScene(scene);
+                QTRY_VERIFY2(app.pageText().contains(text), qPrintable(app.pageText()));
+                QCOMPARE(app.positions(), before);
+                QCOMPARE(app.stickingOut(), QStringList());
+            }
+        }
+        app.open(Route::Settings);
+        QTRY_VERIFY(app.pageText().contains(u"Needs attention"_s));
+    }
+
     void movesNothingWhenItIsSwitchedOrFails() {
         NetworkApp app(u"split-dns"_s);
         app.open(Route::SplitDns);

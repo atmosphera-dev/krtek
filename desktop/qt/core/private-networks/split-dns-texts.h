@@ -16,11 +16,11 @@ QString domainHelp(const QString &text, const Catalog &catalog);
 // Which local network an enabled split DNS uses.
 QString splitDnsUsedOnText(const LocalRule &rule, const Catalog &catalog);
 // What keeps split DNS from being used, or empty if nothing does.
-QString splitDnsStateText(SplitDnsState state, const Catalog &catalog);
+QString splitDnsStateText(const SplitDnsReport &report, const Catalog &catalog);
 // On its own page, where the settings can be repaired. Other pages can't be edited then.
 QString splitDnsRepairText(const Catalog &catalog);
 // The value of the rows "Split DNS" on the page of WireGuard and in Settings.
-QString splitDnsRowText(PolicyCondition condition, bool enabled, SplitDnsState state,
+QString splitDnsRowText(PolicyCondition condition, bool enabled, const SplitDnsReport &report,
                         const Catalog &catalog);
 // Empty without a note.
 QString localRuleNoteText(LocalRuleNote note, const Catalog &catalog);

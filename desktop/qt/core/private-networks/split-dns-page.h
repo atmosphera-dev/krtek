@@ -44,7 +44,7 @@ public:
 struct SplitDnsInput {
     PolicyCondition condition = PolicyCondition::Ready;
     std::optional<Policy> policy{};
-    SplitDnsState state = SplitDnsState::NotReported;
+    SplitDnsReport report{};
     MaybeProblem problem{};
 };
 SplitDnsPage splitDnsPage(const SplitDnsInput &input, const Catalog &catalog);

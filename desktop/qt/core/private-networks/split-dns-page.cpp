@@ -46,11 +46,11 @@ SplitDnsPage splitDnsPage(const SplitDnsInput &input, const Catalog &catalog) {
         page.rule = ruleLabel(*rule, catalog);
     page.status = problemText(input.problem, catalog);
     if (page.status.isEmpty())
-        page.status = splitDnsStateText(input.state, catalog);
+        page.status = splitDnsStateText(input.report, catalog);
     if (page.status.isEmpty() && rule && splitDns.enabled)
         page.status = splitDnsUsedOnText(*rule, catalog);
     page.statusIsProblem =
-        input.problem.has_value() || splitDnsNeedsAttention(input.condition, input.state);
+        input.problem.has_value() || splitDnsNeedsAttention(input.condition, input.report);
     return page;
 }
 

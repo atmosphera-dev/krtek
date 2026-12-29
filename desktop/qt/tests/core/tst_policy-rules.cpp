@@ -73,12 +73,13 @@ private slots:
     void asksForAttentionWhenSplitDnsIsNotWhatWasSetUp() {
         using enum SplitDnsState;
         for (const auto state : {Off, Changing, Active, NotReported}) {
-            QVERIFY(!splitDnsNeedsAttention(PolicyCondition::Ready, state));
-            QVERIFY(splitDnsNeedsAttention(PolicyCondition::SplitDnsInvalid, state));
-            QVERIFY(splitDnsNeedsAttention(PolicyCondition::Unreadable, state));
+            QVERIFY(!splitDnsNeedsAttention(PolicyCondition::Ready, {state}));
+            QVERIFY(splitDnsNeedsAttention(PolicyCondition::Ready, {state, {BlockedDns()}}));
+            QVERIFY(splitDnsNeedsAttention(PolicyCondition::SplitDnsInvalid, {state}));
+            QVERIFY(splitDnsNeedsAttention(PolicyCondition::Unreadable, {state}));
         }
-        QVERIFY(splitDnsNeedsAttention(PolicyCondition::Ready, PortInUse));
-        QVERIFY(splitDnsNeedsAttention(PolicyCondition::Ready, Failed));
+        QVERIFY(splitDnsNeedsAttention(PolicyCondition::Ready, {PortInUse}));
+        QVERIFY(splitDnsNeedsAttention(PolicyCondition::Ready, {Failed}));
     }
 
     void aTunnelWithoutKeysCanOnlyBeTurnedOff() {

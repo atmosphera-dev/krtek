@@ -93,10 +93,14 @@ std::optional<LocalRule> ruleOf(const Policy &policy, const std::optional<QStrin
     return rule == policy.rules.end() ? std::nullopt : std::optional(*rule);
 }
 
-bool splitDnsNeedsAttention(PolicyCondition condition, SplitDnsState state) {
-    return condition == PolicyCondition::Unreadable ||
-           condition == PolicyCondition::SplitDnsInvalid || state == SplitDnsState::PortInUse ||
-           state == SplitDnsState::Failed;
+SplitDnsReport splitDnsReport(const std::optional<LocalStatus> &status) {
+    return status ? SplitDnsReport{status->splitDns, status->blockedDns} : SplitDnsReport();
+}
+
+bool splitDnsNeedsAttention(PolicyCondition condition, const SplitDnsReport &report) {
+    return !report.blocked.isEmpty() || condition == PolicyCondition::Unreadable ||
+           condition == PolicyCondition::SplitDnsInvalid ||
+           report.state == SplitDnsState::PortInUse || report.state == SplitDnsState::Failed;
 }
 
 bool hasSplitDnsSettings(const Policy &policy) {

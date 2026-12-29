@@ -7,6 +7,31 @@
 using namespace Qt::StringLiterals;
 
 namespace krtek::networks {
+namespace {
+
+// The command line also says which server it is.
+QString blockedDnsText(const BlockedDns &blocked, const Catalog &catalog) {
+    switch (blocked.reason) {
+    case BlockedDnsReason::SameDomain:
+        return catalog.text(
+            translatable("split-dns-feature",
+                         "On, but a DNS server is blocked: it is also set for %(domain)s"),
+            {{u"domain"_s, blocked.domain}});
+    case BlockedDnsReason::OneLabel:
+        return catalog.text(
+            translatable("split-dns-feature",
+                         "On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would "
+                         "send it \"%(name)s\""),
+            {{u"name"_s, blocked.domain}});
+    case BlockedDnsReason::EarlierLookups:
+        return catalog.text(translatable("split-dns-feature",
+                                         "On, but a DNS server is blocked for two minutes: earlier "
+                                         "lookups could still reach it"));
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
+} // namespace
 
 QString splitDnsPathText(SplitDnsPath path, const Catalog &catalog) {
     switch (path) {
@@ -57,8 +82,8 @@ QString splitDnsUsedOnText(const LocalRule &rule, const Catalog &catalog) {
                         {{u"network"_s, ruleNetworkText(rule, catalog)}});
 }
 
-QString splitDnsStateText(SplitDnsState state, const Catalog &catalog) {
-    switch (state) {
+QString splitDnsStateText(const SplitDnsReport &report, const Catalog &catalog) {
+    switch (report.state) {
     case SplitDnsState::Changing:
         return catalog.text(translatable("split-dns-feature", "Changing"));
     case SplitDnsState::PortInUse:
@@ -68,9 +93,11 @@ QString splitDnsStateText(SplitDnsState state, const Catalog &catalog) {
     case SplitDnsState::Failed:
         return catalog.text(
             translatable("split-dns-feature", "Failed, trying again. The log says why"));
+    case SplitDnsState::Active:
+        return report.blocked.isEmpty() ? QString()
+                                        : blockedDnsText(report.blocked.first(), catalog);
     case SplitDnsState::NotReported:
     case SplitDnsState::Off:
-    case SplitDnsState::Active:
         return {};
     }
     Q_UNREACHABLE_RETURN({});
@@ -81,9 +108,9 @@ QString splitDnsRepairText(const Catalog &catalog) {
         "split-dns-feature", "The saved split DNS settings are invalid. Edit them to fix this."));
 }
 
-QString splitDnsRowText(PolicyCondition condition, bool enabled, SplitDnsState state,
+QString splitDnsRowText(PolicyCondition condition, bool enabled, const SplitDnsReport &report,
                         const Catalog &catalog) {
-    if (splitDnsNeedsAttention(condition, state))
+    if (splitDnsNeedsAttention(condition, report))
         return catalog.text(translatable("split-dns-feature", "Needs attention"));
     return catalog.text(enabled ? translatable("split-dns-feature", "On")
                                 : translatable("split-dns-feature", "Off"));

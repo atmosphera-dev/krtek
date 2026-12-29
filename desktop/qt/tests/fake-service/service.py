@@ -83,6 +83,8 @@ class Service:
         self.is_performing_post_upgrade = False
         self.unknown_calls = set()
         self.wifi, self.unprotected = None, False
+        # Servers that systemd-resolved may not ask, while split DNS is on.
+        self.blocked_dns = []
         # What the tunnel does, if it isn't what follows from the settings.
         self.tunnel_phase = None
         # Why rules aren't used, by their id, if that isn't what follows either.
@@ -615,6 +617,7 @@ class Service:
             "forwarding": "ACTIVE" if is_open else "OFF", "rules": rules,
             "current_wifi": {}, "local_guard": "LOCAL_GUARD_SYSTEM" if is_open
                                                else "LOCAL_GUARD_CLOSED",
+            "blocked_dns": self.blocked_dns,
             "split_dns": "SPLIT_DNS_ACTIVE" if self.policy.split_dns.enabled else "SPLIT_DNS_OFF"})
         if self.wifi is None:
             status.current_wifi.unknown = 2

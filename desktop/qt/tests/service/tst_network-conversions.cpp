@@ -338,6 +338,47 @@ private slots:
         QCOMPARE(connected->lastHandshake, 123);
     }
 
+    void readsWhatKeepsTheTunnelFromConnecting() {
+        const auto problem = [](int number) {
+            return readTunnelStatus(with(statusOf(1),
+                                         [number](auto &s) {
+                                             s.setConnecting({});
+                                             s.setProblem(rpc::HomeTunnelStatus::Problem(number));
+                                         }))
+                .value()
+                .problem;
+        };
+        for (int number = 0; number <= int(TunnelProblem::MullvadNotConnected); ++number)
+            QCOMPARE(problem(number), TunnelProblem(number));
+        // One that only a newer service knows is none.
+        QCOMPARE(problem(99), TunnelProblem::None);
+    }
+
+    void readsWhyDnsServersAreBlocked() {
+        using Reason = rpc::BlockedDnsServer::Reason;
+        rpc::ConnectedWifi wifi;
+        wifi.setUnknown(rpc::ConnectedWifi::UnknownReason::NOT_ON_WIFI);
+        rpc::LocalNetworkStatus status;
+        status.setRevision(3);
+        status.setCurrentWifi(wifi);
+        const auto server = [](Reason reason, const QString &domain) {
+            rpc::BlockedDnsServer server;
+            server.setAddress(u"192.0.2.53:53"_s);
+            server.setReason(reason);
+            server.setDomain(domain);
+            return server;
+        };
+        status.setBlockedDns({server(Reason::SAME_DOMAIN, u"lab.home"_s),
+                              server(Reason::ONE_LABEL, u"nas"_s),
+                              server(Reason::EARLIER_LOOKUPS, {})});
+        QCOMPARE(readLocalStatus(status).blockedDns,
+                 (QList<BlockedDns>{{BlockedDnsReason::SameDomain, u"lab.home"_s},
+                                    {BlockedDnsReason::OneLabel, u"nas"_s},
+                                    {BlockedDnsReason::EarlierLookups, {}}}));
+        status.setBlockedDns({server(Reason(99), {})});
+        QCOMPARE(readLocalStatus(status), LocalStatus{.revision = 3});
+    }
+
     void readsWhyTheTunnelIsPausedAndWhere() {
         const auto paused = [](auto change) {
             rpc::HomeConditionPause pause;

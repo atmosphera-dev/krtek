@@ -78,9 +78,40 @@ private slots:
         QCOMPARE(statusText(tunnelOff, paused), u"Off"_s);
         const TunnelStatus damaged{.phase = TunnelPhase::KeysUnavailable};
         for (const Tunnel &each : {tunnel, tunnelOff})
-            QCOMPARE(statusText(each, damaged),
-                     u"Tunnel keys are unavailable. Import the configuration again."_s);
-        QCOMPARE(statusText(tunnel, {}), u"WireGuard tunnel status is unavailable."_s);
+            QCOMPARE(
+                statusText(each, damaged),
+                u"The keys of this tunnel are gone or damaged. Import the configuration again."_s);
+        // It is asked for again.
+        QCOMPARE(statusText(tunnel, {}), u"Connecting..."_s);
+        QCOMPARE(statusText(tunnel, TunnelStatus()), u"Connecting..."_s);
+    }
+
+    void saysWhyTheTunnelDoesNotConnect() {
+        const auto text = [](TunnelPhase phase, TunnelProblem problem) {
+            return statusText(tunnel, TunnelStatus{.phase = phase, .problem = problem});
+        };
+        using enum TunnelProblem;
+        QCOMPARE(text(TunnelPhase::Connecting, None), u"Connecting..."_s);
+        QCOMPARE(text(TunnelPhase::Failed, None), u"Can’t start the tunnel. Krtek keeps trying."_s);
+        const QList<std::pair<TunnelProblem, QString>> texts{
+            {KeysUnreadable, u"The keys of this tunnel can’t be read now. Krtek keeps trying."_s},
+            {ServerNotFound, u"The server’s name was not found. Krtek keeps trying."_s},
+            {NoNetwork, u"There is no network. Krtek keeps trying."_s},
+            {NoAnswer, u"No answer from the server. Krtek keeps trying."_s},
+            {SystemRefused, u"The system refused the tunnel. Krtek keeps trying."_s},
+            {ConfigurationUnusable,
+             u"This configuration can’t be used here. Krtek keeps trying."_s},
+            {MullvadNotConnected, u"Waiting for Mullvad"_s}};
+        for (const auto &[problem, expected] : texts) {
+            QCOMPARE(text(TunnelPhase::Connecting, problem), expected);
+            QCOMPARE(text(TunnelPhase::Failed, problem), expected);
+            // It says nothing about a tunnel that is off, connected or gone for good.
+            QCOMPARE(statusText(tunnelOff,
+                                TunnelStatus{.phase = TunnelPhase::Failed, .problem = problem}),
+                     u"Off"_s);
+            QVERIFY(text(TunnelPhase::KeysUnavailable, problem)
+                        .startsWith(u"The keys of this tunnel are gone"_s));
+        }
     }
 
     void saysWhyItWaitsWhenTheServiceKnowsNoNetworks() {
@@ -193,7 +224,11 @@ private slots:
         QCOMPARE(forwardingText(policy, {}, catalog), QString());
         QCOMPARE(forwardingText(policy, none, catalog), unavailable);
         QVERIFY(enableRulesText(none, catalog).contains(unavailable));
-        QVERIFY(enableRulesText({}, catalog).contains(unavailable));
+        // A status that is missing or can't be read says nothing about the version.
+        QCOMPARE(forwardingText(policy, localStatus(Forwarding::Unknown), catalog), QString());
+        for (const auto &status :
+             {std::optional<LocalStatus>(), std::optional(localStatus(Forwarding::Unknown))})
+            QVERIFY(!enableRulesText(status, catalog).contains(unavailable));
         const QString promise = enableRulesText(localStatus(Forwarding::Off), catalog);
         QVERIFY(promise.startsWith(u"Krtek delivers "_s));
         QVERIFY(promise.contains(u"\n\nWhile Mullvad is disconnected"_s));
@@ -216,7 +251,7 @@ private slots:
 
     void saysFirstThatRangesAreNotProtected() {
         using enum Forwarding;
-        for (const auto forwarding : {NotAvailable, Off, Active, Paused, Failed}) {
+        for (const auto forwarding : {NotAvailable, Off, Active, Paused, Failed, Unknown}) {
             LocalStatus status = localStatus(forwarding);
             status.unprotected = Unprotected::Interrupted;
             QCOMPARE(forwardingText(policyWith({rule}), status, catalog), unprotectedText(catalog));
@@ -233,20 +268,38 @@ private slots:
 
     void saysWhatKeepsSplitDnsFromBeingUsed() {
         using enum SplitDnsState;
-        QVERIFY(splitDnsStateText(PortInUse, catalog)
+        QVERIFY(splitDnsStateText({PortInUse}, catalog)
                     .endsWith(u"uses port 53, so system DNS is unchanged"_s));
-        QVERIFY(splitDnsStateText(SplitDnsState::Failed, catalog)
+        QVERIFY(splitDnsStateText({SplitDnsState::Failed}, catalog)
                     .startsWith(u"Failed, trying again"_s));
-        QCOMPARE(splitDnsStateText(Changing, catalog), u"Changing"_s);
+        QCOMPARE(splitDnsStateText({Changing}, catalog), u"Changing"_s);
         for (const auto state : {Off, Active, NotReported})
-            QCOMPARE(splitDnsStateText(state, catalog), QString());
+            QCOMPARE(splitDnsStateText({state}, catalog), QString());
         const auto row = [](PolicyCondition condition, bool on, SplitDnsState state) {
-            return splitDnsRowText(condition, on, state, catalog);
+            return splitDnsRowText(condition, on, {state}, catalog);
         };
         QCOMPARE(row(PolicyCondition::SplitDnsInvalid, true, NotReported), u"Needs attention"_s);
         QCOMPARE(row(PolicyCondition::Ready, true, SplitDnsState::Failed), u"Needs attention"_s);
         QCOMPARE(row(PolicyCondition::Ready, true, Active), u"On"_s);
         QCOMPARE(row(PolicyCondition::Ready, false, Off), u"Off"_s);
+    }
+
+    void saysWhyADnsServerIsBlocked() {
+        const QList<std::pair<BlockedDns, QString>> texts{
+            {{BlockedDnsReason::SameDomain, u"lab.home.arpa"_s},
+             u"On, but a DNS server is blocked: it is also set for lab.home.arpa"_s},
+            {{BlockedDnsReason::OneLabel, u"nas"_s},
+             u"On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would send it \"nas\""_s},
+            {{BlockedDnsReason::EarlierLookups, {}},
+             u"On, but a DNS server is blocked for two minutes: earlier lookups could still reach it"_s}};
+        for (const auto &[blocked, expected] : texts) {
+            QCOMPARE(splitDnsStateText({SplitDnsState::Active, {blocked}}, catalog), expected);
+            QCOMPARE(splitDnsStateText({SplitDnsState::Changing, {blocked}}, catalog),
+                     u"Changing"_s);
+            QCOMPARE(splitDnsRowText(PolicyCondition::Ready, true,
+                                     {SplitDnsState::Active, {blocked}}, catalog),
+                     u"Needs attention"_s);
+        }
     }
 
     void helpsWithTheFieldsOfSplitDns() {

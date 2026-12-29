@@ -252,10 +252,10 @@ private slots:
         QCOMPARE(page.path, u"Local network directly"_s);
         QCOMPARE(page.rule, u"Home - Wi-Fi: Burrow"_s);
         QCOMPARE(page.status, u"Used on Wi-Fi: Burrow"_s);
-        input.state = SplitDnsState::Changing;
+        input.report.state = SplitDnsState::Changing;
         QCOMPARE(splitDnsPage(input, catalog).status, u"Changing"_s);
         QVERIFY(!splitDnsPage(input, catalog).statusIsProblem);
-        input.state = SplitDnsState::Failed;
+        input.report.state = SplitDnsState::Failed;
         QVERIFY(splitDnsPage(input, catalog).statusIsProblem);
         input.problem = EditorProblem::SaveFailed;
         QCOMPARE(splitDnsPage(input, catalog).status, u"Could not save the rules. Try again."_s);

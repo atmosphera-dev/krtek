@@ -21,13 +21,13 @@ void SettingsController::update() {
     const auto &service = m_session.service;
     const auto &local = service.networks().local;
     const bool hasService = service.contact() == service::ServiceState::Contact::Connected;
-    const settings::OverviewInput input{
-        .hasAccount = hasService && m_session.account.isLoggedIn(),
-        .settings = service.settings(),
-        .condition = m_session.policySaver.condition(),
-        .splitDnsState = local ? local->splitDns : networks::SplitDnsState::NotReported,
-        .version = m_session.versions.current(),
-        .hasUpdate = m_session.versions.info().suggested.has_value()};
+    const settings::OverviewInput input{.hasAccount = hasService && m_session.account.isLoggedIn(),
+                                        .settings = service.settings(),
+                                        .condition = m_session.policySaver.condition(),
+                                        .splitDns = networks::splitDnsReport(local),
+                                        .version = m_session.versions.current(),
+                                        .hasUpdate =
+                                            m_session.versions.info().suggested.has_value()};
     const auto rowsOf = [&](settings::OverviewGroup group) {
         return settings::overviewRows(group, input, m_session.catalog);
     };

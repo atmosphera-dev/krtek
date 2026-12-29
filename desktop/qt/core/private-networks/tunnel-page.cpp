@@ -76,9 +76,8 @@ TunnelPage tunnelPage(const TunnelPageInput &input, const Catalog &catalog) {
         .isPausedByConditions = isPausedByConditions(tunnel, input.status),
         .protocol = protocolName(tunnel.amneziaWg),
         .routedRanges = valuesText(tunnel.routedRanges, catalog),
-        .splitDns = splitDnsRowText(
-            input.condition, input.splitDnsOn,
-            input.local ? input.local->splitDns : SplitDnsState::NotReported, catalog),
+        .splitDns = splitDnsRowText(input.condition, input.splitDnsOn, splitDnsReport(input.local),
+                                    catalog),
         .scope = tunnelScopeText(isUnprotected, catalog),
         .scopeIsProblem = isUnprotected,
         .blockedRanges = blockedRangesText(tunnel.routedRanges, tunnel.allowedIps, catalog),
