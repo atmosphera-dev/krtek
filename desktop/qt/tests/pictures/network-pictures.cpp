@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "network-pictures.h"
 
-#include "file-portal.h"
+#include "shared-portal.h"
 
 #include <QClipboard>
 #include <QFile>
@@ -137,9 +137,8 @@ Steps handshake(qint64 secondsAgo) {
 Steps chooseFile(const QByteArray &contents, const QString &name = u"tunnel.conf"_s) {
     return [=](App &app) {
         static const QTemporaryDir folder;
-        static const PortalOnBus portal;
-        portal.portal->keepsWaiting = contents.isEmpty();
-        portal.portal->file = folder.filePath(name);
+        filePortal().keepsWaiting = contents.isEmpty();
+        filePortal().file = folder.filePath(name);
         QFile file(folder.filePath(name));
         if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size())
             qFatal("The file can't be written");

@@ -81,6 +81,7 @@ krtek_add_test(gallery "${CMAKE_CURRENT_SOURCE_DIR}/check-gallery" $<TARGET_FILE
 krtek_add_executable(krtek-pictures pictures/main.cpp pictures/account-pictures.cpp
     pictures/account-pictures.h pictures/desktop-pictures.cpp pictures/desktop-pictures.h
     pictures/measure.cpp pictures/measure.h pictures/page-picture.h
+    pictures/shared-portal.h
     pictures/network-pictures.cpp pictures/network-pictures.h
     pictures/settings-pictures.cpp pictures/settings-pictures.h)
 target_link_libraries(krtek-pictures PRIVATE krtek-window-test-support krtek-app krtek-appplugin)

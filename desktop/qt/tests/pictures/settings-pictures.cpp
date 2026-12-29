@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "settings-pictures.h"
 
-#include "file-portal.h"
+#include "shared-portal.h"
 
 #include <QTemporaryDir>
 
@@ -99,8 +99,8 @@ std::function<void(App &)> importFile(const QString &name, const QByteArray &con
         if (!file.open(QFile::WriteOnly) || file.write(content) != content.size())
             qFatal("The file can't be written");
         file.close();
-        const PortalOnBus portal;
-        portal.portal->file = file.fileName();
+        filePortal().keepsWaiting = false;
+        filePortal().file = file.fileName();
         openOverrides(app);
         app.click(u"Import file"_s);
         QTest::qWait(500);
