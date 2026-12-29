@@ -65,6 +65,7 @@ private slots:
         QVERIFY(calls.contains(u"UpdateDevice"));
 
         QCOMPARE(m_state->tunnelState().phase, tunnel::Phase::Connected);
+        QVERIFY(m_state->tunnelState().features.contains(tunnel::Feature::Daita));
         QCOMPARE(m_state->device().login, account::Login::LoggedIn);
         QCOMPARE(m_state->accountHistory(), m_state->device().accountNumber);
         QCOMPARE(m_state->settings().lockdownMode, true);

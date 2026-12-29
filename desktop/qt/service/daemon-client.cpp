@@ -85,6 +85,7 @@ DaemonClient::Answer<bool> DaemonClient::Calls::askBool(Method<Management, Empty
 
 DaemonClient::DaemonClient(ClientOptions options, QObject *parent)
     : QObject(parent), m_options(std::move(options)), m_calls(std::make_unique<Calls>()) {
+    registerMessages();
     m_retry.setSingleShot(true);
     m_retry.setInterval(m_options.retryAfter);
     connect(&m_retry, &QTimer::timeout, this, &DaemonClient::connectNow);

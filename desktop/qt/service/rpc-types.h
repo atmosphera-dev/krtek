@@ -21,6 +21,11 @@ using TransportProtocol = TransportProtocolGadget::TransportProtocol;
 
 namespace selector = mullvad_daemon::relay_selector;
 
+// Has to be called before the first message is read. The generated code registers its types while the
+// program starts, but in an order that leaves out some of them. A list of such an enum, for example
+// the features of a connection, would be read as empty.
+void registerMessages();
+
 // A field that can be missing, or an empty value: valueOf(place, &Place::hasCity, &Place::city).
 //
 // Never read such a field without asking first. Reading a missing optional value ends the program in
