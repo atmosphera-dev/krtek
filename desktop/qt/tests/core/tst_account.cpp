@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // From test/unit/account-page.spec.ts, account-number.spec.ts and mullvad-access.spec.ts.
+#include "account/account-page.h"
 #include "account/account-routes.h"
 #include "account/account-texts.h"
 #include "account/add-time-page.h"
@@ -136,6 +137,30 @@ private slots:
                  u"Failed to delete account, please contact support"_s);
         QCOMPARE(deletionProblemText(DeletionProblem::NumberUnknown, catalog),
                  u"Unable to verify account number, please contact support"_s);
+    }
+
+    void explainsWhatDeletingMeans() {
+        const auto warning = deletionWarning(catalog);
+        QCOMPARE(warning.title, u"Warning:"_s);
+        QCOMPARE(warning.consequences,
+                 (QStringList{u"This action cannot be undone."_s,
+                              u"You will lose access to this account on all devices."_s,
+                              u"Account recovery will not be possible."_s}));
+        QCOMPARE(farewellText(catalog),
+                 u"Thanks for being part of our community.\nPrivacy is for the people!"_s);
+    }
+
+    void putsTheAccountOnItsPage() {
+        QCOMPARE(accountPage({.deviceName = u"happy mole"_s,
+                              .accountNumber = u"1234123412341234"_s,
+                              .expiry = now.addDays(-1),
+                              .now = now},
+                             catalog),
+                 (AccountPage{.deviceName = u"Happy Mole"_s,
+                              .number = u"1234 1234 1234 1234"_s,
+                              .hiddenNumber = u"•••• •••• •••• ••••"_s,
+                              .paidUntil = u"Out of time"_s,
+                              .isOver = true}));
     }
 
     void warnsAboutTheTimeThatGetsLost() {

@@ -4,7 +4,16 @@
 #include "grouped-text.h"
 #include "time-left.h"
 
+using namespace Qt::StringLiterals;
+
 namespace krtek::account {
+namespace {
+
+QString withoutBold(QString text) {
+    return text.remove(u"<b>"_s).remove(u"</b>"_s);
+}
+
+} // namespace
 
 std::optional<DeletionProblem> numberProblem(const QString &typed, const QString &accountNumber) {
     if (accountNumber.isEmpty())
@@ -44,6 +53,24 @@ QString deletionProblemText(DeletionProblem problem, const Catalog &catalog) {
         break;
     }
     return catalog.text(translatable("", "Failed to delete account, please contact support"));
+}
+
+DeletionWarning deletionWarning(const Catalog &catalog) {
+    const auto text = [&](const Message &message) { return withoutBold(catalog.text(message)); };
+    return {
+        .title = text(translatable("", "<b>Warning:</b>")),
+        .consequences = {
+            text(translatable("", "<b>This action cannot be undone.</b>")),
+            text(translatable("", "<b>You will lose access to this account on all devices.</b>")),
+            text(translatable("", "<b>Account recovery will not be possible.</b>"))}};
+}
+
+QString farewellText(const Catalog &catalog) {
+    // The line break is written out in the translations.
+    return catalog
+        .text(translatable("",
+                           "Thanks for being part of our community.\\nPrivacy is for the people!"))
+        .replace("\\n"_L1, "\n"_L1);
 }
 
 QString lostTimeText(const std::optional<QDateTime> &expiry, const QDateTime &now,

@@ -17,16 +17,8 @@ PlaceholderController::PlaceholderController(Session &session, const PageEntry &
 
 QString PlaceholderController::title() const {
     switch (m_route) {
-    case Route::Login:
-        return m_catalog.text(translatable("", "Log in"));
     case Route::Settings:
         return m_catalog.text(translatable("", "Settings"));
-    case Route::Account:
-        return m_catalog.text(translatable("account-view", "Account"));
-    case Route::Expired:
-        return m_catalog.text(translatable("", "Add time"));
-    case Route::ManageDevices:
-        return m_catalog.text(translatable("device-management", "Manage devices"));
     case Route::WireGuardSettings:
         return home::wireGuardName;
     case Route::SelectLocation:

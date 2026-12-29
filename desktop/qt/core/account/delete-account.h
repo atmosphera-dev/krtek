@@ -23,6 +23,20 @@ std::optional<DeletionProblem> numberProblem(const QString &typed, const QString
 DeletionProblem deletionProblem(DeletionError error);
 QString deletionProblemText(DeletionProblem problem, const Catalog &catalog);
 
+// What the user has to know before it. The texts have marks for a bold font, and everything here is bold.
+struct DeletionWarning {
+    Q_GADGET
+    Q_PROPERTY(QString title MEMBER title)
+    Q_PROPERTY(QStringList consequences MEMBER consequences)
+
+public:
+    QString title{};
+    QStringList consequences{};
+};
+DeletionWarning deletionWarning(const Catalog &catalog);
+// What the user reads when it is gone, in two lines.
+QString farewellText(const Catalog &catalog);
+
 // What gets lost with the account. Empty when there is no time left on it.
 QString lostTimeText(const std::optional<QDateTime> &expiry, const QDateTime &now,
                      const Catalog &catalog);

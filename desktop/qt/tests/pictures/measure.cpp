@@ -155,6 +155,8 @@ void collect(QQuickItem &item, double opacity, QRectF seen, QJsonArray &found) {
     if (!item.isVisible())
         return;
     opacity *= item.opacity();
+    if (opacity == 0)
+        return;
     const QRectF rect = item.mapRectToScene(QRectF(0, 0, item.width(), item.height()));
     if (auto entry = describe(item); !entry.isEmpty()) {
         entry.insert("rect"_L1, box(rect));

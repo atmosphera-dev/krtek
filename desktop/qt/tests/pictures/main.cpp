@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pictures of the real window for the eye, each of a scene of the fake service, and next to each a file with
 // the place and look of everything in it. See DEVELOPMENT.md.
+#include "account-pictures.h"
 #include "app-for-tests.h"
 #include "measure.h"
 
@@ -136,6 +137,16 @@ int main(int argc, char **argv) {
             app.click(name);
             QTest::qWait(300);
         }
+        for (const auto &size : sizes)
+            save(app, folder, picture.name, size);
+        QTextStream(stdout) << picture.name << Qt::endl;
+    }
+    for (const auto &picture : accountPictures()) {
+        if (!picture.name.startsWith(only))
+            continue;
+        AppForTests app(
+            {.scene = picture.scene, .now = now, .loginResultTime = std::chrono::hours(1)});
+        picture.steps(app);
         for (const auto &size : sizes)
             save(app, folder, picture.name, size);
         QTextStream(stdout) << picture.name << Qt::endl;

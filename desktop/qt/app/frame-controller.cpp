@@ -68,7 +68,11 @@ bool FrameController::showsBack() const {
 }
 
 void FrameController::goBack() {
-    if (hasBackButton(m_session.navigation.current().route))
+    const Route current = m_session.navigation.current().route;
+    // Leads back to the login by itself.
+    if (current == Route::TooManyDevices)
+        m_session.account.cancelLogin();
+    else if (hasBackButton(current))
         m_session.navigation.popOrMain();
 }
 

@@ -45,10 +45,8 @@ service/service-state.h:lossWasPlanned                       # for the notificat
 core/catalog-language.cpp:languages  # for the page with the languages
 core/navigation-guard.cpp:discard  # for the editors
 core/navigation-guard.cpp:keepEditing  # for the editors
-core/navigation-guard.cpp:leaveSaved  # for the editors
 core/navigation.cpp:pop  # for the editors
 core/navigation.cpp:rememberSection  # for the pages with sections that open
-core/navigation.h:leaveGuard  # for the editors
 core/navigation.h:length  # for the tests
 core/field-rows.cpp:paste  # called by QML
 core/field-rows.cpp:setDescribe  # for the pages of private networks
@@ -57,16 +55,3 @@ core/field-rows.h:canAdd  # called by QML
 core/field-rows.h:setSplit  # for the pages of private networks
 core/field-rows.h:texts  # for the pages of private networks
 core/field-rows.cpp:splitRanges  # for the pages of private networks
-core/account/account-texts.cpp:paidUntil  # The pages of the account, which come next
-core/account/account-texts.cpp:timeAddedText  # The pages of the account, which come next
-core/account/add-time-page.cpp:addTimePage  # The pages of the account, which come next
-core/account/add-time-page.cpp:isInternetBlocked  # The pages of the account, which come next
-core/account/delete-account.cpp:deletionProblem  # The pages of the account, which come next
-core/account/delete-account.cpp:deletionProblemText  # The pages of the account, which come next
-core/account/delete-account.cpp:lostTimeText  # The pages of the account, which come next
-core/account/delete-account.cpp:numberProblem  # The pages of the account, which come next
-core/account/device-rows.cpp:deviceRows  # The pages of the account, which come next
-core/account/device-rows.cpp:removeQuestion  # The pages of the account, which come next
-core/account/login-page.cpp:loginPage  # The pages of the account, which come next
-core/account/voucher-page.cpp:voucherPage  # The pages of the account, which come next
-core/navigation.cpp:resetAbove  # The pages of the account, which come next

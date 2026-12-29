@@ -56,6 +56,7 @@ void Account::onDeviceChanged() {
     } else {
         ++m_attempt;
         m_isNewDevice = false;
+        setDevices({});
         // That of a removed device can still be deleted.
         if (device.login != account::Login::Revoked)
             m_number.clear();

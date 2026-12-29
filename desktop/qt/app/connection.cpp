@@ -55,15 +55,16 @@ void Connection::reconnectTunnel() {
     report("Reconnecting", m_client.reconnectTunnel());
 }
 
-void Connection::disconnectTunnel(tunnel::DisconnectSource source) {
-    sendDisconnect(source);
-}
-
-QFuture<void> Connection::sendDisconnect(tunnel::DisconnectSource source) {
+QFuture<void> Connection::disconnectTunnel(tunnel::DisconnectSource source) {
     if (!home::canDisconnect(hasService(), state().phase))
         return QtFuture::makeReadyVoidFuture();
     m_prediction.expectDisconnecting();
     return report("Disconnecting", m_client.disconnectTunnel(source));
+}
+
+QFuture<void> Connection::setLockdownMode(bool on) {
+    return report(on ? "Turning on lockdown mode" : "Turning off lockdown mode",
+                  m_client.setLockdownMode(on));
 }
 
 home::UnblockAction Connection::unblockAction() const {
@@ -77,8 +78,8 @@ void Connection::unblock() {
     m_isUnblocking = true;
     emit changed();
     const auto answer = action == home::UnblockAction::TurnOffLockdown
-                            ? report("Turning off lockdown mode", m_client.setLockdownMode(false))
-                            : sendDisconnect(tunnel::DisconnectSource::LoginUnblock);
+                            ? setLockdownMode(false)
+                            : disconnectTunnel(tunnel::DisconnectSource::LoginUnblock);
     QFuture<void>(answer).then(this, [this] {
         m_isUnblocking = false;
         emit changed();
