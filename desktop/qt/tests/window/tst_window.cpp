@@ -13,10 +13,15 @@ private slots:
     // They are started by hand too, on a computer where somebody uses Krtek.
     void testsLeaveTheSettingsOfTheUserAlone() {
         const QString before = preferencesFolder();
+        const auto stored = [&before]() -> std::optional<QByteArray> {
+            QFile file(before + u"/gui_settings.json"_s);
+            return file.open(QIODevice::ReadOnly) ? std::optional(file.readAll()) : std::nullopt;
+        };
+        const auto untouched = stored();
         const AppForTests app;
         QVERIFY(QFile::exists(preferencesFolder() + u"/gui_settings.json"_s));
         QVERIFY(preferencesFolder() != before);
-        QVERIFY(!QFile::exists(before + u"/gui_settings.json"_s));
+        QCOMPARE(stored(), untouched);
     }
 
     void opensAsDesigned() {

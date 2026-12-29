@@ -4,7 +4,13 @@
 set -euo pipefail
 gallery=$1
 
-for page in $("$gallery" --list); do
+# A folder without pages would pass otherwise.
+pages=$("$gallery" --list)
+if [[ -z $pages ]]; then
+    echo "The gallery has no pages" >&2
+    exit 1
+fi
+for page in $pages; do
     timeout 30 "$gallery" --page "$page" --after 0 --save "$TMPDIR/$page.png"
 done
 # Its warnings are expected, and test-env must not see them.
