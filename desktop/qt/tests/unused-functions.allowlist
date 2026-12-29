@@ -45,8 +45,6 @@ core/field-rows.h:canAdd  # called by QML
 core/private-networks/policy-rules.cpp:policyCondition  # used in a header
 core/private-networks/prepared-change.cpp:isChanged  # used in a header
 core/private-networks/rule-draft.cpp:sameRuleDraft  # used in a header
-core/desktop/desktop-entry.cpp:readDesktopEntry  # for the page with the apps
-core/desktop/desktop-entry.cpp:isInMenu  # for the page with the apps
-core/desktop/desktop-entry.cpp:currentDesktops  # for the page with the apps
-core/desktop/desktop-entry.cpp:splitExec  # for the page with the apps
 core/navigation.h:backSteps  # for the pages that come later
+core/desktop/app-list.cpp:installedApps  # for the page with the apps
+core/desktop/app-list.cpp:commandOfFile  # for the page with the apps
