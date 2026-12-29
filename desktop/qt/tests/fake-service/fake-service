@@ -44,6 +44,8 @@ class Faults:
             await asyncio.sleep(fault["seconds"])
         if "hold" in fault:
             await self.released.setdefault(call, asyncio.Event()).wait()
+        # Frozen in the meantime.
+        await self.running.wait()
         if "code" in fault:
             raise Refusal(grpc.StatusCode[fault["code"]], fault["message"], fault["details"])
         return fault.get("answer")
@@ -123,6 +125,13 @@ class Front:
 
     def do_answer(self, call, type, value, times=1):  # pylint: disable=redefined-builtin
         self.faults.plan(call, times, answer=new(type, value))
+
+    def do_capture(self, call, seconds=None):
+        # Asked only once, because a call can change something.
+        given = next(answer for _, name, _, answer in calls() if name == call)()
+        given.MergeFrom(getattr(self.service, call)(None) or type(given)())
+        wait = {"hold": True} if seconds is None else {"seconds": seconds}
+        self.faults.plan(call, 1, answer=given, **wait)
 
     def do_delay(self, call, seconds, times=1):
         self.faults.plan(call, times, seconds=seconds)

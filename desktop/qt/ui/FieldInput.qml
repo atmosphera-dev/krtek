@@ -43,6 +43,8 @@ T.TextField {
     }
 
     function pasteText() {
+        if (readOnly)
+            return;
         const lines = splitsLines ? pasted.severalLines() : "";
         if (lines !== "")
             linesPasted(lines, selectionStart, selectionEnd);
@@ -87,32 +89,33 @@ T.TextField {
         position: root.cursorPosition
     }
 
-    UiText {
-        x: root.leftPadding
-        y: root.topPadding
-        width: root.textWidth
-        height: root.textHeight
-        visible: root.length === 0 && root.preeditText === ""
-        look: root.look
-        text: root.placeholderText
-        color: root.placeholderTextColor
-        elide: Text.ElideRight
-        verticalAlignment: Text.AlignVCenter
-        Accessible.ignored: true
-    }
-
     placeholderTextColor: Theme.value
 
-    LineText {
+    // Where the text is, for what is shown instead of it.
+    Item {
         x: root.leftPadding
         y: root.topPadding
         width: root.textWidth
         height: root.textHeight
-        visible: root.shortened
-        look: root.look
-        text: root.displayText
-        verticalAlignment: Text.AlignVCenter
-        Accessible.ignored: true
+
+        LineText {
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width
+            visible: root.length === 0 && root.preeditText === ""
+            look: root.look
+            text: root.placeholderText
+            color: root.placeholderTextColor
+            Accessible.ignored: true
+        }
+
+        LineText {
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width
+            visible: root.shortened
+            look: root.look
+            text: root.displayText
+            Accessible.ignored: true
+        }
     }
 
     PastedText {

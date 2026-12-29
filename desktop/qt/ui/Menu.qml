@@ -28,6 +28,8 @@ MenuCard {
     }
 
     gap: 4
+    shadowBlur: 12
+    shadowOpacity: 0.15
     x: parent && !toTheRight ? parent.width / 2 - width : 0
     width: Math.min(implicitWidth, T.Overlay.overlay ? T.Overlay.overlay.width * 0.65 : implicitWidth)
     margins: 8
@@ -65,6 +67,7 @@ MenuCard {
     }
 
     readonly property FocusReturn focusReturn: FocusReturn {}
+    readonly property FocusFollower follower: FocusFollower { view: root.contentItem }
 
     readonly property RovingFocus roving: RovingFocus {
         container: column

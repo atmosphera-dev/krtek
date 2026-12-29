@@ -4,6 +4,8 @@
 #include "app-info.h"
 #include "fonts.h"
 
+#include <QTemporaryDir>
+
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
@@ -27,6 +29,8 @@ app::SessionOptions sessionOptions(const FakeService &service, const AppForTests
             .pingProgram = options.pingProgram,
             .clock = options.now.isValid() ? [now = options.now] { return now; } : options.clock,
             .resetDelay = options.resetDelay,
+            .loginResultTime = options.loginResultTime,
+            .leastVoucherTime = std::chrono::milliseconds(0),
             .isDevelopment = false};
 }
 
@@ -53,6 +57,16 @@ void collectItems(QQuickItem *from, QList<QQuickItem *> &found) {
 
 AppForTests::AppForTests(const QString &scene) : AppForTests(Options{.scene = scene}) {}
 
+// Not the settings of whoever starts a test or takes pictures without test-env.
+FoldersForTests::FoldersForTests() {
+    static const QTemporaryDir folder;
+    if (!folder.isValid())
+        qFatal("There is no place for the settings of a test");
+    for (const char *name :
+         {"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"})
+        qputenv(name, QFile::encodeName(folder.filePath(QString::fromLatin1(name))));
+}
+
 // Everything that has to be there before the session starts.
 AppForTests::Prepared::Prepared(const Options &options, FakeService &service,
                                 Preferences &preferences) {
@@ -77,6 +91,8 @@ AppForTests::AppForTests(const Options &options)
     QAccessible::installUpdateHandler(listen);
     announcements.clear();
     mainWindow.setReducedMotion(true);
+    if (!options.showWindow)
+        return;
     window.show();
     window.requestActivate();
     if (!QTest::qWaitForWindowActive(&window, patience))
@@ -113,8 +129,10 @@ void AppForTests::showScene(const QString &name) {
     if (!QTest::qWaitFor(hasArrived, patience))
         qFatal("The scene %ls does not arrive", qUtf16Printable(name));
     // Mullvad's answer about the time is on its way.
-    if (session.account.isLoggedIn())
-        ::waitFor(session.client.getExpiry(session.service.device().accountNumber));
+    if (session.account.isLoggedIn()) {
+        session.account.readTimeAgain();
+        ::waitFor(session.client.getExpiry(session.account.number()));
+    }
     QTest::qWait(0);
     // Layouts are done before the next frame.
     window.grabWindow();

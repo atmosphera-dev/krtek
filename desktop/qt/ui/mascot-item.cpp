@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mascot-item.h"
 
+#include "wiped-picture.h"
+
 #include <QQuickWindow>
 #include <QTimerEvent>
 
@@ -44,15 +46,12 @@ QImage pictureOf(Picture picture, QSize pixels) {
     return middle;
 }
 
-QRgb mixed(QRgb from, QRgb to, int part) {
-    const auto mix = [part](int a, int b) { return (a * (256 - part) + b * part) >> 8; };
-    return qRgba(mix(qRed(from), qRed(to)), mix(qGreen(from), qGreen(to)),
-                 mix(qBlue(from), qBlue(to)), mix(qAlpha(from), qAlpha(to)));
-}
-
 } // namespace
 
-Mascot::Mascot(QQuickItem *parent) : DrawnItem(parent) {}
+// A parent that is given here brings its window without itemChange().
+Mascot::Mascot(QQuickItem *parent) : DrawnItem(parent) {
+    watchWindow(window());
+}
 
 void Mascot::setEstablished(Picture picture) {
     changeState({picture, m_state.destination});
@@ -79,6 +78,9 @@ void Mascot::setReducedMotion(bool reducedMotion) {
     if (reducedMotion) {
         m_wipe.finish();
         showProgress();
+    } else {
+        // Something may still be connecting.
+        polish();
     }
     emit reducedMotionChanged();
 }
@@ -99,49 +101,49 @@ void Mascot::timerEvent(QTimerEvent *event) {
         DrawnItem::timerEvent(event);
         return;
     }
-    const auto elapsed = static_cast<int>(m_sinceLastStep.restart());
-    // Nobody sees it in a hidden window.
-    if (isVisible() && window() && window()->isVisible()) {
-        m_wipe.advance(elapsed);
-        showProgress();
-    }
+    m_wipe.advance(static_cast<int>(m_sinceLastStep.restart()));
+    showProgress();
 }
 
 void Mascot::itemChange(ItemChange change, const ItemChangeData &data) {
     DrawnItem::itemChange(change, data);
-    if (change == ItemSceneChange && data.window)
-        polish();
+    if (change == ItemSceneChange)
+        watchWindow(data.window);
+    if (change == ItemSceneChange || change == ItemVisibleHasChanged)
+        runTimer();
+}
+
+void Mascot::watchWindow(QQuickWindow *window) {
+    disconnect(m_windowVisible);
+    if (!window)
+        return;
+    m_windowVisible = connect(window, &QWindow::visibleChanged, this, &Mascot::runTimer);
+    polish();
 }
 
 void Mascot::showProgress() {
-    if (m_wipe.isFinished()) {
+    runTimer();
+    redraw();
+    emit progressChanged();
+}
+
+// Only while something moves and somebody can see it: the app spends most of its time in the tray.
+void Mascot::runTimer() {
+    const bool isSeen = isVisible() && window() && window()->isVisible();
+    if (m_wipe.isFinished() || !isSeen) {
         m_timer.stop();
     } else if (!m_timer.isActive()) {
         m_sinceLastStep.start();
         m_timer.start(step, Qt::PreciseTimer, this);
     }
-    redraw();
-    emit progressChanged();
 }
 
 QImage Mascot::draw(QSize pixels, qreal) const {
     const auto &transition = m_wipe.current();
     if (m_wipe.isFinished())
         return pictureOf(transition.to, pixels);
-    const QImage from = pictureOf(transition.from, pixels);
-    const QImage to = pictureOf(transition.to, pixels);
-    QImage image(pixels, QImage::Format_ARGB32_Premultiplied);
-    for (int y = 0; y < pixels.height(); ++y) {
-        const qreal revealed = mascot::revealedAt((y + 0.5) / pixels.height(), m_wipe.progress(),
-                                                  transition.direction, transition.band);
-        const int part = qRound(revealed * 256);
-        const auto *fromLine = reinterpret_cast<const QRgb *>(from.constScanLine(y));
-        const auto *toLine = reinterpret_cast<const QRgb *>(to.constScanLine(y));
-        auto *line = reinterpret_cast<QRgb *>(image.scanLine(y));
-        for (int x = 0; x < pixels.width(); ++x)
-            line[x] = mixed(fromLine[x], toLine[x], part);
-    }
-    return image;
+    return wipedPicture(pictureOf(transition.from, pixels), pictureOf(transition.to, pixels),
+                        m_wipe);
 }
 
 } // namespace krtek::ui

@@ -295,6 +295,20 @@ ControlCase {
         verify(inputOf(fields[2]).activeFocus);
     }
 
+    function test_nothingIsPastedIntoALockedField() {
+        const list = make(repeated, { rows: helper.ranges(["10.0.0.0/8"]) });
+        const input = inputOf(parts(list, "OutlinedField")[0]);
+        const pasted = spy(input, "linesPasted");
+        input.readOnly = true;
+        input.forceActiveFocus();
+        helper.copy("192.168.1.0/24\n172.16.0.0/12");
+        keyClick(Qt.Key_V, Qt.ControlModifier);
+        compare([pasted.count, input.text], [0, "10.0.0.0/8"]);
+        input.readOnly = false;
+        keyClick(Qt.Key_V, Qt.ControlModifier);
+        compare(pasted.count, 1);
+    }
+
     function test_theMenuOfAFieldCutsAndCopies() {
         const field = make(filled, { value: "abc" });
         field.edited.connect(text => field.value = text);

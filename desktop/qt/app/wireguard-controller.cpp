@@ -246,20 +246,22 @@ void WireGuardController::enterManually() {
 void WireGuardController::chooseFile() {
     if (!canImport())
         return;
-    m_isChoosing = m_session.fileChooser.open([self = QPointer(this), attempt = m_import.attempt()](
-                                                  FileChooser::Outcome outcome,
-                                                  const QString &path) {
-        // The user can have left meanwhile.
-        if (!self)
-            return;
-        if (outcome == FileChooser::Outcome::NoPortal) {
-            emit self->fileDialogNeeded();
-        } else if (outcome == FileChooser::Outcome::Chosen && attempt == self->m_import.attempt()) {
-            self->takeFile(QUrl::fromLocalFile(path));
-        } else {
-            self->cancelFileDialog();
-        }
-    });
+    m_isChoosing =
+        m_session.fileChooser.open([self = QPointer(this), attempt = m_import.attempt()](
+                                       FileChooser::Outcome outcome, const QString &path) {
+            // The user can have left meanwhile.
+            if (!self)
+                return;
+            if (attempt != self->m_import.attempt()) {
+                self->cancelFileDialog();
+            } else if (outcome == FileChooser::Outcome::NoPortal) {
+                emit self->fileDialogNeeded();
+            } else if (outcome == FileChooser::Outcome::Chosen) {
+                self->takeFile(QUrl::fromLocalFile(path));
+            } else {
+                self->cancelFileDialog();
+            }
+        });
     update();
 }
 

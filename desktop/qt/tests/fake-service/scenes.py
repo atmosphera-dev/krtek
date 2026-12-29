@@ -408,6 +408,20 @@ def blocked_with_tunnel(service):
 
 
 @scene
+def connected_with_failed_tunnel(service):
+    """Mullvad is connected, and the WireGuard tunnel can't connect"""
+    tunnel_failed(service)
+    service.tunnel = service.connected_state()
+
+
+@scene
+def blocked_with_failed_tunnel(service):
+    """Mullvad blocks the internet, and the WireGuard tunnel can't connect"""
+    tunnel_failed(service)
+    blocked(service)
+
+
+@scene
 def logged_out_with_tunnel(service):
     """Nobody is logged in, and the WireGuard tunnel is switched off"""
     logged_out(service)

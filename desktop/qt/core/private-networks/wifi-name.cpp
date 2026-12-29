@@ -41,7 +41,7 @@ std::optional<QString> wifiNameExactText(const WifiName &name) {
 
 QString wifiNameText(const WifiName &name) {
     static const QRegularExpression unsafe(
-        u"[\\p{Cc}\\x{2028}\\x{2029}\\x{200e}\\x{200f}\\x{202a}-\\x{202e}\\x{2066}-\\x{2069}]"_s,
+        u"[\\p{Cc}\\x{061c}\\x{2028}\\x{2029}\\x{200e}\\x{200f}\\x{202a}-\\x{202e}\\x{2066}-\\x{2069}]"_s,
         QRegularExpression::UseUnicodePropertiesOption);
     return wifiNameExactText(name).value_or(name).replace(unsafe,
                                                           QString(QChar::ReplacementCharacter));

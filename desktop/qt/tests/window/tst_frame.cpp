@@ -240,10 +240,13 @@ private slots:
         // An hour is over.
         app.session.account.findChild<QTimer *>()->start(0);
         QTRY_COMPARE(app.description(u"Account settings"_s), u"Happy Mole 28 days left"_s);
+        // The clock of the computer is changed.
         now = now.addDays(40);
-        emit app.session.account.changed();
-        QCOMPARE(app.description(u"Account settings"_s), u"Happy Mole Out of time"_s);
+        QTRY_COMPARE(app.description(u"Account settings"_s), u"Happy Mole Out of time"_s);
         QVERIFY(noticeText(app).startsWith(u"Out of time"));
+        now = now.addDays(-40);
+        QTRY_COMPARE(app.description(u"Account settings"_s), u"Happy Mole 28 days left"_s);
+        QCOMPARE(noticeText(app), QString());
     }
 
     void opensWhatIsInTheFrame() {
@@ -408,6 +411,21 @@ private slots:
         AppForTests expired({.scene = u"out-of-time"_s,
                              .preferences = [](auto &values) { values.autoConnect = true; }});
         QCOMPARE(expired.item(u"headline"_s)->property("text").toString(), u"Disconnected"_s);
+    }
+    // The page that leaves can't be used any more, and the next one not yet.
+    void keysDoNothingWhilePagesSlide() {
+        AppForTests app(u"connected"_s);
+        app.mainWindow.setReducedMotion(false);
+        auto *row = app.control(u"Connection details"_s);
+        row->forceActiveFocus(Qt::TabFocusReason);
+        app.press(Qt::Key_Return);
+        auto *host = app.item(u"page-host"_s);
+        QTRY_VERIFY(host->property("sliding").toBool());
+        app.press(Qt::Key_Return);
+        QTRY_VERIFY(!host->property("sliding").toBool());
+        QTRY_COMPARE(app.route(), Route::ConnectionDetails);
+        app.session.navigation.pop();
+        QCOMPARE(app.route(), Route::Main);
     }
 };
 

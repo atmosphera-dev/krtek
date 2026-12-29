@@ -54,6 +54,30 @@ private slots:
         QVERIFY(screen.contains(QRect(m_window->framePosition(), m_window->size())));
     }
 
+    // A click on the icon in the tray.
+    void hidesAndComesBack() {
+        open(WindowPlacement::ByApp);
+        settle();
+        QVERIFY(m_controller->isVisible());
+        m_controller->toggle();
+        QVERIFY(!m_window->isVisible());
+        QVERIFY(!m_controller->isVisible());
+        m_controller->toggle(u"token"_s);
+        QVERIFY(m_window->isVisible());
+        // Nobody else may use it.
+        QVERIFY(!qEnvironmentVariableIsSet("XDG_ACTIVATION_TOKEN"));
+
+        m_window->showMaximized();
+        m_controller->toggle();
+        m_controller->toggle();
+        QCOMPARE(m_window->windowState(), Qt::WindowMaximized);
+        m_window->showMinimized();
+        QVERIFY(!m_controller->isVisible());
+        m_controller->show();
+        QVERIFY(m_controller->isVisible());
+        QVERIFY(!(m_window->windowStates() & Qt::WindowMinimized));
+    }
+
     void savesWhatTheUserChanges() {
         open(WindowPlacement::ByApp);
         settle();

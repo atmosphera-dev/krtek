@@ -20,7 +20,7 @@ public:
     const QString &key() const { return m_key; }
     // The last answer was tried and did not work.
     bool hasFailed() const { return m_hasFailed; }
-    bool isDeleted(const QString &key) const { return !key.isEmpty() && key == m_deleted; }
+    bool isDeleted(const QString &key) const { return m_deleted.contains(key); }
 
     void ask(const QString &key);
     void cancel();
@@ -40,7 +40,9 @@ private:
 
     QString m_key;
     QString m_confirmed; // what is being deleted
-    QString m_deleted;
+    // It is gone from the settings, although the answer isn't here yet.
+    bool m_isGone = false;
+    QStringList m_deleted; // and still in the settings
     bool m_isOpen = false;
     bool m_hasFailed = false;
 };

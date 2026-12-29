@@ -22,6 +22,23 @@ qt_add_resources(krtek-app "krtek-changes" PREFIX "/krtek"
     BASE "${KRTEK_REPOSITORY}/desktop/packages/mullvad-vpn"
     FILES "${KRTEK_REPOSITORY}/desktop/packages/mullvad-vpn/changes.txt")
 
+# On the notifications of the desktop.
+set(images "${KRTEK_REPOSITORY}/desktop/packages/mullvad-vpn/assets/images")
+qt_add_resources(krtek-app "krtek-notifications" PREFIX "/krtek" BASE "${images}"
+    FILES "${images}/icon-notification.png")
+
+# The mole in the tray, and the one with a lock for those who want no colors.
+file(GLOB moles CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/assets/tray/*.png")
+file(GLOB locks CONFIGURE_DEPENDS "${images}/menubar-icons/linux/lock-*_white*.png"
+    "${images}/menubar-icons/linux/lock-placeholder.png")
+if(NOT moles OR NOT locks)
+    message(FATAL_ERROR "The icons for the tray are missing")
+endif()
+qt_add_resources(krtek-app "krtek-moles" PREFIX "/krtek/tray" BASE "${PROJECT_SOURCE_DIR}/assets/tray"
+    FILES ${moles})
+qt_add_resources(krtek-app "krtek-locks" PREFIX "/krtek/tray" BASE "${images}/menubar-icons/linux"
+    FILES ${locks})
+
 krtek_add_executable(krtek-gui main.cpp)
 target_link_libraries(krtek-gui PRIVATE krtek-app krtek-appplugin)
 install(TARGETS krtek-gui RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")

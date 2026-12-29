@@ -51,12 +51,13 @@ jobs:
       - name: Fix HOME path
         run: echo "HOME=/root" >> "$GITHUB_ENV"
 
+      # The Debian image has no certificates, and git needs them for the checkout.
       - name: Install git
         run: |
           if [[ $DISTRIBUTION == debian ]]; then
             apt-get update
           fi
-          $INSTALL git tar
+          $INSTALL ca-certificates git tar
 
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2

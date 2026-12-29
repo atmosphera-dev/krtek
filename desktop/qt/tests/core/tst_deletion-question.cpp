@@ -72,6 +72,41 @@ private slots:
         QCOMPARE(question.key(), first);
     }
 
+    void remembersEverythingThatIsDeletedUntilItIsGone() {
+        DeletionQuestion question;
+        for (const QString &key : {first, second}) {
+            question.ask(key);
+            question.confirm();
+            question.finish(true);
+        }
+        question.setExisting({first, second});
+        for (const QString &key : {first, second}) {
+            question.ask(key);
+            QVERIFY(!question.isOpen());
+        }
+        question.setExisting({second});
+        QVERIFY(!question.isDeleted(first));
+        QVERIFY(question.isDeleted(second));
+    }
+
+    // The settings can also come before the answer.
+    void asksAboutWhatCameBackAfterItWasGoneBeforeTheAnswer() {
+        DeletionQuestion question;
+        question.setExisting({first});
+        question.ask(first);
+        question.confirm();
+        question.setExisting({});
+        question.finish(true);
+        question.setExisting({first});
+        question.ask(first);
+        QVERIFY(question.isOpen());
+        // This time the answer comes first.
+        question.confirm();
+        question.finish(true);
+        question.ask(first);
+        QVERIFY(!question.isOpen());
+    }
+
     void closesWhenTheUserHasAskedForTheSameAgainMeanwhile() {
         DeletionQuestion question;
         QSignalSpy deleted(&question, &DeletionQuestion::deleted);

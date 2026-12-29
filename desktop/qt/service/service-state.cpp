@@ -55,6 +55,27 @@ ServiceState::Step ServiceState::step(const QString &name,
             }};
 }
 
+template <typename Event> quint64 &ServiceState::eventsOf() {
+    return m_events[DaemonEvent(std::in_place_type<Event>).index()];
+}
+
+// An answer and an event travel in streams of their own, so an answer can come after an event that is
+// newer. Every change sends an event, so whatever came since the question is at least as new.
+template <typename Event, typename Value, typename Take>
+ServiceState::Step ServiceState::stepUnlessTold(const QString &name,
+                                                DaemonClient::Answer<Value> (DaemonClient::*ask)(),
+                                                Take take) {
+    const auto before = std::make_shared<quint64>(0);
+    const Step asking = step(name, ask, [this, before, take](const Value &value) {
+        if (eventsOf<Event>() == *before)
+            take(value);
+    });
+    return {name, [this, before, asking](const Next &next) {
+                *before = eventsOf<Event>();
+                asking.run(next);
+            }};
+}
+
 // The events are listened to already, so no change is missed in between.
 QList<ServiceState::Step> ServiceState::startSteps() {
     QList<Step> steps;
@@ -76,20 +97,22 @@ QList<ServiceState::Step> ServiceState::startSteps() {
                               next();
                           });
                   }};
-    steps << step(u"the tunnel state"_s, &DaemonClient::getTunnelState,
-                  [this](const tunnel::State &state) { takeEvent(state); });
-    steps << step(u"the device"_s, &DaemonClient::getDevice,
-                  [this](const account::DeviceState &device) {
-                      takeEvent(deviceEventFor(device));
-                      if (device.login == account::Login::LoggedIn)
+    const auto take = [this](const auto &value) { takeEvent(value); };
+    steps << stepUnlessTold<tunnel::State>(u"the tunnel state"_s, &DaemonClient::getTunnelState,
+                                           take);
+    steps << stepUnlessTold<account::DeviceEvent>(
+        u"the device"_s, &DaemonClient::getDevice,
+        [this](const account::DeviceState &device) { takeEvent(deviceEventFor(device)); });
+    steps << Step{u"what the server knows about the device"_s, [this](const Next &next) {
+                      if (m_device.login == account::Login::LoggedIn)
                           m_client.updateDevice();
-                  });
-    steps << step(u"the settings"_s, &DaemonClient::getSettings,
-                  [this](const settings::Settings &settings) { takeEvent(settings); });
-    steps << step(u"the API access method"_s, &DaemonClient::getCurrentAccessMethod,
-                  [this](const settings::AccessMethod &method) { takeEvent(method); });
-    steps << step(u"the servers"_s, &DaemonClient::getRelayList,
-                  [this](const relays::RelayList &list) { takeEvent(list); });
+                      next();
+                  }};
+    steps << stepUnlessTold<settings::Settings>(u"the settings"_s, &DaemonClient::getSettings,
+                                                take);
+    steps << stepUnlessTold<settings::AccessMethod>(u"the API access method"_s,
+                                                    &DaemonClient::getCurrentAccessMethod, take);
+    steps << stepUnlessTold<relays::RelayList>(u"the servers"_s, &DaemonClient::getRelayList, take);
     steps << step(u"the changes of old settings"_s, &DaemonClient::getMigrations,
                   [this](const QList<settings::Migration> &all) { m_migrations = all; });
     steps << step(u"the version"_s, &DaemonClient::getCurrentVersion,
@@ -126,11 +149,13 @@ void ServiceState::onStarted() {
 void ServiceState::onClosed(bool planned) {
     resetNetworks();
     const bool isNewLoss = m_contact == Contact::Connected;
-    const bool failedToReturn = m_contact == Contact::Lost && m_lossWasPlanned && !planned;
+    // Also when the service has begun to answer again.
+    const bool failedToReturn = m_lossWasPlanned && !planned;
     if (isNewLoss || !planned)
         m_lossWasPlanned = m_wasConnected && planned;
+    const bool wasLost = m_contact == Contact::Lost;
     setContact(m_wasConnected ? Contact::Lost : Contact::Never);
-    if (failedToReturn)
+    if (failedToReturn && wasLost)
         emit contactChanged(); // the contact is the same, but the loss is a real one now
     if (isNewLoss || failedToReturn)
         emit contactLost(planned);
@@ -144,6 +169,7 @@ void ServiceState::setContact(Contact contact) {
 }
 
 void ServiceState::take(const DaemonEvent &event) {
+    ++m_events[event.index()];
     std::visit([this](const auto &value) { takeEvent(value); }, event);
 }
 
@@ -250,9 +276,11 @@ void ServiceState::readNetworks() {
             if (result)
                 takeEvent(result.value());
         });
+    // See stepUnlessTold(). The revision doesn't tell, because the service repeats it.
     m_client.getLocalStatus().then(
-        this, [this](const Result<networks::LocalStatus, CallError> &result) {
-            if (m_client.isConnected())
+        this, [this, before = eventsOf<networks::LocalStatus>()](
+                  const Result<networks::LocalStatus, CallError> &result) {
+            if (m_client.isConnected() && eventsOf<networks::LocalStatus>() == before)
                 takeEvent(result ? result.value() : networks::LocalStatus());
         });
     using enum NetworkFeature;

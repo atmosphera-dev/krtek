@@ -44,12 +44,16 @@ target_compile_definitions(service-network-conversions
     PRIVATE "SHARED_TESTDATA=\"${KRTEK_REPOSITORY}/mullvad-management-interface/testdata\"")
 krtek_add_cpp_tests(ui krtek-ui krtek-uiplugin)
 add_library(krtek-window-test-support STATIC window/app-for-tests.cpp window/app-for-tests.h
-    window/session-for-tests.cpp window/session-for-tests.h
+    window/session-for-tests.cpp window/session-for-tests.h window/panel-for-tests.cpp
+    window/panel-for-tests.h window/bus-peer.h
     window/network-app.cpp window/network-app.h window/file-portal.h)
 target_include_directories(krtek-window-test-support INTERFACE window)
 target_link_libraries(krtek-window-test-support PUBLIC krtek-test-support krtek-app Qt6::Test
     PRIVATE krtek-options)
 krtek_add_cpp_tests(window krtek-window-test-support krtek-app krtek-appplugin)
+# Starts the program itself.
+target_compile_definitions(window-program PRIVATE "KRTEK_GUI=\"$<TARGET_FILE:krtek-gui>\"")
+add_dependencies(window-program krtek-gui)
 # Draws the QR code that it reads.
 target_link_libraries(window-wireguard-pages PRIVATE ZXing::ZXing)
 
@@ -71,14 +75,16 @@ krtek_add_executable(krtek-gallery ui/gallery/main.cpp)
 target_link_libraries(krtek-gallery PRIVATE krtek-ui krtek-uiplugin)
 target_compile_definitions(krtek-gallery PRIVATE
     KRTEK_GALLERY="${CMAKE_CURRENT_SOURCE_DIR}/ui/gallery")
+krtek_add_test(gallery "${CMAKE_CURRENT_SOURCE_DIR}/check-gallery" $<TARGET_FILE:krtek-gallery>)
 
 # The pages of the app, each in a scene of the fake service. See DEVELOPMENT.md.
-krtek_add_executable(krtek-pictures pictures/main.cpp pictures/measure.cpp pictures/measure.h
+krtek_add_executable(krtek-pictures pictures/main.cpp pictures/account-pictures.cpp
+    pictures/account-pictures.h pictures/measure.cpp pictures/measure.h
     pictures/network-pictures.cpp pictures/network-pictures.h)
 target_link_libraries(krtek-pictures PRIVATE krtek-window-test-support krtek-app krtek-appplugin)
 
 krtek_add_test(program "${CMAKE_CURRENT_SOURCE_DIR}/check-program" $<TARGET_FILE:krtek-gui>
-    "${KRTEK_REPOSITORY}/dist-assets/desktop-product-version.txt")
+    "${KRTEK_VERSION}")
 
 # Checks of the sources, and of the checks themselves.
 krtek_add_test(sources-product-version

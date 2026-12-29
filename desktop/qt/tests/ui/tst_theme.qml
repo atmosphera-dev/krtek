@@ -58,6 +58,35 @@ TestCase {
         verify(grabImage(selectable).equals(grabImage(plain)));
     }
 
+    Component {
+        id: bullets
+
+        BulletList { width: 200; look: Theme.body; texts: ["One", "Two"] }
+    }
+
+    Component {
+        id: steady
+
+        SteadyText { width: 100; shown: 0; texts: ["Short", "A text that needs more than one line"] }
+    }
+
+    function test_aListHasOnePointForEachSentence() {
+        const list = createTemporaryObject(bullets, test);
+        tryCompare(list, "implicitHeight", 2 * Theme.body.lineHeight);
+        list.texts = ["One", "Two", "Three"];
+        tryCompare(list, "implicitHeight", 3 * Theme.body.lineHeight);
+    }
+
+    function test_aSteadyTextHasRoomForTheLongest() {
+        const text = createTemporaryObject(steady, test);
+        const height = text.implicitHeight;
+        verify(height > Theme.text.lineHeight);
+        compare([text.children[0].opacity, text.children[1].opacity], [1, 0]);
+        text.shown = 1;
+        compare([text.children[0].opacity, text.children[1].opacity], [0, 1]);
+        compare(text.implicitHeight, height);
+    }
+
     function test_nothingMovesWithReducedMotion() {
         compare(Theme.pageMotion, 450);
         Theme.reducedMotion = true;

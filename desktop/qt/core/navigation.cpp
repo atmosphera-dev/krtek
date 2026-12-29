@@ -50,6 +50,12 @@ void Navigation::reset(Route route, PageTransition transition) {
     changeShown(transition);
 }
 
+void Navigation::resetAbove(Route below, Route route, const QVariantMap &arguments) {
+    m_entries = {newEntry(below, {}, PageTransition::None),
+                 newEntry(route, arguments, PageTransition::Push)};
+    changeShown(PageTransition::Push);
+}
+
 void Navigation::forget(const std::function<bool(Route)> &isForgotten) {
     const quint64 currentId = current().id;
     m_entries.removeIf(

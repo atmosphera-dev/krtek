@@ -62,7 +62,9 @@ void TunnelPrediction::forget() {
 }
 
 void TunnelPrediction::expect(const tunnel::State &state) {
-    m_before = m_state;
+    // A second click before the service has answered: what is shown is not real.
+    if (!m_before)
+        m_before = m_state;
     show(state);
     m_patience.start();
 }

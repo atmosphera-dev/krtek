@@ -30,6 +30,19 @@ QImage still(Picture picture) {
     return image;
 }
 
+// Counts how often the timers of an item fire.
+class TimerEvents : public QObject {
+public:
+    explicit TimerEvents(QObject &item) { item.installEventFilter(this); }
+    int count = 0;
+
+protected:
+    bool eventFilter(QObject *, QEvent *event) override {
+        count += event->type() == QEvent::Timer ? 1 : 0;
+        return false;
+    }
+};
+
 } // namespace
 
 class DrawnItemsTest : public QObject {
@@ -129,6 +142,50 @@ private slots:
         item.setReducedMotion(true);
         QCOMPARE(item.progress(), 1.0);
         QCOMPARE(item.draw(mascotSize, 1), still(Picture::Both));
+        // It still connects when things may move again.
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QCOMPARE(item.progress(), 1.0);
+        item.setReducedMotion(false);
+        QTRY_VERIFY(item.progress() < 1);
+    }
+
+    void theMoleRestsWhileNobodySeesIt_data() {
+        QTest::addColumn<bool>("isLater");
+        QTest::newRow("parent in the constructor") << false;
+        QTest::newRow("parent later, as in QML") << true;
+    }
+
+    void theMoleRestsWhileNobodySeesIt() {
+        QFETCH(bool, isLater);
+        QQuickWindow window;
+        ui::Mascot item(isLater ? nullptr : window.contentItem());
+        if (isLater)
+            item.setParentItem(window.contentItem());
+        item.setSize(mascotSize);
+        item.setDestination(Picture::Mullvad);
+        TimerEvents timer(item);
+        const auto rests = [&] {
+            timer.count = 0;
+            QTest::qWait(100);
+            return timer.count == 0;
+        };
+        const auto moves = [&] {
+            timer.count = 0;
+            return QTest::qWaitFor([&] { return timer.count > 2; });
+        };
+        item.ensurePolished();
+        QVERIFY(rests());
+        window.show();
+        QVERIFY(moves());
+        window.hide();
+        QVERIFY(rests());
+        window.show();
+        QVERIFY(moves());
+        item.setVisible(false);
+        QVERIFY(rests());
+        item.setVisible(true);
+        QVERIFY(moves());
     }
 };
 

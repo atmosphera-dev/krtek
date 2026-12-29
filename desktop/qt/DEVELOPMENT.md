@@ -50,7 +50,7 @@ The gallery shows them in all their states:
 ```sh
 build-dev/tests/krtek-gallery --list
 build-dev/tests/krtek-gallery --page Rows
-build-dev/tests/krtek-gallery --page Fields --size 640x480 --language pl --save fields.png
+build-dev/tests/krtek-gallery --page Fields --size 820x900 --language pl --save fields.png
 ```
 
 A page is a file `tests/ui/gallery/<Name>Page.qml`.
@@ -79,6 +79,9 @@ A page with Cancel and Save is an `EditorPage.qml`. A page that shows a step ins
 review of an import, calls `setInnerStep()` of `EditorController`: Back then leaves the step, and not the page.
 Keys that the user types are only in their fields (`keepsText` and `FormText`), never in a property.
 
+What a page reads to screen readers while it is open, it puts into `announcement`. Buttons at the bottom of a
+page are in a column that is at least `bodyHeight` high, or in the `footer` if the rest scrolls.
+
 Tests: the function in `tests/core/`, and the page in `tests/window/` with `AppForTests`. That opens the
 real window on a scene of the fake service and finds controls by their accessible names:
 
@@ -93,7 +96,7 @@ same name, reads dialogs, and measures whether anything has moved.
 
 Classes behind a page can be tested without a window, with `SessionForTests`.
 
-Pictures: a line in `tests/pictures/main.cpp`. This takes all of them, in both sizes, or those that start with
+Pictures: a line in `tests/pictures/main.cpp`, or with more steps as in `account-pictures.cpp`. This takes all of them, in both sizes, or those that start with
 a name:
 
 ```sh

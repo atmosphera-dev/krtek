@@ -13,6 +13,17 @@ class NavigationTest : public QObject {
     Q_OBJECT
 
 private slots:
+    void startsOverWithAPageBelow() {
+        Navigation navigation;
+        navigation.push(Route::Settings);
+        navigation.resetAbove(Route::Main, Route::Login, {{QStringLiteral("a"), 1}});
+        QCOMPARE(navigation.current().route, Route::Login);
+        QCOMPARE(navigation.current().arguments.value(QStringLiteral("a")), 1);
+        QCOMPARE(navigation.length(), 2);
+        navigation.pop();
+        QCOMPARE(navigation.current().route, Route::Main);
+    }
+
     void init() {
         m_navigation.emplace(nullptr, std::chrono::milliseconds(1));
         connect(&*m_navigation, &Navigation::shownChanged, this,

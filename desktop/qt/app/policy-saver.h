@@ -49,6 +49,7 @@ private:
     void startNext();
     void goOn();
     void sendChange();
+    void finishSending(const Result<Done, networks::PolicyError> &result);
     void readAgain();
     void finishReading(const networks::NewestPolicy &newest);
 
@@ -65,8 +66,11 @@ private:
     std::shared_ptr<void> m_keptPage;
     // The connection that the change was sent over.
     quint64 m_era = 0;
-    // Runs while the settings are read again, and until the service has come back for that.
+    // Runs while the service has not answered, and until it has come back for that. A change that is not
+    // answered in time may have been saved all the same: the settings tell.
     QTimer m_waiting;
+    // Counts what is asked. Only the answer to the newest question counts.
+    quint64 m_question = 0;
 };
 
 } // namespace krtek::app

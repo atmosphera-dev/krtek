@@ -71,6 +71,10 @@ void FakeService::holdNext(const QString &call, int times) {
     control(u"hold"_s, {{u"call"_s, call}, {u"times"_s, times}});
 }
 
+void FakeService::delayNext(const QString &call, double seconds) {
+    control(u"delay"_s, {{u"call"_s, call}, {u"seconds"_s, seconds}});
+}
+
 void FakeService::release(const QString &call) {
     control(u"release"_s, {{u"call"_s, call}});
 }

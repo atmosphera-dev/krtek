@@ -30,6 +30,7 @@ public:
     void failNext(const QString &call, const QString &code, const QString &message = {});
     void holdNext(const QString &call, int times = 1);
     void release(const QString &call);
+    void delayNext(const QString &call, double seconds);
 
     // The calls since the last question, in their order.
     QStringList takeCalls();

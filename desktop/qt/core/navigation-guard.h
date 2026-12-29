@@ -35,7 +35,7 @@ class LeaveQuestion : public QObject {
 public:
     explicit LeaveQuestion(LeaveGuard &guard, QObject *parent = nullptr);
 
-    // `dirty`: there is something to lose.
+    // `dirty`: there is something to lose. When saving starts, a question on the screen goes away.
     void setState(bool dirty, bool saving);
     bool asking() const { return m_leave != nullptr; }
 

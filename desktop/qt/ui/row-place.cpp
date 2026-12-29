@@ -23,8 +23,12 @@ void RowPlaces::setContainer(QQuickItem *container) {
     if (m_container)
         m_container->disconnect(this);
     m_container = container;
-    if (container)
+    if (container) {
         connect(container, &QQuickItem::childrenChanged, this, &RowPlaces::update);
+        // A Repeater adds a row at the end first, and nothing tells when it has moved it to its place.
+        connect(container, &QQuickItem::childrenChanged, this, &RowPlaces::update,
+                Qt::QueuedConnection);
+    }
     update();
     emit containerChanged();
 }

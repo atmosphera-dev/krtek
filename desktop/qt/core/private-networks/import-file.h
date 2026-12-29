@@ -15,6 +15,10 @@ inline constexpr qsizetype maxPictureBytes = 16 * 1024 * 1024;
 
 using ImportContents = Result<SecretBytes, ImportError>;
 
+// Reads an open file to the end, or until the buffer is full. Gives how much it was, or nothing for an error,
+// and then what was read so far is overwritten.
+std::optional<qsizetype> readSecret(int file, QByteArray &buffer);
+
 // Pasted text.
 ImportContents readImportText(const QString &text);
 

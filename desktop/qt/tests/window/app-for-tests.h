@@ -9,6 +9,11 @@
 #include <QQuickItem>
 #include <QTest>
 
+// Lets this program look for its settings in a temporary folder.
+struct FoldersForTests {
+    FoldersForTests();
+};
+
 // The window of the app, connected to a fake service. Controls are found as a screen reader finds them:
 // by their name. So every control that a test uses has one.
 class AppForTests {
@@ -17,6 +22,8 @@ public:
     struct Options {
         QString scene = QStringLiteral("logged-in");
         bool startService = true;
+        // Otherwise the test opens the window, or something does that it looks at.
+        bool showWindow = true;
         // The user has seen the changes in this version, so there is no notice about them.
         bool changesSeen = true;
         QStringList serviceCommand{QStringLiteral("echo"), QStringLiteral("active")};
@@ -24,6 +31,7 @@ public:
         // The clocks of the app and the service stand still at this moment.
         QDateTime now{};
         std::chrono::milliseconds resetDelay = std::chrono::minutes(2);
+        std::chrono::milliseconds loginResultTime{0};
         std::function<void(krtek::PreferenceValues &)> preferences{};
         QString pingProgram = QStringLiteral("false");
     };
@@ -31,6 +39,8 @@ public:
     explicit AppForTests(const QString &scene = QStringLiteral("logged-in"));
     ~AppForTests();
 
+    // Has to come before anything that looks for its settings.
+    const FoldersForTests folders;
     FakeService service;
     krtek::Preferences preferences;
     krtek::Catalog catalog;

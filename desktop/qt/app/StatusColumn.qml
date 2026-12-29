@@ -75,8 +75,8 @@ Item {
             Accessible.role: Accessible.StaticText
             Accessible.name: text
             onTextChanged: {
-                if (text !== "")
-                    Accessible.announce(text);
+                if (root.frame.hero.headline !== "")
+                    Accessible.announce(root.frame.hero.headline);
             }
         }
 

@@ -21,7 +21,14 @@ const QString requestInterface = u"org.freedesktop.portal.Request"_s;
 } // namespace
 
 FileChooser::FileChooser(const QDBusConnection &bus, QObject *parent)
-    : QObject(parent), m_bus(bus) {}
+    : QObject(parent), m_bus(bus), m_portal(portalName, bus) {
+    // A portal that ends takes its dialog and the answer along.
+    connect(&m_portal, &QDBusServiceWatcher::serviceOwnerChanged, this,
+            [this](const QString &, const QString &oldOwner) {
+                if (m_isAccepted && !oldOwner.isEmpty())
+                    finish(Outcome::Cancelled);
+            });
+}
 
 bool FileChooser::open(const Finished &finished) {
     if (isOpen())
@@ -42,8 +49,9 @@ bool FileChooser::open(const Finished &finished) {
         if (!isOpen() || count != m_count)
             return;
         if (reply.isError())
-            finish(Outcome::NoPortal);
-        else if (reply.value().path() != m_request)
+            return finish(Outcome::NoPortal);
+        m_isAccepted = true;
+        if (reply.value().path() != m_request)
             listenTo(reply.value().path()); // an old portal chooses its own path
     });
     return true;
@@ -70,6 +78,7 @@ void FileChooser::onResponse(uint code, const QVariantMap &results, const QDBusM
 
 void FileChooser::finish(Outcome outcome, const QString &path) {
     listenTo({});
+    m_isAccepted = false;
     std::exchange(m_finished, nullptr)(outcome, path);
 }
 

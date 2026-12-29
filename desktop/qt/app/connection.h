@@ -22,7 +22,9 @@ public:
     // These do nothing when it makes no sense in this state.
     void connectTunnel();
     void reconnectTunnel();
-    void disconnectTunnel(tunnel::DisconnectSource source);
+    QFuture<void> disconnectTunnel(tunnel::DisconnectSource source);
+
+    QFuture<void> setLockdownMode(bool on);
 
     home::UnblockAction unblockAction() const;
     // Lets traffic through again, for somebody who is logged out.
@@ -31,11 +33,12 @@ public:
 
 signals:
     void changed();
+    // The state, also when only a detail of it is new.
+    void stateChanged();
 
 private:
     using Answer = service::DaemonClient::Answer<Done>;
     QFuture<void> report(const char *what, Answer answer);
-    QFuture<void> sendDisconnect(tunnel::DisconnectSource source);
     bool hasService() const;
     void onStateChanged();
 

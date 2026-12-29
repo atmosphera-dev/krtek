@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pictures of the real window for the eye, each of a scene of the fake service, and next to each a file with
 // the place and look of everything in it. See DEVELOPMENT.md.
+#include "account-pictures.h"
 #include "app-for-tests.h"
 #include "measure.h"
 #include "network-pictures.h"
@@ -88,6 +89,11 @@ void waitUntilStill(QQuickWindow &window) {
     }
 }
 
+// Those whose name starts with `only`.
+bool isWanted(const QString &name, const QString &only) {
+    return name.startsWith(only);
+}
+
 void save(AppForTests &app, const QDir &folder, const QString &name, const QSize &size) {
     app.resize(size);
     // The mouse of the desktop may be somewhere on the page.
@@ -103,17 +109,22 @@ void save(AppForTests &app, const QDir &folder, const QString &name, const QSize
 }
 
 // The state while the service is away has no scene.
-void takeLaunchPictures(const QDir &folder) {
+void takeLaunchPictures(const QDir &folder, const QString &only) {
     for (const auto &answer : {u"active"_s, u"inactive"_s}) {
+        const QString name = answer == u"active" ? u"launch"_s : u"launch-service-off"_s;
+        const QString dialog = answer == u"active" ? u"dialog-launch"_s : name;
+        if (!isWanted(name, only) && !isWanted(dialog, only))
+            continue;
         AppForTests app({.startService = false, .serviceCommand = {u"echo"_s, answer}, .now = now});
         QTest::qWait(300);
-        const QString name = answer == u"active" ? u"launch"_s : u"launch-service-off"_s;
-        for (const auto &size : sizes)
-            save(app, folder, name, size);
-        if (answer == u"active") {
+        if (isWanted(name, only)) {
+            for (const auto &size : sizes)
+                save(app, folder, name, size);
+        }
+        if (dialog != name && isWanted(dialog, only)) {
             app.click(u"Learn more"_s);
             for (const auto &size : sizes)
-                save(app, folder, u"dialog-launch"_s, size);
+                save(app, folder, dialog, size);
         }
     }
 }
@@ -167,7 +178,7 @@ int main(int argc, char **argv) {
     const auto scrolls = readScrolls(options.value(u"scrolls"_s));
 
     for (const auto &picture : pictures) {
-        if (!picture.name.startsWith(only))
+        if (!isWanted(picture.name, only))
             continue;
         AppForTests app({.scene = picture.scene, .now = now});
         for (const auto &name : picture.presses) {
@@ -179,10 +190,19 @@ int main(int argc, char **argv) {
         QTextStream(stdout) << picture.name << Qt::endl;
     }
     for (const auto &picture : networkPictures()) {
-        if (picture.name.startsWith(only))
+        if (isWanted(picture.name, only))
             take(picture, folder, scrolls);
     }
-    if (u"launch"_s.startsWith(only))
-        takeLaunchPictures(folder);
+    for (const auto &picture : accountPictures()) {
+        if (!isWanted(picture.name, only))
+            continue;
+        AppForTests app(
+            {.scene = picture.scene, .now = now, .loginResultTime = std::chrono::hours(1)});
+        picture.steps(app);
+        for (const auto &size : sizes)
+            save(app, folder, picture.name, size);
+        QTextStream(stdout) << picture.name << Qt::endl;
+    }
+    takeLaunchPictures(folder, only);
     return 0;
 }

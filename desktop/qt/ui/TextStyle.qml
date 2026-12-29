@@ -11,11 +11,13 @@ QtObject {
     required property int size
     required property real lineHeight
     property bool equalDigits: false
+    property real letterSpacing: 0
 
     readonly property font font: Qt.font({
         family: display ? "Fraunces" : "Atkinson Hyperlegible Next",
         weight: weight,
         pixelSize: size,
+        letterSpacing: letterSpacing,
         // The look of the display font, drawn for its size.
         variableAxes: display ? { SOFT: 100, WONK: 1, opsz: size, wght: weight } : { wght: weight },
         features: equalDigits ? { tnum: 1 } : {}

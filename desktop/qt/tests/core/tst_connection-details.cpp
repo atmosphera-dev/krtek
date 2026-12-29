@@ -101,6 +101,12 @@ private slots:
         QCOMPARE(selectedLocationName(settings, countries, Catalog()), u"Custom"_s);
     }
 
+    void doesNotNameWhatItCanNotRead() {
+        settings::Settings settings;
+        settings.relay = std::monostate();
+        QCOMPARE(selectedLocationName(settings, countries, Catalog()), u"Unknown"_s);
+    }
+
     void keepsThePlaceWhileNothingIsSaidAboutIt() {
         const tunnel::Location home{.country = u"Sweden"_s};
         const tunnel::Location there{.country = u"Canada"_s, .city = u"Vancouver"_s};

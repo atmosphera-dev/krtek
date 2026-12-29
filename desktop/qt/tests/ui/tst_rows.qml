@@ -158,6 +158,31 @@ ControlCase {
         compare(corners(group.dimmed), [0, 0]);
     }
 
+    Component {
+        id: growing
+
+        Group {
+            property alias list: list
+            property alias last: last
+            width: 380
+
+            Repeater { id: list; model: 0; ActionRow { title: "Row" } }
+            ActionRow { id: last; title: "Last" }
+        }
+    }
+
+    function test_theCornersFollowRowsOfAList() {
+        const group = make(growing);
+        const corners = row => [row.background.topLeftRadius, row.background.bottomLeftRadius];
+        compare(corners(group.last), [15, 15]);
+        group.list.model = 2;
+        compare(group.list.count, 2);
+        const all = () => [group.list.itemAt(0), group.list.itemAt(1), group.last].map(corners).join(" ");
+        tryVerify(() => all() === "15,0 0,0 0,15");
+        group.list.model = 0;
+        tryVerify(() => corners(group.last).join() === "15,15");
+    }
+
     function test_aValueCanBeSelected() {
         const row = make(valueRow, { title: "Relay", value: "se-got-wg-001" });
         const value = parts(row, "SelectableText")[0];

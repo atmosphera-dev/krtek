@@ -55,6 +55,23 @@ ControlCase {
     }
 
     Component {
+        id: longMenus
+
+        Item {
+            property alias button: button
+            property alias menu: menu
+            width: 300
+            height: 600
+
+            IconButton { id: button; x: 250; iconName: "more-vert"; text: "More"; onClicked: menu.openFor(button, visualFocus) }
+            Menu {
+                id: menu
+                Repeater { model: 30; MenuOption { required property int index; text: "Option " + index } }
+            }
+        }
+    }
+
+    Component {
         id: dialogs
 
         Item {
@@ -230,6 +247,23 @@ ControlCase {
         tryVerify(() => menu.opened);
         mouseClick(edit);
         tryCompare(edited, "count", 1);
+    }
+
+    function test_theFocusStaysInViewInALongMenu() {
+        const { button, menu } = make(longMenus);
+        button.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryVerify(() => menu.opened);
+        const view = menu.contentItem;
+        const options = parts(view, "MenuOption");
+        verify(view.contentHeight > view.height);
+        keyClick(Qt.Key_End);
+        verify(options[29].activeFocus);
+        verifyInside(options[29], view);
+        for (const key of [Qt.Key_Up, Qt.Key_Home, Qt.Key_Down]) {
+            keyClick(key);
+            verifyInside(options.find(option => option.activeFocus), view);
+        }
     }
 
     function test_aDialogKeepsTheFocus() {

@@ -1,9 +1,4 @@
 # Functions that the program doesn't use yet, each with the reason: <file>:<function>  # <reason>
-service/daemon-client-account.cpp:clearAccountHistory        # for the account pages
-service/daemon-client-account.cpp:createAccount              # for the account pages
-service/daemon-client-account.cpp:deleteAccount              # for the account pages
-service/daemon-client-account.cpp:listDevices                # for the account pages
-service/daemon-client-account.cpp:submitVoucher              # for the account pages
 service/daemon-client-settings.cpp:abortUpgrade              # only on macOS and Windows
 service/daemon-client-settings.cpp:addSplitTunnelApp         # only on macOS and Windows
 service/daemon-client-settings.cpp:checkVolumes              # only on macOS and Windows
@@ -38,10 +33,8 @@ service/daemon-client-settings.cpp:deleteCustomList          # for the page with
 service/daemon-client-settings.cpp:partitionRelays           # for the page with the servers
 service/daemon-client-settings.cpp:setEnableRecents          # for the page with the servers
 service/daemon-client-settings.cpp:updateCustomList          # for the page with the servers
-service/service-state.h:accountHistory                       # for the account pages
 service/service-state.h:lossWasPlanned                       # for the notifications of the desktop
 core/catalog-language.cpp:languages  # for the page with the languages
-core/catalog.h:language  # for the page with the languages
 core/navigation-guard.cpp:discard  # for the editors
 core/navigation-guard.cpp:keepEditing  # for the editors
 core/navigation.cpp:pop  # for the editors
@@ -52,3 +45,7 @@ core/field-rows.h:canAdd  # called by QML
 core/private-networks/policy-rules.cpp:policyCondition  # used in a header
 core/private-networks/prepared-change.cpp:isChanged  # used in a header
 core/private-networks/rule-draft.cpp:sameRuleDraft  # used in a header
+core/desktop/desktop-entry.cpp:readDesktopEntry  # for the page with the apps
+core/desktop/desktop-entry.cpp:isInMenu  # for the page with the apps
+core/desktop/desktop-entry.cpp:currentDesktops  # for the page with the apps
+core/desktop/desktop-entry.cpp:splitExec  # for the page with the apps

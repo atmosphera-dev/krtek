@@ -3,6 +3,7 @@
 
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDBusServiceWatcher>
 #include <QObject>
 #include <QVariantMap>
 
@@ -32,7 +33,9 @@ private:
     void finish(Outcome outcome, const QString &path = {});
 
     QDBusConnection m_bus;
-    QString m_request; // its object path
+    QDBusServiceWatcher m_portal;
+    bool m_isAccepted = false; // the portal has the question and owes the answer
+    QString m_request;         // its object path
     Finished m_finished;
     int m_count = 0;
 };

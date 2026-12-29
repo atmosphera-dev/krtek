@@ -59,8 +59,13 @@ bool ImportSession::begin() {
         return false;
     }
     m_state.isReading = true;
+    return announce();
+}
+
+bool ImportSession::announce() {
+    const quint64 attempt = m_attempt;
     emit changed();
-    return true;
+    return attempt == m_attempt;
 }
 
 void ImportSession::previewText(const QString &text) {
@@ -146,7 +151,8 @@ void ImportSession::confirm(const Policy &policy) {
         return;
     m_state.isSaving = true;
     m_state.failure.reset();
-    emit changed();
+    if (!announce())
+        return;
     m_confirmation = std::make_shared<Confirmation>(Confirmation{.isRunning = true});
     m_calls.confirmImport(confirmationOf(m_state, policy))
         .then([session = QPointer(this), attempt = m_attempt, &calls = m_calls,

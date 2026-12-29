@@ -81,6 +81,10 @@ QJsonObject writePreferences(const PreferenceValues &values) {
     return contents;
 }
 
+bool opensWindowAtStart(const PreferenceValues &values) {
+    return values.unpinnedWindow && !values.startMinimized;
+}
+
 Preferences::Preferences(const QString &path, QObject *parent) : QObject(parent), m_file(path) {
     switch (m_file.read()) {
     case PreferencesFile::State::Missing:
