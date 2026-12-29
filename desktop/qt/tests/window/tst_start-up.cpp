@@ -53,6 +53,34 @@ private slots:
         QTRY_COMPARE(app.session.service.settings().autoConnect, false);
     }
 
+    void sendsAChoiceAgainAfterSomebodyElseHasChangedIt() {
+        const InstalledApp installed;
+        SessionForTests app(u"logged-in"_s);
+        auto &startUp = app.session.startUp;
+        startUp.setConnects(true);
+        startUp.setLaunchesApp(true);
+        QTRY_COMPARE(app.session.service.settings().autoConnect, true);
+        app.service.takeCalls();
+        // The service takes the change, but then another app makes its own, and that is heard of first.
+        app.service.control(u"answer"_s, {{u"call"_s, u"SetAutoConnect"_s},
+                                          {u"type"_s, u"Empty"_s},
+                                          {u"value"_s, QJsonObject()},
+                                          {u"hold"_s, true}});
+        startUp.setConnects(false);
+        waitForCall(app.service, u"SetAutoConnect"_s);
+        app.service.control(
+            u"change_settings"_s,
+            {{u"value"_s, QJsonObject{{u"auto_connect"_s, true}, {u"allow_lan"_s, true}}}});
+        QTRY_VERIFY(app.session.service.settings().allowLan);
+        app.service.release(u"SetAutoConnect"_s);
+        waitFor(app.session.client.getSettings());
+        // That change stays until the user chooses something here.
+        QVERIFY(!app.service.takeCalls().contains(u"SetAutoConnect"_s));
+        QVERIFY(app.session.service.settings().autoConnect);
+        startUp.setLaunchesApp(false);
+        QTRY_COMPARE(app.session.service.settings().autoConnect, false);
+    }
+
     void tellsItLaterWhenTheServiceIsAway() {
         const InstalledApp installed;
         SessionForTests app(u"logged-in"_s);
