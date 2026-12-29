@@ -20,23 +20,4 @@ signals:
     void changed();
 };
 
-// Remembers it until the app ends. The one that writes the file of the desktop takes its place.
-class AutostartStandIn : public Autostart {
-    Q_OBJECT
-
-public:
-    using Autostart::Autostart;
-
-    bool isOn() const override { return m_isOn; }
-    void setOn(bool on) override {
-        if (on == m_isOn)
-            return;
-        m_isOn = on;
-        emit changed();
-    }
-
-private:
-    bool m_isOn = false;
-};
-
 } // namespace krtek::app

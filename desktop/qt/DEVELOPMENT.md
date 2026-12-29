@@ -26,7 +26,8 @@ scripts/run-sanitizers address     # all tests with AddressSanitizer and UBSan
 The scripts run only in a virtual machine or a container. `KRTEK_QT_ALLOW_HOST=1` switches that off.
 
 The code that Qt generates from the protos is the slow part: one file takes a minute or two and
-up to 2.6 GB. With ccache it is compiled only when the protos change.
+up to 2.6 GB. The scripts use ccache if it is installed, and then it is compiled only when the protos
+change.
 
 ## Install and package
 
@@ -75,15 +76,19 @@ navigation, and the parts that act on them (`Connection`, `WireGuard`, `Account`
 2. **A controller** in `app/`, `MainController`: gets the `Session`, calls that function when something has
    changed and emits `changed()`. It has one `Q_INVOKABLE` for each thing the user can do, which it hands on.
    A list is a `RowsOf<Row>` of `core/row-list.h`: its rows stay the same while others come and go, and a
-   delegate gets the properties of `Row`. A page with Cancel and Save is an `EditorController`, which asks
-   before changes are lost.
+   delegate gets the properties of `Row`. If it can be long, as that of the servers, it is shown in a
+   `LongList`, which only makes the rows that are seen. A page with Cancel and Save is an
+   `EditorController`, which asks before changes are lost.
 3. **The file** in `app/`, `MainPage.qml`: a `PageFrame` with `required property MainController controller`.
    It binds to `controller.state` and calls the controller. It asks nothing else, and nobody reaches into it.
 4. **A line in `pageKind()`** in `app/page-kinds.cpp`, which connects the route with both.
 
 Routes are in `core/navigation-rules.h`. A page opens with `session.navigation.push(Route::Main)`. The window
-slides it in, gives the focus to its title and brings the user back to where they had scrolled. Until a page
-exists, its route shows `PlaceholderPage.qml`.
+slides it in, gives the focus to its title and brings the user back to where they had scrolled.
+
+A page with Cancel and Save is an `EditorPage.qml`. A page that shows a step inside of itself, such as the
+review of an import, calls `setInnerStep()` of `EditorController`: Back then leaves the step, and not the page.
+Keys that the user types are only in their fields (`keepsText` and `FormText`), never in a property.
 
 What a page reads to screen readers while it is open, it puts into `announcement`. Buttons at the bottom of a
 page are in a column that is at least `bodyHeight` high, or in the `footer` if the rest scrolls.
@@ -97,14 +102,17 @@ app.click(u"WireGuard"_s, QAccessible::CheckBox);
 QTRY_COMPARE(app.description(u"WireGuard"_s), u"Connected"_s);
 ```
 
+`NetworkApp` adds what the longer pages need: it scrolls to what it clicks, finds one of several controls with the
+same name, reads dialogs, and measures whether anything has moved.
+
 Classes behind a page can be tested without a window, with `SessionForTests`. `AppsForTests` makes a computer
 with other apps, and stand-ins for the programs that Krtek starts.
 
 Pictures: a line in `tests/pictures/main.cpp`, or with more steps as in `account-pictures.cpp`. This takes all of them, in both sizes, or those that start with
-a name:
+a name. It needs a session bus of its own, because it stands in for the file portal:
 
 ```sh
-build-dev/tests/krtek-pictures <folder> --only main
+dbus-run-session --config-file=tests/session-bus.conf -- build-dev/tests/krtek-pictures <folder> --only main
 ```
 
 Next to each picture is a file with the place, font and color of every text, control and icon in it, so that

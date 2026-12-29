@@ -2,9 +2,15 @@
 // Logging in, the account and its devices. The cases of login.spec.ts, too-many-devices.spec.ts,
 // account.spec.ts and manage-devices.spec.ts.
 #include "app-for-tests.h"
+#include "device-list.h"
+#include "login-controller.h"
+#include "manage-devices-controller.h"
+#include "other-account.h"
+#include "too-many-devices-controller.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QSignalSpy>
 
 using namespace Qt::StringLiterals;
 using namespace krtek;
@@ -114,6 +120,23 @@ private slots:
         QCOMPARE(typed(app), shownNumber);
     }
 
+    // A page that slides away would get the keys that are meant for the next one.
+    void takesTheFocusOnlyWhileItIsOpen() {
+        AppForTests app(u"logged-out"_s);
+        app::LoginController page(app.session);
+        const QSignalSpy failures(&page, &app::LoginController::loginFailed);
+        const auto fail = [&app] {
+            app.service.failNext(u"LoginAccount"_s, u"UNAVAILABLE"_s);
+            app.session.account.logIn(number);
+            QTRY_COMPARE(app.session.account.login().phase, account::LoginPhase::Failed);
+        };
+        fail();
+        QCOMPARE(failures.size(), 0);
+        openLogin(app);
+        fail();
+        QCOMPARE(failures.size(), 1);
+    }
+
     void logsInWithTheSavedAccount() {
         AppForTests app(u"logged-out"_s);
         openLogin(app);
@@ -209,6 +232,21 @@ private slots:
         app.waitFor(u"Logged in"_s);
     }
 
+    void hasRoomWithoutAnyDevice() {
+        AppForTests app(u"too-many-devices"_s);
+        openLogin(app);
+        app.type(number);
+        app.press(Qt::Key_Return);
+        QTRY_COMPARE(app.route(), Route::TooManyDevices);
+        QVERIFY(!app.isEnabled(u"Continue with login"_s));
+        // All of them go at once.
+        app.service.control(
+            u"event"_s, {{u"value"_s, QJsonObject{{u"remove_device"_s,
+                                                   QJsonObject{{u"account_number"_s, number}}}}}});
+        app.waitFor(u"Super!"_s);
+        QVERIFY(app.isEnabled(u"Continue with login"_s));
+    }
+
     void goesBackToTheLogin_data() {
         QTest::addColumn<bool>("withKey");
         QTest::newRow("button") << false;
@@ -232,6 +270,17 @@ private slots:
         QVERIFY(app.has(u"Log in"_s, QAccessible::Heading));
     }
 
+    // The page keeps what it says until it is gone.
+    void showsTheDevicesUntilThePageIsGone() {
+        AppForTests app(u"too-many-devices"_s);
+        app.session.account.logIn(number);
+        QTRY_COMPARE(app.session.account.login().phase, account::LoginPhase::TooManyDevices);
+        app::TooManyDevicesController leaving(app.session);
+        app.session.account.cancelLogin();
+        QVERIFY(!leaving.hasRoom());
+        QCOMPARE(leaving.devices()->rowCount(), 5);
+    }
+
     void saysThatADeviceCouldNotBeRemoved() {
         AppForTests app;
         openDevices(app);
@@ -246,6 +295,24 @@ private slots:
         QVERIFY(app.isEnabled(u"Remove device named quick badger"_s));
     }
 
+    void aFailureStaysUntilItIsClosed() {
+        AppForTests app;
+        waitFor(app.session.account.readDevices());
+        app::DeviceList list(app.session);
+        app.service.failNext(u"RemoveDevice"_s, u"UNAVAILABLE"_s);
+        list.askToRemove(0);
+        list.remove();
+        QTRY_VERIFY(list.hasFailed());
+        // Another one goes.
+        list.askToRemove(0);
+        list.remove();
+        QTRY_COMPARE(list.rowCount(), 0);
+        waitFor(app.session.client.getExpiry(number));
+        QVERIFY(list.hasFailed());
+        list.closeFailure();
+        QVERIFY(!list.hasFailed());
+    }
+
     void listsTheDevices() {
         AppForTests app;
         openDevices(app);
@@ -258,6 +325,29 @@ private slots:
         waitFor(app.session.client.removeDevice(number, gone));
         QTRY_VERIFY(!app.has(u"Quick Badger, Created: 2026-02-10"_s));
         QCOMPARE(app.items(u"DeviceRow"_s).size(), 1);
+    }
+
+    void readsTheDevicesOfTheNextAccount() {
+        AppForTests app;
+        openDevices(app);
+        app.waitFor(u"Quick Badger, Created: 2026-02-10"_s);
+        app.service.takeCalls();
+        switchAccount(app);
+        QCOMPARE(app.waitForRequest(u"ListDevices"_s), otherNumber);
+        QVERIFY(!app.has(u"Quick Badger, Created: 2026-02-10"_s));
+    }
+
+    void aFailedRemovalIsNothingForTheNextAccount() {
+        AppForTests app;
+        openDevices(app);
+        app.waitFor(u"Remove device named quick badger"_s);
+        app.service.failNext(u"RemoveDevice"_s, u"UNAVAILABLE"_s);
+        click(app, u"Remove device named quick badger"_s);
+        click(app, u"Remove"_s);
+        app.waitFor(u"Failed to remove device"_s);
+        switchAccount(app);
+        QTRY_VERIFY(!app.has(u"Failed to remove device"_s, QAccessible::Dialog));
+        QCOMPARE(app.route(), Route::ManageDevices);
     }
 
     void triesAgainToReadTheDevices() {
@@ -400,6 +490,29 @@ private slots:
         app.showScene(u"removed-device"_s);
         QCOMPARE(app.route(), Route::DeleteAccountConfirmation);
         QVERIFY(app.has(problem));
+    }
+
+    // Another program has logged in with it while the answer was on its way.
+    void doesNotDeleteTheNextAccount() {
+        AppForTests app;
+        openConfirmation(app);
+        app.service.control(u"answer"_s, {{u"call"_s, u"DeleteAccount"_s},
+                                          {u"type"_s, u"Empty"_s},
+                                          {u"value"_s, QJsonObject()},
+                                          {u"hold"_s, true}});
+        app.fill(digits, number);
+        click(app, u"Delete"_s);
+        waitForCall(app.service, u"DeleteAccount"_s);
+        switchAccount(app);
+        QTRY_COMPARE(app.control(digits, QAccessible::EditableText)->property("text").toString(),
+                     QString());
+        app.service.release(u"DeleteAccount"_s);
+        // The next answer is here, so that one was too.
+        waitFor(app.session.client.getExpiry(number));
+        QCOMPARE(app.session.navigation.current().route, Route::DeleteAccountConfirmation);
+        // Nothing holds the user back.
+        click(app, u"Cancel"_s);
+        QTRY_VERIFY(app.route() != Route::DeleteAccountConfirmation);
     }
 
     void hasNothingToDeleteOnceLoggedOut() {

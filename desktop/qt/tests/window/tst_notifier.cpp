@@ -221,6 +221,21 @@ private slots:
         QCOMPARE(desktop.asked, asked);
     }
 
+    // Until then the error of the tunnel tells it.
+    void saysThatTheTimeIsOverWhenMullvadIsOff() {
+        NotificationService desktop;
+        NotifierForTests test(u"out-of-time-blocked"_s);
+        const auto over = u"Account is out of time"_s;
+        test.session.account.readTimeAgain();
+        QTRY_VERIFY(test.session.account.expiry().has_value());
+        QTRY_COMPARE(test.session.connection.state().phase, tunnel::Phase::Error);
+        QVERIFY(!desktop.texts().contains(over));
+        // Nothing reads the time from here on.
+        test.session.connection.disconnectTunnel(tunnel::DisconnectSource::DisconnectButton);
+        QTRY_COMPARE(test.session.connection.state().phase, tunnel::Phase::Disconnected);
+        QTRY_VERIFY(desktop.texts().contains(over));
+    }
+
     void saysThatTheServiceIsGone() {
         NotificationService desktop;
         NotifierForTests test(u"connected"_s);

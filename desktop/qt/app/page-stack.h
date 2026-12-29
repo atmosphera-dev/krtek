@@ -24,6 +24,7 @@ public:
         FileRole,
         ControllerRole,
         ScrollPositionRole,
+        PlaceRole,
         LeavingRole,
         SlideRole,
     };
@@ -49,7 +50,8 @@ private:
         quint64 id = 0;
         QUrl file;
         std::unique_ptr<QObject> controller;
-        qreal scrollPosition = 0;
+        std::optional<qreal> scrollPosition;
+        QString place;
         PageSlide slide;
         bool leaving = false;
     };

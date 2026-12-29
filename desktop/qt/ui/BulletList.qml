@@ -11,6 +11,11 @@ ColumnLayout {
     required property list<string> texts
     property TextStyle look: Theme.dialogText
     property color color: Theme.value
+    // The space in front of a sentence, with its point.
+    property int indent: 20
+    // Where the point is in that space: in the middle of the small letters of the first line, as Chromium
+    // computes it from the font.
+    property point pointPlace: Qt.point(3, Math.floor(3 * (look.above - Math.floor(look.above * 2 / 3)) / 2))
 
     Layout.fillWidth: true
     spacing: 0
@@ -26,15 +31,14 @@ ColumnLayout {
 
             spacing: 0
 
-            // In the middle of the small letters of the first line, as Chromium computes it from the font.
             Item {
-                Layout.preferredWidth: 20
+                Layout.preferredWidth: root.indent
                 Layout.preferredHeight: root.look.lineHeight
                 Layout.alignment: Qt.AlignTop
 
                 Rectangle {
-                    x: 3
-                    y: Math.floor(3 * (root.look.above - Math.floor(root.look.above * 2 / 3)) / 2)
+                    x: root.pointPlace.x
+                    y: root.pointPlace.y
                     width: 5
                     height: 5
                     radius: 2.5

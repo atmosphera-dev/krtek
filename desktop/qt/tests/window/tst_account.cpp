@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The account behind the pages, with the fake service. The cases about its pages are in tst_*-page.cpp.
 #include "app-for-tests.h"
+#include "other-account.h"
 
 #include "account/account-routes.h"
+
+#include <QJsonArray>
+#include <QSignalSpy>
 
 using namespace Qt::StringLiterals;
 using namespace krtek;
@@ -114,6 +118,138 @@ private slots:
         QTRY_VERIFY(account.isLoggedIn());
     }
 
+    // Another program has logged in while this one still finds out why it can't.
+    void aLoginThatIsDoneStaysDone() {
+        AppForTests app(u"too-many-devices"_s);
+        auto &account = app.session.account;
+        app.service.holdNext(u"ListDevices"_s);
+        account.logIn(number);
+        waitForCall(app.service, u"ListDevices"_s);
+        app.service.showScene(u"logged-in"_s);
+        QTRY_VERIFY(account.isLoggedIn());
+        app.service.release(u"ListDevices"_s);
+        // An answer to a later question has come, so the first one has too.
+        waitFor(app.session.client.listDevices(number));
+        QVERIFY(account.isLoggedIn());
+    }
+
+    void theDevicesBelongToTheNumber() {
+        AppForTests app(u"too-many-devices"_s);
+        auto &account = app.session.account;
+        account.logIn(number);
+        QTRY_COMPARE(account.login().phase, LoginPhase::TooManyDevices);
+        account.cancelLogin();
+        QVERIFY(account.devices().isEmpty());
+
+        app.showScene(u"logged-in"_s);
+        QVERIFY(waitFor(account.readDevices()));
+        QCOMPARE(account.devices().size(), 2);
+        switchAccount(app);
+        QVERIFY(account.devices().isEmpty());
+    }
+
+    void devicesOfTheAccountBeforeDoNotCount() {
+        AppForTests app;
+        auto &account = app.session.account;
+        app.service.holdNext(u"ListDevices"_s);
+        const auto read = account.readDevices();
+        waitForCall(app.service, u"ListDevices"_s);
+        switchAccount(app);
+        app.service.release(u"ListDevices"_s);
+        // Nobody waits for ever.
+        QTRY_VERIFY(read.isFinished());
+        QVERIFY(account.devices().isEmpty());
+
+        // Neither do those that the service tells by itself.
+        const QSignalSpy told(&app.session.service, &service::ServiceState::devicesChanged);
+        waitFor(app.session.client.removeDevice(number, u"aaaaaaaa-0000-4000-8000-000000000002"_s));
+        QTRY_COMPARE(told.size(), 1);
+        QVERIFY(account.devices().isEmpty());
+    }
+
+    void looksForTheDeviceInTheAccountItWasRemovedFrom() {
+        AppForTests app;
+        auto &account = app.session.account;
+        app.service.holdNext(u"RemoveDevice"_s);
+        // The service doesn't know it, and Mullvad does.
+        const auto removed = account.removeDevice(u"lost"_s);
+        waitForCall(app.service, u"RemoveDevice"_s);
+        app.service.showScene(u"logged-out"_s);
+        QTRY_VERIFY(account.number().isEmpty());
+        app.service.control(
+            u"answer"_s,
+            {{u"call"_s, u"ListDevices"_s},
+             {u"type"_s, u"DeviceList"_s},
+             {u"value"_s, QJsonObject{{u"devices"_s, QJsonArray{deviceNamed(u"lost"_s)}}}}});
+        app.service.release(u"RemoveDevice"_s);
+        QCOMPARE(app.waitForRequest(u"ListDevices"_s), number);
+        QVERIFY(!waitFor(removed));
+        QVERIFY(account.devices().isEmpty());
+    }
+
+    void aRemovalCountsOnlyForItsAccount() {
+        AppForTests app;
+        auto &account = app.session.account;
+        app.service.holdNext(u"RemoveDevice"_s);
+        bool isTold = false;
+        const auto removed =
+            account.removeDevice(u"lost"_s).then([&isTold](bool) { isTold = true; });
+        waitForCall(app.service, u"RemoveDevice"_s);
+        switchAccount(app);
+        app.service.release(u"RemoveDevice"_s);
+        QTRY_VERIFY(removed.isFinished());
+        QVERIFY(!isTold);
+        QVERIFY(account.devices().isEmpty());
+    }
+
+    void aDeletionCountsOnlyForItsAccount() {
+        AppForTests app;
+        app.service.control(u"answer"_s, {{u"call"_s, u"DeleteAccount"_s},
+                                          {u"type"_s, u"Empty"_s},
+                                          {u"value"_s, QJsonObject()},
+                                          {u"hold"_s, true}});
+        bool isTold = false;
+        const auto deleted = app.session.account.deleteAccount(number).then(
+            [&isTold](const auto &) { isTold = true; });
+        waitForCall(app.service, u"DeleteAccount"_s);
+        switchAccount(app);
+        app.service.release(u"DeleteAccount"_s);
+        QTRY_VERIFY(deleted.isFinished());
+        QVERIFY(!isTold);
+    }
+
+    void onlyTheAccountThatWasCreatedIsNew() {
+        AppForTests app(u"first-start"_s);
+        auto &account = app.session.account;
+        account.createAccount();
+        QTRY_COMPARE(app.route(), Route::Expired);
+        QVERIFY(account.login().isNewAccount() && !account.newDevice().isEmpty());
+        app.session.navigation.push(Route::Settings);
+        QTRY_COMPARE(app.route(), Route::Settings);
+        setExpiry(app, 30);
+        switchAccount(app, number);
+        QVERIFY(account.isLoggedIn() && !account.login().isNewAccount());
+        QCOMPARE(account.newDevice(), QString());
+        QTRY_VERIFY(account.expiry());
+        // Nobody has paid here.
+        app.session.navigation.pop();
+        QTRY_COMPARE(app.route(), Route::Expired);
+    }
+
+    void aVoucherCountsOnlyForItsAccount() {
+        AppForTests app;
+        auto &account = app.session.account;
+        app.service.holdNext(u"SubmitVoucher"_s);
+        bool isTold = false;
+        const auto answer =
+            account.redeem(u"AAAABBBBCCCCDDDD"_s).then([&isTold](const auto &) { isTold = true; });
+        waitForCall(app.service, u"SubmitVoucher"_s);
+        switchAccount(app);
+        app.service.release(u"SubmitVoucher"_s);
+        QTRY_VERIFY(answer.isFinished());
+        QVERIFY(!isTold);
+    }
+
     void createsAnAccountWithoutTime() {
         AppForTests app(u"first-start"_s);
         auto &account = app.session.account;
@@ -159,6 +295,18 @@ private slots:
         QTRY_VERIFY(app.session.account.expiry() > QDateTime::currentDateTimeUtc());
         QCOMPARE(app.session.account.access(), home::Access::Ready);
         QCOMPARE(app.service.takeCalls().count(u"GetAccountData"_s), 1);
+    }
+
+    // While it is read again, nobody forgets that it was over.
+    void goesOnWhenSomebodyHasPaidElsewhere() {
+        AppForTests app(u"out-of-time"_s);
+        QTRY_COMPARE(app.session.account.access(), home::Access::OutOfTime);
+        app.session.navigation.push(Route::Expired);
+        QTRY_COMPARE(app.route(), Route::Expired);
+        setExpiry(app, 30);
+        waitFor(app.session.client.connectTunnel());
+        QTRY_COMPARE(app.route(), Route::TimeAdded);
+        QCOMPARE(app.session.account.timeState(), TimeState::Added);
     }
 
     void readsTheTimeOnlyWhenItIsOld() {
@@ -260,6 +408,29 @@ private slots:
         QCOMPARE(app.session.navigation.length(), 2);
         app.session.navigation.pop();
         QTRY_COMPARE(app.route(), Route::Main);
+
+        // Nor is there anything to delete.
+        app.showScene(u"logged-in"_s);
+        app.session.navigation.push(Route::DeleteAccountConfirmation);
+        app.session.navigation.push(Route::Settings);
+        app.showScene(u"logged-out"_s);
+        QTRY_COMPARE(app.session.navigation.length(), 2);
+    }
+
+    // It was paid while the user was somewhere else.
+    void goesOnWithANewAccountThatWasPaidMeanwhile() {
+        AppForTests app(u"first-start"_s);
+        app.session.account.createAccount();
+        QTRY_COMPARE(app.route(), Route::Expired);
+        waitFor(app.session.client.getExpiry(otherNumber));
+        app.session.navigation.push(Route::Settings);
+        QTRY_COMPARE(app.route(), Route::Settings);
+        setExpiry(app, 30);
+        app.session.account.readTimeAgain();
+        QTRY_COMPARE(app.session.account.timeState(), TimeState::Added);
+        QCOMPARE(app.route(), Route::Settings);
+        app.session.navigation.pop();
+        QTRY_COMPARE(app.route(), Route::TimeAdded);
     }
 };
 

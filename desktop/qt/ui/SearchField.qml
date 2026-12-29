@@ -7,14 +7,18 @@ FieldInput {
     id: root
 
     required property string clearText
+    // With larger icons that are as pale as the placeholder.
+    property bool isPale: false
 
     signal searched(text: string)
 
     Layout.fillWidth: true
     implicitWidth: 200
     implicitHeight: 48
-    leftPadding: 43
-    rightPadding: 43
+    leftPadding: isPale ? 43 : 42
+    rightPadding: leftPadding
+    // The letters stand where a browser puts them.
+    spaceAbove: 2
     // Only what is in the box is dimmed.
     placeholderTextColor: enabled ? Theme.value : Qt.alpha(Theme.ink, 0.2)
     Accessible.searchEdit: true
@@ -48,22 +52,24 @@ FieldInput {
 
         Icon {
             anchors.left: parent.left
-            anchors.leftMargin: 14
+            anchors.leftMargin: root.isPale ? 14 : 16
             anchors.verticalCenter: parent.verticalCenter
             glyph: "icon-search"
-            color: root.placeholderTextColor
+            size: root.isPale ? 24 : 18
+            color: root.isPale || !root.enabled ? root.placeholderTextColor : Theme.ink
         }
     }
 
     IconButton {
         anchors.right: parent.right
-        anchors.rightMargin: 14
+        anchors.rightMargin: root.isPale ? 14 : 16
         anchors.verticalCenter: parent.verticalCenter
         visible: root.length > 0
-        iconName: "icon-cross-circle"
+        iconName: root.isPale ? "icon-cross-circle" : "icon-cross"
+        iconSize: root.isPale ? 24 : 18
         text: root.clearText
-        color: Theme.value
-        hoverColor: Theme.chevron
+        color: root.isPale ? Theme.value : Theme.ink
+        hoverColor: root.isPale ? Theme.chevron : Theme.hatYellow
         onClicked: {
             root.forceActiveFocus(Qt.TabFocusReason);
             root.edited("");

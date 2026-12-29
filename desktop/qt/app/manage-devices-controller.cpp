@@ -10,11 +10,11 @@ ManageDevicesController::ManageDevicesController(Session &session)
 }
 
 bool ManageDevicesController::isLoading() const {
-    return m_isReading && m_session.account.devices().isEmpty();
+    return m_isReading && m_devices.isEmpty();
 }
 
 bool ManageDevicesController::hasFailed() const {
-    return m_wasRead && m_session.account.devices().isEmpty();
+    return m_wasRead && m_devices.isEmpty();
 }
 
 void ManageDevicesController::read() {

@@ -4,7 +4,8 @@
 namespace krtek::app {
 
 EditorController::EditorController(Session &session)
-    : m_session(session), m_question(session.navigation.leaveGuard()) {}
+    : m_session(session), m_pageId(session.navigation.shown().id),
+      m_question(session.navigation.leaveGuard()) {}
 
 void EditorController::cancel() {
     m_session.navigation.leaveGuard().leave([this] { close(); });
@@ -16,6 +17,14 @@ void EditorController::close() {
 
 void EditorController::closeSaved() {
     m_question.leaveSaved([this] { close(); });
+}
+
+void EditorController::setInnerStep(bool isInner) {
+    if (!isInner)
+        m_backStep.reset();
+    else if (!m_backStep)
+        m_backStep = std::make_unique<BackStep>(m_session.navigation.backSteps(), m_pageId,
+                                                [this] { close(); });
 }
 
 void EditorController::closeLater() {

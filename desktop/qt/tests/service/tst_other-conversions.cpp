@@ -62,6 +62,13 @@ private slots:
         QVERIFY(!readDeviceState({}));
         QVERIFY(!readDevices({device(), {}}));
         QCOMPARE(readDevices({device()}), QList{happyMole});
+        rpc::RemoveDeviceEvent event;
+        event.setAccountNumber(u"1234123412341234"_s);
+        event.setNewDeviceList({device()});
+        QCOMPARE(readDeviceList(event), (account::DeviceList{.accountNumber = u"1234123412341234"_s,
+                                                             .devices = {happyMole}}));
+        event.setNewDeviceList({device(), {}});
+        QVERIFY(!readDeviceList(event));
     }
 
     void readsDeviceEvents() {

@@ -24,6 +24,16 @@ TestCase {
         return item;
     }
 
+    // A picture is one of the window, with everything that is at this place. So the others are hidden for it.
+    function pictureOf(item, ...others) {
+        for (const other of others)
+            other.visible = false;
+        const picture = grabImage(item);
+        for (const other of others)
+            other.visible = true;
+        return picture;
+    }
+
     function spy(item, signal) {
         return createTemporaryObject(spies, test, { target: item, signalName: signal });
     }

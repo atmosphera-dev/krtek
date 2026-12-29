@@ -35,4 +35,7 @@ QString formatText(const QString &text, const TextArguments &arguments);
 // with the arguments, is shown and never read as markup. The link of <a> is called "a".
 QString formatStyledText(const QString &text, const TextArguments &arguments);
 
+// A text from `formatStyledText` whose bold parts also have the color of <em>.
+QString emphasizeBold(QString styled);
+
 } // namespace krtek

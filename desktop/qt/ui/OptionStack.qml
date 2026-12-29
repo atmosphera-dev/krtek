@@ -12,6 +12,12 @@ ColumnLayout {
     default property alias options: column.data
     property alias headerActions: header.actions
 
+    // Shows where the user has been taken to.
+    function reveal() {
+        roving.focusStart();
+        header.flash();
+    }
+
     Layout.fillWidth: true
     spacing: 4
 

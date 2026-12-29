@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "icon.h"
+#include "illustration.h"
 #include "mascot-item.h"
 #include "soft-shadow.h"
 
@@ -74,6 +75,22 @@ private slots:
         icon.setColor(Qt::white);
         // In the filled part, beside the letter.
         QCOMPARE(icon.draw({24, 24}, 1).pixelColor(5, 12), QColor(Qt::white));
+    }
+
+    void aPictureHasRoundCorners() {
+        for (const auto &name : {u"daita-off"_s, u"daita-on"_s, u"multihop"_s}) {
+            krtek::ui::Illustration picture;
+            picture.setName(name);
+            QCOMPARE(QSizeF(picture.implicitWidth(), picture.implicitHeight()), QSizeF(288, 90));
+            const auto image = picture.draw({576, 180}, 2);
+            QCOMPARE(image.pixelColor(0, 0).alpha(), 0);
+            QCOMPARE(image.pixelColor(575, 179).alpha(), 0);
+            QCOMPARE(image.pixelColor(288, 2).alpha(), 255);
+        }
+        QTest::ignoreMessage(QtWarningMsg, "There is no picture \"nothing\"");
+        krtek::ui::Illustration missing;
+        missing.setName(u"nothing"_s);
+        QVERIFY(missing.draw({10, 10}, 1).pixelColor(5, 5).alpha() == 0);
     }
 
     void saysWhenThereIsNoSuchIcon() {

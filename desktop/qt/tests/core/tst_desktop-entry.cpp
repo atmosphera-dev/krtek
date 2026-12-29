@@ -115,9 +115,15 @@ private slots:
 
     void looksWhereTheDesktopSays() {
         qputenv("HOME", "/home/somebody");
+        qunsetenv("XDG_DATA_HOME");
         qputenv("XDG_DATA_DIRS", "/one:/two/");
         QCOMPARE(dataFolders(),
                  (QStringList{u"/home/somebody/.local/share"_s, u"/one"_s, u"/two/"_s}));
+        qputenv("XDG_DATA_HOME", "/data/apps");
+        QCOMPARE(dataFolders(), (QStringList{u"/data/apps"_s, u"/one"_s, u"/two/"_s}));
+        // The rules of the desktop take no other paths than whole ones.
+        qputenv("XDG_DATA_HOME", "apps");
+        QCOMPARE(dataFolders().first(), u"/home/somebody/.local/share"_s);
         qputenv("XDG_DATA_DIRS", "");
         QCOMPARE(dataFolders().sliced(1), (QStringList{u"/usr/local/share"_s, u"/usr/share"_s}));
         qputenv("XDG_CURRENT_DESKTOP", "ubuntu:GNOME");
@@ -145,6 +151,16 @@ private slots:
     void splitsACommand() {
         QFETCH(QString, exec);
         QTEST(splitExec(exec).value_or(QStringList()), "command");
+    }
+
+    void fillsInWhatIsKnownAboutTheApp() {
+        const EntryValues entry{
+            .name = u"My %U app"_s, .icon = u"mole"_s, .path = u"/apps/my app.desktop"_s};
+        QCOMPARE(splitExec(u"run --title %c --from=%k %i -x %f"_s, entry),
+                 (QStringList{u"run"_s, u"--title"_s, u"My %U app"_s,
+                              u"--from=/apps/my app.desktop"_s, u"--icon"_s, u"mole"_s, u"-x"_s}));
+        // Without an icon there is no option either. It is never a part of another argument.
+        QCOMPARE(splitExec(u"run %i --icon=%i"_s, {.name = u"App"_s}), QStringList{u"run"_s});
     }
 
     void refusesWhatIsNoCommand() {

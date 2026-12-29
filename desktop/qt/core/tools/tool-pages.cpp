@@ -23,6 +23,38 @@ QString routeNote(bool isAvailable, bool isRunning, const Catalog &catalog) {
                                   : translatable("tools-feature", "No probe yet"));
 }
 
+// The lines of all routes, one after the other. They are what appears on the page.
+QStringList routeLines(const QList<RouteRow> &routes, const Catalog &catalog) {
+    QStringList lines;
+    for (const RouteRow &route : routes) {
+        lines << route.title << route.family;
+        for (const QVariant &detail : route.details)
+            lines << detail.value<Detail>().text;
+        if (!route.server.isEmpty())
+            lines << catalog.text(translatable("tools-feature", "DNS server used")) << route.server;
+    }
+    return lines;
+}
+
+QStringList answerLines(const QList<AnswerRow> &answers, const Catalog &catalog) {
+    QStringList lines;
+    for (const AnswerRow &answer : answers) {
+        lines << answer.family << answer.status << answer.detail << answer.addresses;
+        if (answer.isEmpty)
+            lines << catalog.text(translatable("tools-feature", "No records"));
+    }
+    return lines;
+}
+
+bool isBlocked(const PingState &state) {
+    return state.route && state.route->kind == networks::RouteKind::Blocked;
+}
+
+QString spokenLines(QStringList lines) {
+    lines.removeAll(QString());
+    return lines.join(u'\n');
+}
+
 } // namespace
 
 PingPage pingPage(const PingState &state, networks::Supported support, const Catalog &catalog) {
@@ -40,6 +72,15 @@ PingPage pingPage(const PingState &state, networks::Supported support, const Cat
         page.counts = pingCountsText(summary, catalog);
         page.average = pingAverageText(summary, catalog);
     }
+    const QStringList route = routeLines(pingRouteRows(state, catalog), catalog);
+    if (!page.isAvailable || (page.isRunning && !state.route))
+        page.spoken = page.routeNote;
+    else if (page.isRunning)
+        page.spoken = spokenLines(route);
+    else
+        // A route that lets nothing out ends the run at once, so it was not read out before.
+        page.spoken = spokenLines((isBlocked(state) ? route : QStringList()) +
+                                  QStringList{page.counts, page.average, page.message});
     return page;
 }
 
@@ -69,14 +110,20 @@ DnsCheckPage dnsCheckPage(const DnsCheckState &state, networks::Supported suppor
                       .isInvalid = state.isInvalid};
     page.routeNote = routeNote(page.isAvailable, page.isRunning, catalog);
     page.hasAnswers = page.isAvailable && state.answers;
-    if (!state.answers)
+    if (!state.answers || !page.isAvailable) {
+        if (page.isRunning || !page.isAvailable)
+            page.spoken = page.routeNote;
         return page;
+    }
     if (state.answers->isEmpty())
         page.errorText = state.error == networks::ToolError::Unsupported
                              ? toolUnsupportedText(catalog)
                              : dnsUnavailableText(catalog);
     if (const auto latency = dnsLatency(*state.answers))
         page.latency = millisecondsText(double(*latency), catalog);
+    page.spoken =
+        spokenLines(routeLines(dnsRouteRows(state, catalog), catalog) +
+                    QStringList{page.errorText} + answerLines(answerRows(state, catalog), catalog));
     return page;
 }
 

@@ -27,6 +27,7 @@ void PageStack::append(PageTransition transition) {
                        .file = QUrl(u"qrc:/qt/qml/Krtek/App/"_s + kind.file),
                        .controller = std::move(controller),
                        .scrollPosition = entry.scrollPosition,
+                       .place = m_session.navigation.takePlace(entry.id),
                        .slide = pageSlide(transition, false)});
     endInsertRows();
 }
@@ -81,7 +82,9 @@ QVariant PageStack::data(const QModelIndex &index, int role) const {
     case ControllerRole:
         return QVariant::fromValue(page.controller.get());
     case ScrollPositionRole:
-        return page.scrollPosition;
+        return page.scrollPosition ? QVariant(*page.scrollPosition) : QVariant();
+    case PlaceRole:
+        return page.place;
     case LeavingRole:
         return page.leaving;
     case SlideRole:
@@ -96,6 +99,7 @@ QHash<int, QByteArray> PageStack::roleNames() const {
             {FileRole, "file"_ba},
             {ControllerRole, "controller"_ba},
             {ScrollPositionRole, "scrollPosition"_ba},
+            {PlaceRole, "place"_ba},
             {LeavingRole, "leaving"_ba},
             {SlideRole, "slide"_ba}};
 }

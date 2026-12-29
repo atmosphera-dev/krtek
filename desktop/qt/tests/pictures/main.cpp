@@ -4,7 +4,10 @@
 #include "account-pictures.h"
 #include "app-for-tests.h"
 #include "desktop-pictures.h"
+#include "location-pictures.h"
 #include "measure.h"
+#include "network-pictures.h"
+#include "settings-pictures.h"
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -65,7 +68,6 @@ const QList<Picture> pictures{
     {u"features-none"_s, u"connected-without-features"_s, {u"Active features"_s}},
     {u"details"_s, u"connected-with-features"_s, {u"Connection details"_s}},
     {u"details-connecting"_s, u"connecting"_s, {u"Connection details"_s}},
-    {u"page-placeholder"_s, u"logged-in"_s, {u"Settings"_s}},
 };
 
 const QList<QSize> sizes{{800, 640}, {640, 480}};
@@ -129,6 +131,41 @@ void takeLaunchPictures(const QDir &folder, const QString &only) {
     }
 }
 
+QHash<QString, qreal> readScrolls(const QString &path) {
+    QHash<QString, qreal> scrolls;
+    QFile file(path);
+    if (path.isEmpty())
+        return scrolls;
+    if (!file.open(QIODevice::ReadOnly))
+        qFatal("%ls can't be read", qUtf16Printable(path));
+    for (const QByteArray &line : file.readAll().split('\n')) {
+        const auto parts = line.split('\t');
+        if (parts.size() == 2)
+            scrolls.insert(QString::fromUtf8(parts[0]), parts[1].toDouble());
+    }
+    return scrolls;
+}
+
+// Each size is a run of its own, because what is in the middle of the page depends on the way there.
+// `scrolls` says how much further to scroll to be where the other picture is.
+void take(const NetworkPicture &picture, const QDir &folder, const QHash<QString, qreal> &scrolls) {
+    const auto saveThere = [&](NetworkApp &app, const QString &name, const QSize &size) {
+        if (const qreal further = scrolls.value(baseName(name, size)); further != 0)
+            app.scroll(app.scrolled() + further);
+        save(app, folder, name, size);
+    };
+    for (const auto &size : sizes) {
+        const PingForPictures ping;
+        NetworkApp app({.scene = picture.scene, .now = now, .pingProgram = ping.program()});
+        app.resize(size);
+        picture.steps(app);
+        saveThere(app, picture.name, size);
+        for (int part = 2; picture.isLong && part <= 6 && app.scrollOn(); ++part)
+            saveThere(app, u"%1-part%2"_s.arg(picture.name).arg(part), size);
+    }
+    QTextStream(stdout) << picture.name << Qt::endl;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -136,9 +173,13 @@ int main(int argc, char **argv) {
     QCommandLineParser options;
     options.addPositionalArgument(u"folder"_s, u"Where to save them"_s);
     options.addOption({u"only"_s, u"Only those that start with this"_s, u"name"_s});
+    options.addOption({u"scrolls"_s,
+                       u"How much further to scroll, as lines of name, tab and pixels"_s,
+                       u"file"_s});
     options.process(application);
     const QDir folder(options.positionalArguments().value(0));
     const QString only = options.value(u"only"_s);
+    const auto scrolls = readScrolls(options.value(u"scrolls"_s));
 
     for (const auto &picture : pictures) {
         if (!isWanted(picture.name, only))
@@ -152,12 +193,22 @@ int main(int argc, char **argv) {
             save(app, folder, picture.name, size);
         QTextStream(stdout) << picture.name << Qt::endl;
     }
+    for (const auto &picture : networkPictures()) {
+        if (isWanted(picture.name, only))
+            take(picture, folder, scrolls);
+    }
     const AppsForTests apps;
-    for (const auto &picture : accountPictures() + desktopPictures(apps)) {
+    for (const auto &picture :
+         accountPictures() + settingsPictures() + desktopPictures(apps) + locationPictures()) {
         if (!isWanted(picture.name, only))
             continue;
-        AppForTests app(
-            {.scene = picture.scene, .now = now, .loginResultTime = std::chrono::hours(1)});
+        AppForTests app({.scene = picture.scene,
+                         .now = now,
+                         .loginResultTime = std::chrono::hours(1),
+                         .apiReachableTime = std::chrono::hours(1),
+                         .preferences = picture.preferences,
+                         .version = picture.version,
+                         .changes = picture.changes});
         picture.steps(app);
         for (const auto &size : sizes) {
             app.resize(size);

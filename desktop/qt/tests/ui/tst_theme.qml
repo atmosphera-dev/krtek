@@ -3,7 +3,7 @@ import QtQuick
 import QtTest
 import Krtek.Ui
 
-TestCase {
+ControlCase {
     id: test
 
     name: "Theme"
@@ -52,10 +52,10 @@ TestCase {
         const plain = createTemporaryObject(lines, test, look);
         const selectable = createTemporaryObject(selectableLines, test, look);
         compare(selectable.implicitHeight, plain.implicitHeight);
-        verify(grabImage(selectable).equals(grabImage(plain)));
+        verify(pictureOf(selectable, plain).equals(pictureOf(plain, selectable)));
         selectable.text = plain.text = "Three";
         compare(selectable.implicitHeight, plain.implicitHeight);
-        verify(grabImage(selectable).equals(grabImage(plain)));
+        verify(pictureOf(selectable, plain).equals(pictureOf(plain, selectable)));
     }
 
     Component {
@@ -85,6 +85,9 @@ TestCase {
         text.shown = 1;
         compare([text.children[0].opacity, text.children[1].opacity], [0, 1]);
         compare(text.implicitHeight, height);
+        compare(text.spokenText, text.texts[1]);
+        text.texts = ["Kurz", "Etwas anderes"];
+        compare(text.spokenText, "Etwas anderes");
     }
 
     function test_nothingMovesWithReducedMotion() {
@@ -122,5 +125,21 @@ TestCase {
     function test_theLettersStandWhereABrowserPutsThem(data) {
         const text = createTemporaryObject(lines, test, { look: Theme[data.tag], text: "Hx" });
         fuzzyCompare(text.baselineOffset, data.baseline, 0.02);
+        // Those of other fonts too, and the text has the same height.
+        for (const other of ["Русский", "ภาษาไทย", "မြန်မာ", "Hx Русский"]) {
+            text.text = other;
+            tryVerify(() => Math.abs(text.baselineOffset - data.baseline) < 0.02, 5000, other);
+            if (!text.look.display) // where some letters are higher than their line
+                compare(text.implicitHeight, text.look.lineHeight);
+        }
+        text.text = "Hx";
+        tryVerify(() => Math.abs(text.baselineOffset - data.baseline) < 0.02);
+        // In the middle of something higher they are lower by half of the rest.
+        text.verticalAlignment = Text.AlignVCenter;
+        text.height = text.implicitHeight + 20;
+        for (const other of ["Hx", "Русский"]) {
+            text.text = other;
+            tryVerify(() => Math.abs(text.baselineOffset - data.baseline - (text.height - text.implicitHeight) / 2) < 0.02, 5000, other);
+        }
     }
 }

@@ -19,7 +19,7 @@ QList<RuleRow> ruleRows(const Policy &policy, const std::optional<LocalStatus> &
                         .name = ruleName(rule, catalog),
                         .ranges = rule.ranges.join(u", "_s),
                         .network = ruleNetworkText(rule, catalog),
-                        .state = ruleStateText(
+                        .status = ruleStateText(
                             state == states.end() ? std::nullopt : std::optional(*state), catalog)};
     }
     return rows;

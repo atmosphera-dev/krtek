@@ -6,7 +6,8 @@
 
 namespace krtek::ui {
 
-// Scrolls to what gets the focus, when the user goes through a page with the keyboard.
+// Scrolls to what gets the focus, when the user goes through a page with the keyboard. In a field with
+// several lines that is where the user types.
 class FocusFollower : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -21,16 +22,24 @@ public:
 
     // As little as needed to see all of the item, with some space around it.
     Q_INVOKABLE void show(QQuickItem *item);
+    // As far as there is something to scroll.
+    Q_INVOKABLE void showInMiddle(QQuickItem *item);
 
 signals:
     void viewChanged();
 
+private slots:
+    void followCaret();
+
 private:
     void watch(QQuickWindow *window);
     void onFocusChanged();
+    QQuickItem *itemWithFocus() const;
+    void scrollTo(qreal position);
 
     QPointer<QQuickItem> m_view;
     QMetaObject::Connection m_connection;
+    QPointer<QQuickItem> m_text; // of several lines, with the focus
 };
 
 } // namespace krtek::ui

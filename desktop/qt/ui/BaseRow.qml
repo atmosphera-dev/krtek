@@ -11,15 +11,16 @@ BaseButton {
     property int verticalSpace: 0
 
     // Shows where the user has been taken to.
-    function flash() {
+    function reveal() {
+        forceActiveFocus(Qt.OtherFocusReason);
         frame.flash();
     }
 
     Layout.fillWidth: true
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     implicitHeight: Theme.rowHeight
-    leftPadding: 16 * (level + 1)
-    rightPadding: 8
+    leftPadding: 16 * (level + 1) + frame.border.width
+    rightPadding: 8 + frame.border.width
     topPadding: frame.lineHeight + verticalSpace
     bottomPadding: verticalSpace
 

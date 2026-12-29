@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QHash>
 #include <QSet>
+#include <QStandardPaths>
 
 #include <algorithm>
 #include <utility>
@@ -82,20 +83,27 @@ void findIn(const QString &folder, const QString &prefix, QSet<QString> &ids, QS
     }
 }
 
-// Placeholders such as %U stand for files, and there are none. Two percent signs are one.
-std::optional<QString> withoutPlaceholders(const QString &argument) {
+// %c and %k stand for the name and the file of the entry, %i for its icon with an option in front. Those
+// such as %U stand for files, and there are none, so their argument goes. Two percent signs are one.
+QStringList withPlaceholdersFilled(const QString &argument, const EntryValues &entry) {
+    if (argument == u"%i")
+        return entry.icon.isEmpty() ? QStringList() : QStringList{u"--icon"_s, entry.icon};
+    const QHash<QChar, QString> values{{u'c', entry.name}, {u'k', entry.path}, {u'%', u"%"_s}};
     QString text;
     for (qsizetype i = 0; i < argument.size(); ++i) {
-        if (argument[i] == u'%' && i + 1 < argument.size()) {
-            const QChar code = argument[i + 1];
-            if (u"cdDfFikmnNuUv"_s.contains(code))
-                return {};
-            if (code == u'%')
-                ++i;
+        const bool isPlaceholder = argument[i] == u'%' && i + 1 < argument.size();
+        const QChar code = isPlaceholder ? argument[i + 1] : QChar();
+        if (u"dDfFimnNuUv"_s.contains(code))
+            return {};
+        const auto value = values.constFind(code);
+        if (value == values.cend()) {
+            text += argument[i];
+        } else {
+            text += *value;
+            ++i;
         }
-        text += argument[i];
     }
-    return text;
+    return {text};
 }
 
 } // namespace
@@ -129,12 +137,10 @@ std::optional<DesktopEntry> readDesktopEntry(const QString &path, const QString 
 }
 
 QStringList dataFolders() {
-    QStringList folders;
-    if (const QString home = qEnvironmentVariable("HOME"); !home.isEmpty())
-        folders << home + u"/.local/share"_s;
     const QString shared = qEnvironmentVariable("XDG_DATA_DIRS");
-    return folders + (shared.isEmpty() ? u"/usr/local/share:/usr/share"_s : shared)
-                         .split(u':', Qt::SkipEmptyParts);
+    return QStringList{QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)} +
+           (shared.isEmpty() ? u"/usr/local/share:/usr/share"_s : shared)
+               .split(u':', Qt::SkipEmptyParts);
 }
 
 QStringList findDesktopFiles(const QStringList &dataFolders) {
@@ -161,7 +167,7 @@ QStringList currentDesktops() {
 }
 
 // As a shell does it with spaces, quotes and backslashes, and nothing else that a shell knows.
-std::optional<QStringList> splitExec(const QString &exec) {
+std::optional<QStringList> splitExec(const QString &exec, const EntryValues &entry) {
     QStringList arguments;
     QString argument;
     bool hasArgument = false;
@@ -191,10 +197,8 @@ std::optional<QStringList> splitExec(const QString &exec) {
         arguments << argument;
 
     QStringList command;
-    for (const auto &each : std::as_const(arguments)) {
-        if (const auto text = withoutPlaceholders(each))
-            command << *text;
-    }
+    for (const auto &each : std::as_const(arguments))
+        command << withPlaceholdersFilled(each, entry);
     return command.isEmpty() || command.first().isEmpty() ? std::nullopt : std::optional(command);
 }
 

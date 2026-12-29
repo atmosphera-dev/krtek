@@ -48,6 +48,13 @@ std::optional<QList<account::Device>> readDevices(const QList<rpc::Device> &from
     return devices;
 }
 
+std::optional<account::DeviceList> readDeviceList(const rpc::RemoveDeviceEvent &event) {
+    const auto devices = readDevices(event.newDeviceList());
+    if (!devices)
+        return {};
+    return account::DeviceList{.accountNumber = event.accountNumber(), .devices = *devices};
+}
+
 std::optional<account::DeviceState> readDeviceState(const rpc::DeviceState &from) {
     using State = rpc::DeviceState::State;
     account::DeviceState state;

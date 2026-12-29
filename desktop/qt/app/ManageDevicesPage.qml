@@ -55,6 +55,7 @@ PageFrame {
         }
 
         ActionButton {
+            slim: true
             visible: root.controller.hasFailed
             enabled: !root.controller.isReading
             text: Tr.now.text("device-management", "Try again")

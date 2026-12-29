@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import Krtek.Ui
+
+ColumnLayout {
+    id: root
+
+    // The `state` of SplitDnsController
+    required property var page
+
+    signal switchRequested(on: bool)
+    signal editRequested
+
+    spacing: Theme.groupGap
+
+    Note {
+        visible: text !== ""
+        text: root.page.warning
+        color: Theme.nosePink
+    }
+
+    Group {
+        SwitchRow {
+            title: Tr.now.text("split-dns-feature", "Use Split DNS")
+            wraps: true
+            on: root.page.isOn
+            enabled: root.page.canSwitch
+            onChangeRequested: on => root.switchRequested(on)
+        }
+    }
+
+    Group {
+        Values {
+            title: Tr.now.text("split-dns-feature", "Domains")
+            values: root.page.domains
+        }
+
+        Values {
+            title: Tr.now.text("split-dns-feature", "DNS server IP")
+            values: [root.page.resolver]
+        }
+
+        Values {
+            title: Tr.now.text("split-dns-feature", "Connection")
+            values: [root.page.path]
+        }
+
+        Values {
+            title: Tr.now.text("split-dns-feature", "Local network")
+            values: [root.page.rule]
+        }
+    }
+
+    // Where split DNS is used, what keeps it from being used, or why it could not be changed. The longest
+    // of these takes two lines, and the button below stays in place.
+    LiveNote {
+        Layout.minimumHeight: 2 * look.lineHeight
+        text: root.page.status
+        color: root.page.statusIsProblem ? Theme.nosePink : Theme.value
+    }
+
+    ActionButton {
+        kind: ActionButton.Secondary
+        text: Tr.now.text("split-dns-feature", "Edit Split DNS")
+        onClicked: root.editRequested()
+    }
+
+    Note {
+        text: Tr.now.text("split-dns-feature", "If the server can’t be reached, Krtek won’t ask another DNS server.")
+    }
+
+    Note {
+        text: Tr.now.text("split-dns-feature", "DNS answers do not add local network rules. Use full names, like nas.lan; bare names are not expanded.")
+    }
+
+    Note {
+        text: Tr.now.text("split-dns-feature", "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn it off to use it.")
+    }
+
+    // Without values the row is not there.
+    component Values: Item {
+        id: entry
+
+        required property string title
+        required property list<string> values
+
+        Layout.fillWidth: true
+        implicitHeight: Math.max(Theme.rowHeight, column.implicitHeight + frame.lineHeight + 16)
+        visible: values.length > 0 && values[0] !== ""
+
+        RowFrame {
+            id: frame
+
+            anchors.fill: parent
+            place: entry.RowPlace
+        }
+
+        ColumnLayout {
+            id: column
+
+            anchors.fill: parent
+            anchors.topMargin: frame.lineHeight + 8
+            anchors.bottomMargin: 8
+            anchors.leftMargin: 16
+            anchors.rightMargin: 16
+            spacing: 2
+
+            Note {
+                text: entry.title
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
+            }
+
+            Repeater {
+                model: entry.values
+
+                SelectableText {
+                    required property string modelData
+
+                    Layout.fillWidth: true
+                    look: Theme.body
+                    text: modelData
+                }
+            }
+        }
+    }
+}

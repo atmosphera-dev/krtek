@@ -53,7 +53,8 @@ void Icon::setColor(const QColor &color) {
 QImage Icon::draw(QSize pixels, qreal) const {
     QImage image(pixels, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
-    const bool hasOwnColors = m_glyph == "positive"_L1 || m_glyph == "negative"_L1;
+    const bool hasOwnColors =
+        m_glyph == "positive"_L1 || m_glyph == "negative"_L1 || m_glyph == "icon-language"_L1;
     const auto folder = hasOwnColors || m_glyph == "spinner"_L1 ? "images/"_L1
                         : m_glyph.startsWith("icon-"_L1)        ? "icons/"_L1
                                                                 : "icons/material/"_L1;

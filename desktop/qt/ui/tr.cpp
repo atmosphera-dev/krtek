@@ -33,6 +33,10 @@ QString Texts::styled(const QString &context, const QString &id, const QVariant 
     return formatStyledText(translation(context, id), fromQml(arguments));
 }
 
+QString Texts::emphasized(const QString &styled) const {
+    return emphasizeBold(styled);
+}
+
 QString Texts::translation(const QString &context, const QString &id) const {
     return m_catalog ? m_catalog->translation(context, id) : id;
 }

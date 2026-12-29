@@ -42,17 +42,29 @@ bool ExpiryReader::isGood() const {
     return left > 0ms && left <= longestGood;
 }
 
-void ExpiryReader::forget() {
+void ExpiryReader::dropAnswers() {
     ++m_era;
     m_next.stop();
     m_isAsking = false;
     m_failures = 0;
+}
+
+void ExpiryReader::forget() {
+    dropAnswers();
     m_goodUntil = {};
     emit changed(std::nullopt);
 }
 
 void ExpiryReader::take(const QDateTime &expiry) {
+    dropAnswers();
+    know(expiry);
+}
+
+void ExpiryReader::know(const QDateTime &expiry) {
     const auto now = m_clock();
+    const auto aMinuteBefore = expiry.addSecs(-60);
+    if (aMinuteBefore >= now && isCloseToExpiry(expiry, now))
+        m_next.start(std::chrono::milliseconds(now.msecsTo(aMinuteBefore)));
     m_goodUntil = now.addDuration(hasExpired(expiry, now) ? 10s : longestGood);
     emit changed(expiry);
 }
@@ -79,11 +91,7 @@ void ExpiryReader::onAnswer(const Result<QDateTime, AccountDataError> &answer) {
         return;
     }
     m_failures = 0;
-    const auto now = m_clock();
-    const auto aMinuteBefore = answer.value().addSecs(-60);
-    if (aMinuteBefore >= now && isCloseToExpiry(answer.value(), now))
-        m_next.start(std::chrono::milliseconds(now.msecsTo(aMinuteBefore)));
-    take(answer.value());
+    know(answer.value());
 }
 
 void ExpiryReader::retryLater() {

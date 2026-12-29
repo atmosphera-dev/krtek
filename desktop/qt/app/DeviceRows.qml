@@ -45,6 +45,7 @@ ColumnLayout {
     }
 
     ConfirmDialog {
+        slim: true
         shown: root.devices.asks
         title: ""
         name: question.spokenText
@@ -83,6 +84,7 @@ ColumnLayout {
         iconMargin: 0
         onCancelRequested: root.devices.closeFailure()
         buttons: ActionButton {
+            slim: true
             raised: true
             text: Tr.now.text("", "Close")
             onClicked: root.devices.closeFailure()

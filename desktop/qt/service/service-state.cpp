@@ -118,7 +118,10 @@ QList<ServiceState::Step> ServiceState::startSteps() {
     steps << step(u"the version"_s, &DaemonClient::getCurrentVersion,
                   [this](const QString &version) { m_serviceVersion = version; });
     steps << step(u"the ciphers"_s, &DaemonClient::getShadowsocksCiphers,
-                  [this](const QStringList &ciphers) { m_shadowsocksCiphers = ciphers; });
+                  [this](const QStringList &ciphers) {
+                      if (std::exchange(m_shadowsocksCiphers, ciphers) != ciphers)
+                          emit shadowsocksCiphersChanged();
+                  });
     return steps;
 }
 
@@ -203,8 +206,8 @@ void ServiceState::takeEvent(const account::DeviceEvent &event) {
     emit deviceChanged(event);
 }
 
-void ServiceState::takeEvent(const QList<account::Device> &devices) {
-    emit devicesChanged(devices);
+void ServiceState::takeEvent(const account::DeviceList &list) {
+    emit devicesChanged(list);
 }
 
 void ServiceState::takeEvent(const settings::AccessMethod &method) {

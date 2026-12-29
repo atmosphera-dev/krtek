@@ -54,7 +54,7 @@ public:
     // The user has seen the number of the new account, and there is time on it.
     void finishSetup();
 
-    // The devices of the account with `number()`.
+    // The devices of the account with `number()`. Missing until they have been read.
     const QList<account::Device> &devices() const { return m_devices; }
     QFuture<bool> readDevices();
     // False if it is still there.
@@ -70,25 +70,39 @@ public:
     void setNewDevice(bool isNew);
 
 signals:
+    // Somebody has logged in with another account, for example with `krtek`, and nobody has logged out
+    // before. Comes before `changed`.
+    void replaced();
     void changed();
     void devicesChanged();
 
 private:
+    // What the pages ask about an account goes through one of these two, so an answer that is too late never
+    // comes. Logging out is about whoever is logged in, and the reader of the time knows its account.
+    //
+    // For what is only of use while this login lasts: not once somebody else has logged in, and also not once
+    // nobody is logged in any more.
+    template <typename Value> QFuture<Value> forThisLogin(const QFuture<Value> &answer);
+    // For what changes the account itself, and so can also end its login: not once another account is here.
+    template <typename Value>
+    QFuture<Value> forAccount(const QString &number, const QFuture<Value> &answer);
     void onDeviceChanged();
     void onExpiry(const std::optional<QDateTime> &expiry);
     void lookAtTime();
     void setLogin(const account::LoginState &login);
+    void setNumber(const QString &number);
     void setDevices(const QList<account::Device> &devices);
+    QFuture<bool> isGone(const QString &deviceId, const QString &number);
     void startLogin(account::LoginMethod method);
     void onLoginFailed(account::LoginError error);
-    void failLogin(int attempt, account::LoginProblem problem);
+    void failLogin(account::LoginProblem problem);
 
     service::DaemonClient &m_client;
     service::ServiceState &m_service;
     const Clock m_clock;
     account::LoginState m_login;
-    // Goes up with each login, so that nothing late counts for the next one.
-    int m_attempt = 0;
+    // Goes up when a login starts, ends or changes the account. See forThisLogin().
+    int m_era = 0;
     QString m_number;
     QList<account::Device> m_devices;
     account::AccountTime m_time;

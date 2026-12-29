@@ -53,7 +53,7 @@ class SettingsConversionsTest : public QObject {
 private slots:
     void readsWhatIsMissingAsTheDefault() {
         const auto settings = read(leastSettings());
-        QCOMPARE(settings.tunnelOptions.quantumResistant, true);
+        QCOMPARE(settings.tunnelOptions.quantumResistance, settings::QuantumResistance::On);
         QCOMPARE(settings.obfuscation, settings::Obfuscation());
         QCOMPARE(settings.obfuscation.mode, settings::ObfuscationMode::Auto);
         QVERIFY(!settings.recents);
@@ -99,8 +99,10 @@ private slots:
         quantum.setState(rpc::QuantumResistantState::State::OFF);
         rpc::DaitaSettings daita;
         daita.setEnabled(true);
-        const settings::DnsOptions dns{
-            .custom = true, .addresses = {u"10.0.0.1"_s}, .blockAds = true, .blockGambling = true};
+        const settings::DnsOptions dns{.state = settings::DnsState::Custom,
+                                       .addresses = {u"10.0.0.1"_s},
+                                       .blockAds = true,
+                                       .blockGambling = true};
         rpc::TunnelOptions options;
         options.setMtu(1300);
         options.setQuantumResistant(quantum);
@@ -109,17 +111,18 @@ private slots:
         options.setDnsOptions(writeDnsOptions(dns));
         auto from = leastSettings();
         from.setTunnelOptions(options);
-        QCOMPARE(read(from).tunnelOptions, (settings::TunnelOptions{.mtu = 1300,
-                                                                    .quantumResistant = false,
-                                                                    .daita = true,
-                                                                    .enableIpv6 = true,
-                                                                    .dns = dns}));
+        QCOMPARE(read(from).tunnelOptions,
+                 (settings::TunnelOptions{.mtu = 1300,
+                                          .quantumResistance = settings::QuantumResistance::Off,
+                                          .daita = true,
+                                          .enableIpv6 = true,
+                                          .dns = dns}));
     }
 
     void keepsEveryDnsBlockerApart() {
         using Options = settings::DnsOptions;
         for (bool Options::*blocker :
-             {&Options::custom, &Options::blockAds, &Options::blockTrackers, &Options::blockMalware,
+             {&Options::blockAds, &Options::blockTrackers, &Options::blockMalware,
               &Options::blockAdultContent, &Options::blockGambling, &Options::blockSocialMedia}) {
             Options options;
             options.*blocker = true;
@@ -129,6 +132,59 @@ private slots:
             from.setTunnelOptions(tunnelOptions);
             QCOMPARE(read(from).tunnelOptions.dns, options);
         }
+    }
+
+    // A change of something else must not turn it into a value that this version knows.
+    void keepsValuesThatItDoesNotKnow() {
+        const auto overTheWire = [](auto message) {
+            QProtobufSerializer serializer;
+            const QByteArray bytes = message.serialize(&serializer);
+            message.deserialize(&serializer, bytes);
+            return message;
+        };
+        rpc::DnsOptions dns;
+        dns.setState(rpc::DnsOptions::DnsState(9));
+        rpc::QuantumResistantState quantum;
+        quantum.setState(rpc::QuantumResistantState::State(9));
+        rpc::TunnelOptions options;
+        options.setDnsOptions(dns);
+        options.setQuantumResistant(quantum);
+        rpc::ObfuscationSettings obfuscation;
+        obfuscation.setSelectedObfuscation(rpc::ObfuscationSettings::SelectedObfuscation(99));
+        auto from = leastSettings();
+        from.setTunnelOptions(options);
+        from.setObfuscationSettings(obfuscation);
+        auto settings = read(overTheWire(from));
+
+        QCOMPARE(settings.tunnelOptions.quantumResistance, settings::QuantumResistance::Unknown);
+        QCOMPARE(settings.tunnelOptions.dns.state, settings::DnsState::Unknown);
+        settings.tunnelOptions.dns.blockAds = true;
+        QCOMPARE(int(writeDnsOptions(settings.tunnelOptions.dns).state()), 9);
+        QCOMPARE(settings.obfuscation.mode, settings::ObfuscationMode::Unknown);
+        settings.obfuscation.lwoPort = 53;
+        QCOMPARE(int(writeObfuscation(settings.obfuscation).selectedObfuscation()), 99);
+        // The user has chosen another one.
+        settings.obfuscation.mode = settings::ObfuscationMode::Auto;
+        QCOMPARE(int(writeObfuscation(settings.obfuscation).selectedObfuscation()), 0);
+
+        rpc::Socks5Local socks;
+        socks.setRemoteTransportProtocol(rpc::TransportProtocol(9));
+        rpc::CustomProxy proxy;
+        proxy.setSocks5local(socks);
+        rpc::AccessMethod way;
+        way.setCustom(proxy);
+        auto method = writeAccessMethod({.id = u"id"_s});
+        method.setAccessMethod(way);
+        const auto known = readAccessMethod(overTheWire(method)).value();
+        QCOMPARE(
+            std::get<settings::Socks5Local>(std::get<settings::Proxy>(known.method)).remoteProtocol,
+            tunnel::Protocol::Unknown);
+        QCOMPARE(int(writeAccessMethod(known)
+                         .accessMethod()
+                         .custom()
+                         .socks5local()
+                         .remoteTransportProtocol()),
+                 9);
     }
 
     void writesAndReadsTheChoiceOfServers() {

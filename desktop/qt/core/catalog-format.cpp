@@ -53,7 +53,7 @@ QString withMarkup(const QString &tag, const QString &content) {
         return u"<font color=\"%1\"><b>%2</b></font>"_s.arg(QLatin1StringView(emphasisColor),
                                                             content);
     if (tag == u"a")
-        return u"<a href=\"a\">"_s + content + u"</a>"_s;
+        return u"<a href=\"a\"><b>"_s + content + u"</b></a>"_s;
     return u"<b>"_s + content + u"</b>"_s;
 }
 
@@ -78,6 +78,12 @@ QString formatStyledText(const QString &text, const TextArguments &arguments) {
         end = match.capturedEnd();
     }
     return result + escaped(formatter.format(text.sliced(end)));
+}
+
+QString emphasizeBold(QString styled) {
+    return styled
+        .replace(u"<b>"_s, u"<font color=\"%1\"><b>"_s.arg(QLatin1StringView(emphasisColor)))
+        .replace(u"</b>"_s, u"</b></font>"_s);
 }
 
 } // namespace krtek

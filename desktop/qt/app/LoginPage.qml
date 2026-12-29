@@ -65,6 +65,7 @@ PageFrame {
     }
 
     ActionButton {
+        slim: true
         kind: ActionButton.Main
         text: Tr.now.text("", "Log in")
         enabled: root.controller.state.canLogIn
@@ -99,6 +100,7 @@ PageFrame {
     }
 
     ConfirmDialog {
+        slim: true
         shown: root.controller.asksToForget
         title: ""
         name: text
@@ -116,6 +118,7 @@ PageFrame {
     }
 
     ConfirmDialog {
+        slim: true
         shown: root.controller.asksToCreate
         title: ""
         name: text

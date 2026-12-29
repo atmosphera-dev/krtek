@@ -49,6 +49,11 @@ private slots:
         QCOMPARE(wireGuardStep({.condition = ready, .hasPreview = true, .import = Paste}), Review);
         // The new tunnel is not here yet, but the choices would be wrong.
         QCOMPARE(wireGuardStep({.condition = ready, .isSaved = true}), Nothing);
+        for (const auto step : {Paste, Manual, File, Review})
+            QVERIFY(isImportStep(step));
+        for (const auto step : {Nothing, Unavailable, Choices, Tunnel})
+            QVERIFY(!isImportStep(step));
+        QVERIFY(hasKeys(Paste) && hasKeys(Manual) && !hasKeys(File) && !hasKeys(Review));
         QCOMPARE(wireGuardTitle(Review, catalog), u"Import WireGuard"_s);
         QCOMPARE(wireGuardTitle(Paste, catalog), u"WireGuard settings"_s);
     }

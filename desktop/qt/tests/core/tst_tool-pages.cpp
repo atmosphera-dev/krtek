@@ -52,11 +52,53 @@ private slots:
         QCOMPARE(page.average, u"avg 14.2 ms"_s);
     }
 
+    void tellsScreenReadersOfAPingWhatIsNew() {
+        PingState state;
+        QCOMPARE(pingPage(state, Supported::Yes, catalog).spoken, QString());
+        QCOMPARE(pingPage(state, Supported::No, catalog).spoken,
+                 u"This is not available in this version yet."_s);
+        state.isRunning = true;
+        QCOMPARE(pingPage(state, Supported::Yes, catalog).spoken, u"Finding route..."_s);
+        state.destination = u"192.168.1.20"_s;
+        state.route = Route{.kind = RouteKind::Direct, .interfaceName = u"eth0"_s};
+        const QString route = pingPage(state, Supported::Yes, catalog).spoken;
+        QCOMPARE(route, pingRouteRows(state, catalog).first().title + u"\neth0"_s);
+        // Not after each reply.
+        state.probes = {reply};
+        QCOMPARE(pingPage(state, Supported::Yes, catalog).spoken, route);
+        state.isRunning = false;
+        QCOMPARE(pingPage(state, Supported::Yes, catalog).spoken,
+                 u"1 sent / 1 received / 0% loss\navg 14.2 ms"_s);
+    }
+
+    void tellsScreenReadersTheAnswers() {
+        DnsCheckState state{.isRunning = true};
+        QCOMPARE(dnsCheckPage({}, Supported::Yes, catalog).spoken, QString());
+        QCOMPARE(dnsCheckPage(state, Supported::Yes, catalog).spoken, u"Finding route..."_s);
+        state.isRunning = false;
+        state.answers = QList{networks::DnsAnswer{
+            .outcome = networks::DnsOutcome::Response,
+            .responseCode = 0u,
+            .addresses = {u"192.0.2.10"_s},
+            .server = u"192.168.1.1"_s,
+            .route = {.kind = RouteKind::SystemDns, .interfaceName = u"eth0"_s}}};
+        const QString spoken = dnsCheckPage(state, Supported::Yes, catalog).spoken;
+        QVERIFY2(spoken.contains(u"eth0\nDNS server used\n192.168.1.1\nA (IPv4)\nNOERROR\n"
+                                 "192.0.2.10"_s),
+                 qPrintable(spoken));
+        QCOMPARE(dnsCheckPage(state, Supported::No, catalog).spoken,
+                 u"This is not available in this version yet."_s);
+        state.answers = QList<networks::DnsAnswer>();
+        QCOMPARE(dnsCheckPage(state, Supported::Yes, catalog).spoken, u"DNS check unavailable."_s);
+    }
+
     void showsWhyNothingWasSent() {
         const PingState blocked{.destination = u"192.168.1.20"_s,
                                 .route = Route{.kind = RouteKind::Blocked,
                                                .blockReason = networks::BlockReason::WireGuardOff}};
         QCOMPARE(pingPage(blocked, Supported::Yes, catalog).counts, u"0 sent"_s);
+        QCOMPARE(pingPage(blocked, Supported::Yes, catalog).spoken,
+                 u"Blocked\nNothing sent. WireGuard is off.\n0 sent"_s);
         const auto row = pingRouteRows(blocked, catalog).first();
         QVERIFY(row.isBlocked);
         QCOMPARE(row.title, u"Blocked"_s);

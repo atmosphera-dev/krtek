@@ -133,7 +133,11 @@ const QList<PagePicture> &accountPictures() {
              hold(app, u"LoginAccount"_s);
              logIn(app);
          }},
-        {u"S05_logged-in"_s, u"logged-out"_s, [](App &app) { logIn(app); }},
+        {u"S05_logged-in"_s, u"logged-out"_s,
+         [](App &app) {
+             logIn(app);
+             app.waitFor(u"Logged in"_s);
+         }},
         {u"S05_invalid"_s, u"first-start"_s, [](App &app) { logIn(app, wrongNumber); }},
         {u"S05_failed-no-contact"_s, u"logged-out"_s,
          [](App &app) {

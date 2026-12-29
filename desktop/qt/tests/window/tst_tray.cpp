@@ -5,6 +5,7 @@
 #include "tray.h"
 
 #include <QImage>
+#include <QRegularExpression>
 #include <QSignalSpy>
 
 using namespace Qt::StringLiterals;
@@ -58,6 +59,7 @@ private slots:
     }
 
     void followsTheTunnel() {
+        QTest::failOnWarning(QRegularExpression(u"QtDBus"_s));
         Panel panel;
         TrayForTests test(u"logged-in"_s);
         QTRY_COMPARE(panel.registrations, 1);
@@ -100,7 +102,7 @@ private slots:
         panel.choose(u"*Disconnect"_s);
         panel.choose(u"Connect"_s);
         QTRY_COMPARE(chosen.size(), 1);
-        QCOMPARE(chosen.first().first().value<desktop::TrayAction>(), desktop::TrayAction::Connect);
+        QCOMPARE(chosen.first().first().toInt(), int(desktop::TrayAction::Connect));
     }
 
     void tellsThePanelWhatHasChanged() {

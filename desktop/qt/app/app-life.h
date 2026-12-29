@@ -15,7 +15,6 @@ namespace krtek::app {
 struct AppLifeOptions {
     QDBusConnection sessionBus = QDBusConnection::sessionBus();
     QDBusConnection systemBus = QDBusConnection::systemBus();
-    std::function<void()> endApp = &QCoreApplication::quit;
 };
 
 // The app between its start and its end. Most of that time its window is closed: then the tray and the
@@ -35,11 +34,8 @@ private:
     void followWindow(QWindow &window);
     void followSleep();
     void onConnected();
-    // "Disconnect & quit" in the tray. WireGuard stays on.
-    void quitFromTray();
 
     Session &m_session;
-    const std::function<void()> m_endApp;
     ReducedMotion m_reducedMotion;
     WindowStateStore m_windowState;
     WindowController m_window;

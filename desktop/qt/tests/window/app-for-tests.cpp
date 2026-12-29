@@ -3,6 +3,7 @@
 
 #include "app-info.h"
 #include "fonts.h"
+#include "keep-language.h"
 
 #include <QTemporaryDir>
 
@@ -22,15 +23,23 @@ void listen(QAccessibleEvent *event) {
 }
 
 app::SessionOptions sessionOptions(const FakeService &service, const AppForTests::Options &options,
-                                   QList<QUrl> &openedLinks) {
+                                   QList<QUrl> &openedLinks, int &timesEnded) {
     return {.client = optionsFor(service),
             .serviceCommand = options.serviceCommand,
             .openLink = [&openedLinks](const QUrl &url) { openedLinks << url; },
+            .endApp = [&timesEnded] { ++timesEnded; },
+            .pingProgram = options.pingProgram,
             .apps = options.apps,
             .clock = options.now.isValid() ? [now = options.now] { return now; } : options.clock,
             .resetDelay = options.resetDelay,
             .loginResultTime = options.loginResultTime,
             .leastVoucherTime = std::chrono::milliseconds(0),
+            .importResultTime = options.importResultTime,
+            .leastApiTestTime = std::chrono::milliseconds(0),
+            .apiResultTime = options.apiResultTime,
+            .apiReachableTime = options.apiReachableTime,
+            .version = options.version,
+            .changes = options.changes,
             .isDevelopment = false};
 }
 
@@ -69,7 +78,7 @@ FoldersForTests::FoldersForTests() {
 
 // Everything that has to be there before the session starts.
 AppForTests::Prepared::Prepared(const Options &options, FakeService &service,
-                                Preferences &preferences) {
+                                Preferences &preferences, Catalog &catalog) {
     ui::installFonts();
     QAccessible::setActive(true);
     if (options.startService)
@@ -79,16 +88,19 @@ AppForTests::Prepared::Prepared(const Options &options, FakeService &service,
     // Tests in the same program have the same file.
     preferences.change([&](auto &values) {
         values = {};
+        if (!options.language.isEmpty())
+            values.preferredLocale = options.language;
         if (options.changesSeen)
-            values.changelogDisplayedForVersion = versions::shownVersion(productVersion());
+            values.changelogDisplayedForVersion = versions::shownVersion(options.version);
         if (options.preferences)
             options.preferences(values);
     });
+    app::keepChosenLanguage(catalog, preferences);
 }
 
 AppForTests::AppForTests(const Options &options)
-    : prepared(options, service, preferences),
-      session(catalog, preferences, sessionOptions(service, options, openedLinks)),
+    : prepared(options, service, preferences, catalog),
+      session(catalog, preferences, sessionOptions(service, options, openedLinks, timesEnded)),
       mainWindow(session), window(*mainWindow.window()) {
     QAccessible::installUpdateHandler(listen);
     announcements.clear();

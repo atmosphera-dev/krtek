@@ -177,7 +177,9 @@ private slots:
         waitFor(m_client->removeDevice(m_state->device().accountNumber,
                                        u"aaaaaaaa-0000-4000-8000-000000000002"_s));
         QTRY_COMPARE(devices.size(), 1);
-        QCOMPARE(devices[0][0].value<QList<account::Device>>().size(), 1);
+        const auto left = devices[0][0].value<account::DeviceList>();
+        QCOMPARE(left.accountNumber, m_state->device().accountNumber);
+        QCOMPARE(left.devices.size(), 1);
 
         const QJsonObject list{{u"countries"_s, QJsonArray{QJsonObject{{u"code"_s, u"xx"_s}}}}};
         m_service->control(u"event"_s, {{u"value"_s, QJsonObject{{u"relay_list"_s, list}}}});
@@ -296,6 +298,16 @@ private slots:
         m_client->open();
         QTRY_COMPARE(m_state->contact(), Contact::Connected);
         QCOMPARE(lost, (QList<QVariantList>{{true}, {false}}));
+    }
+
+    void tellsWhenTheCiphersChange() {
+        QSignalSpy changed(m_state.get(), &ServiceState::shadowsocksCiphersChanged);
+        connectTo(u"logged-in"_s);
+        QCOMPARE(changed.size(), 1);
+        m_client->close();
+        m_client->open();
+        QTRY_COMPARE(m_state->contact(), Contact::Connected);
+        QCOMPARE(changed.size(), 1); // the same as before
     }
 
     void sleepsBeforeItHasEverConnected() {

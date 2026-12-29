@@ -2,6 +2,7 @@
 // Time for the account, and the way of a new one. The cases of account-expiry.spec.ts and
 // account.spec.ts. That nothing moves on any page of the account is at the end.
 #include "app-for-tests.h"
+#include "other-account.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -137,6 +138,20 @@ private slots:
         click(app, u"Next"_s);
         QTRY_COMPARE(app.route(), Route::Main);
         QCOMPARE(app.session.navigation.length(), 1);
+    }
+
+    void aVoucherOnItsWayDoesNotHoldUpTheNextAccount() {
+        AppForTests app;
+        open(app, Route::RedeemVoucher);
+        app.service.holdNext(u"SubmitVoucher"_s);
+        app.fill(field, voucher);
+        app.press(Qt::Key_Return);
+        waitForCall(app.service, u"SubmitVoucher"_s);
+        switchAccount(app);
+        QTRY_VERIFY(!app.has(u"Verifying voucher..."_s));
+        app.fill(field, voucher);
+        QVERIFY(app.isEnabled(u"Redeem"_s));
+        app.service.release(u"SubmitVoucher"_s);
     }
 
     void redeemsAVoucher() {

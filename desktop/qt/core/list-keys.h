@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <QStringList>
 #include <Qt>
 
 #include <optional>
@@ -23,6 +24,10 @@ struct DropdownStep {
 
 // What a key does in a dropdown. Nothing for a key that isn't about it.
 std::optional<DropdownStep> dropdownStep(Qt::Key key, bool isOpen, int highlighted, int count);
+
+// The next option that starts with what was typed, in a list where typing chooses. It stays at `current` if
+// there is no other one.
+int searchedOption(const QStringList &options, int current, const QString &typed);
 
 // The options can become fewer while the menu is open, or all go away. Then this is 0.
 int highlightedOption(int highlighted, int count);

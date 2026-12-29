@@ -11,6 +11,7 @@ ControlCase {
     readonly property string longText: "Far too long for four lines. ".repeat(20)
 
     Component { id: notice; NoticeBox { width: 296 } }
+    Component { id: strongText; MarkedText { width: 200; color: Theme.value; text: Tr.now.emphasized("<b>Take &lt;care&gt;</b>, and read all of this text before you go on") } }
     Component { id: busyBar; BusyBar { width: 200 } }
     Component { id: progressBar; ProgressBar { width: 200; description: "Download" } }
     Component { id: spinner; Spinner {} }
@@ -34,6 +35,29 @@ ControlCase {
         for (const part of [title, message, parts(box, "TextButton")[0], parts(box, "BusyBar")[0]])
             verifyInside(part, box);
         compare(shownParts(box, "Icon").length, Theme.compact ? 0 : 1);
+    }
+
+    function test_aTextWithBoldPartsIsOneText() {
+        const box = make(strongText);
+        verify(box.text.startsWith("<font color=\"" + Theme.ink + "\"><b>"), box.text);
+        compare(box.Accessible.name, "Take <care>, and read all of this text before you go on");
+        // It takes as many lines as a text does.
+        verify(box.lineCount > 1);
+        compare(box.implicitHeight, box.lineCount * 20);
+        verify(box.contentWidth <= box.width);
+        // Bold letters are wider.
+        const [bold, plain] = ["<b>Take care of it</b>", "Take care of it"].map(text => make(strongText, { width: 400, text: text }));
+        verify(bold.contentWidth > plain.contentWidth + 0.5);
+    }
+
+    function test_aTextWithoutSpacesBreaks() {
+        const box = make(strongText, { width: 60, text: "<b>Wordwithoutanyspaceinit</b>" });
+        verify(box.contentWidth <= box.width);
+        verify(box.lineCount > 1);
+        // Also one that is only bold in part.
+        const mixed = make(strongText, { width: 60, text: "<b>Wordwithoutanyspaceinit</b>more" });
+        verify(mixed.contentWidth <= mixed.width);
+        verify(mixed.lineCount > 1);
     }
 
     function test_aDotTakesThePlaceOfTheIcon() {

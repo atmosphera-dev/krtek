@@ -12,8 +12,9 @@ class RowPlace : public QObject {
     QML_ELEMENT
     QML_UNCREATABLE("RowPlace is only attached")
     QML_ATTACHED(RowPlace)
-    Q_PROPERTY(bool first READ isFirst NOTIFY changed FINAL)
-    Q_PROPERTY(bool last READ isLast NOTIFY changed FINAL)
+    // A row in a long list, which has no container, says these by itself.
+    Q_PROPERTY(bool first READ isFirst WRITE setFirst NOTIFY changed FINAL)
+    Q_PROPERTY(bool last READ isLast WRITE setLast NOTIFY changed FINAL)
     // Rows with a gap between them have an outline of their own.
     Q_PROPERTY(bool outlined READ isOutlined NOTIFY changed FINAL)
 
@@ -24,6 +25,8 @@ public:
     bool isFirst() const { return m_isFirst; }
     bool isLast() const { return m_isLast; }
     bool isOutlined() const { return m_isOutlined; }
+    void setFirst(bool isFirst) { place(isFirst, m_isLast, m_isOutlined); }
+    void setLast(bool isLast) { place(m_isFirst, isLast, m_isOutlined); }
     void place(bool isFirst, bool isLast, bool isOutlined);
 
 signals:

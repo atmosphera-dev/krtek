@@ -41,7 +41,7 @@ question: `{"do": "fail", "call": "GetSettings", "code": "UNAVAILABLE"}`. The an
 |---|---|---|
 | `scenes`, `scene` | `name` | Lists the scenes, starts over with one and gives its last revision |
 | `fail` | `call` `code` `message` `details` (base64) `times` | The next calls fail |
-| `answer` | `call` `type` `value` `times` | The next calls get this message |
+| `answer` | `call` `type` `value` `times` `hold` | The next calls get this message, with `hold` when they are released |
 | `hold`, `release` | `call` `times` | The next calls wait until they are released |
 | `delay` | `call` `seconds` `times` | The next calls take longer |
 | `capture` | `call` `seconds` | The next call gets the answer of now, but later or when it is released. Only for calls without content |
@@ -50,6 +50,7 @@ question: `{"do": "fail", "call": "GetSettings", "code": "UNAVAILABLE"}`. The an
 | `calls` | | The calls and requests since the last question |
 | `event`, `upgrade_event` | `value` | Sends an event |
 | `change_settings` | `value` | Merges into the settings, with an event |
+| `settings` | | The stored settings, as they are written here |
 | `set` | `name` `value` | Sets an attribute of `Service`, without an event |
 | `policy`, `store_policy` | `value` | The stored private networks as bytes (base64) |
 | `expire_draft` | | Forgets the import that waits |

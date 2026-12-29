@@ -16,8 +16,8 @@ SplitTunnelingPage splitTunnelingPage(const SplitTunnelingState &state, const Ca
                                 {{u"splitTunneling"_s, home::splitTunnelingName}})};
     if (!appRows(state).isEmpty())
         return page;
-    page.isReading = state.search.isEmpty();
-    if (!page.isReading)
+    page.isReading = !state.apps;
+    if (!page.isReading && !state.search.isEmpty())
         page.notFound = catalog.styled(translatable("", "No result for <b>%(searchTerm)s</b>."),
                                        {{u"searchTerm"_s, state.search}});
     return page;

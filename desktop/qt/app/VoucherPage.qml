@@ -75,6 +75,7 @@ PageFrame {
         }
 
         ActionButton {
+            slim: true
             kind: ActionButton.Main
             text: Tr.now.text("redeem-voucher-view", "Redeem")
             enabled: root.controller.state.canSend
@@ -82,6 +83,7 @@ PageFrame {
         }
 
         ActionButton {
+            slim: true
             text: Tr.now.text("", "Cancel")
             onClicked: root.controller.cancel()
         }

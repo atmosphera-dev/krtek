@@ -34,7 +34,15 @@ public:
         QDateTime now{};
         std::chrono::milliseconds resetDelay = std::chrono::minutes(2);
         std::chrono::milliseconds loginResultTime{0};
+        std::chrono::milliseconds importResultTime = std::chrono::minutes(2);
+        std::chrono::milliseconds apiResultTime = std::chrono::minutes(2);
+        std::chrono::milliseconds apiReachableTime{0};
         std::function<void(krtek::PreferenceValues &)> preferences{};
+        QString pingProgram = QStringLiteral("false");
+        // From the start, and not chosen later.
+        QString language{};
+        QString version = krtek::productVersion();
+        QString changes = krtek::app::Versions::writtenChanges();
         // An app has started when krtek-exclude ends without an error, however long that takes.
         krtek::app::Apps::Options apps{.startTime = std::chrono::hours(1)};
     };
@@ -48,8 +56,11 @@ public:
     krtek::Preferences preferences;
     krtek::Catalog catalog;
     QList<QUrl> openedLinks;
+    // How often the app wanted to end.
+    int timesEnded = 0;
     const struct Prepared {
-        Prepared(const Options &options, FakeService &service, krtek::Preferences &preferences);
+        Prepared(const Options &options, FakeService &service, krtek::Preferences &preferences,
+                 krtek::Catalog &catalog);
     } prepared;
     krtek::app::Session session;
     krtek::app::MainWindow mainWindow;

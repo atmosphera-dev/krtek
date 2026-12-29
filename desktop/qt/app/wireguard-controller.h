@@ -16,7 +16,7 @@ namespace krtek::app {
 // history, because nothing about an import may outlive it.
 //
 // What the user pastes or types belongs in its field and nowhere else: this class passes it on and has no
-// property for it. The page has to empty the fields when it leaves them.
+// property for it. The page empties the fields with `formEnded()`.
 class WireGuardController : public EditorController {
     Q_OBJECT
     QML_ELEMENT
@@ -85,6 +85,9 @@ public:
 
 signals:
     void changed();
+    // Paste or Manual is over, for whatever reason. The page has to empty its fields now, while it still
+    // has them.
+    void formEnded();
     // This desktop has no portal for files, so the page has to show a dialog of its own.
     void fileDialogNeeded();
 
@@ -94,6 +97,8 @@ protected:
 
 private:
     void update();
+    void setStep(networks::WireGuardStep step);
+    void endForm();
     void updateFooter();
     void updateReview();
     void onImportChanged();

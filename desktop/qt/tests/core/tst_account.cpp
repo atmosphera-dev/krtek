@@ -115,6 +115,14 @@ private slots:
         QCOMPARE(dateText(moment, other).replace(QChar::Nbsp, u' '), expected);
     }
 
+    // The year 2571 has none in the calendar that everybody else uses.
+    void writesALeapDayInThai() {
+        Catalog thai;
+        thai.setLanguage(u"th"_s);
+        const QDateTime moment(QDate(2028, 2, 29), QTime(4, 7), QTimeZone::UTC);
+        QCOMPARE(dateText(moment, thai), u"29 \u0e01.\u0e1e. 2571 04:07"_s);
+    }
+
     void acceptsOnlyTheNumberOfTheAccount() {
         const QString number = u"1234123412341234"_s;
         QVERIFY(!numberProblem(number, number));
@@ -194,17 +202,27 @@ private slots:
         QCOMPARE(timeAfter(added, added.expiry, now).state, TimeState::Normal);
         QCOMPARE(timeAfter(timeAfter({}, now.addDays(1), now), now.addDays(30), now).state,
                  TimeState::Normal);
-        QCOMPARE(timeAfter(over, {}, now), AccountTime());
+        // While it is read again, it isn't known, but nobody forgets that it was over.
+        const auto unknown = timeAfter(over, {}, now);
+        QVERIFY(!unknown.expiry);
+        QCOMPARE(unknown.state, TimeState::Normal);
+        QCOMPARE(timeAfter(unknown, now.addDays(30), now).state, TimeState::Added);
+        QCOMPARE(timeAfter(timeAfter(unknown, {}, now), now.addDays(30), now).state,
+                 TimeState::Added);
+        QCOMPARE(timeAfter(unknown, over.expiry, now.addDays(-2)).state, TimeState::Normal);
+        QCOMPARE(timeAfter(timeAfter({}, {}, now), now.addDays(30), now).state, TimeState::Normal);
     }
 
     void theServiceDecidesWhoIsLoggedIn() {
-        QCOMPARE(loginAfterDevice(loggingIn, Login::LoggedIn), loggedIn);
-        QCOMPARE(loginAfterDevice(creating, Login::LoggedIn), newAccount);
-        QCOMPARE(loginAfterDevice(tooManyDevices, Login::LoggedIn), loggedIn);
+        QCOMPARE(loginAfterDevice(loggingIn, Login::LoggedIn, true), loggedIn);
+        QCOMPARE(loginAfterDevice(creating, Login::LoggedIn, true), newAccount);
+        QCOMPARE(loginAfterDevice(tooManyDevices, Login::LoggedIn, true), loggedIn);
         // It tells it again after each connect.
-        QCOMPARE(loginAfterDevice(newAccount, Login::LoggedIn), newAccount);
+        QCOMPARE(loginAfterDevice(newAccount, Login::LoggedIn, true), newAccount);
+        // Another program has logged in with an account that is not new.
+        QCOMPARE(loginAfterDevice(newAccount, Login::LoggedIn, false), loggedIn);
         for (const auto login : {Login::LoggedOut, Login::Revoked, Login::Unknown})
-            QCOMPARE(loginAfterDevice(newAccount, login), loggedOut);
+            QCOMPARE(loginAfterDevice(newAccount, login, true), loggedOut);
     }
 
     void neverLeavesAPageThatIsNotAboutTheAccount() {
@@ -258,13 +276,23 @@ private slots:
                                  Route::Expired, Route::RedeemVoucher, Route::VoucherSuccess,
                                  Route::TimeAdded, Route::SetupFinished}) {
             QCOMPARE(next(route, loggedOut), Route::Main);
-            QCOMPARE(accountRedirect(route, loggedOut), Route::Main);
-            QVERIFY(!accountRedirect(route, loggedIn));
-            QVERIFY(!accountRedirect(route, newAccount));
+            QCOMPARE(accountRedirect(route, loggedOut, TimeState::Over), Route::Main);
+            QVERIFY(!accountRedirect(route, loggedIn, TimeState::Over));
+            QVERIFY(!accountRedirect(route, newAccount, TimeState::Over));
         }
-        QVERIFY(!accountRedirect(Route::Login, loggedOut));
-        QCOMPARE(accountRedirect(Route::Login, loggedIn), Route::Main);
-        QCOMPARE(accountRedirect(Route::Login, newAccount), Route::Expired);
+        for (const auto route : addTimeRoutes) {
+            for (const auto time : {TimeState::Normal, TimeState::Added}) {
+                QCOMPARE(accountRedirect(route, newAccount, time), Route::TimeAdded);
+                // Anybody else may want to add more.
+                QVERIFY(!accountRedirect(route, loggedIn, time));
+            }
+        }
+        QVERIFY(isForgottenWithAccount(Route::Account));
+        QVERIFY(isForgottenWithAccount(Route::DeleteAccountConfirmation));
+        QVERIFY(!isForgottenWithAccount(Route::Settings));
+        QVERIFY(!accountRedirect(Route::Login, loggedOut, TimeState::Over));
+        QCOMPARE(accountRedirect(Route::Login, loggedIn, TimeState::Over), Route::Main);
+        QCOMPARE(accountRedirect(Route::Login, newAccount, TimeState::Over), Route::Expired);
     }
 
     void saysHowTheLoginGoes_data() {

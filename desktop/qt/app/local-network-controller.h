@@ -17,7 +17,7 @@ class LocalNetworkController : public QObject {
     QML_UNCREATABLE("C++ makes it")
     Q_PROPERTY(bool allowsLan READ allowsLan NOTIFY changed)
     Q_PROPERTY(krtek::networks::RulesPage state READ state NOTIFY changed)
-    // Rows of {key, name, ranges, network, state}. The key is what the intents take.
+    // Rows of {key, name, ranges, network, status}. The key is what the intents take.
     Q_PROPERTY(QAbstractItemModel *rules READ rules CONSTANT)
     // "Enable local network rules?"
     Q_PROPERTY(bool asksToEnable READ asksToEnable NOTIFY changed)

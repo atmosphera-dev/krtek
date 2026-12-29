@@ -64,7 +64,7 @@ void WindowController::hide() {
 }
 
 void WindowController::toggle(const QString &activationToken) {
-    if (m_window.isVisible())
+    if (isVisible())
         hide();
     else
         show(activationToken);

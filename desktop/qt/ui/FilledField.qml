@@ -14,6 +14,10 @@ FocusScope {
     // Takes the place of the label while the value is wrong, so that nothing moves.
     property string problemText: ""
     property alias maximumLength: input.maximumLength
+    // For a form that keeps its own text, see `FormText`.
+    property string fieldName: ""
+    property alias keepsText: input.keepsText
+    property alias typed: input.text
 
     readonly property bool invalid: problemText !== ""
     readonly property bool labelAbove: input.length > 0 || input.activeFocus || input.preeditText !== ""
@@ -23,6 +27,10 @@ FocusScope {
 
     function focusInput() {
         input.forceActiveFocus(Qt.TabFocusReason);
+    }
+
+    function forget() {
+        input.forget();
     }
 
     Layout.fillWidth: true
@@ -52,8 +60,8 @@ FocusScope {
         focus: true
         leftPadding: 16
         rightPadding: 16
-        topPadding: 20
-        bottomPadding: 5
+        spaceAbove: 20
+        spaceBelow: 5
         label: root.invalid ? root.problemText : root.label
         value: root.value
         secret: root.secret

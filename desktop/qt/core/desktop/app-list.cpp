@@ -12,6 +12,16 @@ using namespace Qt::StringLiterals;
 
 namespace krtek::desktop {
 
+namespace {
+
+std::optional<QStringList> commandOf(const DesktopEntry &entry, const QString &path) {
+    if (!entry.exec)
+        return {};
+    return splitExec(*entry.exec, {.name = entry.name, .icon = entry.icon, .path = path});
+}
+
+} // namespace
+
 AppWarning warningFor(const QStringList &command) {
     static const QStringList mayRunAlready{
         u"brave-browser-stable"_s, u"chromium-browser"_s, u"firefox"_s, u"firefox-esr"_s,
@@ -27,7 +37,7 @@ std::optional<App> appFrom(const QString &path, const QString &language,
     const auto entry = readDesktopEntry(path, language);
     if (!entry || !isInMenu(*entry, desktops) || entry->name == productName())
         return {};
-    const auto command = splitExec(*entry->exec);
+    const auto command = commandOf(*entry, path);
     return App{.path = path,
                .name = entry->name,
                .iconPath = icons.find(entry->icon),
@@ -58,7 +68,7 @@ std::optional<QStringList> commandOfFile(const QString &path) {
     if (!path.endsWith(u".desktop"))
         return QStringList{path};
     const auto entry = readDesktopEntry(path);
-    return entry && entry->exec ? splitExec(*entry->exec) : std::nullopt;
+    return entry ? commandOf(*entry, path) : std::nullopt;
 }
 
 } // namespace krtek::desktop

@@ -155,6 +155,7 @@ QJsonObject describe(QQuickItem &item) {
         const QString shown = item.property("text").toString();
         addText(entry, item, shown, item.property("lineCount").toInt());
         entry.insert("value"_L1, shown);
+        entry.remove("text"_L1);
         entry.insert("placeholder"_L1, item.property("placeholderText").toString());
     } else if (item.inherits("QQuickTextEdit") && !item.property("text").toString().isEmpty()) {
         addText(entry, item, item.property("text").toString(), item.property("lineCount").toInt());

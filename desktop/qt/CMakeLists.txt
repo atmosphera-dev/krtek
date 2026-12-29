@@ -11,11 +11,6 @@ include(CTest)
 include(GNUInstallDirs)
 include(cmake/product-version.cmake)
 
-find_program(CCACHE ccache)
-if(CCACHE AND NOT DEFINED CMAKE_CXX_COMPILER_LAUNCHER)
-    set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE}")
-endif()
-
 set(KRTEK_SANITIZE "" CACHE STRING "Sanitizers to build with: address (with UBSan) or empty")
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core DBus Gui Quick Svg Protobuf
     ProtobufWellKnownTypes Grpc)

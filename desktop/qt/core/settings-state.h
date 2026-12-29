@@ -51,9 +51,14 @@ public:
 // monostate: this version can't read what is stored.
 using RelaySettings = std::variant<std::monostate, RelayChoice, CustomRelay>;
 
+// Mullvad's servers, or those of the user. In this and the other settings, Unknown is a value of a newer
+// service. The number that it has there is kept, so that a change of something else writes it back.
+enum class DnsState { Unknown, Default, Custom };
+Q_ENUM_NS(DnsState)
+
 struct DnsOptions {
     Q_GADGET
-    Q_PROPERTY(bool custom MEMBER custom)
+    Q_PROPERTY(krtek::settings::DnsState state MEMBER state)
     Q_PROPERTY(QStringList addresses MEMBER addresses)
     Q_PROPERTY(bool blockAds MEMBER blockAds)
     Q_PROPERTY(bool blockTrackers MEMBER blockTrackers)
@@ -63,7 +68,8 @@ struct DnsOptions {
     Q_PROPERTY(bool blockSocialMedia MEMBER blockSocialMedia)
 
 public:
-    bool custom = false; // the user's servers instead of Mullvad's
+    DnsState state = DnsState::Default;
+    int unknownState = 0;
     QStringList addresses{};
     bool blockAds = false;
     bool blockTrackers = false;
@@ -75,17 +81,20 @@ public:
     bool operator==(const DnsOptions &) const = default;
 };
 
+enum class QuantumResistance { Unknown, On, Off };
+Q_ENUM_NS(QuantumResistance)
+
 struct TunnelOptions {
     Q_GADGET
     Q_PROPERTY(uint mtu MEMBER mtu)
-    Q_PROPERTY(bool quantumResistant MEMBER quantumResistant)
+    Q_PROPERTY(krtek::settings::QuantumResistance quantumResistance MEMBER quantumResistance)
     Q_PROPERTY(bool daita MEMBER daita)
     Q_PROPERTY(bool enableIpv6 MEMBER enableIpv6)
     Q_PROPERTY(krtek::settings::DnsOptions dns MEMBER dns)
 
 public:
     uint mtu = 0; // 0: the default
-    bool quantumResistant = true;
+    QuantumResistance quantumResistance = QuantumResistance::On;
     bool daita = false;
     bool enableIpv6 = false;
     DnsOptions dns{};
@@ -107,6 +116,7 @@ struct Obfuscation {
 
 public:
     ObfuscationMode mode = ObfuscationMode::Auto;
+    int unknownMode = 0;
     uint udp2tcpPort = 0;
     uint shadowsocksPort = 0;
     uint wireGuardPort = 0;
@@ -121,6 +131,7 @@ struct Socks5Local {
     uint remotePort = 0;
     tunnel::Protocol remoteProtocol = tunnel::Protocol::Unknown;
     uint localPort = 0;
+    int unknownProtocol = 0;
 
     bool operator==(const Socks5Local &) const = default;
 };

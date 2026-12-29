@@ -71,11 +71,12 @@ signals:
 
     void tunnelStateChanged();
     void deviceChanged(const krtek::account::DeviceEvent &event);
-    void devicesChanged(const QList<krtek::account::Device> &devices);
+    void devicesChanged(const krtek::account::DeviceList &list);
     void accountHistoryChanged();
     void settingsChanged(const krtek::settings::Settings &before);
     void relayListChanged();
     void currentAccessMethodChanged();
+    void shadowsocksCiphersChanged();
     void versionInfoChanged();
     void isPerformingPostUpgradeChanged();
     void networksChanged();
@@ -107,7 +108,7 @@ private:
     void takeEvent(const relays::RelayList &list);
     void takeEvent(const versions::VersionInfo &info);
     void takeEvent(const account::DeviceEvent &event);
-    void takeEvent(const QList<account::Device> &devices);
+    void takeEvent(const account::DeviceList &list);
     void takeEvent(const settings::AccessMethod &method);
     void takeEvent(const networks::TunnelStatus &status);
     void takeEvent(const networks::LocalStatus &status);

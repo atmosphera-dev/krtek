@@ -1,35 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "versions.h"
 
-#include "app-info.h"
-
 #include <QFile>
 
 using namespace Qt::StringLiterals;
 
 namespace krtek::app {
-namespace {
 
-QStringList readChangelog() {
+QString Versions::writtenChanges() {
     QFile file(u":/krtek/changes.txt"_s);
     if (!file.open(QFile::ReadOnly))
         qFatal("The changes are missing in the program");
-    return versions::parseChangelog(QString::fromUtf8(file.readAll()));
+    return QString::fromUtf8(file.readAll());
 }
 
-} // namespace
-
-Versions::Versions(service::ServiceState &service, Preferences &preferences, QObject *parent)
+Versions::Versions(service::ServiceState &service, Preferences &preferences, const QString &version,
+                   const QString &changes, QObject *parent)
     : QObject(parent), m_service(service), m_preferences(preferences),
-      m_changelog(readChangelog()) {
+      m_current(versions::shownVersion(version)), m_changelog(versions::parseChangelog(changes)) {
     connect(&service, &service::ServiceState::versionInfoChanged, this, &Versions::changed);
     connect(&service, &service::ServiceState::contactChanged, this, &Versions::changed);
     connect(&service, &service::ServiceState::settingsChanged, this, &Versions::onSettingsChanged);
     connect(&preferences, &Preferences::changed, this, &Versions::changed);
-}
-
-QString Versions::current() const {
-    return versions::shownVersion(productVersion());
 }
 
 bool Versions::isConsistent() const {

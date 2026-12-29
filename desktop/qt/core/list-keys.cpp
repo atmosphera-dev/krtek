@@ -38,6 +38,16 @@ std::optional<DropdownStep> dropdownStep(Qt::Key key, bool isOpen, int highlight
     return {};
 }
 
+int searchedOption(const QStringList &options, int current, const QString &typed) {
+    const int count = static_cast<int>(options.size());
+    for (int i = 1; i <= count; ++i) {
+        const int index = (qMax(current, -1) + i) % count;
+        if (index != current && options[index].startsWith(typed, Qt::CaseInsensitive))
+            return index;
+    }
+    return current;
+}
+
 int highlightedOption(int highlighted, int count) {
     return qMax(qMin(highlighted, count - 1), 0);
 }

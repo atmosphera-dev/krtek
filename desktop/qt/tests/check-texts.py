@@ -17,7 +17,7 @@ QML = {r"\bTr\s*\.\s*now\s*\.\s*(?:text|styled)": 2, r"\bTr\s*\.\s*now\s*\.\s*pl
 # The functions themselves.
 DEFINITIONS = {"core/catalog-message.h"}
 # Names are the same in every language.
-NOT_TRANSLATED = {"Krtek", "Mullvad", "WireGuard", "XXXX-XXXX-XXXX-XXXX"}
+NOT_TRANSLATED = {"Krtek", "Mullvad", "WireGuard", "XXXX-XXXX-XXXX-XXXX", "home.arpa"}
 
 STRING = re.compile(r'"((?:\\.|[^"\\\n])*)"')
 # QML has both kinds of quotes. In C++ the other one is for single letters.
@@ -29,6 +29,8 @@ COMPARED = re.compile(r"[=!]==?\s*$")
 COMPARES = re.compile(r"\s*[=!]==?")
 # At the end of a line or at the start of the next one: the value isn't complete yet.
 GOES_ON = tuple("?:+&|=<>(,.")
+# A list can come after these.
+KEYWORDS = {"return", "case", "in", "of", "typeof"}
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r"}
 
 
@@ -124,6 +126,27 @@ def end_of_value(code, position):
     return position
 
 
+def is_lookup_key(code, start, position):
+    """Whether this place in a value is between the brackets of `labels["cancel"]`, not of a list."""
+    lookups, before = [], ""
+    while start < position:
+        if text := QML_STRING.match(code, start):
+            start, before = text.end(), '"'
+            continue
+        letter = code[start]
+        if letter == "[":
+            follows_value = re.search(r"[\w$)\]]$", before) and before not in KEYWORDS
+            lookups.append(bool(follows_value))
+        elif letter == "]" and lookups:
+            lookups.pop()
+        if word := re.compile(r"[\w$]+").match(code, start):
+            start, before = word.end(), word.group()
+            continue
+        before = before if letter.isspace() else letter
+        start += 1
+    return any(lookups)
+
+
 def untranslated(source):
     """Texts in QML that are shown as they are."""
     code = TRANSLATED.sub(blank, without_comments(source, QML_STRING))
@@ -134,7 +157,8 @@ def untranslated(source):
             text = content(match)
             is_compared = (COMPARED.search(code, 0, match.start())
                            or COMPARES.match(code, match.end()))
-            if re.search(r"[A-Za-z]{2}", text) and text not in NOT_TRANSLATED and not is_compared:
+            if (re.search(r"[A-Za-z]{2}", text) and text not in NOT_TRANSLATED and not is_compared
+                    and not is_lookup_key(code, shown_value.end(), match.start())):
                 found[match.start()] = text
     for position, text in sorted(found.items()):
         yield code.count("\n", 0, position) + 1, text
@@ -212,6 +236,13 @@ def self_test():
     assert not shown_as_they_are('text: state === "on" ? page.text : ""\nstate: "off"')
     assert not shown_as_they_are('text: ("on" === state) ? page.text : ""')
     assert shown_as_they_are('text: "on" != state ? "Hello" : ""') == ["Hello"]
+    assert not shown_as_they_are('text: labels["cancel"]')
+    assert not shown_as_they_are('text: page.labels()[on ? "cancel" : "close"]')
+    assert not shown_as_they_are('text: labels[names["cancel"]]')
+    assert shown_as_they_are('text: labels["cancel"] + "Hello"') == ["Hello"]
+    assert shown_as_they_are('text: ["Hello", "Bye"][index]') == ["Hello", "Bye"]
+    assert shown_as_they_are('text: { return ["Hello"].join() }') == ["Hello"]
+    assert shown_as_they_are('text: on ? ["Hello"] : rows[0]') == ["Hello"]
 
 
 if __name__ == "__main__":

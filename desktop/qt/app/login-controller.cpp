@@ -19,7 +19,8 @@ void LoginController::update() {
                                   .hadPlaceForSaved = m_state.hasPlaceForSaved},
                                  m_session.catalog);
     emit changed();
-    if (m_state.hasFailed && !hadFailed)
+    // While the page slides away, the keys are for the next one.
+    if (m_state.hasFailed && !hadFailed && m_session.navigation.current().route == Route::Login)
         emit loginFailed();
 }
 

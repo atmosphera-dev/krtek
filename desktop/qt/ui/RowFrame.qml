@@ -10,6 +10,9 @@ Rectangle {
     property int level: 0
     property bool hovered: false
     property bool pressed: false
+    // Something else of the same row is on this side.
+    property bool continuesLeft: false
+    property bool continuesRight: false
 
     // The line is a part of the row, so what is in the row starts below it.
     readonly property int lineHeight: place.first || place.outlined ? 0 : 1
@@ -28,10 +31,10 @@ Rectangle {
         : Theme.panel
     border.width: place.outlined ? 1 : 0
     border.color: Theme.edge
-    topLeftRadius: place.first ? corner : 0
-    topRightRadius: place.first ? corner : 0
-    bottomLeftRadius: place.last ? corner : 0
-    bottomRightRadius: place.last ? corner : 0
+    topLeftRadius: place.first && !continuesLeft ? corner : 0
+    topRightRadius: place.first && !continuesRight ? corner : 0
+    bottomLeftRadius: place.last && !continuesLeft ? corner : 0
+    bottomRightRadius: place.last && !continuesRight ? corner : 0
 
     Rectangle {
         anchors.top: parent.top

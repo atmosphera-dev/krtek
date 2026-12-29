@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Makes the weights of the body font in ui/fonts/ from the variable font of the Electron app. Only needed when
+# that one changes. Needs fonttools.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+source=../packages/mullvad-vpn/assets/fonts/AtkinsonHyperlegibleNext.ttf
+
+mkdir -p ui/fonts
+for style in Regular:400 SemiBold:600 Bold:700; do
+    fonttools varLib.instancer --quiet --static --update-name-table --no-recalc-timestamp \
+        --output "ui/fonts/AtkinsonHyperlegibleNext-${style%:*}.ttf" "$source" "wght=${style#*:}"
+done

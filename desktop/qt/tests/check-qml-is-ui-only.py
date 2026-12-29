@@ -8,9 +8,9 @@ from pathlib import Path
 IMPORTS = {"QtQuick", "QtQuick.Effects", "QtQuick.Layouts", "QtQuick.Shapes", "QtQuick.Templates",
            "QtQuick.Window", "QtQml", "QtQml.Models"}
 MODULE_IMPORTS = {"ui": IMPORTS, "app": IMPORTS | {"Krtek.Ui"}}
-
-# The dialog for a desktop without a portal for files.
-FILE_IMPORTS = {"AppFileDialog.qml": {"QtQuick.Dialogs"}}
+# The dialogs for a desktop without a portal for files.
+FILE_IMPORTS = {name: {"QtQuick.Dialogs"}
+                for name in ("AppFileDialog.qml", "OverridesFileDialog.qml", "OwnFileDialog.qml")}
 
 FORBIDDEN = {
     "a loop or a decision with several steps": r"\b(for|while|do|switch|try|throw)\b\s*[({]",

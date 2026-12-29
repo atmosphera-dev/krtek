@@ -56,6 +56,15 @@ ControlCase {
         compare(clicked.count, 4);
     }
 
+    function test_aCancelButtonIsNeverFilled() {
+        const button = make(actionButton, { text: "Cancel", kind: ActionButton.Cancel });
+        compare(button.background.color.a, 0);
+        button.enabled = false;
+        compare(button.background.color.a, 0);
+        button.kind = ActionButton.Main;
+        verify(button.background.color.a > 0);
+    }
+
     function test_twoButtonsAreAlikeWhenOneHasMoreLines() {
         const buttons = parts(make(pair), "ActionButton");
         buttons[1].text = "Yes";
@@ -63,6 +72,13 @@ ControlCase {
         buttons[1].text = "An answer that is so long that it takes more than one line";
         tryVerify(() => buttons[1].height > 44);
         compare([buttons[0].width, buttons[0].height], [buttons[1].width, buttons[1].height]);
+    }
+
+    // The old app has two of them, which differ only when a text needs two lines.
+    function test_aSlimButtonHasLessSpaceAroundTwoLines() {
+        const heights = text => [false, true].map(slim => make(actionButton, { width: 120, slim, text }).implicitHeight);
+        compare(heights("Save"), [44, 44]);
+        compare(heights("Create new account"), [56, 52]);
     }
 
     function test_anIconButtonIsLargerThanItLooks() {
@@ -89,6 +105,19 @@ ControlCase {
             verifyInside(label, button);
         }
         verify(button.height > height);
+    }
+
+    function test_aButtonThatWaitsKeepsTheFocus() {
+        const button = make(actionButton, { text: "Check", kind: ActionButton.Main });
+        const color = button.background.color.toString();
+        button.forceActiveFocus(Qt.TabFocusReason);
+        button.waiting = true;
+        verify(button.activeFocus && button.enabled);
+        verify(button.background.color.toString() !== color);
+        const label = parts(button, "UiText")[0].color.toString();
+        button.waiting = false;
+        button.enabled = false;
+        compare(parts(button, "UiText")[0].color.toString(), label, "it looks like one that is off");
     }
 
     function test_aPairHasTheSameWidth() {

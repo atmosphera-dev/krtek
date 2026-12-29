@@ -34,6 +34,8 @@ WireGuardController::WireGuardController(Session &session)
     connect(&m_ranges, &FieldRows::edited, this, [this] { m_import.setRanges(m_ranges.texts()); });
     connect(&m_splitDns, &SplitDnsForm::edited, &m_import, &networks::ImportSession::setSplitDns);
     connect(&m_everySecond, &QTimer::timeout, this, &WireGuardController::update);
+    // The page is on its way out, and gone a moment later.
+    connect(&session.navigation, &Navigation::shownChanged, this, &WireGuardController::endForm);
     m_everySecond.setInterval(std::chrono::seconds(1));
     update();
 }
@@ -48,11 +50,11 @@ void WireGuardController::update() {
     const auto &networks = m_session.service.networks();
     m_deletion.setExisting(tunnel ? QStringList{keyOf(*tunnel)} : QStringList());
     m_isSaved = m_isSaved && !tunnel;
-    m_step = networks::wireGuardStep({.condition = m_session.policySaver.condition(),
-                                      .hasTunnel = tunnel.has_value(),
-                                      .hasPreview = m_import.state().preview.has_value(),
-                                      .import = m_importStep,
-                                      .isSaved = m_isSaved});
+    setStep(networks::wireGuardStep({.condition = m_session.policySaver.condition(),
+                                     .hasTunnel = tunnel.has_value(),
+                                     .hasPreview = m_import.state().preview.has_value(),
+                                     .import = m_importStep,
+                                     .isSaved = m_isSaved}));
     if (tunnel)
         m_tunnel = networks::tunnelPage(
             {.tunnel = *tunnel,
@@ -71,6 +73,18 @@ void WireGuardController::update() {
     updateReview();
     updateFooter();
     emit changed();
+}
+
+void WireGuardController::setStep(WireGuardStep step) {
+    if (step != m_step)
+        endForm();
+    m_step = step;
+    setInnerStep(networks::isImportStep(step));
+}
+
+void WireGuardController::endForm() {
+    if (networks::hasKeys(m_step))
+        emit formEnded();
 }
 
 void WireGuardController::updateReview() {

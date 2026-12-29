@@ -23,8 +23,8 @@ struct PageEntry {
     // Different for each page that was ever opened, also for the same route.
     quint64 id = 0;
     PageTransition transition = PageTransition::None;
-    // How the user left it, for when they come back.
-    qreal scrollPosition = 0;
+    // How the user left it, for when they come back. A page that was never scrolled has no position.
+    std::optional<qreal> scrollPosition;
     QHash<QString, bool> openSections;
 };
 
@@ -61,11 +61,16 @@ public:
     void reset(Route route, PageTransition transition = PageTransition::None);
     // The same, but the user can go back from it to `below`.
     void resetAbove(Route below, Route route, const QVariantMap &arguments = {});
+    // Opens the current page again, without anything that it knows or that the user has done there.
+    void renew();
     // Takes pages out of what the user can go back to. The current one always stays.
     void forget(const std::function<bool(Route)> &isForgotten);
 
     // What a page has to look like again. A page that is gone already is ignored.
     void rememberScrollPosition(quint64 id, qreal position);
+    // The row that the page was opened for. Only the first time: when the user comes back, the page is where
+    // they have left it.
+    QString takePlace(quint64 id);
     void rememberSection(quint64 id, const QString &section, bool open);
 
     // Keeps the page while the service is away, for as long as somebody has the result.
