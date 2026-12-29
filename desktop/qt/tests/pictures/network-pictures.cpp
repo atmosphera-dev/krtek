@@ -63,10 +63,14 @@ Steps sees(const QString &text) {
 
 // What the service does.
 
-Steps fail(const QString &call) {
+// `word`: what the service adds for programs.
+Steps fail(const QString &call, const QString &word = {}, const QString &code = u"INTERNAL"_s) {
     return [=](App &app) {
         app.service.control(u"fail"_s,
-                            {{u"call"_s, call}, {u"code"_s, u"INTERNAL"_s}, {u"times"_s, 9}});
+                            {{u"call"_s, call},
+                             {u"code"_s, code},
+                             {u"details"_s, QString::fromLatin1(word.toUtf8().toBase64())},
+                             {u"times"_s, 9}});
     };
 }
 
@@ -120,9 +124,11 @@ Steps openReview(const QString &text = profile()) {
     return pasteTunnel(text) + press(review) + sees(u"Import WireGuard"_s);
 }
 
-Steps refused(const QString &reason, const QString &field = {}) {
-    return answerWith(u"PreviewHomeImport"_s, u"HomeImportResult"_s,
-                      {{u"refusal"_s, QJsonObject{{u"reason"_s, reason}, {u"field"_s, field}}}});
+Steps refused(const QString &reason, const QString &field = {}, const QString &fault = u"WRONG"_s) {
+    return answerWith(
+        u"PreviewHomeImport"_s, u"HomeImportResult"_s,
+        {{u"refusal"_s,
+          QJsonObject{{u"reason"_s, reason}, {u"field"_s, field}, {u"fault"_s, fault}}}});
 }
 
 Steps handshake(qint64 secondsAgo) {
@@ -178,6 +184,12 @@ QList<NetworkPicture> importPictures() {
         {u"S17_paste-failed-setting"_s, u"logged-in"_s,
          refused(u"INVALID_FIELD"_s, u"Address"_s) + pasteTunnel(profile()) + press(review) +
              sees(u"has a wrong value"_s)},
+        {u"S17_paste-failed-setting-missing"_s, u"logged-in"_s,
+         refused(u"INVALID_FIELD"_s, u"Address"_s, u"MISSING"_s) + pasteTunnel(profile()) +
+             press(review) + sees(u"is missing"_s)},
+        {u"S17_paste-failed-setting-twice"_s, u"logged-in"_s,
+         refused(u"INVALID_FIELD"_s, u"Address"_s, u"TWICE"_s) + pasteTunnel(profile()) +
+             press(review) + sees(u"is there twice"_s)},
         {u"S17_paste-failed-service"_s, u"logged-in"_s,
          fail(u"PreviewHomeImport"_s) + pasteTunnel(profile()) + press(review) +
              sees(u"Couldn’t import"_s)},
@@ -217,6 +229,12 @@ QList<NetworkPicture> importPictures() {
         {u"S17_review-expired"_s, u"logged-in"_s,
          openReview() + [](App &app) { app.service.control(u"expire_draft"_s); } +
              press(u"Save"_s) + sees(u"expired"_s)},
+        {u"S17_review-also-changed"_s, u"logged-in"_s,
+         openReview() + fail(u"ConfirmHomeImport"_s, {}, u"ABORTED"_s) + press(u"Save"_s) +
+             sees(u"also changed somewhere else"_s)},
+        {u"S17_review-disk-full"_s, u"logged-in"_s,
+         openReview() + fail(u"ConfirmHomeImport"_s, u"not_saved_disk_full"_s) + press(u"Save"_s) +
+             sees(u"the disk is full"_s)},
         {u"S17_review-save-failed"_s, u"logged-in"_s,
          openReview() + fail(u"ConfirmHomeImport"_s) + press(u"Save"_s) + sees(u"Not saved"_s)},
     };
@@ -228,6 +246,17 @@ QList<NetworkPicture> importPictures() {
                                        pasteTunnel(u"vpn://example"_s) + press(review)};
     }
     return pictures;
+}
+
+// What the left column says after ten seconds without an answer.
+NetworkPicture serviceDoesNotAnswer() {
+    const Steps turnOn = [](App &app) {
+        app.click(u"Mullvad"_s, QAccessible::CheckBox);
+        if (!QTest::qWaitFor([&] { return app.session.connection.problem().has_value(); }, 20'000))
+            qFatal("The app never gives up");
+    };
+    return {u"S00_notice-mullvad-not-turned-on"_s, u"logged-in"_s,
+            fail(u"ConnectTunnel"_s, {}, u"UNAVAILABLE"_s) + turnOn};
 }
 
 QList<NetworkPicture> tunnelPictures() {
@@ -246,6 +275,13 @@ QList<NetworkPicture> tunnelPictures() {
         {u"S17_tunnel-not-saved"_s, u"tunnel-saved"_s,
          fail(u"SetLocalNetworkAccess"_s) + wire + useTunnel +
              [](App &app) { app.waitFor(u"Not saved. The settings from before still apply."_s); }},
+        {u"S17_tunnel-disk-full"_s, u"tunnel-saved"_s,
+         fail(u"SetLocalNetworkAccess"_s, u"not_saved_disk_full"_s) + wire + useTunnel +
+             [](App &app) {
+                 app.waitFor(
+                     u"Not saved: the disk is full. The settings from before still apply."_s);
+             }},
+        {u"S17_tunnel-damaged"_s, u"damaged-tunnel"_s, wire},
         {u"S17_tunnel-through-mullvad"_s, u"tunnel-waits-for-mullvad"_s,
          [](App &app) { app.click(u"Mullvad"_s, QAccessible::CheckBox); } + wire},
         {u"S17_question-delete"_s, u"tunnel-saved"_s, askToDelete},
@@ -256,7 +292,10 @@ QList<NetworkPicture> tunnelPictures() {
              sees(u"settings changed"_s)},
         {u"S17_question-delete-failed"_s, u"tunnel-saved"_s,
          askToDelete + fail(u"DeleteHomeTunnel"_s) + answer(u"Delete"_s) +
-             sees(u"could not finish"_s)},
+             sees(u"was not deleted"_s)},
+        {u"S17_question-delete-disk-full"_s, u"tunnel-saved"_s,
+         askToDelete + fail(u"DeleteHomeTunnel"_s, u"not_saved_disk_full"_s) + answer(u"Delete"_s) +
+             sees(u"the disk is full"_s)},
         {u"S17_question-deleting"_s, u"tunnel-saved"_s,
          askToDelete + hold(u"DeleteHomeTunnel"_s) + answer(u"Delete"_s)},
     };
@@ -264,6 +303,12 @@ QList<NetworkPicture> tunnelPictures() {
                              "without-network", "waits-for-mullvad", "paused", "with-conditions"}) {
         const QString scene = u"tunnel-"_s + QString::fromLatin1(name);
         pictures << NetworkPicture{u"S17_"_s + scene, scene, wire, scene == u"tunnel-connected"};
+    }
+    for (const auto *problem :
+         {"keys-unreadable", "server-not-found", "no-network", "no-answer", "system-refused",
+          "configuration-unusable", "mullvad-not-connected"}) {
+        const QString scene = u"tunnel-problem-"_s + QString::fromLatin1(problem);
+        pictures << NetworkPicture{u"S17_"_s + scene, scene, wire};
     }
     return pictures;
 }
@@ -386,6 +431,7 @@ QList<NetworkPicture> localNetworkPictures() {
          lan + refuse + press(excluded) + sees(u"Not saved"_s) + scrollTo(excluded)},
         {u"S20_unreadable"_s, u"unreadable-policy"_s, lan + scrollTo(excluded)},
         {u"S20_invalid"_s, u"invalid-policy"_s, lan + scrollTo(excluded)},
+        {u"S20_rule-twice"_s, u"rule-twice"_s, lan, isLong},
         {u"S20_old-service"_s, u"old-service"_s, lan, isLong},
         {u"S20_long-names"_s, u"long-names"_s, lan, isLong},
         {u"S20_switched-off"_s, u"rules"_s, lan + press(u"Local network rules"_s), isLong},
@@ -472,6 +518,9 @@ QList<NetworkPicture> splitDnsPictures() {
         {u"S22_off"_s, u"split-dns"_s, dns + use},
         {u"S22_both-ways"_s, twoWays, dns, isLong},
         {u"S22_needs-attention"_s, u"split-dns-needs-attention"_s, dns, isLong},
+        {u"S22_blocked-same-domain"_s, u"split-dns-blocked-same-domain"_s, dns, isLong},
+        {u"S22_blocked-one-label"_s, u"split-dns-blocked-one-label"_s, dns, isLong},
+        {u"S22_blocked-earlier-lookups"_s, u"split-dns-blocked-earlier-lookups"_s, dns, isLong},
         {u"S22_saving"_s, u"split-dns"_s, dns + hold(u"SetLocalNetworkAccess"_s) + use},
         {u"S22_not-saved"_s, u"split-dns"_s,
          dns + fail(u"SetLocalNetworkAccess"_s) + use + sees(u"Not saved"_s)},
@@ -651,6 +700,6 @@ const QList<NetworkPicture> &networkPictures() {
     static const auto pictures = importPictures() + tunnelPictures() + rangesPictures() +
                                  autoSwitchPictures() + localNetworkPictures() + rulePictures() +
                                  splitDnsPictures() + pingPictures() + dnsCheckPictures() +
-                                 policyPictures();
+                                 policyPictures() + QList{serviceDoesNotAnswer()};
     return pictures;
 }
