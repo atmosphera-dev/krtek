@@ -16,6 +16,7 @@ import {
   SplitDnsPath,
   SplitDnsState,
   WifiUnknownReason,
+  WireGuardProblem,
   WireGuardState,
   WireGuardStatus,
   WireGuardTunnel,
@@ -323,8 +324,23 @@ export function wireGuardStatusText(
             'wireguard-tunnel-feature',
             'Waiting. Conditions are not available yet.',
           );
+    case 'connecting':
+      return status.problem === undefined
+        ? stateText(status.state)
+        : wireGuardProblemText(status.problem);
     default:
       return stateText(status?.state);
+  }
+}
+
+/** Why the tunnel doesn't connect yet. */
+function wireGuardProblemText(problem: WireGuardProblem): string {
+  switch (problem) {
+    case 'keys-unreadable':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'The keys of this tunnel can’t be read now. Krtek keeps trying.',
+      );
   }
 }
 
@@ -387,7 +403,7 @@ function stateText(state?: WireGuardState): string {
     case 'keys-unavailable':
       return messages.pgettext(
         'wireguard-tunnel-feature',
-        'Tunnel keys are unavailable. Import the configuration again.',
+        'The keys of this tunnel are gone or damaged. Import the configuration again.',
       );
     // The daemon starts it, or has not answered yet and is asked again.
     default:

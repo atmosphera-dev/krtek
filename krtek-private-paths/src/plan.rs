@@ -4,7 +4,9 @@ use crate::{
 };
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess,
-    home_tunnel::{HomeConditionDecision, HomePauseReason, HomeTunnel, HomeTunnelState},
+    home_tunnel::{
+        HomeConditionDecision, HomePauseReason, HomeTunnel, HomeTunnelProblem, HomeTunnelState,
+    },
     split_dns::{SplitDnsPathMode, SuffixMatcher, resolve_effective_split_dns_mode},
     status::LocalGuard,
 };
@@ -183,6 +185,8 @@ pub struct ImplementationStatus {
     pub dns: Applied,
     /// `None`: no tunnel is running, or it is being prepared.
     pub wireguard: Option<HomeTunnelState>,
+    /// What keeps that tunnel from connecting.
+    pub wireguard_problem: Option<HomeTunnelProblem>,
     pub local: LocalGuard,
 }
 

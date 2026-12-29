@@ -1,6 +1,7 @@
 use crate::WireGuardIntent;
 use mullvad_types::settings::local_network_access::home_tunnel::{
-    HomeConditionDecision, HomeConditionNetwork, HomeTunnelState, HomeTunnelStatus,
+    HomeConditionDecision, HomeConditionNetwork, HomeTunnelProblem, HomeTunnelState,
+    HomeTunnelStatus,
 };
 
 impl WireGuardIntent {
@@ -8,19 +9,23 @@ impl WireGuardIntent {
     /// is its revision one higher.
     ///
     /// The live facts are asked for only if nothing stronger applies. No
-    /// carrier means that one is still being prepared.
+    /// carrier means that one is still being prepared. `problem` is what keeps it from connecting.
     pub fn sample_status(
         &mut self,
         mullvad_verified: impl FnOnce() -> bool,
         carrier: impl FnOnce() -> Option<HomeTunnelState>,
+        problem: Option<HomeTunnelProblem>,
     ) -> (HomeTunnelStatus, bool) {
         let state = self.state(mullvad_verified, carrier);
+        // In every other state it is not what the tunnel waits for.
+        let problem = problem.filter(|_| state == HomeTunnelState::Connecting);
         let network = self
             .has_profile
             .then(|| HomeConditionNetwork::from_observation(&self.observation))
             .flatten();
         if let Some(previous) = &self.status
             && previous.state == state
+            && previous.problem == problem
             && previous.network == network
         {
             return (previous.clone(), false);
@@ -33,6 +38,7 @@ impl WireGuardIntent {
                     .expect("Home status revision")
             }),
             state,
+            problem,
             network,
         };
         self.status = Some(status.clone());
@@ -141,7 +147,7 @@ mod tests {
             ..Default::default()
         };
         let sample = |intent: &mut WireGuardIntent, carrier| {
-            let (status, changed) = intent.sample_status(unasked, || carrier);
+            let (status, changed) = intent.sample_status(unasked, || carrier, None);
             (status.revision, changed, status.network.is_some())
         };
         assert_eq!(sample(&mut intent, None), (1, true, false));
@@ -168,15 +174,37 @@ mod tests {
     }
 
     #[test]
+    fn a_problem_is_shown_only_while_the_tunnel_connects() {
+        let mut intent = WireGuardIntent {
+            profile: Some(home_profile(true)),
+            ..Default::default()
+        };
+        let problem = Some(HomeTunnelProblem::KeysUnreadable);
+        let mut sample = |carrier, problem| {
+            let (status, changed) = intent.sample_status(unasked, || carrier, problem);
+            (status.problem, status.revision, changed)
+        };
+        assert_eq!(sample(None, None), (None, 1, true));
+        assert_eq!(sample(None, problem), (problem, 2, true));
+        assert_eq!(sample(None, problem), (problem, 2, false));
+        let connected = HomeTunnelState::Connected {
+            last_handshake_unix_seconds: 1,
+        };
+        assert_eq!(sample(Some(connected), problem), (None, 3, true));
+        let gone = HomeTunnelState::CredentialsUnavailable;
+        assert_eq!(sample(Some(gone), problem), (None, 4, true));
+    }
+
+    #[test]
     fn reading_the_state_leaves_a_change_for_the_one_who_reports_it() {
         let mut intent = WireGuardIntent {
             settings_unusable: true,
             ..Default::default()
         };
-        assert!(intent.sample_status(unasked, unasked).1);
+        assert!(intent.sample_status(unasked, unasked, None).1);
         intent.settings_unusable = false;
         assert_eq!(intent.state(unasked, unasked), HomeTunnelState::Inactive);
-        let (status, changed) = intent.sample_status(unasked, unasked);
+        let (status, changed) = intent.sample_status(unasked, unasked, None);
         assert_eq!(
             (status.state, status.revision, changed),
             (HomeTunnelState::Inactive, 2, true)

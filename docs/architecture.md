@@ -102,6 +102,11 @@ and the engine carries out its settings, directly and through Mullvad. `into_run
 way from a saved tunnel to an engine. It fails if the settings can't be read or don't belong to the
 keys, and then no engine starts.
 
+Keys that are gone or damaged can only be imported again, and the status says so. If the file is there
+and can't be read, it is read again three times within ten seconds, then every five minutes and at
+every change of the settings, the networks or Mullvad. After the first ten seconds the status names
+the problem. No engine runs meanwhile. The ranges are blocked as without a tunnel.
+
 #### The system layer on Linux
 
 The `krtek-native-paths` crate brings the system to one `SystemPlan`: every

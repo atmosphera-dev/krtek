@@ -4,7 +4,9 @@ use jnix::jni::{
     objects::{GlobalRef, JObject, JValue},
     sys::jbyteArray,
 };
-use mullvad_daemon::settings::home_tunnel::{CredentialRef, Credentials, Unavailable, Vault};
+use mullvad_daemon::settings::home_tunnel::{
+    CredentialRef, Credentials, KeyError, Unavailable, Vault,
+};
 use std::sync::Arc;
 use zeroize::Zeroizing;
 
@@ -59,8 +61,8 @@ impl Vault for AndroidVault {
         })
     }
 
-    fn read(&self, reference: CredentialRef) -> Result<Credentials, Unavailable> {
-        self.call(|env| {
+    fn read(&self, reference: CredentialRef) -> Result<Credentials, KeyError> {
+        let credentials = self.call(|env| {
             let id = env.new_string(reference.label())?;
             let returned = env
                 .call_method(
@@ -75,7 +77,8 @@ impl Vault for AndroidVault {
                 .map(Zeroizing::new);
             wipe(env, returned.into_inner())?;
             Ok(Credentials::decode(&bytes?))
-        })?
+        });
+        Ok(credentials.map_err(|_| KeyError::Unreadable)??)
     }
 
     fn discard(&self, reference: CredentialRef) {

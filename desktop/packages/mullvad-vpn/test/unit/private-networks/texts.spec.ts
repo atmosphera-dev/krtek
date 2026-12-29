@@ -94,12 +94,20 @@ describe('WireGuard texts', () => {
     const damaged = status({ type: 'keys-unavailable' });
     for (const enabled of [false, true]) {
       expect(wireGuardStatusText({ ...tunnel, enabled }, damaged, 0)).toBe(
-        'Tunnel keys are unavailable. Import the configuration again.',
+        'The keys of this tunnel are gone or damaged. Import the configuration again.',
       );
     }
     expect(text({ type: 'connecting' })).toBe('Connecting...');
     // The daemon is asked again.
     expect(wireGuardStatusText(tunnel, undefined, 0)).toBe('Connecting...');
+  });
+
+  it('should say what keeps the tunnel from connecting', () => {
+    const unreadable = { ...status({ type: 'connecting' }), problem: 'keys-unreadable' as const };
+    expect(wireGuardStatusText(tunnel, unreadable, 0)).toBe(
+      'The keys of this tunnel can’t be read now. Krtek keeps trying.',
+    );
+    expect(wireGuardStatusText({ ...tunnel, enabled: false }, unreadable, 0)).toBe('Off');
   });
 
   it('should say why it waits when the daemon knows no networks', () => {

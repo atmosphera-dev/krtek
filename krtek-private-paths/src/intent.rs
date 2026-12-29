@@ -431,7 +431,7 @@ mod tests {
             assert_eq!(intent.commit(policy), change, "{step}");
             assert_eq!(intent.target().profile.is_some(), runs, "{step}");
             assert_eq!(
-                intent.sample_status(|| true, || None).0.state,
+                intent.sample_status(|| true, || None, None).0.state,
                 state,
                 "{step}"
             );
@@ -454,7 +454,7 @@ mod tests {
         for input in inputs {
             assert_eq!(input(&mut intent), STATUS_ONLY);
             assert_eq!(
-                intent.sample_status(|| true, || None).0.state,
+                intent.sample_status(|| true, || None, None).0.state,
                 HomeTunnelState::CredentialsUnavailable
             );
         }

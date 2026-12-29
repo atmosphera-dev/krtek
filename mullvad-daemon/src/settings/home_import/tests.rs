@@ -1,5 +1,5 @@
 use super::*;
-use crate::settings::home_tunnel::{CredentialRef, Unavailable};
+use crate::settings::home_tunnel::{CredentialRef, KeyError, Unavailable};
 use std::{
     path::PathBuf,
     sync::{
@@ -274,13 +274,13 @@ impl Vault for TestVault {
         Ok(())
     }
 
-    fn read(&self, r: CredentialRef) -> Result<Credentials, Unavailable> {
+    fn read(&self, r: CredentialRef) -> Result<Credentials, KeyError> {
         let guard = self.0.lock().unwrap();
-        let (reference, credentials) = guard.as_ref().ok_or(Unavailable)?;
+        let (reference, credentials) = guard.as_ref().ok_or(KeyError::Missing)?;
         if *reference != r {
-            return Err(Unavailable);
+            return Err(KeyError::Missing);
         }
-        Credentials::decode(credentials.as_bytes())
+        Ok(Credentials::decode(credentials.as_bytes())?)
     }
 
     fn discard(&self, _: CredentialRef) {

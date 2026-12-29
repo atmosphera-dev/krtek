@@ -1544,6 +1544,7 @@ impl Daemon {
             HomeTunnelStatus {
                 revision: 1,
                 state: HomeTunnelState::Inactive,
+                problem: None,
                 network: None,
             }
         }

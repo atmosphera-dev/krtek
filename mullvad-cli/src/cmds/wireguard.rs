@@ -7,7 +7,7 @@ use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, SsidIdentity,
     home_tunnel::{
         HomeConditionMode, HomeConditionNetwork, HomeConditionTransport, HomeConditions,
-        HomePauseReason, HomeTunnel, HomeTunnelState,
+        HomePauseReason, HomeTunnel, HomeTunnelProblem, HomeTunnelState,
     },
     status::UnprotectedReason,
 };
@@ -281,16 +281,21 @@ async fn status() -> Result<()> {
         println!("No WireGuard tunnel. Import one with \"wireguard import\"");
         return Ok(());
     };
-    let state = rpc.get_home_tunnel_status().await?.state;
+    let status = rpc.get_home_tunnel_status().await?;
     let unprotected = rpc.get_local_network_status().await?.unprotected;
     let now = chrono::Utc::now().timestamp();
-    print!("{}", describe_tunnel(tunnel, &state, unprotected, now));
+    let (state, problem) = (&status.state, status.problem);
+    print!(
+        "{}",
+        describe_tunnel(tunnel, state, problem, unprotected, now)
+    );
     Ok(())
 }
 
 fn describe_tunnel(
     tunnel: &HomeTunnel,
     state: &HomeTunnelState,
+    problem: Option<HomeTunnelProblem>,
     unprotected: Option<UnprotectedReason>,
     now: i64,
 ) -> String {
@@ -304,7 +309,7 @@ fn describe_tunnel(
     [
         line(
             "WireGuard",
-            &describe_state(tunnel.enabled, state, unprotected.is_none(), now),
+            &describe_state(tunnel.enabled, state, problem, unprotected.is_none(), now),
         ),
         describe_unprotected(unprotected).to_owned(),
         line("Server", &server),
@@ -317,6 +322,7 @@ fn describe_tunnel(
 fn describe_state(
     enabled: bool,
     state: &HomeTunnelState,
+    problem: Option<HomeTunnelProblem>,
     are_ranges_held: bool,
     now: i64,
 ) -> String {
@@ -335,12 +341,17 @@ fn describe_state(
             let seconds = now.saturating_sub(*last_handshake_unix_seconds).max(0);
             format!("Connected, last handshake {seconds} seconds ago")
         }
-        HomeTunnelState::Connecting => "Connecting".to_owned(),
+        HomeTunnelState::Connecting => match problem {
+            None => "Connecting".to_owned(),
+            Some(HomeTunnelProblem::KeysUnreadable) => {
+                blocked("Its keys can't be read now, trying again")
+            }
+        },
         HomeTunnelState::Inactive => blocked("Not running"),
         HomeTunnelState::WaitingForMullvad => blocked("Waiting for Mullvad to connect"),
         HomeTunnelState::WaitingForNetwork => blocked("Waiting until the network is known"),
         HomeTunnelState::CredentialsUnavailable => {
-            blocked("Its keys can't be read. Import the tunnel again")
+            blocked("Its keys are gone or damaged. Import the tunnel again")
         }
         HomeTunnelState::CarrierFailed => blocked("Failed, trying again"),
         HomeTunnelState::PausedByCondition { reason } => blocked(match reason {
@@ -848,7 +859,7 @@ mod tests {
         let connected = HomeTunnelState::Connected {
             last_handshake_unix_seconds: 100,
         };
-        let text = describe_tunnel(&tunnel(), &connected, None, 107);
+        let text = describe_tunnel(&tunnel(), &connected, None, None, 107);
         assert_eq!(
             text,
             "WireGuard:       Connected, last handshake 7 seconds ago\n\
@@ -857,12 +868,24 @@ mod tests {
              Ranges:          192.168.50.0/24, fd50::/64\n"
         );
         let is_blocked = |enabled, state| {
-            describe_state(enabled, &state, true, 107).ends_with(". Its ranges are blocked")
+            describe_state(enabled, &state, None, true, 107).ends_with(". Its ranges are blocked")
         };
         assert!(is_blocked(false, HomeTunnelState::Inactive));
-        let damaged = describe_state(false, &HomeTunnelState::CredentialsUnavailable, true, 107);
+        let damaged = describe_state(
+            false,
+            &HomeTunnelState::CredentialsUnavailable,
+            None,
+            true,
+            107,
+        );
         assert!(damaged.contains("Import the tunnel again"), "{damaged}");
         assert!(!is_blocked(true, connected));
+        let unreadable = Some(HomeTunnelProblem::KeysUnreadable);
+        let text = describe_state(true, &HomeTunnelState::Connecting, unreadable, true, 107);
+        assert_eq!(
+            text,
+            "Its keys can't be read now, trying again. Its ranges are blocked"
+        );
         for state in [
             HomeTunnelState::WaitingForMullvad,
             HomeTunnelState::WaitingForNetwork,
@@ -882,7 +905,7 @@ mod tests {
                     enabled,
                     ..tunnel()
                 };
-                let text = describe_tunnel(&tunnel, &state, unprotected, 107);
+                let text = describe_tunnel(&tunnel, &state, None, unprotected, 107);
                 assert!(!text.contains("are blocked"), "{text}");
                 assert!(text.contains("\nNot protected: "), "{text}");
             }

@@ -4438,6 +4438,14 @@ msgid "The app could not finish deleting the WireGuard tunnel."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel are gone or damaged. Import the configuration again."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel can’t be read now. Krtek keeps trying."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "The WireGuard tunnel or local settings changed. Review your settings and try again."
 msgstr ""
 
