@@ -506,6 +506,11 @@ transaction. There the `Watcher` tells when another program has changed Mullvad'
 written again at once (`kept.rs`), at most ten times a second if two programs undo each other. For a
 moment nothing is blocked: 12 to 45 ms in a VM.
 
+**If the table can't be written,** the tunnel state doesn't say so, since Mullvad's state machine
+knows nothing of it. `LocalNetworkStatus.mullvad_table` does, in every state: `REFUSED`, or
+`OWNED_BY_ANOTHER` if another program has taken the name for itself. Krtek doesn't fight over that one.
+It tries its own change every five seconds, and the kernel accepts it as soon as the other one is gone.
+
 ### Connection logic
 
 #### Quantum-resistant tunnels

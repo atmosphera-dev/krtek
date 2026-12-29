@@ -4,6 +4,7 @@
 //! also if the system has refused the firewall. The one who writes the table knows better.
 
 use crate::keep_trying::KeepTrying;
+use mullvad_types::settings::local_network_access::status::MullvadTableProblem;
 use talpid_core::private_paths::{SharedOpenings, TableStatus};
 use tokio::{sync::watch, task::AbortHandle, time::Instant};
 
@@ -54,6 +55,16 @@ impl Firewall {
     /// Only true if there is a block.
     pub fn is_locked_down(&self) -> bool {
         self.lockdown && self.status.borrow().is_there
+    }
+
+    /// Something should be blocked, and nothing is.
+    pub fn problem(&self) -> Option<MullvadTableProblem> {
+        let status = *self.status.borrow();
+        let problem = match status.is_taken {
+            true => MullvadTableProblem::OwnedByAnother,
+            false => MullvadTableProblem::Refused,
+        };
+        (status.is_behind && !status.is_there).then_some(problem)
     }
 
     /// The system refuses a change, which is tried again until it doesn't.
@@ -118,6 +129,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_block_is_only_claimed_if_it_is_there() {
+        use MullvadTableProblem::{OwnedByAnother, Refused};
         for (lockdown, status, is_locked_down, is_refused) in [
             (true, table(true, false), true, false),
             // Without the local ranges, or the one from before.
@@ -131,6 +143,14 @@ mod tests {
             sender.send(status).unwrap();
             assert_eq!(firewall.is_locked_down(), is_locked_down);
             assert_eq!(firewall.is_refused(), is_refused);
+            let problem = (!status.is_there && status.is_behind).then_some(Refused);
+            assert_eq!(firewall.problem(), problem);
+            let is_taken = TableStatus {
+                is_taken: true,
+                ..status
+            };
+            sender.send(is_taken).unwrap();
+            assert_eq!(firewall.problem(), problem.map(|_| OwnedByAnother));
         }
     }
 

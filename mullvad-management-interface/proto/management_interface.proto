@@ -1215,6 +1215,16 @@ message LocalNetworkStatus {
   // DNS servers that systemd-resolved may not ask, because it would get listed
   // names there without Krtek seeing it. Only on Linux.
   repeated BlockedDnsServer blocked_dns = 11;
+  enum MullvadTableProblem {
+    // The system refuses it. The daemon keeps trying.
+    MULLVAD_TABLE_PROBLEM_REFUSED = 0;
+    // Another program has a table with the same name, and only that one can
+    // change it. The daemon blocks again as soon as it is gone.
+    MULLVAD_TABLE_PROBLEM_OWNED_BY_ANOTHER = 1;
+  }
+  // Present while Mullvad's firewall table should be there and is not, so that
+  // nothing is blocked, whatever the tunnel state says. Only on Linux.
+  optional MullvadTableProblem mullvad_table = 12;
 }
 
 message BlockedDnsServer {

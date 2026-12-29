@@ -2,10 +2,12 @@ use anyhow::{Context, Result};
 use clap::{Args, Subcommand};
 use futures::StreamExt;
 use mullvad_management_interface::{MullvadProxyClient, client::DaemonEvent};
-use mullvad_types::settings::local_network_access::status::LocalNetworkStatus;
+use mullvad_types::settings::local_network_access::status::{
+    LocalNetworkStatus, MullvadTableProblem,
+};
 use mullvad_types::{device::DeviceState, states::TunnelState};
 use serde::Serialize;
-use std::{fmt::Debug, time::Duration};
+use std::fmt::Debug;
 
 use super::local_network::describe_unprotected;
 use crate::format;
@@ -70,6 +72,9 @@ impl Status {
                     print_debug_or_json(&args, "New access method", &access_method)?;
                 }
                 DaemonEvent::LocalNetworkStatus(status) => {
+                    if !args.json && !args.debug {
+                        print!("{}", describe_mullvad_table(status.mullvad_table));
+                    }
                     if local_network_summary_visible(&args, local_configured, false) {
                         print_local_network_summary(&status);
                     }
@@ -95,32 +100,18 @@ impl Status {
     }
 }
 
-const LOCKDOWN_REFUSED: &str = "Lockdown mode is on, but the system refused the firewall, so \
-                                nothing is blocked. Krtek keeps trying";
-
-/// The daemon only says "locked down" if there is a block.
-async fn is_lockdown_refused(rpc: &mut MullvadProxyClient) -> bool {
-    // It may have been turned on or off just now.
-    is_lockdown_missing(rpc).await && {
-        tokio::time::sleep(Duration::from_millis(500)).await;
-        is_lockdown_missing(rpc).await
+/// In every state: the tunnel state doesn't tell that nothing is blocked.
+fn describe_mullvad_table(problem: Option<MullvadTableProblem>) -> &'static str {
+    match problem {
+        None => "",
+        Some(MullvadTableProblem::Refused) => {
+            "The system refused the firewall, so nothing is blocked. Krtek keeps trying\n"
+        }
+        Some(MullvadTableProblem::OwnedByAnother) => {
+            "Another program has taken over Krtek's firewall table, so nothing is blocked. Krtek \
+             blocks again when that program lets it go\n"
+        }
     }
-}
-
-async fn is_lockdown_missing(rpc: &mut MullvadProxyClient) -> bool {
-    let state = rpc.get_tunnel_state().await;
-    let is_open = matches!(
-        state,
-        Ok(TunnelState::Disconnected {
-            locked_down: false,
-            ..
-        })
-    );
-    is_open
-        && rpc
-            .get_settings()
-            .await
-            .is_ok_and(|settings| settings.lockdown_mode)
 }
 
 pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
@@ -154,8 +145,8 @@ pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
             .get_settings()
             .await
             .is_ok_and(|settings| local_policy_configured(&settings.local_network_access));
-    if is_text && is_lockdown_refused(&mut rpc).await {
-        println!("{LOCKDOWN_REFUSED}");
+    if is_text && let Ok(status) = rpc.get_local_network_status().await {
+        print!("{}", describe_mullvad_table(status.mullvad_table));
     }
     if let Some(status) = local_network_snapshot(
         &args,
@@ -329,6 +320,16 @@ fn print_debug_or_json<T: Debug + Serialize>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_blocked_is_said_only_if_it_is_so() {
+        use MullvadTableProblem::{OwnedByAnother, Refused};
+        assert_eq!(describe_mullvad_table(None), "");
+        for problem in [Refused, OwnedByAnother] {
+            let text = describe_mullvad_table(Some(problem));
+            assert!(text.contains("nothing is blocked") && text.ends_with('\n'));
+        }
+    }
     use mullvad_types::settings::local_network_access::LocalNetworkAccess;
 
     #[tokio::test]
