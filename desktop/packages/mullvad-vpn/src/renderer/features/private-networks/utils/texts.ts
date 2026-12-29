@@ -726,8 +726,8 @@ export function enableRulesText(status?: LocalNetworkStatus): string {
 }
 
 /** In place of the state of a rule, on one line. */
-export function damagedRuleText(hasEarlierId: boolean): string {
-  return hasEarlierId
+export function damagedRuleText(canOnlyBeDeleted: boolean): string {
+  return canOnlyBeDeleted
     ? messages.pgettext('local-network-rules-feature', 'Damaged, so it is off. Delete it.')
     : messages.pgettext('local-network-rules-feature', 'Damaged, so it is off. Edit or delete it.');
 }

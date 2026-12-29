@@ -912,6 +912,63 @@ mod test {
     use super::*;
     use mullvad_types::{custom_list::CustomList, settings::SettingsVersion};
 
+    #[tokio::test]
+    async fn a_rule_stays_as_the_user_left_it_when_another_one_is_deleted() {
+        use mullvad_types::settings::local_network_access::LocalBypassRule;
+        let rule = |number: u128, enabled| LocalBypassRule {
+            id: uuid::Uuid::from_u128(number),
+            name: format!("Rule {number}"),
+            enabled,
+            cidrs: vec![format!("10.{number}.0.0/16").parse().unwrap()],
+            ssid_ids: vec![],
+        };
+        for enabled in [true, false] {
+            // One more than the limit, and two with the same ID.
+            let one_more: Vec<_> = (1..=65).map(|number| rule(number, enabled)).collect();
+            let mut same_id = vec![rule(1, enabled), rule(2, enabled)];
+            same_id[1].id = same_id[0].id;
+            for (rules, is_replaced) in [
+                (one_more.clone(), true),
+                (one_more, false),
+                (same_id.clone(), true),
+                (same_id, false),
+            ] {
+                let saved = LocalNetworkAccess {
+                    enabled: true,
+                    rules,
+                    ..Default::default()
+                };
+                let address = saved.rules.last().unwrap().cidrs[0].network().ip();
+                assert_eq!(saved.permitting_rules(address).count(), 0);
+                let mut next = saved.clone();
+                next.rules.remove(0);
+
+                let directory = local_fixture_directory("deleted-rule");
+                std::fs::create_dir(&directory).unwrap();
+                let settings = Settings {
+                    local_network_access: saved.clone(),
+                    ..Settings::default()
+                };
+                let bytes = serde_json::to_vec_pretty(&settings).unwrap();
+                std::fs::write(directory.join(SETTINGS_FILE), bytes).unwrap();
+                let mut loaded = SettingsPersister::load(&directory).await;
+                let wanted = next.clone();
+                if is_replaced {
+                    let replaced = loaded.set_local_network_access(wanted, Some(saved));
+                    replaced.await.unwrap();
+                } else {
+                    let updated = loaded.update(|settings| settings.local_network_access = wanted);
+                    updated.await.unwrap();
+                }
+                let stored = SettingsPersister::read_only(&directory).await;
+                assert_eq!(stored.local_network_access.rules, next.rules);
+                let permitting = stored.local_network_access.permitting_rules(address);
+                assert_eq!(permitting.count(), usize::from(enabled));
+                std::fs::remove_dir_all(&directory).unwrap();
+            }
+        }
+    }
+
     #[test]
     fn a_failed_save_gives_its_reason_as_one_word() {
         use io::ErrorKind::*;
