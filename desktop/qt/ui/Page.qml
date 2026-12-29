@@ -32,12 +32,12 @@ FocusScope {
     // Where the user has been taken to, once.
     property var shownPlace: null
 
-    // Scrolls there before the page is seen.
-    function goTo(name: string) {
+    // Scrolls there before the page is seen. `wasScrolled`: the user comes back, and is where they were.
+    function goTo(name: string, wasScrolled: bool) {
         shownPlace = places[name] ?? null;
         if (shownPlace && scrollArea)
             scrollArea.show(shownPlace);
-        else if (middleItem && scrollArea && scrollArea.contentY === 0)
+        else if (middleItem && scrollArea && !wasScrolled)
             scrollArea.showInMiddle(middleItem);
     }
 

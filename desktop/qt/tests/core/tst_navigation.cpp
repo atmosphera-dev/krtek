@@ -154,7 +154,7 @@ private slots:
         m_navigation->rememberScrollPosition(id, 120);
         m_navigation->rememberSection(id, u"advanced"_s, true);
         m_navigation->push(Route::Support);
-        QCOMPARE(m_navigation->current().scrollPosition, 0);
+        QVERIFY(!m_navigation->current().scrollPosition);
         QVERIFY(m_navigation->current().openSections.isEmpty());
 
         m_navigation->pop();
@@ -164,9 +164,9 @@ private slots:
         // Opened again it is a new page.
         m_navigation->pop();
         m_navigation->push(Route::UserInterfaceSettings);
-        QCOMPARE(m_navigation->current().scrollPosition, 0);
+        QVERIFY(!m_navigation->current().scrollPosition);
         m_navigation->rememberScrollPosition(id, 50);
-        QCOMPARE(m_navigation->current().scrollPosition, 0);
+        QVERIFY(!m_navigation->current().scrollPosition);
     }
 
     void changesTheScreenOnceMoreAtMost() {

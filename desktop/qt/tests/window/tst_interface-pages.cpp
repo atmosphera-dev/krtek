@@ -141,6 +141,24 @@ private slots:
         QCOMPARE(app.items(u"ScrollArea"_s).last()->property("contentY").toReal(), 0.0);
     }
 
+    void comesBackToTheTopOfTheLanguages() {
+        AppForTests app({.preferences = [](auto &values) { values.preferredLocale = u"sv"_s; }});
+        app.resize(QSize(640, 480));
+        app.session.navigation.push(Route::SelectLanguage);
+        waitForPage(app, Route::SelectLanguage);
+        const auto position = [&app] {
+            return app.items(u"ScrollArea"_s).last()->property("contentY").toReal();
+        };
+        QVERIFY(position() > 0);
+        app.items(u"ScrollArea"_s).last()->setProperty("contentY", 0);
+        // The buttons have their names in Swedish.
+        app.session.navigation.push(Route::Settings);
+        waitForPage(app, Route::Settings);
+        app.press(Qt::Key_Escape);
+        waitForPage(app, Route::SelectLanguage);
+        QCOMPARE(position(), 0.0);
+    }
+
     // The old app compared the settings with themselves, and never asked again.
     void looksForUpdatesAgainWithTheBetaProgram() {
         AppForTests app;

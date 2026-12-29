@@ -82,7 +82,7 @@ QVariant PageStack::data(const QModelIndex &index, int role) const {
     case ControllerRole:
         return QVariant::fromValue(page.controller.get());
     case ScrollPositionRole:
-        return page.scrollPosition;
+        return page.scrollPosition ? QVariant(*page.scrollPosition) : QVariant();
     case PlaceRole:
         return page.place;
     case LeavingRole:

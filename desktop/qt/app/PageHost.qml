@@ -60,7 +60,8 @@ Item {
         required property var pageId
         required property url file
         required property QtObject controller
-        required property real scrollPosition
+        // Undefined for a page that the user has not scrolled before.
+        required property var scrollPosition
         required property string place
         required property pageSlide slide
         readonly property Page page: item as Page
@@ -72,9 +73,10 @@ Item {
         z: slide.inFront ? 1 : 0
         Component.onCompleted: setSource(file, { controller: controller })
         onLoaded: {
-            if (page.scrollArea)
+            const isKnown = scrollPosition !== undefined;
+            if (page.scrollArea && isKnown)
                 page.scrollArea.contentY = scrollPosition;
-            page.goTo(place);
+            page.goTo(place, isKnown);
         }
 
         Connections {
