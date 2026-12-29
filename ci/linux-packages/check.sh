@@ -490,4 +490,7 @@ function beside_mullvad_after_reboot {
     expect "Mullvad VPN still blocks the internet" is_offline
 }
 
+# shellcheck source=split-dns.sh
+source /test/split-dns.sh
+
 "$2"

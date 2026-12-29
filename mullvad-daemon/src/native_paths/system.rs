@@ -7,8 +7,8 @@ use super::{
 };
 use crate::settings::home_tunnel::into_runtime;
 use krtek_native_paths::{
-    self as native_paths, AppGroup, DnsPlan, Error, Guard, HookError, InterfaceIndex, NativePaths,
-    Network, Networks, Path, Status, SystemPlan, Transport,
+    self as native_paths, AppGroup, DnsManager, DnsPlan, DnsRedirect, Error, Guard, HookError,
+    InterfaceIndex, NativePaths, Network, Networks, Path, Status, SystemPlan, Transport,
     names::{DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK, TUNNEL_INTERFACE},
 };
 use krtek_private_paths::{
@@ -17,7 +17,7 @@ use krtek_private_paths::{
 };
 use mullvad_types::settings::local_network_access::{
     home_tunnel::HomeTunnelState,
-    status::{LocalGuard, SplitDnsState},
+    status::{BlockedDnsServer, LocalGuard, SplitDnsState},
 };
 use std::{
     io,
@@ -111,6 +111,8 @@ struct State {
     engine: Engine,
     /// No tunnel may run any more.
     stopped: bool,
+    /// Listed names have no answer until there is another process, instead of another server.
+    keeps_names: bool,
     /// The system stays as it is, whatever is still seen or decided. Whoever is late would
     /// otherwise put blocks back that have been removed.
     closed: bool,
@@ -172,19 +174,39 @@ impl State {
         let mut next = system_plan(revision, &self.plan, link, networks, &self.mullvad, apps);
         let connection = self.mullvad.connection.as_ref();
         let asks = dns_plan(&self.plan, &next, connection, &self.networks);
-        self.dns
-            .want(self.wants_split_dns() || self.hides_dns_of_network());
+        if self.keeps_names {
+            // Neither the names nor what is refused because of them.
+            let dns = self.system.dns.clone();
+            next.dns = dns.map(|dns| DnsRedirect {
+                is_answered: false,
+                ..dns
+            });
+            return self.replace(next);
+        }
+        let is_wanted = self.wants_split_dns() || self.hides_dns_of_network();
+        let names = self.claimed_names();
+        self.dns.want(is_wanted, names);
         if self.dns.is_redirecting() {
             let is_system_dns = self.dns.is_active();
-            next.dns = Some(dns_redirect(
+            let redirect = dns_redirect(
                 &asks,
                 connection,
                 &self.networks,
                 is_system_dns,
-            ));
+                self.dns.has_forwarder(),
+                self.dns.gate(&asks.listed, &self.networks),
+            );
+            next.dns = Some(DnsRedirect {
+                is_left: self.dns.is_waiting(&self.networks),
+                ..redirect
+            });
         }
         // It stops asking a server before the way there is closed, and may ask one too early.
         self.dns.set_plan(asks);
+        self.replace(next)
+    }
+
+    fn replace(&mut self, next: SystemPlan) -> bool {
         let next = or_off(next);
         let same = SystemPlan {
             revision: self.system.revision,
@@ -218,6 +240,11 @@ impl LinuxPaths {
                 }
             },
         )?;
+        let listed = plan.dns.matcher.clone().unwrap_or_default();
+        let dns = match native_paths::has_left_dns() {
+            true => forwarder::State::after_another(&listed),
+            false => forwarder::State::default(),
+        };
         let shared = Arc::new(Shared {
             system,
             state: Mutex::new(State {
@@ -225,11 +252,12 @@ impl LinuxPaths {
                 system: SystemPlan::off(first_revision()),
                 mullvad: Mullvad::default(),
                 networks: Networks::default(),
-                dns: forwarder::State::default(),
+                dns,
                 excluded_apps: None,
                 link: None,
                 engine: Engine::None,
                 stopped: false,
+                keeps_names: false,
                 closed: false,
             }),
             vault,
@@ -288,6 +316,14 @@ impl LinuxPaths {
         self.shared.restrict_to_state(&mut state);
     }
 
+    pub fn blocked_dns_servers(&self) -> Vec<BlockedDnsServer> {
+        let state = self.shared.lock();
+        match state.dns.is_redirecting() {
+            true => state.dns.blocked_servers(&state.plan, &state.networks),
+            false => vec![],
+        }
+    }
+
     pub fn split_dns_state(&self) -> SplitDnsState {
         let state = self.shared.lock();
         let redirect = state.system.dns.as_ref();
@@ -300,6 +336,19 @@ impl LinuxPaths {
         let mut state = self.shared.lock();
         state.mullvad.observe(phase);
         self.shared.restrict_to_state(&mut state);
+    }
+
+    /// This process is ending, and the next one will be there soon. Until then systemd-resolved goes
+    /// on asking for listed names here, and nobody else. Where something else manages DNS, every name
+    /// would be without an answer, so nothing is kept there.
+    pub fn keep_names(&self) {
+        let mut state = self.shared.lock();
+        let is_resolved = matches!(state.networks.dns_manager, DnsManager::Resolved(_));
+        if is_resolved && state.dns.is_redirecting() {
+            state.keeps_names = true;
+            self.shared.hooks.keep_forwarder();
+            self.shared.dns_wanted.notify_one();
+        }
     }
 
     /// Stop the tunnel and split DNS, and wait until they are gone. The private ranges stay
@@ -392,6 +441,11 @@ impl Shared {
         state.plan = plan.clone();
         if let Some(networks) = networks {
             state.networks = networks.clone();
+            state.look_at_claims();
+            if state.has_lost_names() {
+                state.dns.renew();
+                self.dns_wanted.notify_one();
+            }
         }
         if let Some(running) = state.engine.generation()
             && !state.is_wanted(running)
@@ -866,6 +920,7 @@ mod tests {
             link: None,
             engine: Engine::None,
             stopped: false,
+            keeps_names: false,
             closed: false,
         };
         for (with_counts, is_open) in [(false, false), (true, true)] {

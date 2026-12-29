@@ -39,6 +39,7 @@ import {
   routeTitle,
 } from '../../../src/renderer/features/tools/utils/texts';
 import {
+  BlockedDnsReason,
   CurrentNetwork,
   DnsCheckAnswer,
   LocalForwarding,
@@ -293,6 +294,30 @@ describe('Split DNS texts', () => {
     }
     expect(splitDnsRowText('ready', true, 'failed')).toBe('Needs attention');
     expect(splitDnsRowText('ready', true, 'active')).toBe('On');
+  });
+
+  it('should say why a DNS server is blocked', () => {
+    const texts: Array<[BlockedDnsReason, string]> = [
+      [
+        { type: 'same-domain', domain: 'lab.home.arpa' },
+        'On, but a DNS server is blocked: it is also set for lab.home.arpa',
+      ],
+      [
+        { type: 'one-label', entry: 'nas' },
+        'On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would send it "nas"',
+      ],
+      [
+        { type: 'earlier-lookups' },
+        'On, but a DNS server is blocked for two minutes: earlier lookups could still reach it',
+      ],
+    ];
+    for (const [reason, text] of texts) {
+      const blocked = [reason];
+      expect(splitDnsStateText('active', blocked)).toBe(text);
+      expect(splitDnsStateText('changing', blocked)).toBe('Changing');
+      expect(splitDnsRowText('ready', true, 'active', blocked)).toBe('Needs attention');
+    }
+    expect(splitDnsStateText('active', [])).toBeUndefined();
   });
 });
 

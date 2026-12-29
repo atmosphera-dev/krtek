@@ -1,9 +1,8 @@
 //! Whom the DNS forwarder asks for each name, and which servers' questions it gets instead. It is
 //! needed for split DNS, and on networks whose own DNS server is out of reach for apps.
 
-use hickory_proto::rr::Name;
 use krtek_native_paths::{
-    DnsPlan, DnsRedirect, EVERY_NAME, InterfaceIndex, Networks, Path, RouteKind, ServersOfLink,
+    DnsManager, DnsPlan, DnsRedirect, InterfaceIndex, Networks, Path, ResolvedGate, RouteKind,
     SystemPlan, Upstream, Way,
 };
 use krtek_private_paths::{Dns, ListedPath, OtherDns, Plan, listed_path};
@@ -23,19 +22,29 @@ pub fn dns_plan(
     DnsPlan {
         listed: plan.dns.matcher.clone().unwrap_or_default(),
         listed_server: listed_server(&plan.dns, system),
-        servers_of_names: match plan.dns.other {
-            OtherDns::System => servers_of_names(networks),
-            OtherDns::Nowhere | OtherDns::Mullvad => vec![],
-        },
         other_servers: match plan.dns.other {
             OtherDns::Nowhere => vec![],
             OtherDns::System => systems_servers(networks),
             OtherDns::Mullvad => mullvad
                 .map(|connection| mullvads_servers(system, connection, networks))
-                .map(in_order)
                 .unwrap_or_default(),
         },
+        // While it is not known who does, it was not Krtek.
+        system_chooses: plan.dns.other == OtherDns::System
+            && networks.dns_manager != DnsManager::Other,
+        known_servers: [
+            known_servers(networks),
+            resolveds_servers_in_ranges(system, networks),
+        ]
+        .concat(),
     }
+}
+
+/// Whether systemd-resolved decides whom to ask for names that are not listed. Everything else asks
+/// one server for all names, and Mullvad's are for all of them too.
+pub fn system_chooses(dns: &Dns, networks: &Networks) -> bool {
+    let is_resolved = matches!(networks.dns_manager, DnsManager::Resolved(_));
+    dns.other == OtherDns::System && is_resolved
 }
 
 /// Why there is no way to the server over the local network.
@@ -85,11 +94,13 @@ fn on_local_network(dns: &Dns, system: &SystemPlan) -> Result<Upstream, NoLocalW
 /// Whether apps can't reach a DNS server of the network that the system uses, because a private range
 /// has its address and goes somewhere else, perhaps into another network. Then only the forwarder can
 /// ask it.
+///
+/// systemd-resolved can ask any of them.
 pub fn hides_dns_of_network(system: &SystemPlan, networks: &Networks) -> bool {
-    let of_names = servers_of_names(networks).into_iter();
-    let of_names = of_names.flat_map(|(_, servers)| servers);
-    let of_system = systems_servers(networks).into_iter().flatten();
-    let mut servers = of_system.chain(of_names);
+    let mut servers = match networks.dns_manager {
+        DnsManager::Resolved(_) => known_servers(networks).into_iter(),
+        DnsManager::Unknown | DnsManager::Other => systems_servers(networks).into_iter(),
+    };
     servers.any(|upstream| {
         let Way::Network(own) = upstream.way else {
             return false;
@@ -110,6 +121,8 @@ pub fn dns_redirect(
     mullvad: Option<&MullvadConnection>,
     networks: &Networks,
     is_system_dns: bool,
+    is_answered: bool,
+    resolved: Option<ResolvedGate>,
 ) -> DnsRedirect {
     let of_networks = networks
         .list
@@ -118,13 +131,14 @@ pub fn dns_redirect(
     let of_vpns = networks.vpns.iter().flat_map(|vpn| &vpn.dns_servers);
     let of_networks = of_networks.chain(of_vpns);
     // A server on this machine asks others itself. If those questions came back here, they would go
-    // round in circles.
-    let mut others = asks.other_servers.iter().flatten();
-    let asks_here = others.any(|one| one.server.is_loopback());
+    // round in circles, unless they go on to the server that it has chosen.
+    let mut others = asks.other_servers.iter();
+    let asks_here = !asks.system_chooses && others.any(|one| one.server.is_loopback());
     let of_networks = of_networks.filter(|_| !asks_here);
     let of_mullvad = mullvad.into_iter().flat_map(|mullvad| &mullvad.dns_servers);
     let is_direct = |upstream: &&Upstream| matches!(upstream.way, Way::Network(_));
-    let direct = asks.servers_for_unlisted().filter(is_direct);
+    let known = asks.known_servers.iter().filter(|_| asks.system_chooses);
+    let direct = asks.other_servers.iter().chain(known).filter(is_direct);
     DnsRedirect {
         advertised: each_once(
             of_mullvad
@@ -133,6 +147,10 @@ pub fn dns_redirect(
                 .copied(),
         ),
         direct: each_once(direct.map(|upstream| upstream.server)),
+        asks_any: asks.system_chooses,
+        is_left: false,
+        is_answered,
+        resolved,
         tunnel_server: asks
             .listed_server
             .as_ref()
@@ -152,7 +170,7 @@ pub fn dns_redirect(
 }
 
 /// The way to the servers that a network or a VPN hands out.
-fn as_any_app(interface: InterfaceIndex, servers: &[IpAddr]) -> ServersOfLink {
+fn as_any_app(interface: InterfaceIndex, servers: &[IpAddr]) -> Vec<Upstream> {
     let upstream = |server: &IpAddr| Upstream {
         server: *server,
         way: Way::Network(interface),
@@ -160,54 +178,64 @@ fn as_any_app(interface: InterfaceIndex, servers: &[IpAddr]) -> ServersOfLink {
     servers.iter().map(upstream).collect()
 }
 
-/// The names for which the system asks one network or VPN before all others, such as a company's.
-fn servers_of_names(networks: &Networks) -> Vec<(Name, ServersOfLink)> {
-    let domains = networks.dns_domains.iter();
-    let domains = domains.filter(|(_, domain)| domain != EVERY_NAME);
-    let of_names = domains.filter_map(|(interface, domain)| {
-        // The system can't look up anything below a name that is none.
-        let mut name = Name::from_utf8(domain).ok()?;
-        name.set_fqdn(true);
-        let servers = networks.dns_servers_of(*interface);
-        Some((name, as_any_app(*interface, servers)))
-    });
-    of_names.collect()
+/// Every server that somebody hands out here, with its way.
+fn known_servers(networks: &Networks) -> Vec<Upstream> {
+    let list = networks.list.iter();
+    let of_networks = list.flat_map(|one| as_any_app(one.interface, &one.dns_servers));
+    let vpns = networks.vpns.iter();
+    let of_vpns = vpns.flat_map(|vpn| as_any_app(vpn.interface, &vpn.dns_servers));
+    let own = networks.own_dns_servers.iter().copied();
+    let own = own.map(on_this_machine);
+    of_networks.chain(of_vpns).chain(own).collect()
 }
 
-/// One after the other, as for one link. Without any, nobody is asked.
-fn in_order(servers: Vec<Upstream>) -> Vec<ServersOfLink> {
-    let links = [servers].into_iter();
-    links.filter(|servers| !servers.is_empty()).collect()
+/// Servers in private ranges that somebody has typed into the settings of systemd-resolved. Its
+/// questions to them take the private path, as without the forwarder in between.
+fn resolveds_servers_in_ranges(system: &SystemPlan, networks: &Networks) -> Vec<Upstream> {
+    let DnsManager::Resolved(resolved) = &networks.dns_manager else {
+        return vec![];
+    };
+    let known = known_servers(networks);
+    let endpoints = resolved.scopes.iter().flat_map(|scope| &scope.endpoints);
+    let servers = endpoints
+        .filter(|one| !one.is_encrypted)
+        .map(|one| one.address.ip());
+    let unknown = servers.filter(|server| known.iter().all(|known| known.server != *server));
+    unknown
+        .filter_map(|server| match path_to(system, server)? {
+            Path::WireGuard => into_wireguard(system, server),
+            Path::Local(local) => {
+                let way = Way::Local(local.connection.interface);
+                Some(Upstream { server, way })
+            }
+            Path::Blocked => None,
+        })
+        .collect()
 }
 
-/// As the system itself would ask: those of all links that want every name, the user's own ones on this
-/// machine, those of the VPN that everything goes into, or else those of the network it uses. If that
-/// one has none, or is not known, those of the others.
-fn systems_servers(networks: &Networks) -> Vec<ServersOfLink> {
-    let domains = networks.dns_domains.iter();
-    let of_every_name = domains.filter(|(_, domain)| domain == EVERY_NAME);
-    let of_every_name: Vec<_> = of_every_name
-        .map(|(interface, _)| as_any_app(*interface, networks.dns_servers_of(*interface)))
-        .collect();
-    if !of_every_name.is_empty() {
-        return of_every_name;
-    }
+/// As the system itself would ask: the user's own ones on this machine, those of the VPN that
+/// everything goes into, or else those of the network it uses. If that one has none, or is not known,
+/// those of the others.
+///
+/// With systemd-resolved only for questions that were sent to Krtek itself. That one chooses for all
+/// others.
+fn systems_servers(networks: &Networks) -> Vec<Upstream> {
     if !networks.own_dns_servers.is_empty() {
         let servers = networks.own_dns_servers.iter().copied();
-        return in_order(servers.map(on_this_machine).collect());
+        return servers.map(on_this_machine).collect();
     }
     let mut vpns = networks.vpns.iter();
     if let Some(vpn) = vpns.find(|vpn| vpn.has_default_route && !vpn.dns_servers.is_empty()) {
-        return in_order(as_any_app(vpn.interface, &vpn.dns_servers));
+        return as_any_app(vpn.interface, &vpn.dns_servers);
     }
     if let Some(network) = networks.selected()
         && !network.dns_servers.is_empty()
     {
-        return in_order(as_any_app(network.interface, &network.dns_servers));
+        return as_any_app(network.interface, &network.dns_servers);
     }
     let all = networks.list.iter();
-    let all = all.flat_map(|network| as_any_app(network.interface, &network.dns_servers));
-    in_order(all.collect())
+    all.flat_map(|network| as_any_app(network.interface, &network.dns_servers))
+        .collect()
 }
 
 /// Those of Mullvad's settings, each the way that Mullvad and the private paths have for it.
@@ -295,6 +323,7 @@ mod tests {
     use mullvad_types::settings::local_network_access::{
         LocalBypassRule, LocalNetworkAccess, SsidIdentity, split_dns::DnsLane,
     };
+    use talpid_dns::{Endpoint, Resolved, Scope};
 
     const MULLVAD: &str = "krtek-mullvad";
     const HOME_DNS: &str = "192.168.50.53";
@@ -331,7 +360,10 @@ mod tests {
             gateway: None,
             kind: RouteKind::Unicast,
         }];
-        networks(&[with_dns(3, "192.168.7.5/24", "192.168.7.1"), other])
+        Networks {
+            dns_manager: DnsManager::Other,
+            ..networks(&[with_dns(3, "192.168.7.5/24", "192.168.7.1"), other])
+        }
     }
 
     fn via(server: &str, way: Way) -> Upstream {
@@ -456,7 +488,7 @@ mod tests {
             let system = system_plan(1, &plan, Some(&home_link(false)), None, &mullvad, None);
             assert_eq!(path_to(&system, ip(server)), path);
             let asks = dns_plan(&plan, &system, None, &two_networks());
-            let redirect = dns_redirect(&asks, None, &two_networks(), true);
+            let redirect = dns_redirect(&asks, None, &two_networks(), true, true, None);
             assert_eq!(redirect.tunnel_server, Some(ip(server)));
             assert!(!redirect.advertised.contains(&ip(server)));
 
@@ -464,7 +496,7 @@ mod tests {
             assert_eq!(path_to(&system, ip(server)), path.map(|_| Path::Blocked));
             let asks = dns_plan(&plan, &system, None, &two_networks());
             assert_eq!(
-                dns_redirect(&asks, None, &two_networks(), true).tunnel_server,
+                dns_redirect(&asks, None, &two_networks(), true, true, None).tunnel_server,
                 None
             );
         }
@@ -475,15 +507,15 @@ mod tests {
         let mut case = Case::new();
         let first = via("192.168.7.1", on(3));
         let other = via("172.16.9.1", on(4));
-        assert!(case.asks(OtherDns::System).other_servers == [[first.clone()]]);
+        assert!(case.asks(OtherDns::System).other_servers == [first.clone()]);
         assert!(case.asks(OtherDns::Nowhere).other_servers.is_empty());
         assert!(case.asks(OtherDns::Mullvad).other_servers.is_empty());
         // Not known, or it says nothing.
         case.networks.selected = None;
-        assert!(case.asks(OtherDns::System).other_servers == [[first, other.clone()]]);
+        assert!(case.asks(OtherDns::System).other_servers == [first, other.clone()]);
         case.networks = two_networks();
         case.networks.list[0].dns_servers.clear();
-        assert!(case.asks(OtherDns::System).other_servers == [[other]]);
+        assert!(case.asks(OtherDns::System).other_servers == [other]);
     }
 
     /// The rule is for the Wi-Fi network "home".
@@ -514,7 +546,7 @@ mod tests {
             let mullvad = Mullvad::default();
             let system = system_plan(1, &plan, Some(&link), Some(&networks), &mullvad, None);
             let asks = dns_plan(&plan, &system, None, &networks);
-            let redirect = dns_redirect(&asks, None, &networks, true);
+            let redirect = dns_redirect(&asks, None, &networks, true, true, None);
             let way = asks.listed_server.map(|upstream| upstream.way);
             // Only for the tunnel, which would not be asked otherwise.
             let in_tunnel = matches!(way, Some(Way::WireGuard(_)));
@@ -543,18 +575,15 @@ mod tests {
         assert_eq!(asked(Automatic, b"home", turned_off), tunnel);
     }
 
-    /// With servers in a private range, as usual.
-    fn with_vpn(has_default_route: bool, domains: &[&str]) -> Networks {
-        let interface = InterfaceIndex(9);
+    /// With a server in a private range, as usual.
+    fn with_vpn(has_default_route: bool) -> Networks {
         let vpn = Vpn {
-            interface,
+            interface: InterfaceIndex(9),
             has_default_route,
             dns_servers: vec![ip("10.8.0.1")],
         };
-        let domains = domains.iter();
         Networks {
             vpns: vec![vpn],
-            dns_domains: domains.map(|one| (interface, (*one).to_owned())).collect(),
             ..two_networks()
         }
     }
@@ -564,64 +593,116 @@ mod tests {
         let mut case = Case::new();
         let [vpn, network] = [via("10.8.0.1", on(9)), via("192.168.7.1", on(3))];
         let own = via("127.0.0.1", tunnel("lo"));
-        for (has_default, domains, expected, with_own) in [
-            (true, &["."][..], &vpn, &vpn),
-            (false, &[".", "work.example"], &vpn, &vpn),
-            (true, &[], &vpn, &own),
-            (false, &[], &network, &own),
-            (false, &["work.example"], &network, &own),
-        ] {
-            case.networks = with_vpn(has_default, domains);
+        for (has_default, expected) in [(true, &vpn), (false, &network)] {
+            case.networks = with_vpn(has_default);
             let asked = case.asks(OtherDns::System).other_servers;
-            assert!(asked == [[expected.clone()]], "{has_default} {domains:?}");
+            assert!(asked == [expected.clone()], "{has_default}");
             case.networks.own_dns_servers = vec![ip("127.0.0.1")];
             let asked = case.asks(OtherDns::System).other_servers;
-            assert!(asked == [[with_own.clone()]], "{has_default} {domains:?}");
+            assert!(asked == [own.clone()], "{has_default}");
         }
-        // The system asks all links at once that want every name.
-        case.networks = with_vpn(true, &["."]);
-        let of_network = (InterfaceIndex(3), EVERY_NAME.to_owned());
-        case.networks.dns_domains.push(of_network);
-        let asked = case.asks(OtherDns::System).other_servers;
-        assert!(asked == [[vpn.clone()], [network.clone()]]);
         // Without a server of its own, everything stays with the network's.
-        case.networks = with_vpn(true, &["."]);
+        case.networks = with_vpn(true);
         case.networks.vpns[0].dns_servers.clear();
-        case.networks.dns_domains.clear();
-        assert!(case.asks(OtherDns::System).other_servers == [[network]]);
+        assert!(case.asks(OtherDns::System).other_servers == [network]);
     }
 
-    /// `home` is listed.
+    fn resolved(scopes: Vec<Scope>) -> DnsManager {
+        DnsManager::Resolved(Resolved {
+            user: 990,
+            run: None,
+            scopes,
+            asks_all_for_one_label: false,
+        })
+    }
+
+    /// Such as the one at home, in `resolved.conf`.
     #[test]
-    fn a_vpn_is_asked_for_its_own_names_only_by_the_forwarder() {
+    fn a_typed_server_in_a_private_range_is_asked_on_the_private_path() {
         let mut case = Case::new();
-        case.networks = with_vpn(false, &["work.example", "home", "nas.home"]);
-        case.networks
-            .dns_domains
-            .push((InterfaceIndex(4), "other.example".to_owned()));
+        let endpoint = |address: &str, is_encrypted| Endpoint {
+            address: address.parse().unwrap(),
+            is_encrypted,
+        };
+        case.networks.dns_manager = resolved(vec![Scope {
+            interface: 0,
+            domains: vec![],
+            endpoints: vec![
+                endpoint("192.168.50.9:53", false),
+                endpoint("192.168.50.10:853", true),
+                endpoint("192.0.2.1:53", false),
+                endpoint("192.168.7.1:53", false),
+            ],
+            is_new: false,
+        }]);
+        let server = ip("192.168.50.9");
         let asks = case.asks(OtherDns::System);
-        for (name, expected) in [
-            ("mail.work.example.", via("10.8.0.1", on(9))),
-            ("printer.other.example.", via("172.16.9.1", on(4))),
-            ("example.", via("192.168.7.1", on(3))),
-        ] {
-            assert!(
-                asks.servers_for(&name.parse().unwrap()) == [[expected]],
-                "{name}"
-            );
-        }
         assert_eq!(
-            asks.listed.lane_for_name(&"nas.home.".parse().unwrap()),
-            DnsLane::Home
+            asks.known_servers.len(),
+            3,
+            "two of the networks and this one"
         );
-        let redirect = dns_redirect(&asks, None, &case.networks, true);
-        assert!(redirect.advertised.contains(&ip("10.8.0.1")));
+        assert!(asks.way_to(server) == via("192.168.50.9", tunnel("krtek-wg")));
+        let redirect = dns_redirect(&asks, None, &case.networks, true, true, None);
+        assert!(
+            !redirect.direct.contains(&server),
+            "it does not go past the tunnel"
+        );
+        case.has_link = false;
+        let asks = case.asks(OtherDns::System);
+        assert!(!asks.known_servers.iter().any(|one| one.server == server));
+    }
+
+    /// It may only have been asked too early.
+    #[test]
+    fn until_somebody_answers_questions_go_on_to_their_server() {
+        let mut case = Case::new();
+        case.networks.dns_manager = DnsManager::default();
+        assert!(case.asks(OtherDns::System).system_chooses);
+        assert!(!case.asks(OtherDns::Mullvad).system_chooses);
+        let dns = plan(&case.policy, OtherDns::System).dns;
+        assert!(!system_chooses(&dns, &case.networks), "it is not known yet");
+    }
+
+    /// Whoever it asks, the question only passes through here.
+    #[test]
+    fn systemd_resolved_chooses_while_mullvad_is_off() {
+        let mut case = Case::new();
+        case.networks = with_vpn(false);
+        case.networks.own_dns_servers = vec![ip("127.0.0.1")];
+        for (has_resolved, other, expected) in [
+            (true, OtherDns::System, true),
+            (true, OtherDns::Mullvad, false),
+            (true, OtherDns::Nowhere, false),
+            (false, OtherDns::System, false),
+        ] {
+            case.networks.dns_manager = match has_resolved {
+                true => resolved(vec![]),
+                false => DnsManager::Other,
+            };
+            let asks = case.asks(other);
+            assert_eq!(asks.system_chooses, expected, "{has_resolved}");
+            let redirect = dns_redirect(&asks, None, &case.networks, true, true, None);
+            assert_eq!(redirect.asks_any, expected);
+        }
+        case.networks.dns_manager = resolved(vec![]);
+        let asks = case.asks(OtherDns::System);
+        let known = [
+            via("192.168.7.1", on(3)),
+            via("172.16.9.1", on(4)),
+            via("10.8.0.1", on(9)),
+            via("127.0.0.1", tunnel("lo")),
+        ];
+        assert!(asks.known_servers == known);
+        // Its own server on this machine can't make questions go round in circles.
+        let redirect = dns_redirect(&asks, None, &case.networks, true, true, None);
+        for server in &known {
+            assert!(redirect.advertised.contains(&server.server));
+            let is_direct = server.server != ip("127.0.0.1");
+            assert_eq!(redirect.direct.contains(&server.server), is_direct);
+        }
+        assert!(redirect.only_over.is_some());
         assert_eq!(redirect.networks, [3, 4, 9].map(InterfaceIndex));
-        let mut direct = redirect.direct;
-        direct.sort();
-        assert_eq!(direct, ["10.8.0.1", "172.16.9.1", "192.168.7.1"].map(ip));
-        // Mullvad alone knows all other names.
-        assert!(case.asks(OtherDns::Mullvad).servers_of_names.is_empty());
     }
 
     /// Only the forwarder reaches it then.
@@ -629,12 +710,12 @@ mod tests {
     fn a_vpns_dns_server_in_a_private_range_is_hidden_from_apps_too() {
         let plan = plan(&home_policy(&["10.0.0.0/8"]), OtherDns::System);
         let system = system_plan(1, &plan, None, None, &Mullvad::default(), None);
-        assert!(hides_dns_of_network(&system, &with_vpn(true, &["."])));
-        assert!(hides_dns_of_network(
-            &system,
-            &with_vpn(false, &["work.example"])
-        ));
-        assert!(!hides_dns_of_network(&system, &with_vpn(false, &[])));
+        assert!(hides_dns_of_network(&system, &with_vpn(true)));
+        let mut networks = with_vpn(false);
+        assert!(!hides_dns_of_network(&system, &networks));
+        // It may ask that one for some names.
+        networks.dns_manager = resolved(vec![]);
+        assert!(hides_dns_of_network(&system, &networks));
     }
 
     #[test]
@@ -642,7 +723,7 @@ mod tests {
         let mut case = Case::new();
         let only_over = |case: &Case, is_system_dns| {
             let asks = case.asks(OtherDns::System);
-            dns_redirect(&asks, None, &case.networks, is_system_dns).only_over
+            dns_redirect(&asks, None, &case.networks, is_system_dns, true, None).only_over
         };
         let settled = case.networks.settled_outlets();
         assert_eq!(only_over(&case, false), Some(settled));
@@ -698,13 +779,13 @@ mod tests {
         let mut case = Case::new();
         case.networks.own_dns_servers = vec![ip("127.0.0.1")];
         let asks = case.asks(OtherDns::System);
-        assert!(asks.other_servers == [[via("127.0.0.1", tunnel("lo"))]]);
-        let redirect = dns_redirect(&asks, None, &case.networks, true);
+        assert!(asks.other_servers == [via("127.0.0.1", tunnel("lo"))]);
+        let redirect = dns_redirect(&asks, None, &case.networks, true, true, None);
         assert_eq!(redirect.advertised, [ip("127.0.0.1")]);
         assert!(redirect.direct.is_empty());
 
         let asks = case.asks(OtherDns::Nowhere);
-        let redirect = dns_redirect(&asks, None, &case.networks, true);
+        let redirect = dns_redirect(&asks, None, &case.networks, true, true, None);
         assert_eq!(redirect.advertised.len(), 3, "nobody is asked");
     }
 
@@ -722,10 +803,10 @@ mod tests {
             via("192.168.50.9", tunnel("krtek-wg")),
             via("127.0.0.1", tunnel("lo")),
         ];
-        assert!(case.asks(OtherDns::Mullvad).other_servers == [expected.to_vec()]);
+        assert!(case.asks(OtherDns::Mullvad).other_servers == expected);
         // Its range is blocked now.
         case.has_link = false;
-        let servers = case.asks(OtherDns::Mullvad).other_servers.concat();
+        let servers = case.asks(OtherDns::Mullvad).other_servers;
         assert!(!servers.iter().any(|one| one.server == ip("192.168.50.9")));
         assert_eq!(servers.len(), expected.len() - 1);
     }
@@ -736,7 +817,14 @@ mod tests {
         case.mullvad = Some(connection(&[GATEWAY], &[]));
         let redirect = |other| {
             let asks = case.asks(other);
-            dns_redirect(&asks, case.mullvad.as_ref(), &case.networks, true)
+            dns_redirect(
+                &asks,
+                case.mullvad.as_ref(),
+                &case.networks,
+                true,
+                true,
+                None,
+            )
         };
         let expected = [GATEWAY, "172.16.9.1", "192.168.7.1"].map(ip);
         let connected = redirect(OtherDns::Mullvad);

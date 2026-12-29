@@ -1191,6 +1191,28 @@ message LocalNetworkStatus {
   }
   // 8 and 9 are used on Linux.
   SettingsSource settings_source = 10;
+  // DNS servers that systemd-resolved may not ask, because it would get listed
+  // names there without Krtek seeing it. Only on Linux.
+  repeated BlockedDnsServer blocked_dns = 11;
+}
+
+message BlockedDnsServer {
+  enum Reason {
+    // It is also set for "domain", which is on the list or below an entry of it.
+    SAME_DOMAIN = 0;
+    // ResolveUnicastSingleLabel=yes has "domain", an entry without a dot, looked
+    // up everywhere.
+    ONE_LABEL = 1;
+    // One of the two was true a moment ago, or systemd-resolved had lost the
+    // list. This ends when it is restarted, or after two minutes.
+    EARLIER_LOOKUPS = 2;
+  }
+  // With the port.
+  string address = 1 [ (redacted) = true ];
+  // Missing if it is from the settings of systemd-resolved.
+  optional string connection = 2;
+  Reason reason = 3;
+  string domain = 4 [ (redacted) = true ];
 }
 
 message ConnectedWifi {

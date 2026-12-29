@@ -3,6 +3,8 @@
 
 #[cfg(feature = "libdbus")] // TODO: implement network_manager using zbus
 pub mod network_manager;
+#[cfg(feature = "libdbus")]
+pub mod resolved_state;
 pub mod systemd;
 pub mod systemd_resolved;
 

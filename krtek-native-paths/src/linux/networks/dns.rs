@@ -3,7 +3,7 @@
 
 use crate::{
     names::DNS_ADDRESS,
-    networks::{InterfaceIndex, Network, Networks},
+    networks::{DnsManager, InterfaceIndex, Network, Networks},
 };
 use std::{collections::BTreeMap, future::pending, net::IpAddr, time::Duration};
 use talpid_dns::{DnsServersInUse, NoAnswer, dns_servers_in_use};
@@ -24,10 +24,15 @@ const READINGS: [Duration; 4] = [
 
 #[derive(Default)]
 pub struct DnsServers {
-    known: DnsServersInUse,
+    /// `None`: nobody has answered yet.
+    known: Option<DnsServersInUse>,
     reading: Option<Reading>,
     /// Asked for while another reading was going on.
     again: bool,
+    /// Somebody has set something, and it is still to be read.
+    is_outdated: bool,
+    /// When that was. What belongs to it may follow, also if no network is known.
+    set_at: Option<Instant>,
     interfaces: Vec<u32>,
     /// After a reading that has failed.
     not_before: Option<Instant>,
@@ -66,6 +71,8 @@ impl DnsServers {
 
     /// Somebody has set other servers, and it is not known for which network.
     pub fn were_set(&mut self, now: Instant) {
+        self.is_outdated = true;
+        self.set_at = Some(now);
         let interfaces = self.interfaces.iter().copied().map(InterfaceIndex);
         self.unsettled = interfaces.map(|interface| (interface, now)).collect();
     }
@@ -79,7 +86,7 @@ impl DnsServers {
 
     /// When to call [`Self::start_reading`] again, if nothing changes.
     pub fn next_reading(&self, now: Instant) -> Option<Instant> {
-        let last = *self.unsettled.values().max()?;
+        let last = *self.unsettled.values().chain(&self.set_at).max()?;
         if self.reading.is_some() {
             return None;
         }
@@ -101,10 +108,12 @@ impl DnsServers {
         self.not_before = None;
         match servers {
             Ok(servers) => {
-                self.known = servers;
                 let since = reading.since;
-                self.unsettled
-                    .retain(|_, changed| since < *changed + SETTLING);
+                let is_open = |changed: &Instant| since < *changed + SETTLING;
+                self.unsettled.retain(|_, changed| is_open(changed));
+                self.set_at = self.set_at.filter(is_open);
+                self.known = Some(servers);
+                self.is_outdated = self.again;
             }
             Err(NoAnswer) => self.not_before = Some(Instant::now() + RETRY_PAUSE),
         }
@@ -117,33 +126,34 @@ impl DnsServers {
     /// Those of no known interface are the ones of the selected network, unless they are on this
     /// machine.
     pub fn add_to(&self, networks: &mut Networks) {
-        let of_interfaces = self.known.of_interfaces.iter().map(|(_, server)| server);
-        let all = of_interfaces.chain(&self.known.of_system);
+        let known = self.known.clone();
+        networks.dns_manager = match known.as_ref().map(|known| known.resolved.clone()) {
+            None => DnsManager::Unknown,
+            Some(None) => DnsManager::Other,
+            Some(Some(resolved)) => DnsManager::Resolved(resolved),
+        };
+        networks.is_dns_outdated = self.is_outdated;
+        let known = known.unwrap_or_default();
+        let of_interfaces = known.of_interfaces.iter().map(|(_, server)| server);
+        let all = of_interfaces.chain(&known.of_system);
         networks.own_dns_servers = each_once(all.filter(|server| is_own(**server)));
         networks.unsettled = self.unsettled.keys().copied().collect();
         let selected = networks.selected;
         for network in &mut networks.list {
-            let own = self.known.of_interfaces.iter();
+            let own = known.of_interfaces.iter();
             let own = own.filter(|(interface, _)| *interface == network.interface.0);
-            let of_system = self.known.of_system.iter();
+            let of_system = known.of_system.iter();
             let of_system = of_system.filter(|_| Some(network.interface) == selected);
             let all = own.map(|(_, server)| server).chain(of_system);
             network.dns_servers = each_once(all.filter(|server| is_on_a_network(**server)));
         }
         for vpn in &mut networks.vpns {
             let index = vpn.interface.0;
-            let own = self.known.of_interfaces.iter();
+            let own = known.of_interfaces.iter();
             let own = own.filter(|(interface, _)| *interface == index);
             let own = own.map(|(_, server)| server);
             vpn.dns_servers = each_once(own.filter(|server| is_on_a_network(**server)));
         }
-        let is_there = |interface: InterfaceIndex| !networks.dns_servers_of(interface).is_empty();
-        let domains = self.known.domains.iter();
-        let domains =
-            domains.map(|(interface, domain)| (InterfaceIndex(*interface), domain.clone()));
-        networks.dns_domains = domains
-            .filter(|(interface, _)| is_there(*interface))
-            .collect();
     }
 }
 
@@ -209,10 +219,10 @@ mod tests {
         let known = DnsServersInUse {
             of_interfaces: vec![(3, one), (4, other), (3, one), (9, ip("10.64.0.1"))],
             of_system: vec![ip("127.0.0.53"), system, one, ip("::1"), ip("0.0.0.0")],
-            domains: vec![],
+            resolved: None,
         };
         let servers = DnsServers {
-            known,
+            known: Some(known),
             ..Default::default()
         };
         let mut networks = Networks {
@@ -233,16 +243,21 @@ mod tests {
     }
 
     #[test]
-    fn a_vpn_gets_its_own_servers_and_names_and_is_new_only_once() {
+    fn a_vpn_gets_its_own_servers_and_is_new_only_once() {
         let ip = |text: &str| text.parse::<IpAddr>().unwrap();
-        let name = |text: &str| text.to_owned();
+        let resolved = talpid_dns::Resolved {
+            user: 990,
+            run: None,
+            scopes: vec![],
+            asks_all_for_one_label: false,
+        };
         let known = DnsServersInUse {
             of_interfaces: vec![(3, ip("192.168.1.1")), (7, ip("10.8.0.1"))],
             of_system: vec![ip("192.168.9.1")],
-            domains: vec![(3, name("lan")), (7, name("work.example")), (9, name("."))],
+            resolved: Some(resolved.clone()),
         };
         let mut servers = DnsServers {
-            known,
+            known: Some(known),
             ..Default::default()
         };
         let vpn = |number| Vpn {
@@ -258,10 +273,7 @@ mod tests {
         servers.follow(None, &networks, now);
         servers.add_to(&mut networks);
         assert_eq!(networks.vpns[0].dns_servers, [ip("10.8.0.1")]);
-        // Of all that are there. Without a server, a name has no use.
-        let domains = [(3, "lan"), (7, "work.example")];
-        let domains = domains.map(|(number, domain)| (InterfaceIndex(number), name(domain)));
-        assert_eq!(networks.dns_domains, domains);
+        assert_eq!(networks.dns_manager, DnsManager::Resolved(resolved));
         assert_eq!(networks.unsettled, [3, 7].map(InterfaceIndex));
         assert_eq!(servers.interfaces, [3, 7]);
 
@@ -323,11 +335,24 @@ mod tests {
         assert!(unsettled(&servers).is_empty());
         servers.follow(Some(&one(1)), &one(2), Instant::now());
         assert_eq!(unsettled(&servers), [first]);
+        let is_outdated = |servers: &DnsServers| {
+            let mut networks = one(1);
+            servers.add_to(&mut networks);
+            networks.is_dns_outdated
+        };
+        assert!(!is_outdated(&servers), "nobody has set anything");
         servers.were_set(Instant::now());
         assert_eq!(unsettled(&servers), [first, second]);
+        assert!(is_outdated(&servers));
+        read(&mut servers).await;
+        assert!(!is_outdated(&servers));
+        servers.were_set(Instant::now());
 
         // Nobody answers. What was known stays, and it is asked again and again.
-        servers.known.of_interfaces = vec![(3, "192.168.1.1".parse().unwrap())];
+        servers.known = Some(DnsServersInUse {
+            of_interfaces: vec![(3, "192.168.1.1".parse().unwrap())],
+            ..DnsServersInUse::default()
+        });
         let known = servers.known.clone();
         for _ in 0..20 {
             tokio::time::sleep_until(servers.next_reading(Instant::now()).unwrap()).await;
@@ -340,11 +365,32 @@ mod tests {
             servers.read().await;
             assert_eq!(unsettled(&servers), [first, second]);
             assert_eq!(servers.known, known);
+            assert!(is_outdated(&servers));
             assert!(servers.next_reading(Instant::now()).unwrap() > asked);
         }
         assert!(Instant::now() > start + 10 * SETTLING);
         read(&mut servers).await;
         assert!(unsettled(&servers).is_empty());
+    }
+
+    /// Such as in a container.
+    #[tokio::test(start_paused = true)]
+    async fn servers_are_read_until_they_have_settled_also_without_a_network() {
+        let mut servers = DnsServers::default();
+        assert_eq!(servers.next_reading(Instant::now()), None);
+        let start = Instant::now();
+        servers.were_set(start);
+        let mut readings = vec![];
+        while let Some(next) = servers.next_reading(Instant::now()) {
+            tokio::time::sleep_until(next).await;
+            readings.push(next - start);
+            servers.reading = Some(Reading {
+                since: next,
+                servers: tokio::spawn(async { Ok(DnsServersInUse::default()) }),
+            });
+            servers.read().await;
+        }
+        assert_eq!(readings, READINGS);
     }
 
     #[test]
@@ -353,10 +399,10 @@ mod tests {
         let known = DnsServersInUse {
             of_interfaces: vec![(3, ip("127.0.0.1")), (3, ip("192.168.1.1"))],
             of_system: vec![DNS_ADDRESS.into(), ip("::1"), ip("127.0.0.1")],
-            domains: vec![],
+            resolved: None,
         };
         let servers = DnsServers {
-            known,
+            known: Some(known),
             ..Default::default()
         };
         let mut networks = Networks::default();

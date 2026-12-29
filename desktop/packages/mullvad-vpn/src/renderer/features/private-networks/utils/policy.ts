@@ -1,4 +1,5 @@
 import {
+  BlockedDnsReason,
   LocalNetworkAccess,
   LocalNetworkAccessReading,
   LocalRule,
@@ -90,8 +91,13 @@ export function canSwitchTunnel(
 }
 
 /** Whether split DNS is not what the user has set up. Its page says why. */
-export function splitDnsNeedsAttention(condition: PolicyCondition, state?: SplitDnsState): boolean {
+export function splitDnsNeedsAttention(
+  condition: PolicyCondition,
+  state?: SplitDnsState,
+  blocked: BlockedDnsReason[] = [],
+): boolean {
   return (
+    blocked.length > 0 ||
     condition === 'unreadable' ||
     condition === 'split-dns-invalid' ||
     state === 'port-in-use' ||

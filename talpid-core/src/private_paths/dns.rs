@@ -6,7 +6,7 @@ use std::{
     net::IpAddr,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
-use talpid_dns::{DnsConfig, DnsMonitor, Error as DnsError, ResolvedDnsConfig};
+use talpid_dns::{ClaimedNames, DnsConfig, DnsMonitor, Error as DnsError, ResolvedDnsConfig};
 use talpid_error::ErrorExt;
 
 /// A DNS server on this machine that decides for each name whom to ask.
@@ -17,6 +17,8 @@ pub struct Forwarder {
     pub interface: String,
     /// Where it listens, on port 53. This becomes the system's only DNS server.
     pub address: IpAddr,
+    /// The names that the system asks it for. Every name, where the system can't tell them apart.
+    pub names: ClaimedNames,
     /// Packets with one of these marks may go to Mullvad's DNS servers: the forwarder's own, and
     /// whatever else of Krtek asks them. No others may.
     pub marks: Vec<u32>,
@@ -31,7 +33,8 @@ impl Forwarder {
     }
 
     fn dns_config(&self) -> ResolvedDnsConfig {
-        DnsConfig::from_addresses(&[self.address], &[]).resolve(&[])
+        let config = DnsConfig::from_addresses(&[self.address], &[]).resolve(&[]);
+        config.claiming(self.names.clone())
     }
 }
 
@@ -68,6 +71,23 @@ impl Hooks {
         // Setting DNS blocks, and waits for other programs.
         let change = tokio::task::spawn_blocking(move || hooks.change_forwarder(forwarder));
         change.await.map_err(|_| ForwarderError::Interrupted)?
+    }
+
+    /// The system has forgotten the forwarder. The next [`Self::set_forwarder`] sets it anew, even if
+    /// it is the same.
+    pub async fn renew_forwarder(&self) {
+        let hooks = self.clone();
+        let renewal = tokio::task::spawn_blocking(move || hooks.dns.lock().in_place = false);
+        // It only fails when the runtime is shutting down.
+        let _ = renewal.await;
+    }
+
+    /// From now on the state machine leaves the system with the forwarder when it ends. For a process
+    /// that is about to be replaced by another one, which has a forwarder too.
+    ///
+    /// Waits for a change that is being made.
+    pub fn keep_forwarder(&self) {
+        self.dns.lock().stays = true;
     }
 
     fn change_forwarder(&self, forwarder: Option<Forwarder>) -> Result<bool, ForwarderError> {
@@ -125,6 +145,8 @@ struct State {
     mullvads: Option<(String, ResolvedDnsConfig)>,
     /// Whether the system has what the fields above say.
     in_place: bool,
+    /// The forwarder stays when the state machine ends.
+    stays: bool,
     /// A forwarder's address that may still be there, because replacing it has failed.
     left: Option<IpAddr>,
 }
@@ -136,6 +158,7 @@ impl Default for State {
             forwarder: None,
             mullvads: None,
             in_place: true,
+            stays: false,
             left: None,
         }
     }
@@ -252,7 +275,7 @@ impl Drop for SystemDns {
         let mut state = self.0.lock();
         let mut result = state.remove_left();
         let monitor = state.monitor.take();
-        if let (Some(_), Some(mut monitor)) = (&state.forwarder, monitor) {
+        if let (Some(_), Some(mut monitor), false) = (&state.forwarder, monitor, state.stays) {
             result = result.and(monitor.reset());
         }
         if let Err(error) = result {
@@ -322,6 +345,10 @@ mod test {
         Forwarder {
             interface: "krtek-dns".to_owned(),
             address: [127, 0, 10, 53].into(),
+            names: ClaimedNames {
+                listed: vec!["home.example".to_owned()],
+                all: true,
+            },
             marks: vec![0x6b74, 0x6b73],
             connection_mark: 0x6b74,
         }
@@ -336,7 +363,12 @@ mod test {
     }
 
     fn forwarders() -> Call {
-        Call::Set("krtek-dns".to_owned(), config(forwarder().address))
+        set_for(&forwarder())
+    }
+
+    fn set_for(forwarder: &Forwarder) -> Call {
+        let config = config(forwarder.address).claiming(forwarder.names.clone());
+        Call::Set("krtek-dns".to_owned(), config)
     }
 
     fn system_dns(hooks: &Hooks) -> (SystemDns, Recorder) {
@@ -405,6 +437,18 @@ mod test {
         hooks.change_forwarder(Some(forwarder())).unwrap();
         assert!(all_states(&mut dns).iter().all(|ok| *ok));
         assert_eq!(recorder.take(), [forwarders()]);
+    }
+
+    /// The old names count until the new ones do.
+    #[test]
+    fn other_names_replace_the_old_ones_without_a_reset() {
+        let hooks = Hooks::default();
+        let (_dns, recorder) = system_dns(&hooks);
+        hooks.change_forwarder(Some(forwarder())).unwrap();
+        let mut changed = forwarder();
+        changed.names.listed.push("nas.example".to_owned());
+        hooks.change_forwarder(Some(changed.clone())).unwrap();
+        assert_eq!(recorder.take(), [forwarders(), set_for(&changed)]);
     }
 
     #[test]
@@ -493,6 +537,32 @@ mod test {
         hooks.change_forwarder(None).unwrap();
         hooks.change_forwarder(Some(forwarder())).unwrap();
         assert_eq!(recorder.take(), []);
+    }
+
+    #[test]
+    fn a_forwarder_that_is_to_stay_is_not_taken_away_at_the_end() {
+        let hooks = Hooks::default();
+        let (dns, recorder) = system_dns(&hooks);
+        hooks.change_forwarder(Some(forwarder())).unwrap();
+        hooks.keep_forwarder();
+        drop(dns);
+        assert_eq!(recorder.take(), [forwarders()]);
+        // Turned off at the last moment.
+        let (dns, recorder) = system_dns(&hooks);
+        hooks.change_forwarder(None).unwrap();
+        drop(dns);
+        assert_eq!(recorder.take().last(), Some(&Call::Reset));
+    }
+
+    #[tokio::test]
+    async fn a_forwarder_that_the_system_has_forgotten_is_set_again() {
+        let hooks = Hooks::default();
+        let (_dns, recorder) = system_dns(&hooks);
+        for _ in 0..2 {
+            hooks.renew_forwarder().await;
+            assert!(hooks.set_forwarder(Some(forwarder())).await.unwrap());
+        }
+        assert_eq!(recorder.take(), [forwarders(), forwarders()]);
     }
 
     #[test]
