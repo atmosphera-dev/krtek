@@ -192,6 +192,19 @@ private slots:
         QVERIFY(mullvad.asked.isEmpty());
     }
 
+    // What was asked before the voucher doesn't know about it.
+    void aVoucherIsNewerThanAnAnswerOnItsWay() {
+        Mullvad mullvad;
+        mullvad.reader.read(number);
+        mullvad.reader.take(farAway);
+        mullvad.answer(start.addDays(-1));
+        QCOMPARE(mullvad.changes.last(), farAway);
+        // It is asked again when it is old.
+        mullvad.now = start.addSecs(60);
+        mullvad.reader.read(number);
+        QCOMPARE(mullvad.asked.size(), 2);
+    }
+
     void noticesThatTheClockWasChanged() {
         QVERIFY(!hasClockJumped(start, start.addMSecs(1000), 1000ms));
         QVERIFY(!hasClockJumped(start, start.addMSecs(1500), 1000ms));
