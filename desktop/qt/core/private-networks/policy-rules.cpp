@@ -121,13 +121,14 @@ Policy withTunnel(const Policy &policy, const TunnelChange &change) {
 
 std::optional<Policy> withRule(const Policy &policy, const std::optional<LocalRule> &original,
                                const LocalRule &rule) {
-    if (ruleOf(policy, rule.id) != original)
+    if (!sameRule(ruleOf(policy, rule.id), original))
         return {};
     Policy changed = policy;
-    if (original)
-        std::ranges::replace(changed.rules, *original, rule);
-    else
+    const auto place = std::ranges::find(changed.rules, rule.id, &LocalRule::id);
+    if (place == changed.rules.end())
         changed.rules << rule;
+    else
+        *place = rule;
     return changed;
 }
 
