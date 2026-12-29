@@ -371,22 +371,21 @@ fn validate_routes(tunnel: &HomeTunnel, rules: &[LocalBypassRule]) -> Result<(),
     fault.map_or(Ok(()), |(_, fault)| Err(fault))
 }
 
-/// Each range that the tunnel can't have.
+/// Each range that the tunnel can't have. One can have both faults, so that each can be put right
+/// alone.
 fn route_faults(
     tunnel: &HomeTunnel,
     rules: &[LocalBypassRule],
 ) -> impl Iterator<Item = (IpNetwork, PolicyError)> {
-    tunnel.routed_prefixes.iter().filter_map(|route| {
+    tunnel.routed_prefixes.iter().flat_map(|route| {
         let mut local = rules.iter().flat_map(|rule| &rule.cidrs);
         // The range is reserved, also if it isn't written properly.
         let range = super::canonical(*route);
-        if local.any(|local| local.network() == range) {
-            Some((*route, PolicyError::LocalCollision))
-        } else if range != *route || route.prefix() == 0 {
-            Some((*route, PolicyError::InvalidRoute))
-        } else {
-            None
-        }
+        let is_invalid = range != *route || route.prefix() == 0;
+        let is_local = local.any(|local| local.network() == range);
+        let invalid = is_invalid.then_some((*route, PolicyError::InvalidRoute));
+        let collision = is_local.then_some((*route, PolicyError::LocalCollision));
+        invalid.into_iter().chain(collision)
     })
 }
 
@@ -484,6 +483,31 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_collision_can_be_removed_although_the_range_stays_damaged() {
+        let mut tunnel = profile();
+        tunnel.routed_prefixes = vec!["10.1.2.3/16".parse().unwrap()];
+        let saved = LocalNetworkAccess {
+            rules: vec![LocalBypassRule {
+                id: Uuid::new_v4(),
+                name: "Local".into(),
+                enabled: true,
+                cidrs: vec!["10.1.0.0/16".parse().unwrap()],
+                ssid_ids: vec![],
+            }],
+            home_tunnels: vec![tunnel],
+            ..Default::default()
+        };
+        let mut next = saved.clone();
+        next.rules.clear();
+        assert_eq!(next.validate_replacement(&saved), Ok(()));
+        // And the other way round it is new.
+        assert_eq!(
+            saved.validate_replacement(&next),
+            Err(PolicyError::LocalCollision.into())
+        );
     }
 
     #[test]
