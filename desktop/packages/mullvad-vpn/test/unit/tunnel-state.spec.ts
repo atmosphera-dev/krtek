@@ -46,6 +46,31 @@ describe('Tunnel state', () => {
     expect(tunnelStateHandler.tunnelState.state).toEqual('disconnected');
   });
 
+  it('Should take the predicted state back when the request fails', async () => {
+    const stateUpdateSpy = vi.fn();
+    const handleTunnelStateUpdate = (tunnelState: TunnelState) => stateUpdateSpy(tunnelState.state);
+    const tunnelStateHandler = new TunnelStateHandler({ handleTunnelStateUpdate });
+    const refuse = () => Promise.reject(new Error('on purpose'));
+
+    tunnelStateHandler.handleNewTunnelState(disconnected);
+    await expect(tunnelStateHandler.expectAfter('connecting', refuse)).rejects.toThrow();
+    expect(stateUpdateSpy.mock.calls.flat()).toEqual([
+      'disconnected',
+      'connecting',
+      'disconnected',
+    ]);
+    // So the next try is not taken for one that is under way.
+    expect(tunnelStateHandler.allowConnect(true, true)).toBe(true);
+
+    // A real state that came meanwhile stays.
+    const refuseLate = () => {
+      tunnelStateHandler.handleNewTunnelState(error);
+      return refuse();
+    };
+    await expect(tunnelStateHandler.expectAfter('connecting', refuseLate)).rejects.toThrow();
+    expect(tunnelStateHandler.tunnelState.state).toEqual('error');
+  });
+
   it('Should time out and use last known state', () => {
     vi.useFakeTimers();
     const stateUpdateSpy = vi.fn();

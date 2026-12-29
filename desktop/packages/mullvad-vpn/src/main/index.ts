@@ -264,22 +264,21 @@ class ApplicationMain
 
   public connectTunnel = async (): Promise<void> => {
     if (this.tunnelState.allowConnect(this.daemonRpc.isConnected, this.account.isLoggedIn())) {
-      this.tunnelState.expectNextTunnelState('connecting');
-      await this.daemonRpc.connectTunnel();
+      await this.tunnelState.expectAfter('connecting', () => this.daemonRpc.connectTunnel());
     }
   };
 
   public reconnectTunnel = async (): Promise<void> => {
     if (this.tunnelState.allowReconnect(this.daemonRpc.isConnected, this.account.isLoggedIn())) {
-      this.tunnelState.expectNextTunnelState('connecting');
-      await this.daemonRpc.reconnectTunnel();
+      await this.tunnelState.expectAfter('connecting', () => this.daemonRpc.reconnectTunnel());
     }
   };
 
   public disconnectTunnel = async (source: DisconnectSource): Promise<void> => {
     if (this.tunnelState.allowDisconnect(this.daemonRpc.isConnected)) {
-      this.tunnelState.expectNextTunnelState('disconnecting');
-      await this.daemonRpc.disconnectTunnel(source);
+      await this.tunnelState.expectAfter('disconnecting', () =>
+        this.daemonRpc.disconnectTunnel(source),
+      );
     }
   };
 
@@ -742,6 +741,13 @@ class ApplicationMain
     }
   };
 
+  // Otherwise the window could not tell that nothing was done.
+  private withDaemon(action: () => Promise<void>): Promise<void> {
+    return this.daemonRpc.isConnected
+      ? action()
+      : Promise.reject(new Error('The daemon is not connected'));
+  }
+
   private onDaemonDisconnected = (wasConnected: boolean, error?: Error, planned?: boolean) => {
     if (this.daemonEventListener) {
       this.daemonRpc.unsubscribeDaemonEventListener(this.daemonEventListener);
@@ -932,9 +938,11 @@ class ApplicationMain
       };
     });
 
-    IpcMainEventChannel.tunnel.handleConnect(this.connectTunnel);
-    IpcMainEventChannel.tunnel.handleReconnect(this.reconnectTunnel);
-    IpcMainEventChannel.tunnel.handleDisconnect((source) => this.disconnectTunnel(source));
+    IpcMainEventChannel.tunnel.handleConnect(() => this.withDaemon(this.connectTunnel));
+    IpcMainEventChannel.tunnel.handleReconnect(() => this.withDaemon(this.reconnectTunnel));
+    IpcMainEventChannel.tunnel.handleDisconnect((source) =>
+      this.withDaemon(() => this.disconnectTunnel(source)),
+    );
 
     IpcMainEventChannel.guiSettings.handleSetPreferredLocale((locale: string) => {
       this.settings.gui.preferredLocale = locale;

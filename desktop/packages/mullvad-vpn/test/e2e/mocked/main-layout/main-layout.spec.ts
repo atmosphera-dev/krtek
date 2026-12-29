@@ -1,5 +1,5 @@
 import { expect, Locator, test } from '@playwright/test';
-import { Page } from 'playwright';
+import { ElectronApplication, Page } from 'playwright';
 
 import { RoutePath } from '../../../../src/shared/routes';
 import { defaultWindowSize, minWindowSize } from '../../../../src/shared/window-size';
@@ -27,6 +27,7 @@ const windowSizes = [
 
 const allStates = [...stripStates, ...otherStates];
 
+let app: ElectronApplication;
 let page: Page;
 let util: MockedTestUtils;
 let routes: RoutesObjectModel;
@@ -34,7 +35,6 @@ let helpers: MainLayoutHelpers;
 
 test.describe('Main layout', () => {
   test.beforeAll(async () => {
-    let app;
     ({ app, page, util } = await startMockedApp());
     routes = new RoutesObjectModel(page, util);
     helpers = createHelpers(app, page, util);
@@ -351,6 +351,25 @@ test.describe('Main layout', () => {
     await Promise.all([util.ipc.tunnel.connect.expect(), mullvad.click()]);
     await showState(stripStates[4]);
     await Promise.all([util.ipc.tunnel.disconnect.expect(), mullvad.click()]);
+  });
+
+  test('Should say that Mullvad was not turned on when the service does not answer', async () => {
+    await showState(stripStates[2]);
+    await app.evaluate(({ ipcMain }, event) => {
+      ipcMain.removeHandler(event);
+      ipcMain.handle(event, () => ({ type: 'error', message: 'on purpose' }));
+    }, util.ipc.tunnel.connect.eventKey);
+    await page.getByRole('switch', { name: 'Mullvad' }).click();
+    const slot = page.getByTestId('notice-slot');
+    await expect(slot.getByTestId('title')).toHaveText('Mullvad');
+    const text = slot.getByText('Mullvad was not turned on: Krtek’s service does not answer.');
+    await expect(text).toBeVisible();
+    await expectInside(text, slot, 'Mullvad problem');
+
+    // The next try begins without the old message.
+    await util.ipc.tunnel.connect.ignore();
+    await page.getByRole('switch', { name: 'Mullvad' }).click();
+    await expect(text).toHaveCount(0);
   });
 
   test('Should keep the button to unblock when WireGuard has a problem', async () => {

@@ -54,6 +54,24 @@ export default class TunnelStateHandler {
     }, 3000);
   }
 
+  /** The same for a request, whose failure takes the assumed state back at once. */
+  public async expectAfter(
+    state: 'connecting' | 'disconnecting',
+    request: () => Promise<void>,
+  ): Promise<void> {
+    this.expectNextTunnelState(state);
+    try {
+      await request();
+    } catch (error) {
+      const before = this.tunnelStateFallback;
+      this.resetFallback();
+      if (before) {
+        this.setTunnelState(before);
+      }
+      throw error;
+    }
+  }
+
   public handleNewTunnelState(newState: TunnelState) {
     // Remove fallback state since we know the real state now
     if (this.tunnelStateFallback) {
