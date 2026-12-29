@@ -63,7 +63,8 @@ void FilterController::apply() {
     };
     m_session.mullvadSettings.changeRelays(change).then(this, [this](bool worked) {
         m_isSaving = false;
-        if (worked)
+        // The user can have gone back already, and the page is only sliding away.
+        if (worked && m_session.navigation.current().id == m_pageId)
             m_session.navigation.pop();
     });
 }

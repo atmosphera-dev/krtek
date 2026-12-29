@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // "Select location" and "Filter". The cases of select-location.spec.ts, and what it leaves out.
+#include "filter-controller.h"
 #include "page-steps.h"
 
 #include <QJsonArray>
@@ -473,6 +474,24 @@ private slots:
         QTRY_COMPARE(choice(app), before);
         QTRY_VERIFY(!app.has(u"Filtered:"_s));
         QTRY_VERIFY(rows(app).contains(u"Japan"_s));
+    }
+
+    void goesBackOnlyOnceAfterAFilterIsApplied() {
+        AppForTests app;
+        open(app);
+        openFilter(app);
+        // One that lives longer than its page, as while the page slides away.
+        app::FilterController filter(app.session, app.session.navigation.current());
+        filter.setOwnership(int(relays::Ownership::Rented));
+        app.service.holdNext(u"SetRelaySettings"_s);
+        filter.apply();
+        waitForCall(app.service, u"SetRelaySettings"_s);
+        goBack(app, Route::SelectLocation);
+        app.service.release(u"SetRelaySettings"_s);
+        QTRY_COMPARE(choice(app).ownership, relays::Ownership::Rented);
+        // The next change waits for the end of this one.
+        waitFor(app.session.mullvadSettings.setMtu(0));
+        QCOMPARE(app.route(), Route::SelectLocation);
     }
 
     void showsTheFiltersThatTheServiceUsesForTheEntry() {
