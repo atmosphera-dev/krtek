@@ -115,6 +115,14 @@ private slots:
         QCOMPARE(dateText(moment, other).replace(QChar::Nbsp, u' '), expected);
     }
 
+    // The year 2571 has none in the calendar that everybody else uses.
+    void writesALeapDayInThai() {
+        Catalog thai;
+        thai.setLanguage(u"th"_s);
+        const QDateTime moment(QDate(2028, 2, 29), QTime(4, 7), QTimeZone::UTC);
+        QCOMPARE(dateText(moment, thai), u"29 \u0e01.\u0e1e. 2571 04:07"_s);
+    }
+
     void acceptsOnlyTheNumberOfTheAccount() {
         const QString number = u"1234123412341234"_s;
         QVERIFY(!numberProblem(number, number));

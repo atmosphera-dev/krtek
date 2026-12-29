@@ -41,9 +41,11 @@ QString datePattern(const Catalog &catalog) {
 QString dateText(const QDateTime &moment, const Catalog &catalog) {
     const QLocale locale = catalog.locale();
     const QDateTime local = moment.toLocalTime();
+    QString pattern = datePattern(catalog);
     // The Buddhist calendar has the same days, but counts the years from an earlier one.
-    const int years = catalog.language() == u"th" ? 543 : 0;
-    const QString text = locale.toString(local.date().addYears(years), datePattern(catalog)) +
+    if (catalog.language() == u"th")
+        pattern.replace(u"yyyy"_s, QString::number(local.date().year() + 543));
+    const QString text = locale.toString(local.date(), pattern) +
                          locale.toString(local.time(), QLocale::ShortFormat);
     // Not every font has the narrow space.
     return QString(text).replace(QChar(0x202f), QChar::Nbsp);
