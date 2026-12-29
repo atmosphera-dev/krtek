@@ -13,11 +13,12 @@ namespace {
 constexpr int patience = 20'000;
 
 app::SessionOptions optionsWith(const FakeService &service, const QString &pingProgram,
-                                QList<QUrl> &openedLinks) {
+                                const app::Account::Clock &clock, QList<QUrl> &openedLinks) {
     return {.client = optionsFor(service),
             .serviceCommand = {u"true"_s},
             .openLink = [&openedLinks](const QUrl &url) { openedLinks << url; },
             .pingProgram = pingProgram,
+            .clock = clock,
             .isDevelopment = false};
 }
 
@@ -75,9 +76,10 @@ QString readableText(const QObject &object) {
     return text;
 }
 
-SessionForTests::SessionForTests(const QString &scene, const QString &pingProgram)
+SessionForTests::SessionForTests(const QString &scene, const QString &pingProgram,
+                                 const app::Account::Clock &clock)
     : m_isStarted(start(service, scene)),
-      session(catalog, preferences, optionsWith(service, pingProgram, openedLinks)) {
+      session(catalog, preferences, optionsWith(service, pingProgram, clock, openedLinks)) {
     const auto isReady = [this] {
         using enum networks::Supported;
         const auto &networks = session.service.networks();

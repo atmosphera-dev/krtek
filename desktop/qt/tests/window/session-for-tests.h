@@ -8,7 +8,9 @@
 // Everything behind the window, connected to a fake service, for tests of the classes behind the pages.
 class SessionForTests {
 public:
-    explicit SessionForTests(const QString &scene, const QString &pingProgram = {});
+    explicit SessionForTests(
+        const QString &scene, const QString &pingProgram = {},
+        const krtek::app::Account::Clock &clock = &QDateTime::currentDateTimeUtc);
 
     // Merges something into the settings of the service, as another app does, and waits until it is here.
     void changePolicy(const QJsonObject &change);

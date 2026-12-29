@@ -24,6 +24,8 @@ Notifier::Notifier(const Catalog &catalog, const Preferences &preferences,
       m_desktop(bus), m_accountNumber(accountNumber()) {
     using desktop::NotificationRules;
     using Service = service::ServiceState;
+    m_reminderTimer.setSingleShot(true);
+    connect(&m_reminderTimer, &QTimer::timeout, this, &Notifier::lookAtTime);
     connect(&m_rules, &NotificationRules::dotChanged, this, &Notifier::dotChanged);
     connect(&m_rules, &NotificationRules::shown, this,
             [this](quint64 id, const desktop::Notification &notification) {
@@ -94,6 +96,17 @@ void Notifier::onDeviceChanged() {
 }
 
 void Notifier::lookAtTime() {
+    remindOfTime();
+    // A timer can't wait for more than 24 days.
+    constexpr std::chrono::milliseconds longest = std::chrono::days(1);
+    const auto expiry = m_account.isLoggedIn() ? m_account.expiry() : std::nullopt;
+    if (const auto wait = m_reminder.nextLook(expiry, m_account.now()))
+        m_reminderTimer.start(std::min(*wait, longest));
+    else
+        m_reminderTimer.stop();
+}
+
+void Notifier::remindOfTime() {
     const auto now = m_account.now();
     const auto &expiry = m_account.expiry();
     switch (m_reminder.look(m_account.isLoggedIn() ? expiry : std::nullopt, now,

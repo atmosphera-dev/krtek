@@ -82,7 +82,9 @@ private:
 };
 
 struct NotifierForTests {
-    explicit NotifierForTests(const QString &scene) : test(scene) {
+    explicit NotifierForTests(const QString &scene,
+                              const app::Account::Clock &clock = &QDateTime::currentDateTimeUtc)
+        : test(scene, {}, clock) {
         QObject::connect(&notifier, &Notifier::dotChanged, &notifier,
                          [this](bool hasDot) { dot = hasDot; });
     }
@@ -189,6 +191,22 @@ private slots:
         test.test.service.showScene(u"logged-out"_s);
         QTRY_VERIFY(!desktop.texts().join(u' ').contains(u"Account credit"));
         QTRY_VERIFY(!test.dot);
+    }
+
+    // Not with the next look at the account, which can be an hour later.
+    void remindsAgainWhenItIsDue() {
+        NotificationService desktop;
+        std::chrono::milliseconds ahead{0};
+        NotifierForTests test(u"close-to-expiry"_s, [&ahead] {
+            return QDateTime::currentDateTimeUtc().addDuration(ahead);
+        });
+        test.session.account.readTimeAgain();
+        QTRY_COMPARE(desktop.asked, 1);
+        // The computer has slept until shortly before that.
+        ahead = std::chrono::hours(12) - std::chrono::seconds(3);
+        QTRY_COMPARE_WITH_TIMEOUT(desktop.asked, 2, 20'000);
+        QVERIFY2(desktop.texts().last().startsWith(u"Account credit expires in"),
+                 qPrintable(desktop.texts().last()));
     }
 
     void saysOnceThatTheTimeIsOver() {

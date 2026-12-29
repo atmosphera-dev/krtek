@@ -3,6 +3,7 @@
 
 #include <QDateTime>
 
+#include <chrono>
 #include <optional>
 
 namespace krtek::desktop {
@@ -18,9 +19,13 @@ public:
         Over,
     };
 
-    // Call it whenever something about the time may have changed, and at least once an hour. That it is
+    // Call it whenever something about the time may have changed, and when `nextLook` says. That it is
     // over is only worth a word while Mullvad is off, because otherwise the error of the tunnel tells it.
     News look(const std::optional<QDateTime> &expiry, const QDateTime &now, bool isDisconnected);
+    // How long until there is something to remind of, if nothing changes before. Missing without a time,
+    // and when it is over.
+    std::optional<std::chrono::milliseconds> nextLook(const std::optional<QDateTime> &expiry,
+                                                      const QDateTime &now) const;
     // Another account, or none.
     void forget() { m_last.reset(); }
 

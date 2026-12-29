@@ -43,6 +43,22 @@ private slots:
         QCOMPARE(reminder.look({}, m_now, true), Nothing);
     }
 
+    void saysWhenItIsDue() {
+        using namespace std::chrono_literals;
+        ExpiryReminder reminder;
+        QCOMPARE(reminder.nextLook({}, m_now), std::nullopt);
+        QCOMPARE(reminder.nextLook(m_now.addSecs(-1), m_now), std::nullopt);
+        const auto expiry = m_now.addDays(4);
+        QCOMPARE(reminder.nextLook(expiry, m_now), 24h);
+        const auto first = m_now.addDays(1);
+        QCOMPARE(reminder.nextLook(expiry, first), 0ms);
+        QCOMPARE(reminder.look(expiry, first, true), SoonOver);
+        QCOMPARE(reminder.nextLook(expiry, first), 12h);
+        QCOMPARE(reminder.nextLook(expiry, first.addSecs(3600)), 11h);
+        // The computer has slept for longer.
+        QCOMPARE(reminder.nextLook(expiry, first.addSecs(13 * 3600)), 0ms);
+    }
+
 private:
     const QDateTime m_now = QDateTime::fromString(u"2026-12-28T12:00:00Z"_s, Qt::ISODate);
 };

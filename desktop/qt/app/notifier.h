@@ -41,6 +41,7 @@ private:
     QString accountNumber() const;
     void onDeviceChanged();
     void lookAtTime();
+    void remindOfTime();
     void lookAtVersions();
     void onClicked(quint64 id, const QString &activationToken);
 
@@ -52,6 +53,9 @@ private:
     Links &m_links;
     desktop::NotificationRules m_rules;
     desktop::ExpiryReminder m_reminder;
+    // Until the next reminder. It stands still while the computer sleeps, but the account tells when the
+    // clock has jumped, and that sets it again.
+    QTimer m_reminderTimer;
     DesktopNotifications m_desktop;
     QString m_accountNumber;
     // Where a click on the ones that are shown leads.
