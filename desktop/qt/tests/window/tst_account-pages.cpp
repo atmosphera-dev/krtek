@@ -276,6 +276,24 @@ private slots:
         QVERIFY(app.isEnabled(u"Remove device named quick badger"_s));
     }
 
+    void aFailureStaysUntilItIsClosed() {
+        AppForTests app;
+        waitFor(app.session.account.readDevices());
+        app::DeviceList list(app.session);
+        app.service.failNext(u"RemoveDevice"_s, u"UNAVAILABLE"_s);
+        list.askToRemove(0);
+        list.remove();
+        QTRY_VERIFY(list.hasFailed());
+        // Another one goes.
+        list.askToRemove(0);
+        list.remove();
+        QTRY_COMPARE(list.rowCount(), 0);
+        waitFor(app.session.client.getExpiry(number));
+        QVERIFY(list.hasFailed());
+        list.closeFailure();
+        QVERIFY(!list.hasFailed());
+    }
+
     void listsTheDevices() {
         AppForTests app;
         openDevices(app);

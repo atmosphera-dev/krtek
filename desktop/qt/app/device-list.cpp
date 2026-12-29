@@ -109,7 +109,7 @@ void DeviceList::remove() {
     update();
     m_session.account.removeDevice(id).then(this, [this, id](bool isGone) {
         m_removing.remove(id);
-        m_hasFailed = !isGone;
+        m_hasFailed = m_hasFailed || !isGone;
         update();
     });
 }
