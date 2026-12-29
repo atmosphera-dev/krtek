@@ -2,7 +2,7 @@
 
 mod dns;
 
-pub use crate::firewall::linux::SharedOpenings;
+pub use crate::firewall::linux::{SharedOpenings, TableStatus};
 pub(crate) use dns::SystemDns;
 pub use dns::{Forwarder, ForwarderError};
 

@@ -4,7 +4,7 @@ use ipnetwork::IpNetwork;
 use nftnl::{
     Batch, Chain, FinalizedBatch, ProtoFamily, Rule, Table,
     expr::{self, IcmpCode, Payload, RejectionType, Verdict},
-    nft_expr, table,
+    nft_expr,
 };
 use std::{
     env,
@@ -23,7 +23,7 @@ use talpid_types::net::{
 mod openings;
 #[cfg(test)]
 mod policy_test;
-pub use openings::SharedOpenings;
+pub use openings::{SharedOpenings, TableStatus};
 
 /// Priority for rules that tag split tunneling packets. Equals NF_IP_PRI_MANGLE.
 const MANGLE_CHAIN_PRIORITY: i32 = libc::NF_IP_PRI_MANGLE;
@@ -157,11 +157,18 @@ impl Firewall {
     pub fn apply_policy(&mut self, policy: FirewallPolicy) -> Result<()> {
         self.openings.apply(self, &policy)?;
         Self::apply_kernel_config(&policy);
-        self.verify_tables(&[TABLE_NAME])
+        Ok(())
     }
 
     /// Remove [`TABLE_NAME`] nftable.
     pub fn reset_policy(&mut self) -> Result<()> {
+        log::debug!("Removing table and chain from netfilter");
+        self.openings.remove_policy(&Self::removal())?;
+
+        Ok(())
+    }
+
+    fn removal() -> FinalizedBatch {
         let table = Table::new(TABLE_NAME, ProtoFamily::Inet);
         let mut batch = Batch::new();
 
@@ -171,12 +178,7 @@ impl Firewall {
         batch.add(&table, nftnl::MsgType::Add);
         batch.add(&table, nftnl::MsgType::Del);
 
-        let batch = batch.finalize();
-
-        log::debug!("Removing table and chain from netfilter");
-        self.openings.remove_policy(&batch)?;
-
-        Ok(())
+        batch.finalize()
     }
 
     fn apply_kernel_config(policy: &FirewallPolicy) {
@@ -208,66 +210,21 @@ impl Firewall {
 
     /// Send a [`nftnl::FinalizedBatch`] to the kernel and process the result.
     pub fn send_and_process(batch: &FinalizedBatch) -> Result<()> {
-        // Create a netlink socket to netfilter.
-        let socket = mnl::Socket::new(mnl::Bus::Netfilter).map_err(Error::NetlinkOpenError)?;
-        let portid = socket.portid();
-
-        // Send all the bytes in the batch.
-        socket.send_all(batch).map_err(Error::NetlinkSendError)?;
-
-        // TODO: this buffer must be aligned to nlmsghdr
-        let mut buffer = vec![0; nftnl::nft_nlmsg_maxsize() as usize];
-        let mut expected_seqs = batch.sequence_numbers();
-
-        // Process acknowledgment messages from netfilter.
-        while !expected_seqs.is_empty() {
-            for message in socket
-                .recv(&mut buffer[..])
-                .map_err(Error::NetlinkSendError)?
-            {
-                let message = message.map_err(Error::ProcessNetlinkError)?;
-                let expected_seq = expected_seqs.next().expect("Unexpected ACK");
-                // Validate sequence number and check for error messages
-                mnl::cb_run(message, expected_seq, portid).map_err(Error::ProcessNetlinkError)?;
-            }
-        }
-        Ok(())
+        krtek_netfilter::send(batch)
+            .map(|_port| ())
+            .map_err(Error::NetlinkSendError)
     }
 
-    fn verify_tables(&self, expected_tables: &[&CStr]) -> Result<()> {
-        let socket = mnl::Socket::new(mnl::Bus::Netfilter).map_err(Error::NetlinkOpenError)?;
-        let portid = socket.portid();
-        let seq = 1;
-
-        let get_tables_msg = table::get_tables_nlmsg(seq);
-        socket
-            .send(&get_tables_msg)
-            .map_err(Error::NetlinkSendError)?;
-
-        let mut table_set = std::collections::HashSet::new();
-        let mut buffer = vec![0; nftnl::nft_nlmsg_maxsize() as usize];
-
-        // Process acknowledgment messages from netfilter.
-        for message in socket
-            .recv(&mut buffer[..])
-            .map_err(Error::NetlinkRecvError)?
-        {
-            let message = message.map_err(Error::ProcessNetlinkError)?;
-            // Validate sequence number and check for error messages
-            mnl::cb_run2(message, seq, portid, table::get_tables_cb, &mut table_set)
-                .map_err(Error::ProcessNetlinkError)?;
-        }
-
-        for expected_table in expected_tables {
-            if !table_set.contains(*expected_table) {
-                log::error!(
-                    "Expected '{}' netfilter table to be set, but it is not",
-                    expected_table.to_string_lossy()
-                );
-                return Err(Error::NetfilterTableNotSetError);
-            }
-        }
-        Ok(())
+    /// The number of Mullvad's table.
+    fn verify_table() -> Result<u64> {
+        let handle = krtek_netfilter::table_handle(TABLE_NAME).map_err(Error::NetlinkRecvError)?;
+        handle.ok_or_else(|| {
+            log::error!(
+                "Expected '{}' netfilter table to be set, but it is not",
+                TABLE_NAME.to_string_lossy()
+            );
+            Error::NetfilterTableNotSetError
+        })
     }
 }
 

@@ -465,6 +465,16 @@ metadata that might be useful.
 
 ### Firewall integration
 
+On Linux every change to the firewall goes through `krtek-netfilter`. The kernel only takes a
+transaction that arrives in one datagram, and it answers each rule before the first answer can be
+read. So this crate joins the transaction into one piece and makes room for it and for all answers. A
+change that is too large for that is refused before anything is sent.
+
+If the kernel refuses a policy with the local ranges in it, the same policy is sent without them:
+their ranges are closed then, and everything else is blocked as Mullvad wants it. If it refuses that
+too, the table from before stays, or none if there was none. Whether it is still the same table is
+told by its number, since another program may have replaced it.
+
 ### Connection logic
 
 #### Quantum-resistant tunnels
