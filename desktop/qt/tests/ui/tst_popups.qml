@@ -108,6 +108,20 @@ ControlCase {
         }
     }
 
+    Component {
+        id: fieldArea
+
+        ScrollArea {
+            width: 300
+            height: 200
+
+            ColumnLayout {
+                width: parent.width
+                Repeater { model: 6; OutlinedField { required property int index; label: "Field " + index } }
+            }
+        }
+    }
+
     // A popup is not inside of its owner, but over the window.
     function overlayItems(type) {
         let root = test;
@@ -391,5 +405,22 @@ ControlCase {
         area.height = 1000;
         verify(!bar.visible);
         compare(bar.implicitWidth, 16);
+    }
+
+    // All of it, and not only the line with its text.
+    function test_aFieldWithTheFocusStaysInView() {
+        const area = make(fieldArea);
+        const inputs = parts(area, "FieldInput");
+        inputs[0].forceActiveFocus(Qt.TabFocusReason);
+        for (let i = 1; i < 6; ++i) {
+            keyClick(Qt.Key_Tab);
+            verify(inputs[i].activeFocus);
+            verifyInside(inputs[i], area);
+        }
+        verify(area.contentY > 0);
+        for (let i = 4; i >= 0; --i) {
+            keyClick(Qt.Key_Backtab);
+            verifyInside(inputs[i], area);
+        }
     }
 }

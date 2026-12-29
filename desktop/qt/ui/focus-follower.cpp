@@ -17,8 +17,9 @@ bool hasLines(const QQuickItem &item) {
     return item.inherits("QQuickTextEdit") && !item.property("readOnly").toBool();
 }
 
+// `boundingRect()` of a field is only its text.
 QRectF boxToShow(const QQuickItem &item) {
-    return hasLines(item) ? item.property("cursorRectangle").toRectF() : item.boundingRect();
+    return hasLines(item) ? item.property("cursorRectangle").toRectF() : QRectF({}, item.size());
 }
 
 } // namespace
