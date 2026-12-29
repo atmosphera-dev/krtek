@@ -17,24 +17,12 @@ PlaceholderController::PlaceholderController(Session &session, const PageEntry &
 
 QString PlaceholderController::title() const {
     switch (m_route) {
-    case Route::Settings:
-        return m_catalog.text(translatable("", "Settings"));
     case Route::SelectLocation:
         return m_catalog.text(translatable("select-location-nav", "Select location"));
     case Route::ProblemReport:
         return m_catalog.text(translatable("support-view", "Report a problem"));
     case Route::Changelog:
         return m_catalog.text(translatable("changelog-view", "What’s new"));
-    case Route::AntiCensorship:
-        return m_catalog.text(translatable("anti-censorship-view", "Anti-censorship"));
-    case Route::AutoConnect:
-        return m_catalog.text(translatable("", "Auto-connect & Lockdown mode"));
-    case Route::VpnSettings:
-        return m_catalog.text(translatable("settings-view", "Mullvad settings"));
-    case Route::DaitaSettings:
-        return u"DAITA"_s;
-    case Route::MultihopSettings:
-        return m_catalog.text(translatable("wireguard-settings-view", "Multihop"));
     case Route::SplitTunneling:
         return home::splitTunnelingName;
     case Route::SettingsImport:
