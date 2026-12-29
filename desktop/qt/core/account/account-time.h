@@ -15,6 +15,8 @@ struct AccountTime {
     // Missing until Mullvad has told it.
     std::optional<QDateTime> expiry{};
     TimeState state = TimeState::Normal;
+    // While the expiry is read again: the one before, if the time was over.
+    std::optional<QDateTime> ended{};
 
     bool operator==(const AccountTime &) const = default;
 };

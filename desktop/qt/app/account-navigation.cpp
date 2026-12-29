@@ -22,14 +22,15 @@ void AccountNavigation::onAccountChanged() {
     const auto before = std::exchange(m_before, login);
     // The next account must not get to see anything of this one.
     if (login.phase != account::LoginPhase::LoggedIn)
-        m_navigation.forget(account::isAccountRoute);
+        m_navigation.forget([](Route route) { return account::isForgottenWithAccount(route); });
     go(account::nextAccountRoute(m_navigation.current().route, login, m_account.timeState(),
                                  before));
 }
 
 // The user may have gone back to a page from before.
 void AccountNavigation::onPageChanged() {
-    go(account::accountRedirect(m_navigation.current().route, m_account.login()));
+    go(account::accountRedirect(m_navigation.current().route, m_account.login(),
+                                m_account.timeState()));
 }
 
 void AccountNavigation::go(std::optional<Route> next) {
@@ -50,7 +51,8 @@ void AccountNavigation::finishLogin() {
     const Route current = m_navigation.current().route;
     if (current != Route::Login || !m_account.isLoggedIn())
         return;
-    if (const auto next = account::accountRedirect(current, m_account.login()))
+    if (const auto next =
+            account::accountRedirect(current, m_account.login(), m_account.timeState()))
         m_navigation.reset(*next, stateTransition(current, *next));
 }
 

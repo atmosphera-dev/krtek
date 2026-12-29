@@ -32,7 +32,7 @@ struct ClientOptions {
 // What the service reports on its own.
 using DaemonEvent =
     std::variant<tunnel::State, settings::Settings, relays::RelayList, versions::VersionInfo,
-                 account::DeviceEvent, QList<account::Device>, settings::AccessMethod,
+                 account::DeviceEvent, account::DeviceList, settings::AccessMethod,
                  networks::TunnelStatus, networks::LocalStatus>;
 
 enum class NetworkFeature { ImportTunnel, DeleteTunnel, Ping, DnsCheck };

@@ -9,11 +9,10 @@ TooManyDevicesController::TooManyDevicesController(Session &session)
     update();
 }
 
-// The list is empty once the login is given up. The page keeps what it says until it is gone.
+// Once the login goes on or is given up, the page keeps what it says until it is gone.
 void TooManyDevicesController::update() {
-    const auto count = m_session.account.devices().size();
-    if (count > 0)
-        m_hasRoom = count < account::mostDevices;
+    if (m_session.account.login().phase == account::LoginPhase::TooManyDevices)
+        m_hasRoom = m_session.account.devices().size() < account::mostDevices;
     emit changed();
 }
 

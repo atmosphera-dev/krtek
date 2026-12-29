@@ -203,8 +203,8 @@ void ServiceState::takeEvent(const account::DeviceEvent &event) {
     emit deviceChanged(event);
 }
 
-void ServiceState::takeEvent(const QList<account::Device> &devices) {
-    emit devicesChanged(devices);
+void ServiceState::takeEvent(const account::DeviceList &list) {
+    emit devicesChanged(list);
 }
 
 void ServiceState::takeEvent(const settings::AccessMethod &method) {

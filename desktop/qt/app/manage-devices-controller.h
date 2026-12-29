@@ -30,8 +30,12 @@ signals:
     void changed();
 
 private:
+    void onAccountChanged();
+
     Session &m_session;
     DeviceList m_devices;
+    // Whose devices were asked for last.
+    QString m_number;
     bool m_isReading = false;
     bool m_wasRead = false;
 };

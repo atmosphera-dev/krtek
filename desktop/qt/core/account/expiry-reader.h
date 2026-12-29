@@ -31,7 +31,7 @@ public:
     void read(const QString &accountNumber);
     // What is known is wrong, or not wanted any more. An answer that is on its way doesn't count.
     void forget();
-    // Mullvad has told it in another way.
+    // Mullvad has told it in another way. An answer that is on its way is older.
     void take(const QDateTime &expiry);
 
     // How long until it is read again by itself, if that is planned.
@@ -42,6 +42,8 @@ signals:
     void changed(const std::optional<QDateTime> &expiry);
 
 private:
+    void dropAnswers();
+    void know(const QDateTime &expiry);
     bool isGood() const;
     void ask();
     void onAnswer(const Result<QDateTime, AccountDataError> &answer);

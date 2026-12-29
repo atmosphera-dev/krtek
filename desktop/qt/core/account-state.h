@@ -25,6 +25,13 @@ public:
     bool operator==(const Device &) const = default;
 };
 
+struct DeviceList {
+    QString accountNumber{};
+    QList<Device> devices{};
+
+    bool operator==(const DeviceList &) const = default;
+};
+
 enum class Login { Unknown, LoggedIn, LoggedOut, Revoked };
 Q_ENUM_NS(Login)
 

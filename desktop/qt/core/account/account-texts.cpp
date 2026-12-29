@@ -29,7 +29,7 @@ QString numberText(const QString &accountNumber) {
 QString maskedNumber(const QString &accountNumber) {
     const QString digits = ungrouped(accountNumber, {});
     const auto hidden = std::max<qsizetype>(digits.size() - visibleDigits, 0);
-    return inGroups(QString(hidden, u'•') + digits.sliced(hidden));
+    return inGroups(QString(hidden, u'\u2022') + digits.sliced(hidden));
 }
 
 bool looksLikeAccountNumber(const QString &text) {

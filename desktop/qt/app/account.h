@@ -54,7 +54,7 @@ public:
     // The user has seen the number of the new account, and there is time on it.
     void finishSetup();
 
-    // The devices of the account with `number()`.
+    // The devices of the account with `number()`. Missing until they have been read.
     const QList<account::Device> &devices() const { return m_devices; }
     QFuture<bool> readDevices();
     // False if it is still there.
@@ -74,21 +74,25 @@ signals:
     void devicesChanged();
 
 private:
+    // The answer, unless somebody else has logged in or nobody is logged in any more. Then it never comes.
+    template <typename Value> QFuture<Value> forThisLogin(const QFuture<Value> &answer);
     void onDeviceChanged();
     void onExpiry(const std::optional<QDateTime> &expiry);
     void lookAtTime();
     void setLogin(const account::LoginState &login);
+    void setNumber(const QString &number);
     void setDevices(const QList<account::Device> &devices);
+    QFuture<bool> isGone(const QString &deviceId, const QString &number);
     void startLogin(account::LoginMethod method);
     void onLoginFailed(account::LoginError error);
-    void failLogin(int attempt, account::LoginProblem problem);
+    void failLogin(account::LoginProblem problem);
 
     service::DaemonClient &m_client;
     service::ServiceState &m_service;
     const Clock m_clock;
     account::LoginState m_login;
-    // Goes up with each login, so that nothing late counts for the next one.
-    int m_attempt = 0;
+    // Goes up when a login starts, ends or changes the account. See forThisLogin().
+    int m_era = 0;
     QString m_number;
     QList<account::Device> m_devices;
     account::AccountTime m_time;
