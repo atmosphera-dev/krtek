@@ -30,9 +30,9 @@ pub(crate) const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// It can take a few seconds until the next network can answer.
 #[cfg(target_os = "linux")]
-pub(crate) const PAUSE_AFTER_CHANGE: Duration = Duration::from_secs(1);
+const PAUSE_AFTER_CHANGE: Duration = Duration::from_secs(1);
 #[cfg(target_os = "linux")]
-pub(crate) const TRIES_AFTER_CHANGE: usize = 5;
+const LONGEST_AFTER_CHANGE: Duration = Duration::from_secs(5);
 
 fn block_reason(reason: Reason) -> BlockReason {
     match reason {
@@ -123,9 +123,30 @@ pub(crate) fn unanswered(ipv6: bool, outcome: Outcome) -> DnsCheckAnswer {
 
 /// The network changed while it was asked, or there is no server to ask.
 #[cfg(target_os = "linux")]
-pub(crate) fn is_unavailable(response: &DnsCheckResponse) -> bool {
+fn is_unavailable(response: &DnsCheckResponse) -> bool {
     let mut answers = response.answers.iter();
     answers.any(|answer| answer.outcome() == Outcome::Unavailable)
+}
+
+/// If the network changed during the check, the answers say nothing about the one that comes next. So
+/// it is asked again for a while.
+#[cfg(target_os = "linux")]
+pub(crate) async fn ask_after_change<E, F: Future<Output = Result<DnsCheckResponse, E>>>(
+    mut answers: DnsCheckResponse,
+    ask: impl Fn() -> F,
+) -> Result<DnsCheckResponse, E> {
+    let ends = tokio::time::Instant::now() + LONGEST_AFTER_CHANGE;
+    while is_unavailable(&answers) {
+        let next = async {
+            tokio::time::sleep(PAUSE_AFTER_CHANGE).await;
+            ask().await
+        };
+        match tokio::time::timeout_at(ends, next).await {
+            Ok(next) => answers = next?,
+            Err(_) => break,
+        }
+    }
+    Ok(answers)
 }
 
 /// Nothing was asked.
@@ -184,6 +205,43 @@ pub(crate) fn answer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test(start_paused = true)]
+    async fn it_is_asked_again_after_a_change_but_not_for_long() {
+        let of = |outcome| DnsCheckResponse {
+            answers: vec![unanswered(false, outcome)],
+        };
+        let last_after = async |seconds: u64, answered_at: Option<usize>| {
+            let count = std::cell::Cell::new(0);
+            let start = tokio::time::Instant::now();
+            let ask = || async {
+                tokio::time::sleep(Duration::from_secs(seconds)).await;
+                count.set(count.get() + 1);
+                let is_answered = answered_at == Some(count.get());
+                Ok::<_, ()>(of(match is_answered {
+                    true => Outcome::Response,
+                    false => Outcome::Unavailable,
+                }))
+            };
+            let last = ask_after_change(of(Outcome::Unavailable), ask)
+                .await
+                .unwrap();
+            (
+                is_unavailable(&last),
+                count.get(),
+                start.elapsed().as_secs(),
+            )
+        };
+        assert_eq!(last_after(0, Some(3)).await, (false, 3, 3));
+        // However long each of them takes.
+        assert!(last_after(0, None).await.2 <= 5);
+        assert_eq!(last_after(2, None).await, (true, 1, 5));
+
+        let unasked = || async { Err("asked") };
+        let answered = ask_after_change(of(Outcome::Response), unasked).await;
+        assert!(answered == Ok(of(Outcome::Response)));
+    }
 
     #[cfg(target_os = "linux")]
     #[test]

@@ -49,6 +49,9 @@ pub async fn ping(host: String, count: u32) -> Result<()> {
         .run(count, look, send, |line| println!("{line}"))
         .await;
     println!("{}", summarize(&pings.times));
+    if pings.left_out > 0 {
+        println!("{}", describe_left_out(pings.left_out));
+    }
     done?;
     if pings.times.iter().all(Option::is_none) {
         bail!("No replies");
@@ -65,6 +68,8 @@ const LONGEST_WAIT: usize = 60;
 struct Pings {
     route: ToolRouteInfo,
     times: Vec<Option<f64>>,
+    /// Sent while the network changed. Nobody knows which way they took.
+    left_out: usize,
 }
 
 impl Pings {
@@ -72,6 +77,7 @@ impl Pings {
         Self {
             route,
             times: vec![],
+            left_out: 0,
         }
     }
 
@@ -95,12 +101,12 @@ impl Pings {
                 continue;
             }
             let echo = send().await?;
-            // Otherwise nobody knows which way it took, and it doesn't count.
             if !self.follow(look().await?, &mut say) {
                 waited = 0;
                 say(describe_echo(echo));
                 self.times.push(echo.time());
             } else {
+                self.left_out += 1;
                 waited += 1;
                 if waited > LONGEST_WAIT {
                     bail!("The network changes all the time");
@@ -160,14 +166,19 @@ fn describe_unresolved(response: &DnsCheckResponse) -> &'static str {
             .iter()
             .any(|answer| answer.outcome() == outcome)
     };
-    let is_unknown = |answer: &DnsCheckAnswer| {
-        answer.outcome() == Outcome::Response
-            && matches!(answer.response_code, Some(NO_ERROR | NO_SUCH_DOMAIN))
+    let is_code = |code| {
+        let mut answers = response.answers.iter();
+        answers.any(|answer| {
+            answer.outcome() == Outcome::Response && answer.response_code == Some(code)
+        })
     };
-    if response.answers.iter().any(is_unknown) {
+    // Without records of one kind, the other one can still have some.
+    if is_code(NO_SUCH_DOMAIN) {
         "The DNS server doesn't know this name"
     } else if is(Outcome::Timeout) {
         "The DNS server did not answer"
+    } else if is_code(NO_ERROR) && !is_code(SERVER_FAILURE) {
+        "This name has no address"
     } else {
         "Could not resolve the hostname"
     }
@@ -241,6 +252,10 @@ fn summarize(times: &[Option<f64>]) -> String {
     }
     let average = times.iter().flatten().sum::<f64>() / received as f64;
     format!("{counts}, avg {average:.1} ms")
+}
+
+fn describe_left_out(count: usize) -> String {
+    format!("{count} more sent while the network changed, not counted")
 }
 
 /// The way, what it was chosen for, and the network that carries it.
@@ -426,7 +441,9 @@ mod tests {
             ping_over(3, &[on(1), on(1), on(2), on(2), on(2), on(3)]).await;
         done.unwrap();
         assert_eq!(said, ["1.0 ms", changed, "1.0 ms", changed, "1.0 ms"]);
-        assert_eq!((pings.times.len(), sent), (3, 4));
+        assert_eq!((pings.times.len(), pings.left_out, sent), (3, 1, 4));
+        let text = "1 more sent while the network changed, not counted";
+        assert_eq!(describe_left_out(pings.left_out), text);
     }
 
     #[tokio::test(start_paused = true)]
@@ -482,7 +499,11 @@ mod tests {
                 (Outcome::Timeout, None),
                 (Outcome::Response, Some(NO_ERROR))
             ]),
-            unknown
+            "The DNS server did not answer"
+        );
+        assert_eq!(
+            of(&[(Outcome::Response, Some(NO_ERROR)); 2]),
+            "This name has no address"
         );
         assert_eq!(
             of(&[(Outcome::Timeout, None); 2]),
