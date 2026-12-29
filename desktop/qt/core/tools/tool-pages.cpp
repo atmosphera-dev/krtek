@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "tools/tool-pages.h"
+
+using namespace Qt::StringLiterals;
+
+namespace krtek::tools {
+namespace {
+
+RouteRow routeRow(const networks::Route &route, const QString &key, const Catalog &catalog) {
+    RouteRow row{.key = key,
+                 .iconName = routeIcon(route.kind),
+                 .isBlocked = route.kind == networks::RouteKind::Blocked,
+                 .title = routeTitle(route, catalog)};
+    for (const Detail &detail : routeDetails(route, catalog))
+        row.details << QVariant::fromValue(detail);
+    return row;
+}
+
+QString routeNote(bool isAvailable, bool isRunning, const Catalog &catalog) {
+    if (!isAvailable)
+        return toolUnsupportedText(catalog);
+    return catalog.text(isRunning ? translatable("tools-feature", "Finding route...")
+                                  : translatable("tools-feature", "No probe yet"));
+}
+
+} // namespace
+
+PingPage pingPage(const PingState &state, networks::Supported support, const Catalog &catalog) {
+    PingPage page{.isAvailable = support != networks::Supported::No,
+                  .text = state.text,
+                  .isRunning = state.isRunning,
+                  .isInvalid = state.isInvalid,
+                  .destination = state.destination.value_or(QString())};
+    page.routeNote = routeNote(page.isAvailable, page.isRunning, catalog);
+    if (state.message)
+        page.message = pingMessageText(*state.message, catalog);
+    page.hasResults = page.isAvailable && ((state.destination && state.route) || state.message);
+    if (state.destination && !state.isRunning) {
+        const PingSummary summary = summarizeProbes(state.probes);
+        page.counts = pingCountsText(summary, catalog);
+        page.average = pingAverageText(summary, catalog);
+    }
+    return page;
+}
+
+QList<RouteRow> pingRouteRows(const PingState &state, const Catalog &catalog) {
+    return state.route ? QList{routeRow(*state.route, u"route"_s, catalog)} : QList<RouteRow>();
+}
+
+QList<ProbeRow> probeRows(const PingState &state, const Catalog &catalog) {
+    QList<ProbeRow> rows;
+    for (const PingProbe &probe : state.probes) {
+        const auto number = rows.size() + 1;
+        const Detail result = pingProbeText(probe, catalog);
+        rows << ProbeRow{.key = QString::number(number),
+                         .number = catalog.text(translatable("tools-feature", "seq=%(number)d"),
+                                                {{u"number"_s, number}}),
+                         .text = result.text,
+                         .isError = result.isError};
+    }
+    return rows;
+}
+
+DnsCheckPage dnsCheckPage(const DnsCheckState &state, networks::Supported support,
+                          const Catalog &catalog) {
+    DnsCheckPage page{.isAvailable = support != networks::Supported::No,
+                      .text = state.text,
+                      .isRunning = state.isRunning,
+                      .isInvalid = state.isInvalid};
+    page.routeNote = routeNote(page.isAvailable, page.isRunning, catalog);
+    page.hasAnswers = page.isAvailable && state.answers;
+    if (!state.answers)
+        return page;
+    if (state.answers->isEmpty())
+        page.errorText = state.error == networks::ToolError::Unsupported
+                             ? toolUnsupportedText(catalog)
+                             : dnsUnavailableText(catalog);
+    if (const auto latency = dnsLatency(*state.answers))
+        page.latency = millisecondsText(double(*latency), catalog);
+    return page;
+}
+
+QList<RouteRow> dnsRouteRows(const DnsCheckState &state, const Catalog &catalog) {
+    QList<RouteRow> rows;
+    for (const DnsRoute &entry : dnsRoutes(state.answers.value_or(QList<networks::DnsAnswer>()))) {
+        RouteRow row = routeRow(entry.route, QString::number(rows.size()), catalog);
+        if (entry.ipv6)
+            row.family = dnsFamilyText(*entry.ipv6, catalog);
+        row.server = dnsServerText(entry, catalog);
+        row.isServerKnown = entry.server.has_value();
+        rows << row;
+    }
+    return rows;
+}
+
+QList<AnswerRow> answerRows(const DnsCheckState &state, const Catalog &catalog) {
+    QList<AnswerRow> rows;
+    for (const auto &answer : state.answers.value_or(QList<networks::DnsAnswer>())) {
+        const bool succeeded = answer.responseCode == 0u;
+        rows << AnswerRow{.key = QString::number(rows.size()),
+                          .family = dnsFamilyText(answer.ipv6, catalog),
+                          .status = dnsStatusText(answer, catalog),
+                          .succeeded = succeeded,
+                          .detail = dnsStatusDetail(answer, catalog),
+                          .addresses = answer.addresses,
+                          .isEmpty = succeeded && answer.addresses.isEmpty()};
+    }
+    return rows;
+}
+
+} // namespace krtek::tools

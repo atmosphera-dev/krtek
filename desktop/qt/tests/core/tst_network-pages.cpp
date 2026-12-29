@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What the pages of the private networks show. From test/unit/private-networks/hooks.spec.ts, "Split DNS
+// texts" of texts.spec.ts, and "Auto-switch lists" of wireguard/wireguard-screens.spec.ts.
+#include "fake-policy-access.h"
+#include "network-fixtures.h"
+#include "private-networks/rules-page.h"
+#include "private-networks/split-dns-page.h"
+#include "private-networks/tunnel-page.h"
+
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+using namespace krtek;
+using namespace krtek::networks;
+using namespace krtek::networks::fixtures;
+
+namespace {
+
+const Catalog catalog;
+const LocalRule rule = localRule();
+const Tunnel tunnel = wireGuardTunnel();
+const QString unsupported = u"This is not available in this version yet."_s;
+
+QVariantList valuesOf(const QVariantList &options) {
+    QVariantList values;
+    for (const QVariant &option : options)
+        values << option.toMap()[u"value"_s];
+    return values;
+}
+
+} // namespace
+
+class NetworkPagesTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void choosesTheStepOfTheWireGuardPage() {
+        using enum WireGuardStep;
+        const auto ready = PolicyCondition::Ready;
+        QCOMPARE(wireGuardStep({}), Nothing);
+        QCOMPARE(wireGuardStep({.condition = ready}), Choices);
+        QCOMPARE(wireGuardStep({.condition = ready, .hasTunnel = true}), Tunnel);
+        QCOMPARE(wireGuardStep({.condition = PolicyCondition::Unreadable}), Unavailable);
+        QCOMPARE(wireGuardStep({.condition = PolicyCondition::Invalid}), Unavailable);
+        // Only split DNS is wrong then.
+        QCOMPARE(wireGuardStep({.condition = PolicyCondition::SplitDnsInvalid}), Choices);
+        QCOMPARE(wireGuardStep({.condition = PolicyCondition::Invalid, .hasTunnel = true}), Tunnel);
+        QCOMPARE(wireGuardStep({.condition = ready, .import = Paste}), Paste);
+        QCOMPARE(wireGuardStep({.condition = ready, .hasPreview = true, .import = Paste}), Review);
+        // The new tunnel is not here yet, but the choices would be wrong.
+        QCOMPARE(wireGuardStep({.condition = ready, .isSaved = true}), Nothing);
+        QCOMPARE(wireGuardTitle(Review, catalog), u"Import WireGuard"_s);
+        QCOMPARE(wireGuardTitle(Paste, catalog), u"WireGuard settings"_s);
+    }
+
+    void showsTheTunnelAndWhatCanBeDoneWithIt() {
+        TunnelPageInput input{
+            .tunnel = tunnel,
+            .splitDnsOn = true,
+            .status = TunnelStatus{.phase = TunnelPhase::Paused,
+                                   .pauseReason = PauseReason::Wifi,
+                                   .pauseMatch = burrow},
+        };
+        auto page = tunnelPage(input, catalog);
+        QCOMPARE(page.status, u"Paused on Burrow"_s);
+        QVERIFY(page.isPaused && page.canSwitch && page.canChange && page.canDelete);
+        QCOMPARE(page.protocol, u"WireGuard"_s);
+        QCOMPARE(page.routedRanges, u"10.0.0.0/24"_s);
+        QCOMPARE(page.splitDns, u"On"_s);
+        QCOMPARE(page.note, QString());
+
+        input.isBusy = true;
+        page = tunnelPage(input, catalog);
+        QVERIFY(!page.canSwitch && !page.canChange && !page.canDelete);
+        input.isBusy = false;
+        input.deletion = Supported::No;
+        page = tunnelPage(input, catalog);
+        QVERIFY(page.canChange && !page.canDelete);
+        QCOMPARE(page.note, unsupported);
+        input.condition = PolicyCondition::Invalid;
+        page = tunnelPage(input, catalog);
+        QVERIFY(!page.canChange && !page.canSwitch);
+        QVERIFY(page.note.contains(u"Editing is unavailable"_s));
+
+        input = {.tunnel = with(tunnel, [](auto &tunnel) { tunnel.enabled = false; }),
+                 .status = TunnelStatus{.phase = TunnelPhase::KeysUnavailable}};
+        page = tunnelPage(input, catalog);
+        QVERIFY(!page.canSwitch && page.canChange);
+        input = {.tunnel = tunnel, .local = LocalStatus{.unprotected = Unprotected::Interrupted}};
+        page = tunnelPage(input, catalog);
+        QVERIFY(page.isUnprotected && page.scopeIsProblem && !page.isPaused);
+        QCOMPARE(page.status, u"Not protected"_s);
+    }
+
+    void reviewsAnImport() {
+        ImportState state{.preview = with(importPreview(), [](auto &preview) {
+                              preview.dnsSearch = {u"lan"_s};
+                              preview.ignored = {{u"Interface"_s, u"Table"_s, 1},
+                                                 {u"Interface"_s, u"Table"_s, 2}};
+                          })};
+        auto page = reviewPage(state, policyWith({}), catalog);
+        QCOMPARE(page.endpoint, u"vpn.example.net:51820"_s);
+        QCOMPARE(page.dns, u"10.8.0.1, lan"_s);
+        QCOMPARE(page.defaultRoutes, QStringList{u"0.0.0.0/0"_s});
+        QCOMPARE(page.ignored, u"Table"_s);
+        QVERIFY(page.canUseSplitDns && !page.replacesSplitDns);
+        page = reviewPage(state, policyWith({}, {}, {.suffixes = {u"home."_s}}), catalog);
+        QVERIFY(page.replacesSplitDns);
+        state.isSaving = true;
+        QVERIFY(!reviewPage(state, policyWith({}), catalog).canUseSplitDns);
+        QCOMPARE(reviewPage({}, policyWith({}), catalog), ReviewPage());
+    }
+
+    void describesARoutedRange() {
+        const auto describe = [](const QString &text) {
+            return describeRange(text, {u"10.8.0.0/16"_s}, u"10.8.0.0/24"_s, catalog);
+        };
+        QCOMPARE(describe(u"10.8.0.0/24"_s).hint, u"Suggested from your tunnel address"_s);
+        QCOMPARE(describe(u"10.8.1.0/24"_s), FieldNote());
+        QVERIFY(describe(u"10.9.0.0/24"_s).hint.endsWith(u"only blocked: 10.9.0.0/24"_s));
+        QVERIFY(describe(u"0.0.0.0/0"_s).problem.startsWith(u"Default routes"_s));
+        QCOMPARE(describeRange({}, {}, {}, catalog), FieldNote());
+        QCOMPARE(describeRuleRange(u" 10.0.0.0/8 "_s, catalog), FieldNote());
+        QVERIFY(!describeRuleRange(u"8.8.8.8/32"_s, catalog).problem.isEmpty());
+    }
+
+    void tellsWhatTheConditionsDo() {
+        const CurrentNetwork cable{.transport = Transport::Ethernet,
+                                   .addresses = {u"192.168.1.40/24"_s}};
+        ConditionsInput input{
+            .draft = {.conditions = {.enabled = true}},
+            .tunnel = tunnel,
+            .status = TunnelStatus{.phase = TunnelPhase::Connected, .network = cable},
+        };
+        auto page = conditionsPage(input, catalog);
+        QCOMPARE(page.live, u"WireGuard active"_s);
+        QCOMPARE(page.future, QString());
+        QCOMPARE(conditionsErrorText(input.draft, {}, catalog), u"Add a Wi-Fi name or IP range."_s);
+        QVERIFY(!page.canAddWifi && page.canAddRange);
+        QCOMPARE(page.addWifiText, u"Add current Wi-Fi"_s);
+        QCOMPARE(page.addRangeText, u"Add current subnet (192.168.1.0/24)"_s);
+
+        input.draft = addRange(input.draft, u"192.168.1.0/24"_s);
+        page = conditionsPage(input, catalog);
+        QCOMPARE(page.future, u"After saving: WireGuard will pause"_s);
+        QVERIFY(!page.canAddRange);
+        QCOMPARE(conditionsErrorText(input.draft, {}, catalog), QString());
+        // They do nothing while they are off.
+        input.draft.conditions.enabled = false;
+        QCOMPARE(conditionsPage(input, catalog).future, QString());
+
+        // Nobody knows what saving would do on this network.
+        input.draft.conditions.enabled = true;
+        input.observesNetworks = false;
+        page = conditionsPage(input, catalog);
+        QCOMPARE(page.network, unsupported);
+        QCOMPARE(page.future, QString());
+        QCOMPARE(conditionsErrorText({}, EditorProblem::Unsupported, catalog), unsupported);
+        QCOMPARE(conditionsErrorText({}, EditorProblem::InvalidRule, catalog),
+                 u"Could not save changes. Try again."_s);
+    }
+
+    // A control character is shown as the replacement character, which is a name of its own.
+    void tellsNamesApartThatLookTheSame() {
+        const WifiName control = u"410142"_s;
+        const WifiName replacement = u"41efbfbd42"_s;
+        const auto rows = wifiRows({control, replacement});
+        QCOMPARE(rows[0].text, rows[1].text);
+        QVERIFY(rows[0].key != rows[1].key);
+        const auto page = conditionsPage(
+            {.draft = {.conditions = {.wifiNames = {control}}},
+             .status = TunnelStatus{.network = CurrentNetwork{.transport = Transport::Wifi,
+                                                              .wifiName = replacement}}},
+            catalog);
+        QCOMPARE(page.addWifiText, u"Add current Wi-Fi (%1)"_s.arg(rows[0].text));
+        QVERIFY(page.canAddWifi);
+        QCOMPARE(rangeRows({u"10.0.0.0/8"_s}), QList{(TextRow{u"10.0.0.0/8"_s, u"10.0.0.0/8"_s})});
+    }
+
+    void listsTheRules() {
+        const LocalStatus status{
+            .observerAvailable = true,
+            .forwarding = Forwarding::Active,
+            .rules = {{.id = rule.id, .phase = RulePhase::Forwarding}},
+            .localGuard = LocalGuard::BestEffort,
+        };
+        const auto unnamed = with(rule, [](auto &rule) {
+            rule.id = otherRuleId;
+            rule.name.clear();
+        });
+        QCOMPARE(ruleRows(policyWith({rule, unnamed}), status, catalog),
+                 (QList<RuleRow>{
+                     {rule.id, u"Home"_s, u"192.168.1.0/24"_s, u"Wi-Fi: Burrow"_s, u"Forwarding"_s},
+                     {otherRuleId, u"Unnamed rule"_s, u"192.168.1.0/24"_s, u"Wi-Fi: Burrow"_s,
+                      u"Waiting for rule status"_s}}));
+        QCOMPARE(deleteRuleText(unnamed, catalog), u"Delete “Unnamed rule”?"_s);
+        auto page = rulesPage({.policy = policyWith({rule}), .status = status}, catalog);
+        QVERIFY(page.canChange && !page.isEmpty && !page.statusIsProblem && page.hasGuard);
+        QVERIFY(page.status.startsWith(u"Local rules are ready"_s));
+        QVERIFY(page.guard.startsWith(u"Best effort"_s));
+        page = rulesPage({.policy = policyWith({}), .problem = EditorProblem::SaveFailed}, catalog);
+        QVERIFY(page.isEmpty && page.statusIsProblem && !page.hasGuard);
+        QCOMPARE(page.status, u"Could not save the rules. Try again."_s);
+    }
+
+    void doesNotOfferToChangeSettingsThatItCanNotRead() {
+        const auto page = rulesPage({.condition = PolicyCondition::Unreadable}, catalog);
+        QVERIFY(!page.canChange && !page.isEmpty && page.statusIsProblem);
+        QVERIFY(page.status.contains(u"could not be read"_s));
+        const auto splitDns = splitDnsPage({.condition = PolicyCondition::Unreadable}, catalog);
+        QVERIFY(splitDns.warning.contains(u"could not be read"_s));
+    }
+
+    void showsARuleWhileItIsEdited() {
+        FakePolicyAccess access(policyWith({}));
+        RuleEditor editor(access, rule);
+        editor.fillConnectedWifi(ConnectedWifi(WifiUnknown::NotOnWifi));
+        const auto page = rulePage(editor, catalog);
+        QCOMPARE(page.name, u"Home"_s);
+        QVERIFY(page.isEnabled && page.canAddWifiName);
+        QCOMPARE(page.wifiText, u"Not connected to Wi-Fi"_s);
+        const auto address =
+            with(editor.draft(), [](auto &draft) { draft.ranges = {u"192.168.1.42/24"_s}; });
+        const auto text = [&address](const MaybeProblem &problem, bool canSave = true) {
+            return ruleErrorText(address, problem, canSave,
+                                 canSave ? PolicyCondition::Ready : PolicyCondition::Invalid,
+                                 catalog);
+        };
+        QCOMPARE(text({}), QString());
+        QVERIFY(text(EditorProblem::InvalidRule)
+                    .endsWith(u"Wi-Fi names. Use 192.168.1.0/24 instead."_s));
+        QCOMPARE(text(EditorProblem::SaveFailed), u"Could not save the rules. Try again."_s);
+        QVERIFY(text({}, false).contains(u"Editing is unavailable"_s));
+    }
+
+    void showsSplitDns() {
+        const SplitDns stored{.enabled = true,
+                              .suffixes = {u"home.arpa."_s},
+                              .resolver = u"192.168.1.1"_s,
+                              .localRuleId = ruleId,
+                              .path = SplitDnsPath::Local};
+        const auto policy = policyWith({rule}, {}, stored);
+        SplitDnsInput input{.policy = policy};
+        auto page = splitDnsPage(input, catalog);
+        QVERIFY(page.isOn && page.canSwitch && !page.statusIsProblem);
+        QCOMPARE(page.domains, QStringList{u"home.arpa"_s});
+        QCOMPARE(page.path, u"Local network directly"_s);
+        QCOMPARE(page.rule, u"Home - Wi-Fi: Burrow"_s);
+        QCOMPARE(page.status, u"Used on Wi-Fi: Burrow"_s);
+        input.state = SplitDnsState::Changing;
+        QCOMPARE(splitDnsPage(input, catalog).status, u"Changing"_s);
+        QVERIFY(!splitDnsPage(input, catalog).statusIsProblem);
+        input.state = SplitDnsState::Failed;
+        QVERIFY(splitDnsPage(input, catalog).statusIsProblem);
+        input.problem = EditorProblem::SaveFailed;
+        QCOMPARE(splitDnsPage(input, catalog).status, u"Could not save the rules. Try again."_s);
+
+        const auto broken = policyWith({rule}, {}, {.enabled = true, .suffixes = {u"home."_s}});
+        const auto condition = policyCondition(true, broken);
+        QCOMPARE(condition, PolicyCondition::SplitDnsInvalid);
+        page = splitDnsPage({.condition = condition, .policy = broken}, catalog);
+        QVERIFY(page.warning.endsWith(u"Edit them to fix this."_s) && !page.canSwitch);
+    }
+
+    void choosesTheStepOfTheSplitDnsPage() {
+        using enum SplitDnsStep;
+        const auto ready = PolicyCondition::Ready;
+        const SplitDns stored{.suffixes = {u"home."_s}};
+        QCOMPARE(splitDnsStep(PolicyCondition::Loading, {}), Nothing);
+        QCOMPARE(splitDnsStep(PolicyCondition::Unreadable, {}), Unavailable);
+        QCOMPARE(splitDnsStep(PolicyCondition::Invalid, policyWith({rule})), Unavailable);
+        QCOMPARE(splitDnsStep(ready, policyWith({})), NeedsConnection);
+        QCOMPARE(splitDnsStep(PolicyCondition::SplitDnsInvalid, policyWith({}, {}, stored)),
+                 NeedsConnection);
+        QCOMPARE(splitDnsStep(ready, policyWith({rule})), Editor);
+        QCOMPARE(splitDnsStep(ready, policyWith({rule}, {}, stored)), Summary);
+        QCOMPARE(splitDnsStep(PolicyCondition::SplitDnsInvalid, policyWith({rule}, {}, stored)),
+                 Summary);
+    }
+
+    void describesTheFieldsOfSplitDns() {
+        auto draft = splitDnsDraft({.enabled = true,
+                                    .suffixes = {u"home.arpa."_s},
+                                    .resolver = u"192.168.1.1"_s,
+                                    .localRuleId = ruleId});
+        const auto off = dnsTunnel(with(tunnel, [](auto &tunnel) { tunnel.enabled = false; }));
+        const auto automatic = withPath(draft, SplitDnsPath::Automatic, off, true);
+        auto fields = splitDnsFields(automatic, {.rules = {rule}, .tunnel = off}, catalog);
+        QCOMPARE(fields.path, int(SplitDnsPath::Automatic));
+        QCOMPARE(fields.pathHelp, u"Use the local network at home and WireGuard when away."_s);
+        QCOMPARE(valuesOf(fields.paths),
+                 (QVariantList{int(SplitDnsPath::Automatic), int(SplitDnsPath::Tunnel),
+                               int(SplitDnsPath::Local)}));
+        QCOMPARE(fields.notes, QStringList{u"WireGuard is off."_s});
+        QVERIFY(fields.hasRules && fields.canChooseRule && !fields.offersLocalRules);
+        QCOMPARE(fields.rule, rule.id);
+        QCOMPARE(fields.rules.first().toMap()[u"text"_s], u"Home - Wi-Fi: Burrow"_s);
+        QCOMPARE(describeDomain(draft, u"home.arpa"_s, catalog),
+                 (FieldNote{{}, u"Includes subdomains, like nas.home.arpa."_s}));
+        QCOMPARE(describeDomain(draft, u"a b"_s, catalog).problem,
+                 u"Enter a domain, like home.arpa."_s);
+
+        fields =
+            splitDnsFields(automatic, {.rules = {rule}, .tunnel = off, .isImport = true}, catalog);
+        QCOMPARE(fields.paths.size(), 2);
+
+        // What it used is gone.
+        draft.path = SplitDnsPath::Tunnel;
+        draft.tunnelId = otherRuleId;
+        fields = splitDnsFields(draft, {.rules = {rule}}, catalog);
+        QVERIFY(!fields.path.isValid() && !fields.rule.isValid() && !fields.canChooseRule);
+        QCOMPARE(fields.pathPlaceholder, u"WireGuard tunnel"_s);
+        QCOMPARE(fields.notes, QStringList{u"Choose a WireGuard tunnel."_s});
+
+        draft = withResolver(withPath(draft, SplitDnsPath::Local, {}, true), u"10.0.0.1"_s);
+        fields = splitDnsFields(draft, {.rules = {rule}}, catalog);
+        QVERIFY(fields.hasRules && !fields.canChooseRule && fields.offersLocalRules);
+        QCOMPARE(fields.notes, QStringList{u"No local rule includes this IP."_s});
+        QVERIFY(
+            !splitDnsFields(draft, {.rules = {rule}, .isImport = true}, catalog).offersLocalRules);
+    }
+};
+
+QTEST_GUILESS_MAIN(NetworkPagesTest)
+#include "tst_network-pages.moc"
