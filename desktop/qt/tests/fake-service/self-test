@@ -1,11 +1,24 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Checks what the tests of the app rely on, without a client: scenes, answers, compare and set."""
+import asyncio
+import ipaddress
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+from pathlib import Path
+
 import clock
+import relays
 import scenes
 import service
+import wireguard
 from messages import calls, message_class, new
 from service import Code, Refusal, Service
+
+# The program has no name that "import" knows.
+_loader = SourceFileLoader("fake_service", str(Path(__file__).with_name("fake-service")))
+program = module_from_spec(spec_from_loader("fake_service", _loader))
+_loader.exec_module(program)
 
 
 def check(condition, what):
@@ -73,8 +86,56 @@ def check_import():
     confirm = lambda draft: message_class("HomeImportConfirm")(draft=draft)  # noqa: E731
     check(refused(Code.FAILED_PRECONDITION, fake.ConfirmHomeImport, confirm(first)),
           "an old draft is confirmed")
+    everywhere = confirm(second)
+    everywhere.routes.prefixes.append("0.0.0.0/0")
+    check(refused(Code.INVALID_ARGUMENT, fake.ConfirmHomeImport, everywhere),
+          "a default route is saved")
     fake.ConfirmHomeImport(confirm(second))
     check(len(fake.policy.home_tunnels) == 1, "the tunnel is not saved")
+
+
+def check_endpoint():
+    for text, host in (("vpn.example.net:51820", "vpn.example.net"),
+                       ("[2001:db8::1]:51820", "2001:db8::1")):
+        given = wireguard._endpoint(text)  # pylint: disable=protected-access
+        check(given == (host, 51820), f"{text} is read as {given}")
+
+
+def check_paused_route():
+    fake = Service()
+    fake.show("tunnel-paused")
+    prefix = fake.policy.home_tunnels[0].routed_prefixes[0]
+    route = fake._route_to(  # pylint: disable=protected-access
+        ipaddress.ip_interface(prefix).network[1])
+    check(route == {"kind": "BLOCKED", "block_reason": "WIREGUARD_UNAVAILABLE"},
+          f"a paused tunnel gives {route}")
+
+
+def check_two_hops():
+    """The only relay for both hops stays the entry."""
+    relay_list = Service().GetRelayLocations(None)
+    only = relays.all_relays(relay_list)[0]
+    location = {"location": {"country": only.location.country_code, "city": only.location.city_code,
+                             "hostname": only.hostname}}
+    hops = {"entry": {"general_constraints": {"location": location}}, "exit": {"location": location}}
+    for context, matches in (("entry", 1), ("exit", 0)):
+        predicate = new("Predicate", {context: hops})
+        given = relays.partition(predicate, relay_list, [])
+        check(len(given.matches) == matches, f"{len(given.matches)} relays fit as {context}")
+
+
+async def check_freeze():
+    """A call that was on its way when the service froze is not answered before it goes on."""
+    faults = program.Faults()
+    faults.plan("GetSettings", 1, hold=True)
+    waiting = asyncio.create_task(faults.meet("GetSettings"))
+    await asyncio.sleep(0)
+    faults.running.clear()
+    faults.release("GetSettings")
+    done, _ = await asyncio.wait([waiting], timeout=0.05)
+    check(not done, "a frozen service answers")
+    faults.running.set()
+    await waiting
 
 
 def check_clock():
@@ -101,5 +162,9 @@ if __name__ == "__main__":
     check_answers()
     check_policy()
     check_import()
+    check_endpoint()
+    check_paused_route()
+    check_two_hops()
+    asyncio.run(check_freeze())
     check_clock()
     check_method_names()

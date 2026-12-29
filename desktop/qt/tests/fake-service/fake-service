@@ -44,6 +44,8 @@ class Faults:
             await asyncio.sleep(fault["seconds"])
         if "hold" in fault:
             await self.released.setdefault(call, asyncio.Event()).wait()
+        # Frozen in the meantime.
+        await self.running.wait()
         if "code" in fault:
             raise Refusal(grpc.StatusCode[fault["code"]], fault["message"], fault["details"])
         return fault.get("answer")
