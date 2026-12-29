@@ -181,7 +181,7 @@ QList<QQuickItem *> AppForTests::items(const QString &type) {
         // Types that build on it have it as a super class.
         for (const auto *meta = item->metaObject(); meta; meta = meta->superClass()) {
             const auto name = QString::fromLatin1(meta->className());
-            if (name == type || name.startsWith(type + u"_QML"))
+            if (name == type || name.startsWith(type + "_QML"_L1))
                 return false;
         }
         return true;

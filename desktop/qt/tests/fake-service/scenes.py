@@ -207,7 +207,7 @@ def overrides(service):
 def connected_with(service, *features):
     connected(service)
     service.tunnel.connected.feature_indicators.Clear()
-    update(service.tunnel.connected.feature_indicators, {"active_features": features})
+    update(service.tunnel.connected.feature_indicators, {"active_features": list(features)})
 
 
 @scene
