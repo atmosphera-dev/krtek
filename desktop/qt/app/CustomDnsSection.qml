@@ -21,8 +21,11 @@ ColumnLayout {
     }
 
     function leaveIfElsewhere() {
-        if (!addingHere && controller.addsAddress)
-            controller.leaveAddress();
+        if (addingHere || !controller.addsAddress || controller.asksForPrivateAddress)
+            return;
+        // The focus stays where the user has gone.
+        returnsFocus = false;
+        controller.leaveAddress();
     }
 
     // The field was closed from inside. What is there instead gets the focus.

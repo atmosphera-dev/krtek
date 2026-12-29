@@ -8,6 +8,7 @@ below it is what `control <socket> scenes` prints.
 import datetime
 
 import clock
+import relays
 from messages import new, update
 
 ACCOUNT = "1234123412341234"
@@ -295,6 +296,27 @@ def custom_lists(service):
         {"id": "dddddddd-0000-4000-8000-000000000001", "name": "Nordic",
          "locations": [{"country": "se", "city": "got"}, {"country": "se", "city": "mma"}]},
         {"id": "dddddddd-0000-4000-8000-000000000002", "name": "Empty"}]}})
+
+
+@scene
+def recents_and_lists(service):
+    """Places that were chosen before for both hops, and the custom lists"""
+    custom_lists(service)
+    nordic = service.settings.custom_lists.custom_lists[0].id
+    update(service.settings, {"recents": {
+        "exits": [{"location": {"location": {"country": "de", "city": "ber"}}},
+                  {"location": {"custom_list": nordic}},
+                  {"location": {"location": {"country": "no"}}}],
+        "entries": [{"location": {"location": {"country": "jp"}}}]}})
+
+
+@scene
+def many_servers(service):
+    """750 servers in 50 countries, one of them chosen, without recent places"""
+    service.relays = relays.relay_list(relays.many_places())
+    service.settings.ClearField("recents")
+    update(service.settings.relay_settings.normal, {"location": {"location": {
+        "country": "c30", "city": "t2", "hostname": "c30-t2-wg-003"}}})
 
 
 @scene

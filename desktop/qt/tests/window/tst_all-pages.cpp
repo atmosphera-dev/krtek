@@ -2,7 +2,6 @@
 // What holds for every page, whoever made it.
 #include "account/account-routes.h"
 #include "app-for-tests.h"
-#include "page-kinds.h"
 
 #include <QMetaEnum>
 #include <QRegularExpression>
@@ -12,10 +11,6 @@ using namespace krtek;
 
 namespace {
 
-bool hasPage(Route route) {
-    return app::pageKind(route).file != u"PlaceholderPage.qml";
-}
-
 QString nameOf(Route route) {
     return QString::fromLatin1(QMetaEnum::fromType<Route>().valueToKey(int(route)));
 }
@@ -23,10 +18,8 @@ QString nameOf(Route route) {
 QList<Route> allPages() {
     QList<Route> routes;
     const auto known = QMetaEnum::fromType<Route>();
-    for (int i = 0; i < known.keyCount(); ++i) {
-        if (const auto route = Route(known.value(i)); hasPage(route))
-            routes << route;
-    }
+    for (int i = 0; i < known.keyCount(); ++i)
+        routes << Route(known.value(i));
     return routes;
 }
 
@@ -154,15 +147,18 @@ private slots:
         QVERIFY(compared > 2);
     }
 
-    void givesTheFocusToTheTitle() {
+    void givesTheFocusToTheTitleOrTheSearch() {
         AppForTests app({.scene = u"both-connected"_s, .apps = oneApp()});
         for (const auto route : allPages()) {
             // These two are where the app starts, and have none.
             if (route == Route::Main || route == Route::Launch || !openPage(app, route))
                 continue;
-            const auto *title = QAccessible::queryAccessibleInterface(app.window.activeFocusItem());
-            QVERIFY2(title && title->role() == QAccessible::Heading, qPrintable(nameOf(route)));
-            QVERIFY2(!title->text(QAccessible::Name).isEmpty(), qPrintable(nameOf(route)));
+            // Whoever looks for a location can type at once, as in the old app.
+            const auto role =
+                route == Route::SelectLocation ? QAccessible::EditableText : QAccessible::Heading;
+            const auto *first = QAccessible::queryAccessibleInterface(app.window.activeFocusItem());
+            QVERIFY2(first && first->role() == role, qPrintable(nameOf(route)));
+            QVERIFY2(!first->text(QAccessible::Name).isEmpty(), qPrintable(nameOf(route)));
         }
     }
 };

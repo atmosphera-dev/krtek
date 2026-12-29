@@ -49,7 +49,6 @@ enum class Route {
     Ping,
     DnsCheck,
     PrivacyPolicy,
-    Support,
     ProblemReport,
     SelectLocation,
     Filter,

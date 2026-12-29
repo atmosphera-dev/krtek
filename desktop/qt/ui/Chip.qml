@@ -7,6 +7,8 @@ BaseButton {
     id: root
 
     property bool removable: false
+    // For screen readers.
+    property string name: text
 
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     implicitHeight: Math.max(24, implicitContentHeight + topPadding + bottomPadding)
@@ -14,6 +16,7 @@ BaseButton {
     verticalPadding: 4
     hoverEnabled: removable
     focusPolicy: removable ? Qt.StrongFocus : Qt.NoFocus
+    Accessible.name: name
     Accessible.role: removable ? Accessible.Button : Accessible.StaticText
 
     contentItem: RowLayout {

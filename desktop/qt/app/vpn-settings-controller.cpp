@@ -20,10 +20,13 @@ VpnSettingsController::VpnSettingsController(Session &session, const PageEntry &
     connect(&session.catalog, &Catalog::languageChanged, this, &VpnSettingsController::update);
     connect(&session.startUp, &StartUp::changed, this, &VpnSettingsController::changed);
     connect(&m_dns, &settings::DnsEditing::changed, this, &VpnSettingsController::updateDns);
-    connect(&m_dns, &settings::DnsEditing::changeRequested, this,
-            [this](const settings::DnsChange &change) {
+    connect(
+        &m_dns, &settings::DnsEditing::changeRequested, this,
+        [this](const settings::DnsChange &change) { m_session.mullvadSettings.changeDns(change); });
+    connect(&m_dns, &settings::DnsEditing::saveRequested, this,
+            [this](int save, const settings::DnsChange &change) {
                 m_session.mullvadSettings.changeDns(change).then(
-                    this, [this](bool worked) { m_dns.onSaved(worked); });
+                    this, [this, save](bool worked) { m_dns.onSaved(save, worked); });
             });
     update();
 }
@@ -61,8 +64,13 @@ void VpnSettingsController::chooseIpVersion(int position) {
 }
 
 void VpnSettingsController::setMtu(const QString &text) {
-    if (const auto mtu = settings::mtuOf(text))
-        m_session.mullvadSettings.setMtu(*mtu);
+    const auto mtu = settings::mtuOf(text);
+    if (!mtu)
+        return;
+    m_session.mullvadSettings.setMtu(*mtu).then(this, [this](bool worked) {
+        if (!worked)
+            emit mtuNotSaved();
+    });
 }
 
 } // namespace krtek::app

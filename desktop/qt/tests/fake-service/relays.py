@@ -21,9 +21,18 @@ PLACES = [
 ]
 
 
-def relay_list():
+def many_places():
+    """As many servers as Mullvad has: 50 countries with 3 cities of 5 servers."""
+    servers = [(number, "31173", True, "dql6") for number in range(1, 6)]
+    return [(f"c{country:02}", f"Country {country:02}",
+             [(f"t{city}", f"Town {country:02}-{city}", country, city, servers)
+              for city in range(1, 4)])
+            for country in range(1, 51)]
+
+
+def relay_list(places=None):
     countries, count = [], 0
-    for country, country_name, cities in PLACES:
+    for country, country_name, cities in places or PLACES:
         converted = []
         for city, city_name, latitude, longitude, servers in cities:
             relays = []
@@ -31,7 +40,7 @@ def relay_list():
                 count += 1
                 relay = {
                     "hostname": f"{country}-{city}-wg-{number:03}",
-                    "ipv4_addr_in": f"192.0.2.{count}",
+                    "ipv4_addr_in": f"192.0.{2 + count // 256}.{count % 256}",
                     "include_in_country": "n" not in abilities,
                     "active": "x" not in abilities,
                     "owned": owned,

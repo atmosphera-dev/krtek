@@ -18,6 +18,7 @@ ControlCase {
     Component { id: filled; FilledField { width: 300; label: "Name" } }
     Component { id: small; SmallField { label: "Port" } }
     Component { id: search; SearchField { width: 300; label: "Search"; clearText: "Clear" } }
+    Component { id: row; FieldRow { width: 300; title: "Server"; placeholder: "Enter IP" } }
     Component { id: account; AccountField { width: 300; label: "Account number"; onEdited: text => value = text } }
     Component { id: code; CodeField { width: 300; label: "Voucher"; onEdited: text => value = text } }
     Component { id: multiline; MultilineField { width: 300; label: "Configuration" } }
@@ -103,6 +104,24 @@ ControlCase {
 
     function inputOf(field) {
         return shownParts(field, "FieldInput")[0] ?? shownParts(field, "GroupedInput")[0] ?? field;
+    }
+
+    function test_whatIsTypedStandsOnTheLineOfTheField_data() {
+        return [
+            { tag: "filled", component: filled },
+            { tag: "outlined", component: outlined },
+            { tag: "small", component: small },
+            { tag: "search", component: search },
+            { tag: "row", component: row },
+            { tag: "account", component: account },
+            { tag: "code", component: code }
+        ];
+    }
+
+    // A field that sets `topPadding` itself would move the text away from its placeholder.
+    function test_whatIsTypedStandsOnTheLineOfTheField(data) {
+        const input = inputOf(make(data.component));
+        compare(input.topPadding, input.lineTop + input.look.leading);
     }
 
     function type(text) {

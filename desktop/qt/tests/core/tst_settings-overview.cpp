@@ -101,6 +101,7 @@ private slots:
         QCOMPARE(
             valueWith(u"multihop"_s, [](auto &in) { in.settings.relay = CustomRelay{u"host"_s}; }),
             u"When needed"_s);
+        QCOMPARE(valueWith(u"multihop"_s, [](auto &in) { in.settings.relay = {}; }), QString());
         QCOMPARE(valueWith(u"wireguard-settings"_s, same), u"On"_s);
         QCOMPARE(valueWith(u"wireguard-settings"_s,
                            [](auto &in) { in.settings.privateNetworks->tunnels.clear(); }),

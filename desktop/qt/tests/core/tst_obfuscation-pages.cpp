@@ -36,7 +36,9 @@ private slots:
         QCOMPARE(rows.at(2).help,
                  u"Port: 53, Use the right arrow key to focus the settings button."_s);
         QCOMPARE(rows.at(2).page, Route::Lwo);
-        QVERIFY(methodRows({.mode = ObfuscationMode::Unknown}, catalog).first().isChosen);
+        // One of a newer service is none of these.
+        for (const auto &row : methodRows({.mode = ObfuscationMode::Unknown}, catalog))
+            QVERIFY(!row.isChosen);
     }
 
     void showsTheOneThatIsChosen() {

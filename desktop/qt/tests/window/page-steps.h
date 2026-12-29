@@ -30,6 +30,19 @@ inline void goBack(AppForTests &app, krtek::Route route) {
     waitForPage(app, route);
 }
 
+// The row of the main page is named after the place that is chosen.
+inline void openLocations(AppForTests &app) {
+    for (auto *row : app.items(QStringLiteral("ActionRow"))) {
+        const auto *interface = QAccessible::queryAccessibleInterface(row);
+        if (interface->text(QAccessible::Name).startsWith(QStringLiteral("Select location."))) {
+            app.click(row);
+            waitForPage(app, krtek::Route::SelectLocation);
+            return;
+        }
+    }
+    qFatal("There is no row for the location");
+}
+
 inline QList<QRectF> placesOf(AppForTests &app, const QString &type) {
     QList<QRectF> places;
     for (const auto *item : app.items(type))

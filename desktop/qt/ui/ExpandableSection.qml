@@ -10,6 +10,8 @@ Item {
     required property bool expanded
     // Off limits, and closed. What explains it can still be pressed.
     property bool usable: true
+    // The rows are options: Tab stops at the chosen one, and the arrow keys go from there.
+    property bool holdsOptions: false
     default property alias rows: folding.rows
     property alias actions: actions.data
 
@@ -78,7 +80,16 @@ Item {
             id: folding
 
             expanded: root.expanded && root.usable
+            Accessible.role: root.holdsOptions ? Accessible.List : Accessible.NoRole
+            Accessible.name: root.holdsOptions ? root.title : ""
+            Keys.onPressed: event => event.accepted = root.holdsOptions && roving.press(event.key)
         }
+    }
+
+    RovingFocus {
+        id: roving
+
+        container: root.holdsOptions ? folding.list : null
     }
 
     // Beside the row and not in it, where they would be off limits as well.

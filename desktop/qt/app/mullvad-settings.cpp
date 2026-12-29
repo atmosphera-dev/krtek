@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mullvad-settings.h"
 
+#include "locations/custom-lists.h"
 #include "settings/access-methods.h"
 #include "settings/settings-texts.h"
 
@@ -153,6 +154,39 @@ MullvadSettings::saveAccessMethod(const settings::AccessMethod &method) {
     return addChange("a way to the API", send).then(this, [problem](bool worked) {
         return worked ? Problem() : Problem(*problem);
     });
+}
+
+QFuture<MullvadSettings::NameProblem> MullvadSettings::createList(const relays::CustomList &list) {
+    const auto problem = std::make_shared<settings::NameError>(settings::NameError::Failed);
+    return add("a list of places",
+               [this, list, problem] {
+                   return withoutKind(this, m_client.createCustomList(list), problem);
+               })
+        .then(this,
+              [problem](bool worked) { return worked ? NameProblem() : NameProblem(*problem); });
+}
+
+QFuture<MullvadSettings::NameProblem> MullvadSettings::changeList(
+    const QString &id,
+    const std::function<relays::CustomList(const relays::CustomList &)> &change) {
+    const auto problem = std::make_shared<settings::NameError>(settings::NameError::Failed);
+    const auto send = [this, id, change, problem](const settings::Settings &newest) {
+        const auto *list = locations::findList(newest.customLists, id);
+        if (!list)
+            return failed(u"it is gone"_s);
+        return withoutKind(this, m_client.updateCustomList(change(*list)), problem);
+    };
+    return addChange("a list of places", send).then(this, [problem](bool worked) {
+        return worked ? NameProblem() : NameProblem(*problem);
+    });
+}
+
+MullvadSettings::Saved MullvadSettings::deleteList(const QString &id) {
+    return add("a list of places", [this, id] { return m_client.deleteCustomList(id); });
+}
+
+MullvadSettings::Saved MullvadSettings::setEnableRecents(bool on) {
+    return add("the recent places", [this, on] { return m_client.setEnableRecents(on); });
 }
 
 MullvadSettings::Saved MullvadSettings::changeDns(const settings::DnsChange &change) {

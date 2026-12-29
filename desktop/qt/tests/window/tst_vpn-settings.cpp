@@ -131,6 +131,8 @@ private slots:
         app.type(u"192.168.1.1"_s);
         app.press(Qt::Key_Return);
         app.waitFor(u"Add anyway"_s);
+        QTRY_COMPARE(app.focusName(), u"Back"_s);
+        QVERIFY(app.window.activeFocusItem()->property("visualFocus").toBool());
         app.press(Qt::Key_Escape);
         QTRY_COMPARE(app.focusName(), u"Enter IP"_s);
         QCOMPARE(options(app).dns.addresses.size(), 1);
@@ -139,6 +141,19 @@ private slots:
         app.click(u"Add anyway"_s);
         QTRY_COMPARE(options(app).dns.addresses, (QStringList{u"9.9.9.9"_s, u"192.168.1.1"_s}));
         QTRY_COMPARE(app.focusName(), u"Add a server"_s);
+    }
+
+    void leavesTheFocusWhereTheUserGoes() {
+        AppForTests app;
+        openVpnSettings(app);
+        app.click(customDns);
+        app.waitFor(u"Enter IP"_s);
+        app.type(u"nonsense"_s);
+        app.press(Qt::Key_Return);
+        app.control(u"In-tunnel IPv6"_s)->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(!app.has(u"Enter IP"_s));
+        QTest::qWait(0);
+        QCOMPARE(app.focusName(), u"In-tunnel IPv6"_s);
     }
 
     void changesAndRemovesDnsServers() {
@@ -208,6 +223,15 @@ private slots:
         app.press(Qt::Key_Return);
         QTRY_COMPARE(options(app).mtu, 0u);
         QCOMPARE(app.service.takeCalls().count(u"SetWireguardMtu"_s), 3);
+
+        // What was refused can be sent again.
+        app.service.failNext(u"SetWireguardMtu"_s, u"INTERNAL"_s);
+        app.type(u"1300"_s);
+        app.press(Qt::Key_Return);
+        waitForCall(app.service, u"SetWireguardMtu"_s);
+        QTRY_COMPARE(app.items(u"NumberRow"_s).first()->property("sent").toString(), QString());
+        app.press(Qt::Key_Return);
+        QTRY_COMPARE(options(app).mtu, 1300u);
     }
 
     void switchesDaita() {

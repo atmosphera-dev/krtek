@@ -20,6 +20,7 @@ Session::Session(const Catalog &catalog, Preferences &preferences, SessionOption
       account(client, service, options.clock),
       accountNavigation(account, navigation, options.loginResultTime),
       connection(client, service, account), mullvadSettings(client),
+      matchingServers(client, service), locationChoice(service, mullvadSettings, connection),
       overridesImport(mullvadSettings), policySaver(client, service, navigation),
       wireGuard(service, policySaver), networkCalls(client, service, options.pingProgram),
       home(service, account, connection, wireGuard),

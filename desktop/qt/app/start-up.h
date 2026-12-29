@@ -27,12 +27,18 @@ signals:
 private:
     void onPreferencesChanged();
     void tellService();
+    void sendWanted();
 
     service::DaemonClient &m_client;
     const service::ServiceState &m_service;
     Preferences &m_preferences;
     Autostart &m_autostart;
     bool m_connects;
+    // What the service should have, until it has taken it. Kept over a lost connection.
+    std::optional<bool> m_wanted;
+    bool m_isSending = false;
+    // What the service has taken, until its settings with it arrive.
+    std::optional<bool> m_taken;
 };
 
 } // namespace krtek::app

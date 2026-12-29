@@ -47,9 +47,15 @@ std::optional<Groups> v6Groups(const QString &text) {
     const auto halves = text.split(u"::"_s);
     if (halves.size() > 2)
         return {};
-    auto parts = halves.first().split(u':', Qt::SkipEmptyParts);
+    const auto partsOf = [](const QString &half) {
+        return half.isEmpty() ? QStringList() : half.split(u':');
+    };
+    auto parts = partsOf(halves.first());
     if (halves.size() == 2) {
-        const auto end = halves.last().split(u':', Qt::SkipEmptyParts);
+        const auto end = partsOf(halves.last());
+        // "::" stands for one group at least.
+        if (parts.size() + end.size() > 7)
+            return {};
         while (parts.size() + end.size() < 8)
             parts << u"0"_s;
         parts << end;
@@ -77,6 +83,16 @@ AddressKind addressKind(const QString &text) {
         return isIn(range, v4 ? *v4 : *v6, v4 ? 8 : 16);
     });
     return isLocal ? AddressKind::Local : AddressKind::Public;
+}
+
+QString withoutLeadingZeros(const QString &text) {
+    const auto groups = v4Groups(text);
+    if (!groups)
+        return text;
+    QStringList parts;
+    for (const uint group : *groups)
+        parts << QString::number(group);
+    return parts.join(u'.');
 }
 
 } // namespace krtek::settings

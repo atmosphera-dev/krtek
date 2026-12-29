@@ -37,6 +37,50 @@ private slots:
         QTRY_COMPARE(app.session.service.settings().autoConnect, false);
         QCOMPARE(app.service.takeCalls().count(u"SetAutoConnect"_s), 2);
     }
+
+    void keepsTheLastOfQuickChoices() {
+        const InstalledApp installed;
+        SessionForTests app(u"logged-in"_s);
+        auto &startUp = app.session.startUp;
+        startUp.setConnects(true);
+        app.service.holdNext(u"SetAutoConnect"_s);
+        startUp.setLaunchesApp(true);
+        waitForCall(app.service, u"SetAutoConnect"_s);
+        // What the service has is still the old value, which is the one that is wanted now.
+        startUp.setConnects(false);
+        app.service.release(u"SetAutoConnect"_s);
+        waitForCall(app.service, u"SetAutoConnect"_s);
+        QTRY_COMPARE(app.session.service.settings().autoConnect, false);
+    }
+
+    void tellsItLaterWhenTheServiceIsAway() {
+        const InstalledApp installed;
+        SessionForTests app(u"logged-in"_s);
+        auto &startUp = app.session.startUp;
+        startUp.setConnects(true);
+        startUp.setLaunchesApp(true);
+        QTRY_COMPARE(app.session.service.settings().autoConnect, true);
+        app.service.kill();
+        QTRY_COMPARE(app.session.service.contact(), krtek::service::ServiceState::Contact::Lost);
+        startUp.setConnects(false);
+        app.service.start();
+        app.service.control(u"change_settings"_s,
+                            {{u"value"_s, QJsonObject{{u"auto_connect"_s, true}}}});
+        QTRY_COMPARE(app.session.service.contact(),
+                     krtek::service::ServiceState::Contact::Connected);
+        QTRY_COMPARE(app.session.service.settings().autoConnect, false);
+
+        // Once it is told, a change by somebody else stays.
+        app.service.control(u"change_settings"_s,
+                            {{u"value"_s, QJsonObject{{u"auto_connect"_s, true}}}});
+        QTRY_COMPARE(app.session.service.settings().autoConnect, true);
+        app.service.takeCalls();
+        app.session.client.giveUp(u"a test"_s);
+        QTRY_COMPARE(app.session.service.contact(), krtek::service::ServiceState::Contact::Lost);
+        QTRY_COMPARE(app.session.service.contact(),
+                     krtek::service::ServiceState::Contact::Connected);
+        QVERIFY(!app.service.takeCalls().contains(u"SetAutoConnect"_s));
+    }
 };
 
 QTEST_MAIN(StartUpTest)

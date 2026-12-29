@@ -66,15 +66,15 @@ navigation, and the parts that act on them (`Connection`, `WireGuard`, `Account`
 2. **A controller** in `app/`, `MainController`: gets the `Session`, calls that function when something has
    changed and emits `changed()`. It has one `Q_INVOKABLE` for each thing the user can do, which it hands on.
    A list is a `RowsOf<Row>` of `core/row-list.h`: its rows stay the same while others come and go, and a
-   delegate gets the properties of `Row`. A page with Cancel and Save is an `EditorController`, which asks
-   before changes are lost.
+   delegate gets the properties of `Row`. If it can be long, as that of the servers, it is shown in a
+   `LongList`, which only makes the rows that are seen. A page with Cancel and Save is an
+   `EditorController`, which asks before changes are lost.
 3. **The file** in `app/`, `MainPage.qml`: a `PageFrame` with `required property MainController controller`.
    It binds to `controller.state` and calls the controller. It asks nothing else, and nobody reaches into it.
 4. **A line in `pageKind()`** in `app/page-kinds.cpp`, which connects the route with both.
 
 Routes are in `core/navigation-rules.h`. A page opens with `session.navigation.push(Route::Main)`. The window
-slides it in, gives the focus to its title and brings the user back to where they had scrolled. Until a page
-exists, its route shows `PlaceholderPage.qml`.
+slides it in, gives the focus to its title and brings the user back to where they had scrolled.
 
 A page with Cancel and Save is an `EditorPage.qml`. A page that shows a step inside of itself, such as the
 review of an import, calls `setInnerStep()` of `EditorController`: Back then leaves the step, and not the page.

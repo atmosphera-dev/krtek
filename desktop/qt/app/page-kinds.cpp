@@ -13,6 +13,7 @@
 #include "delete-account-controller.h"
 #include "dns-check-controller.h"
 #include "interface-controller.h"
+#include "filter-controller.h"
 #include "launch-controller.h"
 #include "local-network-controller.h"
 #include "login-controller.h"
@@ -21,12 +22,12 @@
 #include "obfuscation-controllers.h"
 #include "ping-controller.h"
 #include "overrides-controllers.h"
-#include "placeholder-controller.h"
 #include "privacy-policy-controller.h"
 #include "problem-report-controller.h"
 #include "ranges-controller.h"
 #include "relay-choice-controller.h"
 #include "rule-controller.h"
+#include "select-location-controller.h"
 #include "settings-controller.h"
 #include "split-dns-controller.h"
 #include "split-dns-editor-controller.h"
@@ -134,6 +135,10 @@ PageKind pageKind(Route route) {
         return page<InterfaceController>(u"InterfacePage.qml"_s);
     case Route::SelectLanguage:
         return page<InterfaceController>(u"LanguagePage.qml"_s);
+    case Route::SelectLocation:
+        return pageAbout<SelectLocationController>(u"SelectLocationPage.qml"_s);
+    case Route::Filter:
+        return pageAbout<FilterController>(u"FilterPage.qml"_s);
     case Route::AppInfo:
         return page<AppInfoController>(u"AppInfoPage.qml"_s);
     case Route::Changelog:
@@ -148,10 +153,8 @@ PageKind pageKind(Route route) {
         return pageAbout<ProblemReportController>(u"ProblemReportPage.qml"_s);
     case Route::AppUpgrade:
         return page<UpdateController>(u"UpdatePage.qml"_s);
-    default:
-        // Not made yet. The last one of them takes the placeholder away.
-        return pageAbout<PlaceholderController>(u"PlaceholderPage.qml"_s);
     }
+    Q_UNREACHABLE_RETURN({});
 }
 
 } // namespace krtek::app

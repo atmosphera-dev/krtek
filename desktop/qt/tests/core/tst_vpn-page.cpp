@@ -21,29 +21,17 @@ private slots:
              {u"193.138.218.74"_s, u"1.1.1.1"_s, u"001.1.01.1"_s, u"0:1:2:3:4:5:6:7"_s,
               u"00:11:22:33:44:55:66:77"_s, u"000:111:222:333:444:555:666:777"_s,
               u"0000:1111:2222:3333:4444:5555:6666:7777"_s, u"ffff::"_s, u"::ff:2233"_s,
-              u"1:2:3:4::5:6:7:8"_s})
+              u"1:2:3:4::5:6:7"_s})
             QVERIFY2(addressKind(text) == AddressKind::Public, qPrintable(text));
-        for (const auto &text : {u""_s,
-                                 u"127.0.0.0.1"_s,
-                                 u"10.0.0.256"_s,
-                                 u"192.168.1"_s,
-                                 u"0.0.0.a1"_s,
-                                 u"0.0.0."_s,
-                                 u"0.0..0"_s,
-                                 u"0. 0.0.0"_s,
-                                 u"0.a.0.0.0"_s,
-                                 u" 1.1.1.1"_s,
-                                 u"1.1.1.1\n"_s,
-                                 u"00:11:22:33:44:55:66:77:88"_s,
-                                 u"00:11:22:33:44:55:66"_s,
-                                 u"ff::ff::ff"_s,
-                                 u"ff::ff::"_s,
-                                 u"::ff::"_s,
-                                 u"00:11:22:33:44:55:66:gg"_s,
-                                 u"13245:11:22:33:44:55:66:77"_s,
-                                 u"::1g"_s,
-                                 u"gg:11:22:33:44:55:66:77:88"_s,
-                                 u"nonsense"_s})
+        for (const auto &text :
+             {u""_s, u"127.0.0.0.1"_s, u"10.0.0.256"_s, u"192.168.1"_s, u"0.0.0.a1"_s, u"0.0.0."_s,
+              u"0.0..0"_s, u"0. 0.0.0"_s, u"0.a.0.0.0"_s, u" 1.1.1.1"_s, u"1.1.1.1\n"_s,
+              u"00:11:22:33:44:55:66:77:88"_s, u"00:11:22:33:44:55:66"_s, u"ff::ff::ff"_s,
+              u"ff::ff::"_s, u"::ff::"_s, u"00:11:22:33:44:55:66:gg"_s,
+              u"13245:11:22:33:44:55:66:77"_s, u"::1g"_s,
+              // The old app took these, but the service doesn't.
+              u"1:2:3:4::5:6:7:8"_s, u":1:2:3:4:5:6:7:8"_s, u"1:2:3:4:5:6:7:8:"_s, u":1::2"_s,
+              u"gg:11:22:33:44:55:66:77:88"_s, u"nonsense"_s})
             QVERIFY2(addressKind(text) == AddressKind::Invalid, qPrintable(text));
     }
 
@@ -58,6 +46,12 @@ private slots:
               u"172.32.0.0"_s, u"192.167.0.0"_s, u"192.167.255.255"_s, u"192.169.0.0"_s, u"::2"_s,
               u"fec0::"_s, u"fe00::"_s, u"fbff::"_s})
             QVERIFY2(addressKind(text) == AddressKind::Public, qPrintable(text));
+    }
+
+    void removesOnlyZerosInFront() {
+        QCOMPARE(withoutLeadingZeros(u"001.1.01.100"_s), u"1.1.1.100"_s);
+        for (const auto &text : {u"0.0.0.0"_s, u"00:11::"_s, u"01.1.1"_s, u""_s})
+            QCOMPARE(withoutLeadingZeros(text), text);
     }
 
     void showsTheSettings() {
@@ -81,11 +75,12 @@ private slots:
         settings.relay = CustomRelay{};
         page = vpnPage(settings, catalog);
         QVERIFY(!page.quantumResistant && page.canChooseIpVersion);
-        QCOMPARE(page.antiCensorship, u"Automatic"_s);
+        QCOMPARE(page.antiCensorship, QString());
         QCOMPARE(page.ipVersion, 0);
         QCOMPARE(page.mtu, QString());
         settings.relay = {};
         QVERIFY(!vpnPage(settings, catalog).canChooseIpVersion);
+        QCOMPARE(vpnPage(settings, catalog).ipVersion, -1);
     }
 
     void namesTheWaysAroundCensorship() {

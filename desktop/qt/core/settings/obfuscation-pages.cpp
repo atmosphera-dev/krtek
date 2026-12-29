@@ -47,12 +47,10 @@ QList<MethodRow> methodRows(const Obfuscation &obfuscation, const Catalog &catal
     using enum ObfuscationMode;
     const auto wireGuardPort = translatable("wireguard-settings-view", "Port: %(port)s");
     const auto lwoPort = translatable("lwo-settings-view", "Port: %(port)s");
-    // As in the Electron app, a method of a newer service is shown as "Automatic".
-    const auto chosen = obfuscation.mode == Unknown ? Auto : obfuscation.mode;
     const auto row = [&](ObfuscationMode mode, const QString &title) {
         return MethodRow{.key = QString::number(int(mode)),
                          .title = title,
-                         .isChosen = mode == chosen,
+                         .isChosen = mode == obfuscation.mode,
                          .mode = mode};
     };
     const auto rowWithPort = [&](ObfuscationMode mode, const QString &title, Route page,

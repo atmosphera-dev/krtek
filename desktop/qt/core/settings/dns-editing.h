@@ -54,29 +54,34 @@ public:
     void remove(qsizetype row);
     // About the open field.
     void onTyped();
-    void submit(const QString &address);
+    void submit(const QString &text);
     // The user has gone elsewhere. While they are asked something, the field stays.
     void leave();
     void confirm();
     void refuse();
 
-    void onSaved(bool worked);
+    // About the save with this number. An older one has nothing to do with the open field any more.
+    void onSaved(int save, bool worked);
 
 signals:
     void changed();
     void changeRequested(const krtek::settings::DnsChange &change);
+    // The same, for what is in the open field. onSaved() has to tell how it went.
+    void saveRequested(int save, const krtek::settings::DnsChange &change);
 
 private:
     static constexpr qsizetype noField = -1;
     static constexpr qsizetype newAddress = -2;
     void openField(qsizetype field);
     void save(const QString &address);
+    bool isSaving() const { return m_openSave != 0; }
 
     DnsOptions m_options;
     qsizetype m_field = noField;
     bool m_isInvalid = false;
     QString m_question;
-    bool m_isSaving = false;
+    int m_lastSave = 0;
+    int m_openSave = 0; // the one that the open field waits for, or 0
     // An address was added, and the settings with it have not arrived. The list stays open until then.
     bool m_isAwaited = false;
 };

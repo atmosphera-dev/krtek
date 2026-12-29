@@ -20,7 +20,9 @@ Qt::FocusReason FocusReturn::remember(QQuickItem *item) {
     m_item = item && item->window() ? item->window()->activeFocusItem() : nullptr;
     m_place = placeOf(m_item);
     m_isOpen = true;
-    m_isKeyboard = m_item && m_item->property("visualFocus").toBool();
+    // Who types in a field uses the keyboard, however they have come there.
+    m_isKeyboard = m_item && (m_item->property("visualFocus").toBool() ||
+                              m_item->flags().testFlag(QQuickItem::ItemAcceptsInputMethod));
     return m_isKeyboard ? Qt::TabFocusReason : Qt::PopupFocusReason;
 }
 

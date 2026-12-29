@@ -39,6 +39,7 @@ QtObject {
     readonly property color chevron: "#6e655b"
     // For a text that is only there while nothing else is.
     readonly property color faint: Qt.alpha(ink, 0.4)
+    readonly property color sectionLine: Qt.alpha(ink, 0.2)
     readonly property color controlOutline: "#544c40"
     readonly property color scrim: Qt.rgba(0, 0, 0, 0.67)
     // What is in a row: options under it, and what is under the mouse or pressed there.
