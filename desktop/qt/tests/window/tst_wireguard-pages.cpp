@@ -291,6 +291,17 @@ private slots:
         QTRY_COMPARE(page.step(), WireGuardStep::Review);
     }
 
+    void opensNoDialogForAnImportThatWasCancelled() {
+        SessionForTests app(u"logged-in"_s);
+        app::WireGuardController page(app.session);
+        QSignalSpy needed(&page, &app::WireGuardController::fileDialogNeeded);
+        page.chooseFile();
+        QVERIFY(!page.canImport());
+        page.cancel();
+        QTRY_VERIFY(page.canImport());
+        QCOMPARE(needed.size(), 0);
+    }
+
     void overwritesWhatWasSent() {
         SessionForTests app(u"logged-in"_s);
         auto secret = std::make_unique<networks::SecretBytes>(configuration);
