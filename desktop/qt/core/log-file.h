@@ -30,11 +30,13 @@ public:
     explicit LogFile(const QString &folder);
 
     bool isOpen() const { return m_file.isOpen(); }
-    QString problem() const { return m_file.errorString(); }
+    // Why there is no file. Empty if there is one.
+    QString problem() const { return m_problem; }
     void write(const QString &line);
 
 private:
     QFile m_file;
+    QString m_problem;
 };
 
 } // namespace krtek

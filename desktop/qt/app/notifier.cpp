@@ -48,6 +48,8 @@ Notifier::Notifier(const Catalog &catalog, const Preferences &preferences,
     connect(&service, &Service::networksChanged, this, &Notifier::onNetworksChanged);
     connect(&service, &Service::deviceChanged, this, &Notifier::onDeviceChanged);
     connect(&connection, &Connection::stateChanged, this, &Notifier::onTunnelChanged);
+    // That the time is over is said while Mullvad is off.
+    connect(&connection, &Connection::stateChanged, this, &Notifier::lookAtTime);
     connect(&account, &Account::changed, this, &Notifier::lookAtTime);
     connect(&versions, &Versions::changed, this, &Notifier::lookAtVersions);
 }

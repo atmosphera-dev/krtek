@@ -30,7 +30,7 @@ QVariantMap FormText::read() const {
 
 void FormText::clear() {
     for (auto *field : fieldsIn(m_form))
-        field->setProperty("typed", QString());
+        QMetaObject::invokeMethod(field, "forget");
 }
 
 } // namespace krtek::ui

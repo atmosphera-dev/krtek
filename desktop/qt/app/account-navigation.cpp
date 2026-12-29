@@ -13,6 +13,7 @@ AccountNavigation::AccountNavigation(const Account &account, Navigation &navigat
     m_loginResult.setSingleShot(true);
     m_loginResult.setInterval(loginResultTime);
     connect(&m_loginResult, &QTimer::timeout, this, &AccountNavigation::finishLogin);
+    connect(&account, &Account::replaced, this, &AccountNavigation::onAccountReplaced);
     connect(&account, &Account::changed, this, &AccountNavigation::onAccountChanged);
     connect(&navigation, &Navigation::shownChanged, this, &AccountNavigation::onPageChanged);
 }
@@ -25,6 +26,12 @@ void AccountNavigation::onAccountChanged() {
         m_navigation.forget([](Route route) { return account::isForgottenWithAccount(route); });
     go(account::nextAccountRoute(m_navigation.current().route, login, m_account.timeState(),
                                  before));
+}
+
+// Whatever the page was waiting for, asked or had to say was about the account before.
+void AccountNavigation::onAccountReplaced() {
+    if (account::isForgottenWithAccount(m_navigation.current().route))
+        m_navigation.renew();
 }
 
 // The user may have gone back to a page from before.

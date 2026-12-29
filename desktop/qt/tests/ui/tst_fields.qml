@@ -462,6 +462,47 @@ ControlCase {
         compare([edited.count, next.activeFocus], [24, true]);
     }
 
+    function test_whatWasDeletedIsForgottenToo() {
+        const group = make(form);
+        const all = parts(group, "MultilineField")[0];
+        const fields = [parts(group, "FilledField")[1], all];
+        const inputs = [inputOf(fields[0]), all.children.find(child => child.cursorRectangle !== undefined)];
+        fields.forEach((field, i) => {
+            field.focusInput();
+            type("ab");
+            compare(field.typed, "ab");
+            keyClick(Qt.Key_A, Qt.ControlModifier);
+            keyClick(Qt.Key_Delete);
+            compare(field.typed, "");
+            // It could still be brought back.
+            inputs[i].undo();
+            compare(field.typed, "ab");
+            inputs[i].redo();
+            compare(field.typed, "");
+            verify(inputs[i].canUndo);
+        });
+        group.text.clear();
+        for (const input of inputs) {
+            input.undo();
+            compare(input.text, "", input.Accessible.name);
+        }
+    }
+
+    function test_aPastedTextHasTheSameLines() {
+        const field = make(multiline, { keepsText: true });
+        const input = field.children.find(child => child.cursorRectangle !== undefined);
+        field.focusInput();
+        type("x");
+        helper.copy("a\nb\nc");
+        keyClick(Qt.Key_V, Qt.ControlModifier);
+        compare(field.typed, "xa\nb\nc");
+        const top = position => input.positionToRectangle(position).y;
+        compare([top(3) - top(0), top(5) - top(3)], [22, 22]);
+        // It is one step for undo.
+        keyClick(Qt.Key_Z, Qt.ControlModifier);
+        compare(field.typed, "x");
+    }
+
     function test_theStatusHasAHeightOfItsOwn() {
         const line = make(statusLine);
         compare(line.implicitHeight, 20);

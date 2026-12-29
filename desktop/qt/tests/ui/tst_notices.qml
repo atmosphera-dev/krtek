@@ -54,6 +54,10 @@ ControlCase {
         const box = make(strongText, { width: 60, text: "<b>Wordwithoutanyspaceinit</b>" });
         verify(box.contentWidth <= box.width);
         verify(box.lineCount > 1);
+        // Also one that is only bold in part.
+        const mixed = make(strongText, { width: 60, text: "<b>Wordwithoutanyspaceinit</b>more" });
+        verify(mixed.contentWidth <= mixed.width);
+        verify(mixed.lineCount > 1);
     }
 
     function test_aDotTakesThePlaceOfTheIcon() {

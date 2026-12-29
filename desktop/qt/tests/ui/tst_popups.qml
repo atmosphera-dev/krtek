@@ -216,6 +216,14 @@ ControlCase {
         keyClick(Qt.Key_End);
         const list = card.contentItem;
         tryVerify(() => Math.abs(list.contentY + list.height - list.contentHeight) < 1);
+        // Opened again, it shows the option that is chosen.
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !card.visible);
+        dropdown.value = "tunnel";
+        verify(list.contentY > 0);
+        keyClick(Qt.Key_Down);
+        tryVerify(() => card.opened);
+        compare(list.contentY, 0);
     }
 
     function test_aMenuIsUsedWithTheKeyboard() {

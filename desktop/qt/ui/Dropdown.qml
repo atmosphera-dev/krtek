@@ -60,6 +60,8 @@ BaseButton {
             if (open && !menu.opened) {
                 menu.findPlace();
                 menu.open();
+                // It may still be where it was scrolled to the last time.
+                list.showHighlighted();
             } else if (!open) {
                 menu.close();
             }

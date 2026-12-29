@@ -214,13 +214,15 @@ private slots:
     }
 
     void theServiceDecidesWhoIsLoggedIn() {
-        QCOMPARE(loginAfterDevice(loggingIn, Login::LoggedIn), loggedIn);
-        QCOMPARE(loginAfterDevice(creating, Login::LoggedIn), newAccount);
-        QCOMPARE(loginAfterDevice(tooManyDevices, Login::LoggedIn), loggedIn);
+        QCOMPARE(loginAfterDevice(loggingIn, Login::LoggedIn, true), loggedIn);
+        QCOMPARE(loginAfterDevice(creating, Login::LoggedIn, true), newAccount);
+        QCOMPARE(loginAfterDevice(tooManyDevices, Login::LoggedIn, true), loggedIn);
         // It tells it again after each connect.
-        QCOMPARE(loginAfterDevice(newAccount, Login::LoggedIn), newAccount);
+        QCOMPARE(loginAfterDevice(newAccount, Login::LoggedIn, true), newAccount);
+        // Another program has logged in with an account that is not new.
+        QCOMPARE(loginAfterDevice(newAccount, Login::LoggedIn, false), loggedIn);
         for (const auto login : {Login::LoggedOut, Login::Revoked, Login::Unknown})
-            QCOMPARE(loginAfterDevice(newAccount, login), loggedOut);
+            QCOMPARE(loginAfterDevice(newAccount, login, true), loggedOut);
     }
 
     void neverLeavesAPageThatIsNotAboutTheAccount() {

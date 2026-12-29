@@ -99,10 +99,10 @@ Classes behind a page can be tested without a window, with `SessionForTests`. `A
 with other apps, and stand-ins for the programs that Krtek starts.
 
 Pictures: a line in `tests/pictures/main.cpp`, or with more steps as in `account-pictures.cpp`. This takes all of them, in both sizes, or those that start with
-a name:
+a name. It needs a session bus of its own, because it stands in for the file portal:
 
 ```sh
-build-dev/tests/krtek-pictures <folder> --only main
+dbus-run-session --config-file=tests/session-bus.conf -- build-dev/tests/krtek-pictures <folder> --only main
 ```
 
 Next to each picture is a file with the place, font and color of every text, control and icon in it, so that

@@ -17,6 +17,7 @@ public:
 
 private:
     void onAccountChanged();
+    void onAccountReplaced();
     void onPageChanged();
     void go(std::optional<Route> next);
     void finishLogin();

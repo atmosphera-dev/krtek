@@ -97,6 +97,8 @@ private slots:
                                 .route = Route{.kind = RouteKind::Blocked,
                                                .blockReason = networks::BlockReason::WireGuardOff}};
         QCOMPARE(pingPage(blocked, Supported::Yes, catalog).counts, u"0 sent"_s);
+        QCOMPARE(pingPage(blocked, Supported::Yes, catalog).spoken,
+                 u"Blocked\nNothing sent. WireGuard is off.\n0 sent"_s);
         const auto row = pingRouteRows(blocked, catalog).first();
         QVERIFY(row.isBlocked);
         QCOMPARE(row.title, u"Blocked"_s);

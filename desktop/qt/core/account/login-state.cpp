@@ -3,10 +3,10 @@
 
 namespace krtek::account {
 
-LoginState loginAfterDevice(const LoginState &before, Login login) {
+LoginState loginAfterDevice(const LoginState &before, Login login, bool isSameAccount) {
     if (login != Login::LoggedIn)
         return {};
-    if (before.phase == LoginPhase::LoggedIn)
+    if (before.phase == LoginPhase::LoggedIn && isSameAccount)
         return before;
     const bool isCreated =
         before.phase == LoginPhase::Working && before.method == LoginMethod::NewAccount;

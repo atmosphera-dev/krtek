@@ -61,6 +61,8 @@ public:
     void reset(Route route, PageTransition transition = PageTransition::None);
     // The same, but the user can go back from it to `below`.
     void resetAbove(Route below, Route route, const QVariantMap &arguments = {});
+    // Opens the current page again, without anything that it knows or that the user has done there.
+    void renew();
     // Takes pages out of what the user can go back to. The current one always stays.
     void forget(const std::function<bool(Route)> &isForgotten);
 
