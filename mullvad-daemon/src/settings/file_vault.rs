@@ -177,10 +177,13 @@ fn private_directory(path: &Path) -> io::Result<()> {
     sync_directory(parent(path))
 }
 
-/// The paths in a directory. None if it is missing.
+/// The paths in a directory. None if it is missing. A link to one is refused.
 fn entries(directory: &Path) -> io::Result<Vec<PathBuf>> {
-    match fs::read_dir(directory) {
-        Ok(entries) => entries.map(|entry| Ok(entry?.path())).collect(),
+    match fs::symlink_metadata(directory) {
+        Ok(found) if !found.is_dir() => Err(io::ErrorKind::NotADirectory.into()),
+        Ok(_) => fs::read_dir(directory)?
+            .map(|entry| Ok(entry?.path()))
+            .collect(),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(vec![]),
         Err(error) => Err(error),
     }
@@ -310,7 +313,13 @@ mod tests {
         left.sort();
         assert_eq!(left, used.map(|key| vault.file(key)));
         assert_eq!(entries(&vault.root()).unwrap().len(), 2);
+
+        fs::rename(vault.root(), dir.0.join("moved")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, vault.root()).unwrap();
+        assert!(vault.delete_unused(&|_| false).is_err());
         assert!(elsewhere.join("file").exists());
+        fs::remove_file(vault.root()).unwrap();
+        fs::rename(dir.0.join("moved"), vault.root()).unwrap();
 
         vault.delete_unused(&|_| false).unwrap();
         assert!(entries(&vault.root()).unwrap().is_empty());
