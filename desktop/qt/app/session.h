@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "account-navigation.h"
 #include "app-info.h"
 #include "home.h"
 #include "links.h"
@@ -17,6 +18,10 @@ struct SessionOptions {
     Account::Clock clock = &QDateTime::currentDateTimeUtc;
     // Hidden for so long, the window goes back to its first page.
     std::chrono::milliseconds resetDelay = std::chrono::minutes(2);
+    // How long the result of a login stays on the screen.
+    std::chrono::milliseconds loginResultTime = std::chrono::seconds(1);
+    // So long "Verifying voucher..." can be read at least.
+    std::chrono::milliseconds leastVoucherTime = std::chrono::milliseconds(500);
     // Then the app never connects by itself.
     bool isDevelopment = versions::isDevelopment(productVersion());
 };
@@ -33,6 +38,7 @@ struct Session {
     service::ServiceState service;
     Navigation navigation;
     Account account;
+    AccountNavigation accountNavigation;
     Connection connection;
     PolicySaver policySaver;
     WireGuard wireGuard;
@@ -44,9 +50,10 @@ struct Session {
     // The user has come back to the window.
     void onWindowActive();
 
+    const SessionOptions options;
+
 private:
     void connectAtStart();
-    const SessionOptions options;
 };
 
 } // namespace krtek::app

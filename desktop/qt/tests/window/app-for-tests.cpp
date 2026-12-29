@@ -26,6 +26,8 @@ app::SessionOptions sessionOptions(const FakeService &service, const AppForTests
             .openLink = [&openedLinks](const QUrl &url) { openedLinks << url; },
             .clock = options.now.isValid() ? [now = options.now] { return now; } : options.clock,
             .resetDelay = options.resetDelay,
+            .loginResultTime = options.loginResultTime,
+            .leastVoucherTime = std::chrono::milliseconds(0),
             .isDevelopment = false};
 }
 
@@ -112,8 +114,10 @@ void AppForTests::showScene(const QString &name) {
     if (!QTest::qWaitFor(hasArrived, patience))
         qFatal("The scene %ls does not arrive", qUtf16Printable(name));
     // Mullvad's answer about the time is on its way.
-    if (session.account.isLoggedIn())
-        waitFor(session.client.getExpiry(session.service.device().accountNumber));
+    if (session.account.isLoggedIn()) {
+        session.account.readTimeAgain();
+        waitFor(session.client.getExpiry(session.account.number()));
+    }
     QTest::qWait(0);
     // Layouts are done before the next frame.
     window.grabWindow();

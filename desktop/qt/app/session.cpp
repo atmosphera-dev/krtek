@@ -13,9 +13,11 @@ bool wantsVersionInfo() {
 Session::Session(const Catalog &catalog, Preferences &preferences, SessionOptions options)
     : catalog(catalog), preferences(preferences), client(options.client),
       service(client, wantsVersionInfo()), navigation(nullptr, options.resetDelay),
-      account(client, service, options.clock), connection(client, service, account),
-      policySaver(client, service, navigation), wireGuard(service, policySaver),
-      home(service, account, connection, wireGuard), versions(service, preferences),
+      account(client, service, options.clock),
+      accountNavigation(account, navigation, options.loginResultTime),
+      connection(client, service, account), policySaver(client, service, navigation),
+      wireGuard(service, policySaver), home(service, account, connection, wireGuard),
+      versions(service, preferences),
       links(client, QDBusConnection::sessionBus(), options.openLink),
       serviceSwitch(options.serviceCommand), options(std::move(options)) {
     using Service = service::ServiceState;

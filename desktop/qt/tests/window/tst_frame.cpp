@@ -240,10 +240,13 @@ private slots:
         // An hour is over.
         app.session.account.findChild<QTimer *>()->start(0);
         QTRY_COMPARE(app.description(u"Account settings"_s), u"Happy Mole 28 days left"_s);
+        // The clock of the computer is changed.
         now = now.addDays(40);
-        emit app.session.account.changed();
-        QCOMPARE(app.description(u"Account settings"_s), u"Happy Mole Out of time"_s);
+        QTRY_COMPARE(app.description(u"Account settings"_s), u"Happy Mole Out of time"_s);
         QVERIFY(noticeText(app).startsWith(u"Out of time"));
+        now = now.addDays(-40);
+        QTRY_COMPARE(app.description(u"Account settings"_s), u"Happy Mole 28 days left"_s);
+        QCOMPARE(noticeText(app), QString());
     }
 
     void opensWhatIsInTheFrame() {

@@ -32,8 +32,8 @@ void Links::open(const QUrl &url) {
     });
 }
 
-void Links::openWithLogin(const QUrl &url) {
-    m_client.getWwwAuthToken().then(
+QFuture<void> Links::openWithLogin(const QUrl &url) {
+    return m_client.getWwwAuthToken().then(
         this, [this, url](const Result<QString, service::CallError> &result) {
             if (!result)
                 qCWarning(log).noquote() << "No login for the page:" << result.error().message;

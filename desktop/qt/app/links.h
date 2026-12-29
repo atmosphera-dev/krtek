@@ -20,8 +20,8 @@ public:
           QObject *parent = nullptr);
 
     void open(const QUrl &url);
-    // Mullvad's page then knows the account.
-    void openWithLogin(const QUrl &url);
+    // Mullvad's page then knows the account. Finished once the browser was asked to open it.
+    QFuture<void> openWithLogin(const QUrl &url);
 
     static void xdgOpen(const QUrl &url);
 

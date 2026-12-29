@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "account.h"
 
-#include "time-left.h"
-
 #include <QLoggingCategory>
 
 namespace krtek::app {
@@ -10,26 +8,33 @@ namespace {
 
 Q_LOGGING_CATEGORY(log, "krtek.account")
 
+using account::LoginMethod;
+using account::LoginPhase;
+using account::LoginProblem;
+using account::TimeState;
+using service::CallError;
+
 } // namespace
 
-Account::Account(service::DaemonClient &client, const service::ServiceState &service, Clock clock,
+Account::Account(service::DaemonClient &client, service::ServiceState &service, Clock clock,
                  QObject *parent)
-    : QObject(parent), m_client(client), m_service(service), m_clock(std::move(clock)) {
+    : QObject(parent), m_client(client), m_service(service), m_clock(std::move(clock)),
+      m_expiryReader([&client](const QString &number) { return client.getExpiry(number); },
+                     m_clock),
+      m_clockWatch(m_clock) {
+    using Service = service::ServiceState;
     m_timer.setSingleShot(true);
-    connect(&m_timer, &QTimer::timeout, this, [this] {
-        waitForNextText();
-        emit changed();
-    });
-    connect(&service, &service::ServiceState::deviceChanged, this, &Account::onDeviceChanged);
-}
-
-bool Account::isLoggedIn() const {
-    return m_service.device().login == account::Login::LoggedIn;
+    connect(&m_timer, &QTimer::timeout, this, &Account::lookAtTime);
+    connect(&m_clockWatch, &account::ClockWatch::jumped, this, &Account::lookAtTime);
+    connect(&m_expiryReader, &account::ExpiryReader::changed, this, &Account::onExpiry);
+    connect(&service, &Service::deviceChanged, this, &Account::onDeviceChanged);
+    connect(&service, &Service::devicesChanged, this, &Account::setDevices);
+    connect(&service, &Service::accountHistoryChanged, this, &Account::changed);
+    connect(&service, &Service::isPerformingPostUpgradeChanged, this, &Account::changed);
 }
 
 home::Access Account::access() const {
-    return home::mullvadAccess(m_service.device().login,
-                               m_expiry && hasExpired(*m_expiry, m_clock()));
+    return home::mullvadAccess(m_service.device().login, m_time.state == TimeState::Over);
 }
 
 QString Account::deviceName() const {
@@ -38,48 +43,208 @@ QString Account::deviceName() const {
 }
 
 void Account::onDeviceChanged() {
-    const QString number = m_service.device().accountNumber;
-    if (m_accountNumber != number) {
-        m_accountNumber = number;
-        m_expiry.reset();
-    }
-    if (!isLoggedIn())
+    const auto &device = m_service.device();
+    const auto before = m_login;
+    m_login = account::loginAfterDevice(before, device.login);
+    if (isLoggedIn()) {
+        m_isNewDevice = m_isNewDevice || before.phase == LoginPhase::Working;
+        m_number = device.accountNumber;
+        // Mullvad will say the same in a moment.
+        if (m_login.isNewAccount() && before != m_login)
+            m_time = {.expiry = now(), .state = TimeState::Over};
+        refresh();
+    } else {
+        ++m_attempt;
         m_isNewDevice = false;
-    refresh();
+        // That of a removed device can still be deleted.
+        if (device.login != account::Login::Revoked)
+            m_number.clear();
+        m_expiryReader.forget();
+    }
     emit changed();
 }
 
 void Account::refresh() {
-    if (!isLoggedIn())
+    if (isLoggedIn() && m_client.isConnected())
+        m_expiryReader.read(m_number);
+}
+
+void Account::readTimeAgain() {
+    m_expiryReader.forget();
+    refresh();
+}
+
+void Account::onExpiry(const std::optional<QDateTime> &expiry) {
+    // A new account has no time, also as long as that was not read.
+    if (!expiry && m_login.isNewAccount())
         return;
-    m_client.getExpiry(m_accountNumber)
-        .then(this, [this, number = m_accountNumber](
-                        const Result<QDateTime, account::AccountDataError> &result) {
-            if (!result) {
-                qCWarning(log) << "The time that is left could not be read";
-            } else if (number == m_accountNumber) {
-                m_expiry = result.value();
-                waitForNextText();
-                emit changed();
-            }
-        });
+    m_time = account::timeAfter(m_time, expiry, now());
+    lookAtTime();
 }
 
 // Once an hour, and when the time is over.
-void Account::waitForNextText() {
+void Account::lookAtTime() {
     using namespace std::chrono;
-    const milliseconds left(m_expiry ? m_clock().msecsTo(*m_expiry) + 1 : 0);
+    const auto time = account::timeAfter(m_time, m_time.expiry, now());
+    // That somebody has paid stays true until the time is read again.
+    if (m_time.state != TimeState::Added || time.state == TimeState::Over)
+        m_time = time;
+    const milliseconds left(m_time.expiry ? now().msecsTo(*m_time.expiry) + 1 : 0);
     constexpr milliseconds anHour = 1h;
     m_timer.start(left > 0ms ? std::min(left, anHour) : anHour);
+    emit changed();
 }
 
-QFuture<bool> Account::logOutRemovedDevice() {
-    return m_client.logout(account::LogoutSource::DeviceRevoked)
-        .then(this, [](const Result<Done, service::CallError> &result) {
+void Account::setLogin(const account::LoginState &login) {
+    if (m_login == login)
+        return;
+    m_login = login;
+    emit changed();
+}
+
+void Account::typeNumber(const QString &number) {
+    m_number = number;
+    if (m_login.phase == LoginPhase::Failed)
+        m_login = {};
+    emit changed();
+}
+
+void Account::startLogin(LoginMethod method) {
+    ++m_attempt;
+    m_login = {.phase = LoginPhase::Working, .method = method};
+    emit changed();
+}
+
+void Account::logIn(const QString &number) {
+    m_number = number;
+    startLogin(LoginMethod::ExistingAccount);
+    qCInfo(log) << "Logging in";
+    m_client.login(number).then(
+        this, [this, attempt = m_attempt](const Result<Done, account::LoginError> &result) {
+            if (!result && attempt == m_attempt)
+                onLoginFailed(result.error());
+        });
+}
+
+void Account::onLoginFailed(account::LoginError error) {
+    const int attempt = m_attempt;
+    switch (error) {
+    case account::LoginError::InvalidAccount:
+        return failLogin(attempt, LoginProblem::InvalidAccount);
+    case account::LoginError::Communication:
+        return failLogin(attempt, LoginProblem::Communication);
+    case account::LoginError::TooManyDevices:
+        // The page about it needs to know which.
+        readDevices().then(this, [this, attempt](bool isRead) {
+            if (!isRead)
+                failLogin(attempt, LoginProblem::DeviceList);
+            else if (attempt == m_attempt)
+                setLogin({.phase = LoginPhase::TooManyDevices});
+        });
+    }
+}
+
+void Account::failLogin(int attempt, LoginProblem problem) {
+    if (attempt != m_attempt || m_login.phase != LoginPhase::Working)
+        return;
+    qCWarning(log) << "The login failed";
+    setLogin({.phase = LoginPhase::Failed, .method = m_login.method, .problem = problem});
+}
+
+void Account::createAccount() {
+    startLogin(LoginMethod::NewAccount);
+    qCInfo(log) << "Creating an account";
+    m_client.createAccount().then(
+        this, [this, attempt = m_attempt](const Result<QString, CallError> &result) {
             if (!result)
-                qCWarning(log).noquote() << "Logging out failed:" << result.error().message;
+                failLogin(attempt, LoginProblem::CreatingAccount);
+        });
+}
+
+void Account::cancelLogin() {
+    ++m_attempt;
+    m_number.clear();
+    setLogin({});
+}
+
+void Account::forgetSavedNumber() {
+    m_client.clearAccountHistory().then(this, [this](const Result<Done, CallError> &result) {
+        if (result)
+            return m_service.readAccountHistory();
+        qCWarning(log) << "The saved account could not be forgotten";
+        if (m_login.phase == LoginPhase::LoggedOut)
+            setLogin({.phase = LoginPhase::Failed, .problem = LoginProblem::ForgettingAccount});
+    });
+}
+
+QFuture<bool> Account::logOut(account::LogoutSource source) {
+    return m_client.logout(source).then(this, [](const Result<Done, CallError> &result) {
+        if (!result)
+            qCWarning(log).noquote() << "Logging out failed:" << result.error().message;
+        return result.isOk();
+    });
+}
+
+void Account::finishSetup() {
+    if (!m_login.isNewAccount())
+        return;
+    m_login.method = LoginMethod::ExistingAccount;
+    m_isNewDevice = true;
+    emit changed();
+}
+
+void Account::setDevices(const QList<account::Device> &devices) {
+    m_devices = devices;
+    emit devicesChanged();
+}
+
+QFuture<bool> Account::readDevices() {
+    return m_client.listDevices(m_number).then(
+        this, [this](const Result<QList<account::Device>, CallError> &result) {
+            if (result)
+                setDevices(result.value());
+            else
+                qCWarning(log) << "The devices could not be read";
             return result.isOk();
         });
+}
+
+// After a failure the device can be gone nevertheless.
+QFuture<bool> Account::removeDevice(const QString &id) {
+    return m_client.removeDevice(m_number, id)
+        .then(this,
+              [this, id](const Result<Done, CallError> &result) {
+                  if (result)
+                      return QtFuture::makeReadyValueFuture(true);
+                  qCWarning(log) << "A device could not be removed";
+                  return readDevices().then(this, [this, id](bool isRead) {
+                      return isRead && std::ranges::find(m_devices, id, &account::Device::id) ==
+                                           m_devices.end();
+                  });
+              })
+        .unwrap();
+}
+
+QFuture<Result<Done, account::DeletionError>>
+Account::deleteAccount(const QString &confirmedNumber) {
+    return m_client.deleteAccount(confirmedNumber)
+        .then(this, [this](const Result<Done, account::DeletionError> &result) {
+            // The service forgets the number after it has logged out.
+            if (result)
+                m_service.readAccountHistory();
+            else
+                qCWarning(log) << "The account was not deleted:" << result.error();
+            return result;
+        });
+}
+
+QFuture<Result<account::Voucher, account::VoucherError>> Account::redeem(const QString &code) {
+    return m_client.submitVoucher(code);
+}
+
+void Account::takeVoucher(const account::Voucher &voucher) {
+    if (isLoggedIn())
+        m_expiryReader.take(voucher.newExpiry);
 }
 
 void Account::setNewDevice(bool isNew) {

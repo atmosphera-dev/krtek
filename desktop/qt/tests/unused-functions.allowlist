@@ -1,9 +1,4 @@
 # Functions that the program doesn't use yet, each with the reason: <file>:<function>  # <reason>
-service/daemon-client-account.cpp:clearAccountHistory        # for the account pages
-service/daemon-client-account.cpp:createAccount              # for the account pages
-service/daemon-client-account.cpp:deleteAccount              # for the account pages
-service/daemon-client-account.cpp:listDevices                # for the account pages
-service/daemon-client-account.cpp:submitVoucher              # for the account pages
 service/daemon-client-networks.cpp:cancelImport              # for the pages of the private networks
 service/daemon-client-networks.cpp:confirmImport             # for the pages of the private networks
 service/daemon-client-networks.cpp:deleteTunnel              # for the pages of the private networks
@@ -46,11 +41,8 @@ service/daemon-client-settings.cpp:deleteCustomList          # for the page with
 service/daemon-client-settings.cpp:partitionRelays           # for the page with the servers
 service/daemon-client-settings.cpp:setEnableRecents          # for the page with the servers
 service/daemon-client-settings.cpp:updateCustomList          # for the page with the servers
-service/service-state.h:accountHistory                       # for the account pages
 service/service-state.h:lossWasPlanned                       # for the notifications of the desktop
 core/catalog-language.cpp:languages  # for the page with the languages
-core/catalog.h:language  # for the page with the languages
-core/catalog.h:locale  # for dates and numbers
 core/navigation-guard.cpp:discard  # for the editors
 core/navigation-guard.cpp:keepEditing  # for the editors
 core/navigation-guard.cpp:leaveSaved  # for the editors
@@ -65,3 +57,16 @@ core/field-rows.h:canAdd  # called by QML
 core/field-rows.h:setSplit  # for the pages of private networks
 core/field-rows.h:texts  # for the pages of private networks
 core/field-rows.cpp:splitRanges  # for the pages of private networks
+core/account/account-texts.cpp:paidUntil  # The pages of the account, which come next
+core/account/account-texts.cpp:timeAddedText  # The pages of the account, which come next
+core/account/add-time-page.cpp:addTimePage  # The pages of the account, which come next
+core/account/add-time-page.cpp:isInternetBlocked  # The pages of the account, which come next
+core/account/delete-account.cpp:deletionProblem  # The pages of the account, which come next
+core/account/delete-account.cpp:deletionProblemText  # The pages of the account, which come next
+core/account/delete-account.cpp:lostTimeText  # The pages of the account, which come next
+core/account/delete-account.cpp:numberProblem  # The pages of the account, which come next
+core/account/device-rows.cpp:deviceRows  # The pages of the account, which come next
+core/account/device-rows.cpp:removeQuestion  # The pages of the account, which come next
+core/account/login-page.cpp:loginPage  # The pages of the account, which come next
+core/account/voucher-page.cpp:voucherPage  # The pages of the account, which come next
+core/navigation.cpp:resetAbove  # The pages of the account, which come next
