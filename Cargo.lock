@@ -3130,7 +3130,6 @@ dependencies = [
  "netlink-sys",
  "nftnl",
  "nix 0.31.3",
- "tokio",
 ]
 
 [[package]]
