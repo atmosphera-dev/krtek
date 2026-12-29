@@ -5,8 +5,6 @@
 
 #include <QMetaEnum>
 
-using namespace Qt::StringLiterals;
-
 namespace krtek::app {
 
 PlaceholderController::PlaceholderController(Session &session, const PageEntry &entry)
@@ -25,8 +23,6 @@ QString PlaceholderController::title() const {
         return m_catalog.text(translatable("changelog-view", "What’s new"));
     case Route::SplitTunneling:
         return home::splitTunnelingName;
-    case Route::SettingsImport:
-        return m_catalog.text(translatable("settings-import", "Server IP override"));
     default:
         return QString::fromLatin1(QMetaEnum::fromType<Route>().valueToKey(int(m_route)));
     }

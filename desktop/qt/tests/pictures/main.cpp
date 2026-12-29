@@ -196,8 +196,13 @@ int main(int argc, char **argv) {
     for (const auto &picture : accountPictures() + settingsPictures()) {
         if (!isWanted(picture.name, only))
             continue;
-        AppForTests app(
-            {.scene = picture.scene, .now = now, .loginResultTime = std::chrono::hours(1)});
+        AppForTests app({.scene = picture.scene,
+                         .now = now,
+                         .loginResultTime = std::chrono::hours(1),
+                         .apiReachableTime = std::chrono::hours(1),
+                         .preferences = picture.preferences,
+                         .version = picture.version,
+                         .changes = picture.changes});
         picture.steps(app);
         for (const auto &size : sizes) {
             app.resize(size);

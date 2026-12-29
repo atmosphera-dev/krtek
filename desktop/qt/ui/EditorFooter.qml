@@ -7,6 +7,8 @@ ColumnLayout {
     id: root
 
     property string errorText: ""
+    // Everything that can be wrong, if the page knows it. Then there is always room for the longest of them.
+    property list<string> errorTexts: []
     required property string cancelText
     required property string saveText
     property bool canSave: true
@@ -30,11 +32,22 @@ ColumnLayout {
 
     Note {
         Layout.bottomMargin: 8
-        visible: text !== ""
+        visible: text !== "" && root.errorTexts.length === 0
         text: root.errorText
         color: Theme.nosePink
         Accessible.role: Accessible.AlertMessage
         Accessible.name: text
+    }
+
+    SteadyText {
+        Layout.bottomMargin: 8
+        visible: root.errorTexts.length > 0
+        texts: root.errorTexts
+        shown: root.errorTexts.indexOf(root.errorText)
+        color: Theme.nosePink
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: spokenText
+        Accessible.ignored: spokenText === ""
     }
 
     ButtonPair {

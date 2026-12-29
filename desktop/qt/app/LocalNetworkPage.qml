@@ -22,8 +22,10 @@ PageFrame {
             text: Tr.now.text("local-network-rules-feature", "Use local file sharing, printing, media streaming and device discovery while connected to Mullvad.")
         }
 
-        StrongText {
-            text: Tr.now.styled("local-network-rules-feature", "<b>It can reduce your anonymity</b> by making your device visible to others. Avoid it on public or untrusted networks.")
+        MarkedText {
+            Layout.fillWidth: true
+            color: Theme.value
+            text: Tr.now.emphasized(Tr.now.styled("local-network-rules-feature", "<b>It can reduce your anonymity</b> by making your device visible to others. Avoid it on public or untrusted networks."))
         }
     }
 

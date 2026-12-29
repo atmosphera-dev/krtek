@@ -7,6 +7,7 @@
 #include <QQmlEngine>
 #include <QRawFont>
 #include <QTest>
+#include <QTextCharFormat>
 #include <QTextLayout>
 
 using namespace Qt::StringLiterals;
@@ -29,16 +30,31 @@ QStringList usedFonts(const QString &text, const QFont &font) {
 }
 
 // The font of a TextStyle.
-QFont displayFont(int size) {
+QFont styleFont(bool display, int weight, int size) {
     QQmlEngine engine;
     QQmlComponent component(&engine);
-    component.setData("import Krtek.Ui\nTextStyle { display: true; weight: 600; lineHeight: 30 }",
-                      {});
-    const std::unique_ptr<QObject> style(
-        component.createWithInitialProperties({{u"size"_s, size}}));
+    component.setData("import Krtek.Ui\nTextStyle { lineHeight: 30 }", {});
+    const std::unique_ptr<QObject> style(component.createWithInitialProperties(
+        {{u"display"_s, display}, {u"weight"_s, weight}, {u"size"_s, size}}));
     if (!style)
         qFatal("%ls", qUtf16Printable(component.errorString()));
     return style->property("font").value<QFont>();
+}
+
+QFont displayFont(int size) {
+    return styleFont(true, 600, size);
+}
+
+// How wide a text is when a part of another one makes it as heavy as this.
+double partWidth(const QString &text, const QFont &font, int weight) {
+    QTextCharFormat heavier;
+    heavier.setFontWeight(weight);
+    QTextLayout layout(text, font);
+    layout.setFormats({{0, int(text.size()), heavier}});
+    layout.beginLayout();
+    const QTextLine line = layout.createLine();
+    layout.endLayout();
+    return line.naturalTextWidth();
 }
 
 // Whether a letter is drawn with the form that the font has for it first.
@@ -84,12 +100,18 @@ private slots:
         QFETCH(QString, family);
         QFETCH(int, weight);
         QFETCH(QString, text);
-        QFont font(family);
-        font.setPixelSize(16);
-        font.setWeight(static_cast<QFont::Weight>(weight));
-        // As in TextStyle.qml.
-        font.setVariableAxis("wght", static_cast<float>(weight));
-        QTEST(usedFonts(text, font), "used");
+        QTEST(usedFonts(text, styleFont(family == u"Fraunces", weight, 16)), "used");
+    }
+
+    // With the letters of that weight, and not with those of the text around it drawn thicker.
+    void aPartOfATextCanBeBold() {
+        const QString text = u"Calm Heron"_s;
+        const QFont regular = styleFont(false, 400, 15);
+        const double regularWidth = partWidth(text, regular, 400);
+        QVERIFY(partWidth(text, regular, 700) > regularWidth + 1);
+        for (const int weight : {600, 700})
+            QCOMPARE(partWidth(text, regular, weight),
+                     partWidth(text, styleFont(false, weight, 15), weight));
     }
 
     // The display font has other forms of these letters for small text.

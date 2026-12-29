@@ -7,6 +7,8 @@ ColumnLayout {
     id: root
 
     property string footer: ""
+    // Between the rows. With -1 they share the line between them.
+    property int gap: 1
     default property alias rows: column.data
 
     Layout.fillWidth: true
@@ -15,7 +17,7 @@ ColumnLayout {
     ColumnLayout {
         id: column
 
-        spacing: 1
+        spacing: root.gap
     }
 
     Note {

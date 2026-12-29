@@ -56,6 +56,15 @@ ControlCase {
         compare(clicked.count, 4);
     }
 
+    function test_aCancelButtonIsNeverFilled() {
+        const button = make(actionButton, { text: "Cancel", kind: ActionButton.Cancel });
+        compare(button.background.color.a, 0);
+        button.enabled = false;
+        compare(button.background.color.a, 0);
+        button.kind = ActionButton.Main;
+        verify(button.background.color.a > 0);
+    }
+
     function test_twoButtonsAreAlikeWhenOneHasMoreLines() {
         const buttons = parts(make(pair), "ActionButton");
         buttons[1].text = "Yes";

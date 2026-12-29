@@ -67,8 +67,9 @@ RowLayout {
             color: Theme.value
         }
 
-        StrongText {
+        MarkedText {
             Layout.preferredWidth: 300
+            color: Theme.value
             text: "<b>Some words</b>, but not all, are bold in a text of several lines."
         }
 

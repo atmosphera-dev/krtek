@@ -8,16 +8,6 @@ service/daemon-client-settings.cpp:prepareRestart            # only on macOS and
 service/daemon-client-settings.cpp:removeSplitTunnelApp      # only on macOS and Windows
 service/daemon-client-settings.cpp:setSplitTunnel            # only on macOS and Windows
 service/daemon-client-settings.cpp:startUpgrade              # only on macOS and Windows
-service/daemon-client-settings.cpp:addAccessMethod           # for the pages about API access
-service/daemon-client-settings.cpp:removeAccessMethod        # for the pages about API access
-service/daemon-client-settings.cpp:testAccessMethod          # for the pages about API access
-service/daemon-client-settings.cpp:testProxy                 # for the pages about API access
-service/daemon-client-settings.cpp:updateAccessMethod        # for the pages about API access
-service/daemon-client-settings.cpp:useAccessMethod           # for the pages about API access
-service/service-state.h:currentAccessMethod                  # for the pages about API access
-service/service-state.h:shadowsocksCiphers                   # for the pages about API access
-service/daemon-client-settings.cpp:applyJsonSettings         # for the settings pages
-service/daemon-client-settings.cpp:clearRelayOverrides       # for the settings pages
 service/daemon-client-settings.cpp:clearMigrations           # nothing shows them yet, as in the old app
 service/service-state.h:migrations                           # nothing shows them yet, as in the old app
 service/daemon-client-settings.cpp:createCustomList          # for the page with the servers
@@ -26,7 +16,6 @@ service/daemon-client-settings.cpp:partitionRelays           # for the page with
 service/daemon-client-settings.cpp:setEnableRecents          # for the page with the servers
 service/daemon-client-settings.cpp:updateCustomList          # for the page with the servers
 service/service-state.h:lossWasPlanned                       # for the notifications of the desktop
-core/catalog-language.cpp:languages  # for the page with the languages
 core/navigation-guard.cpp:discard  # for the editors
 core/navigation-guard.cpp:keepEditing  # for the editors
 core/navigation.cpp:pop  # for the editors

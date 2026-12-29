@@ -7,6 +7,8 @@
 #include <QFontMetricsF>
 #include <QJsonArray>
 #include <QQuickItem>
+#include <QTextBlock>
+#include <QTextDocument>
 #include <QtMath>
 
 using namespace Qt::StringLiterals;
@@ -103,6 +105,21 @@ void addText(QJsonObject &entry, const QQuickItem &item, const QString &text, in
         entry.insert("truncated"_L1, true);
 }
 
+// The parts of a text from `Tr.now.styled` that are bold, with the weight they have.
+QJsonArray boldParts(const QString &marked) {
+    QTextDocument document;
+    document.setHtml(marked);
+    QJsonArray parts;
+    for (auto block = document.begin(); block != document.end(); block = block.next()) {
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const int weight = it.fragment().charFormat().fontWeight();
+            if (weight > QFont::Normal)
+                parts << QJsonObject{{u"text"_s, it.fragment().text()}, {u"weight"_s, weight}};
+        }
+    }
+    return parts;
+}
+
 void addControl(QJsonObject &entry, QAccessibleInterface &control, const QQuickItem &item) {
     entry.insert("kind"_L1, u"control"_s);
     entry.insert("role"_L1, roleName(control.role()));
@@ -130,6 +147,8 @@ QJsonObject describe(QQuickItem &item) {
         const bool isPlain = item.property("textFormat").toInt() == int(Qt::PlainText);
         addText(entry, item, isPlain ? plain.marked() : plain.text(),
                 std::max(1, item.property("lineCount").toInt()));
+        if (!isPlain)
+            entry.insert("bold"_L1, boldParts(plain.marked()));
         if (!entry.contains("kind"_L1))
             entry.insert("kind"_L1, u"text"_s);
     } else if (item.inherits("QQuickTextEdit") && entry.contains("role"_L1)) {

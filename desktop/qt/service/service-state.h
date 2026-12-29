@@ -76,6 +76,7 @@ signals:
     void settingsChanged(const krtek::settings::Settings &before);
     void relayListChanged();
     void currentAccessMethodChanged();
+    void shadowsocksCiphersChanged();
     void versionInfoChanged();
     void isPerformingPostUpgradeChanged();
     void networksChanged();

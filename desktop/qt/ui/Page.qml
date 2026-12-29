@@ -26,6 +26,9 @@ FocusScope {
 
     // The rows that another page can lead to, by name. Each has `reveal()`.
     property var places: ({})
+    // For a long list: what is in the middle of the page when it opens. The rows must not grow with their text,
+    // because nothing has its width by then.
+    property Item middleItem: null
     // Where the user has been taken to, once.
     property var shownPlace: null
 
@@ -34,6 +37,8 @@ FocusScope {
         shownPlace = places[name] ?? null;
         if (shownPlace && scrollArea)
             scrollArea.show(shownPlace);
+        else if (middleItem && scrollArea && scrollArea.contentY === 0)
+            scrollArea.showInMiddle(middleItem);
     }
 
     // For screen readers and the keyboard, when the page opens.

@@ -13,6 +13,7 @@ ControlCase {
 
     readonly property string longText: "a.very.long.domain.name.that.does.not.fit.into.the.field.example.org"
 
+    Component { id: textArea; TextArea { label: "Text"; onEdited: text => value = text } }
     Component { id: outlined; OutlinedField { width: 300; label: "Domain" } }
     Component { id: filled; FilledField { width: 300; label: "Name" } }
     Component { id: small; SmallField { label: "Port" } }
@@ -435,6 +436,30 @@ ControlCase {
         inputOf(key).undo();
         compare(inputOf(key).text, "");
         compare(parts(group, "FilledField")[2].value, "else");
+    }
+
+    function test_aLongTextScrollsInItsBox() {
+        const next = make(small);
+        const box = make(textArea, { y: 100, height: 120 });
+        const edited = spy(box, "edited");
+        const [area] = parts(box, "ScrollArea");
+        // Below the text.
+        mouseClick(box, 100, 110);
+        const input = Window.activeFocusItem;
+        verify(input.hasOwnProperty("cursorRectangle"));
+        for (let line = 0; line < 12; ++line) {
+            keyClick(Qt.Key_A);
+            keyClick(Qt.Key_Return);
+        }
+        compare([edited.count, box.value], [24, "a\n".repeat(12)]);
+        // The line where the user types can be seen.
+        tryVerify(() => area.contentY > 0 && input.cursorRectangle.y + input.cursorRectangle.height <= area.contentY + area.height);
+        keyClick(Qt.Key_Home, Qt.ControlModifier);
+        tryVerify(() => input.cursorRectangle.y >= area.contentY);
+        compare(box.height, 120);
+        // Tab leaves it.
+        keyClick(Qt.Key_Tab);
+        compare([edited.count, next.activeFocus], [24, true]);
     }
 
     function test_theStatusHasAHeightOfItsOwn() {

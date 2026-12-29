@@ -12,7 +12,8 @@ MenuCard {
 
     default property alias options: column.data
     property MenuOption chosen: null
-    // Instead of to the left of the middle of the button.
+    // Its right edge is that much to the left of the button's, unless it is to the right.
+    property real inset: parent ? parent.width / 2 : 0
     property bool toTheRight: false
 
     // Under the button. With the keyboard its first entry gets the focus.
@@ -30,7 +31,7 @@ MenuCard {
     gap: 4
     shadowBlur: 12
     shadowOpacity: 0.15
-    x: parent && !toTheRight ? parent.width / 2 - width : 0
+    x: parent && !toTheRight ? parent.width - inset - width : 0
     width: Math.min(implicitWidth, T.Overlay.overlay ? T.Overlay.overlay.width * 0.65 : implicitWidth)
     margins: 8
     horizontalPadding: 1

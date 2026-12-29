@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mullvad-settings.h"
 
+#include "settings/access-methods.h"
 #include "settings/settings-texts.h"
 
 #include <QLoggingCategory>
@@ -12,6 +13,31 @@ namespace krtek::app {
 namespace {
 
 Q_LOGGING_CATEGORY(log, "krtek.settings")
+
+using Changed = Result<Done, service::CallError>;
+
+QFuture<Changed> failed(const QString &why) {
+    return QtFuture::makeReadyValueFuture(Changed(service::CallError{.message = why}));
+}
+
+bool isYes(const Result<bool, service::CallError> &answer) {
+    return answer && answer.value();
+}
+
+// The kind of error goes to `problem`, for the page. The rest is for the log.
+template <typename Value>
+QFuture<Changed> withoutKind(QObject *context, QFuture<Result<Value, settings::NameError>> answer,
+                             const std::shared_ptr<settings::NameError> &problem) {
+    return answer.then(
+        context, [problem](const Result<Value, settings::NameError> &result) -> Changed {
+            if (result)
+                return Done();
+            *problem = result.error();
+            return service::CallError{.message = *problem == settings::NameError::AlreadyExists
+                                                     ? u"the name is used already"_s
+                                                     : u"the service refused"_s};
+        });
+}
 
 } // namespace
 
@@ -70,6 +96,65 @@ MullvadSettings::Saved MullvadSettings::setShowBetaReleases(bool on) {
     return add("the beta program", [this, on] { return m_client.setShowBetaReleases(on); });
 }
 
+MullvadSettings::Saved MullvadSettings::importOverrides(const QString &json) {
+    return add("the server addresses", [this, json] { return m_client.applyJsonSettings(json); });
+}
+
+MullvadSettings::Saved MullvadSettings::clearOverrides() {
+    return add("the server addresses", [this] { return m_client.clearRelayOverrides(); });
+}
+
+MullvadSettings::Saved MullvadSettings::setAccessMethodOn(const QString &id, bool on) {
+    return addChange("a way to the API", [this, id, on](const settings::Settings &newest) {
+        auto method = settings::findAccessMethod(newest.accessMethods, id);
+        if (!method)
+            return failed(u"it is gone"_s);
+        method->enabled = on;
+        return withoutKind(this, m_client.updateAccessMethod(*method),
+                           std::make_shared<settings::NameError>());
+    });
+}
+
+MullvadSettings::Saved MullvadSettings::removeAccessMethod(const QString &id) {
+    return add("a way to the API", [this, id] { return m_client.removeAccessMethod(id); });
+}
+
+// Tests are not in the queue, because they take some time and change nothing.
+QFuture<bool> MullvadSettings::testAccessMethod(const QString &id) {
+    return m_client.testAccessMethod(id).then(this, isYes);
+}
+
+QFuture<bool> MullvadSettings::testProxy(const settings::Proxy &proxy) {
+    return m_client.testProxy(proxy).then(this, isYes);
+}
+
+QFuture<bool> MullvadSettings::useAccessMethod(const QString &id) {
+    return testAccessMethod(id).then(this, [this, id](bool isReachable) {
+        if (isReachable)
+            add("the way to the API", [this, id] { return m_client.useAccessMethod(id); });
+        return isReachable;
+    });
+}
+
+QFuture<std::optional<settings::NameError>>
+MullvadSettings::saveAccessMethod(const settings::AccessMethod &method) {
+    using Problem = std::optional<settings::NameError>;
+    const auto problem = std::make_shared<settings::NameError>(settings::NameError::Failed);
+    const auto send = [this, method, problem](const settings::Settings &newest) {
+        if (method.id.isEmpty())
+            return withoutKind(this, m_client.addAccessMethod(method), problem);
+        const auto stored = settings::findAccessMethod(newest.accessMethods, method.id);
+        if (!stored)
+            return failed(u"it is gone"_s);
+        auto changed = method;
+        changed.enabled = stored->enabled;
+        return withoutKind(this, m_client.updateAccessMethod(changed), problem);
+    };
+    return addChange("a way to the API", send).then(this, [problem](bool worked) {
+        return worked ? Problem() : Problem(*problem);
+    });
+}
+
 MullvadSettings::Saved MullvadSettings::changeDns(const settings::DnsChange &change) {
     return addChange("DNS", [this, change](const settings::Settings &newest) {
         return m_client.setDnsOptions(change(newest.tunnelOptions.dns));
@@ -87,8 +172,7 @@ MullvadSettings::Saved MullvadSettings::changeRelays(
     const std::function<settings::RelayChoice(const settings::RelayChoice &)> &change) {
     return addChange("the servers", [this, change](const settings::Settings &newest) {
         if (!settings::canChooseRelays(newest.relay))
-            return QtFuture::makeReadyValueFuture(Result<Done, service::CallError>(
-                service::CallError{.message = u"they can't be read"_s}));
+            return failed(u"they can't be read"_s);
         return m_client.setRelayChoice(change(settings::relayChoiceOf(newest.relay)));
     });
 }

@@ -63,6 +63,8 @@ QtObject {
     readonly property TextStyle digits: TextStyle { size: 16; lineHeight: 22; equalDigits: true }
     readonly property TextStyle hiddenDigits: TextStyle { size: 16; lineHeight: 22; letterSpacing: 1 }
     readonly property TextStyle newNumber: TextStyle { weight: Font.Bold; size: 20; lineHeight: 26 }
+    // What came of something, in capitals.
+    readonly property TextStyle outcome: TextStyle { weight: Font.Bold; size: 16; lineHeight: 20 }
     readonly property TextStyle text: TextStyle { size: 14; lineHeight: 20 }
     readonly property TextStyle strongText: TextStyle { weight: Font.DemiBold; size: 14; lineHeight: 20 }
     readonly property TextStyle savedAccount: TextStyle { weight: Font.DemiBold; size: 14; lineHeight: 20; equalDigits: true }

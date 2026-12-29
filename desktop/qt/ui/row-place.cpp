@@ -39,8 +39,9 @@ void RowPlaces::update() {
     QList<QQuickItem *> rows;
     for (auto *child : m_container->childItems()) {
         connect(child, &QQuickItem::visibleChanged, this, &RowPlaces::update, Qt::UniqueConnection);
-        // A Repeater is an item too.
-        if (child->isVisible() && !child->inherits("QQuickRepeater"))
+        // A Repeater is an item too, and so is what is written between the rows.
+        if (child->isVisible() && !child->inherits("QQuickRepeater") &&
+            !child->inherits("QQuickText"))
             rows << child;
     }
     for (auto *row : std::as_const(rows)) {

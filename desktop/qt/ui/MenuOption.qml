@@ -7,6 +7,8 @@ BaseButton {
     id: root
 
     property string iconName: ""
+    property TextStyle look: Theme.text
+    property real dimmed: 0.2
 
     // It was chosen, and the menu has closed.
     signal triggered
@@ -21,7 +23,7 @@ BaseButton {
 
     contentItem: RowLayout {
         spacing: 10
-        opacity: root.enabled ? 1 : 0.2
+        opacity: root.enabled ? 1 : root.dimmed
 
         Icon {
             visible: root.iconName !== ""
@@ -32,6 +34,7 @@ BaseButton {
 
         UiText {
             Layout.fillWidth: true
+            look: root.look
             text: root.text
             wrapMode: Text.Wrap
             Accessible.ignored: true

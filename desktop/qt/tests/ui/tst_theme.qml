@@ -125,5 +125,21 @@ ControlCase {
     function test_theLettersStandWhereABrowserPutsThem(data) {
         const text = createTemporaryObject(lines, test, { look: Theme[data.tag], text: "Hx" });
         fuzzyCompare(text.baselineOffset, data.baseline, 0.02);
+        // Those of other fonts too, and the text has the same height.
+        for (const other of ["Русский", "ภาษาไทย", "မြန်မာ", "Hx Русский"]) {
+            text.text = other;
+            tryVerify(() => Math.abs(text.baselineOffset - data.baseline) < 0.02, 5000, other);
+            if (!text.look.display) // where some letters are higher than their line
+                compare(text.implicitHeight, text.look.lineHeight);
+        }
+        text.text = "Hx";
+        tryVerify(() => Math.abs(text.baselineOffset - data.baseline) < 0.02);
+        // In the middle of something higher they are lower by half of the rest.
+        text.verticalAlignment = Text.AlignVCenter;
+        text.height = text.implicitHeight + 20;
+        for (const other of ["Hx", "Русский"]) {
+            text.text = other;
+            tryVerify(() => Math.abs(text.baselineOffset - data.baseline - (text.height - text.implicitHeight) / 2) < 0.02, 5000, other);
+        }
     }
 }

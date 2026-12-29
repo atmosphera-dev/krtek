@@ -83,7 +83,8 @@ BaseButton {
 
     background: Rectangle {
         radius: 24
-        color: !root.usable ? (root.raised ? Theme.optionHover : Theme.edge)
+        color: !root.usable && root.kind === ActionButton.Cancel ? "transparent"
+            : !root.usable ? (root.raised ? Theme.optionHover : Theme.edge)
             : root.kind === ActionButton.Main ? (root.hovered ? Theme.hatYellowDark : Theme.hatYellow)
             : root.kind === ActionButton.Destructive ? (root.hovered ? Theme.nosePinkDark : Theme.nosePink)
             : root.kind === ActionButton.Secondary ? (root.hovered ? Theme.menuEdge : root.raised ? Theme.optionHover : Theme.edge)

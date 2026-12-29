@@ -32,10 +32,15 @@ public:
         QDateTime now{};
         std::chrono::milliseconds resetDelay = std::chrono::minutes(2);
         std::chrono::milliseconds loginResultTime{0};
+        std::chrono::milliseconds importResultTime = std::chrono::minutes(2);
+        std::chrono::milliseconds apiResultTime = std::chrono::minutes(2);
+        std::chrono::milliseconds apiReachableTime{0};
         std::function<void(krtek::PreferenceValues &)> preferences{};
         QString pingProgram = QStringLiteral("false");
         // From the start, and not chosen later.
         QString language{};
+        QString version = krtek::productVersion();
+        QString changes = krtek::app::Versions::writtenChanges();
     };
     explicit AppForTests(const Options &options);
     explicit AppForTests(const QString &scene = QStringLiteral("logged-in"));

@@ -69,6 +69,24 @@ private slots:
         QVERIFY(!rowAfterKey(Qt::Key_Left, 0, 3, ListEnds::Wrap));
     }
 
+    void findsWhatWasTyped() {
+        const QStringList options{QStringLiteral("Shadowsocks"), QStringLiteral("SOCKS5 remote"),
+                                  QStringLiteral("SOCKS5 local")};
+        const auto searched = [&options](int current, const char *typed) {
+            return searchedOption(options, current, QString::fromLatin1(typed));
+        };
+        // Always another one than the present, from there on and around.
+        QCOMPARE(searched(0, "s"), 1);
+        QCOMPARE(searched(1, "s"), 2);
+        QCOMPARE(searched(2, "s"), 0);
+        QCOMPARE(searched(0, "socks5 l"), 2);
+        QCOMPARE(searched(-1, "S"), 0);
+        // And the present one if nothing else fits.
+        QCOMPARE(searched(0, "sh"), 0);
+        QCOMPARE(searched(1, "x"), 1);
+        QCOMPARE(searchedOption({}, -1, QStringLiteral("x")), -1);
+    }
+
     void scrollsAsLittleAsNeeded() {
         QCOMPARE(scrolledToShow(100, 200, 150, 50), 100.0);
         QCOMPARE(scrolledToShow(100, 200, 80, 50), 80.0);

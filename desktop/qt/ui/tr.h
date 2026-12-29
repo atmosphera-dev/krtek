@@ -27,6 +27,8 @@ public:
     // For `Text.StyledText`.
     Q_INVOKABLE QString styled(const QString &context, const QString &id,
                                const QVariant &arguments = {}) const;
+    // A text from `styled` whose bold parts stand out from the others by their color too.
+    Q_INVOKABLE QString emphasized(const QString &styled) const;
 
 private:
     QString translation(const QString &context, const QString &id) const;

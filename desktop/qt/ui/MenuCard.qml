@@ -7,6 +7,8 @@ T.Popup {
     id: root
 
     property real gap: 8
+    property real mostHeight: 10000
+    property bool prefersAbove: false
     property real shadowBlur: 20
     property real shadowOpacity: 1
     readonly property bool above: place.above
@@ -14,11 +16,11 @@ T.Popup {
 
     // Has to come before it opens, once its content is there.
     function findPlace() {
-        place.measure(parent, implicitHeight, gap);
+        place.measure(parent, Math.min(implicitHeight, mostHeight), gap, prefersAbove);
     }
 
     y: place.above ? -height - gap : (parent ? parent.height : 0) + gap
-    height: Math.min(implicitHeight, place.room)
+    height: Math.min(implicitHeight, mostHeight, place.room)
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     implicitHeight: implicitContentHeight + topPadding + bottomPadding
     margins: 0

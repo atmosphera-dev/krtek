@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "page-kinds.h"
 
+#include "access-method-controller.h"
 #include "account-controller.h"
 #include "active-features-controller.h"
+#include "api-access-controller.h"
+#include "app-info-controller.h"
 #include "add-time-controller.h"
 #include "auto-connect-controller.h"
 #include "auto-switch-controller.h"
 #include "connection-details-controller.h"
 #include "delete-account-controller.h"
 #include "dns-check-controller.h"
+#include "interface-controller.h"
 #include "launch-controller.h"
 #include "local-network-controller.h"
 #include "login-controller.h"
@@ -16,6 +20,7 @@
 #include "manage-devices-controller.h"
 #include "obfuscation-controllers.h"
 #include "ping-controller.h"
+#include "overrides-controllers.h"
 #include "placeholder-controller.h"
 #include "privacy-policy-controller.h"
 #include "ranges-controller.h"
@@ -118,6 +123,22 @@ PageKind pageKind(Route route) {
     case Route::Shadowsocks:
     case Route::UdpOverTcp:
         return pageAbout<PortController>(u"PortPage.qml"_s);
+    case Route::ApiAccessMethods:
+        return page<ApiAccessController>(u"ApiAccessPage.qml"_s);
+    case Route::EditApiAccessMethods:
+        return pageAbout<AccessMethodController>(u"AccessMethodPage.qml"_s);
+    case Route::UserInterfaceSettings:
+        return page<InterfaceController>(u"InterfacePage.qml"_s);
+    case Route::SelectLanguage:
+        return page<InterfaceController>(u"LanguagePage.qml"_s);
+    case Route::AppInfo:
+        return page<AppInfoController>(u"AppInfoPage.qml"_s);
+    case Route::Changelog:
+        return page<AppInfoController>(u"ChangelogPage.qml"_s);
+    case Route::SettingsImport:
+        return page<OverridesController>(u"OverridesPage.qml"_s);
+    case Route::SettingsTextImport:
+        return page<OverridesTextController>(u"OverridesTextPage.qml"_s);
     default:
         // Not made yet. The last one of them takes the placeholder away.
         return pageAbout<PlaceholderController>(u"PlaceholderPage.qml"_s);

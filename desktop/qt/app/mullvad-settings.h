@@ -23,6 +23,22 @@ public:
     Saved setDaita(bool on);
     Saved setMtu(uint mtu); // 0: the default
     Saved setShowBetaReleases(bool on);
+    // Other addresses for the servers, as JSON.
+    Saved importOverrides(const QString &json);
+    Saved clearOverrides();
+
+    // Ways to reach Mullvad's API.
+    Saved setAccessMethodOn(const QString &id, bool on);
+    Saved removeAccessMethod(const QString &id);
+    // Whether the API can be reached with it.
+    QFuture<bool> testAccessMethod(const QString &id);
+    QFuture<bool> testProxy(const settings::Proxy &proxy);
+    // Tests it first, and gives whether it can be reached. Only then it is used, also when nobody waits for
+    // the result any more.
+    QFuture<bool> useAccessMethod(const QString &id);
+    // Adds it if it has no id. Otherwise it stays on or off as it is. Gives what was wrong, if anything.
+    QFuture<std::optional<settings::NameError>>
+    saveAccessMethod(const settings::AccessMethod &method);
 
     Saved changeDns(const settings::DnsChange &change);
     Saved changeObfuscation(

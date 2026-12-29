@@ -10,12 +10,17 @@ BaseRow {
     required property string title
     property string iconName: ""
     property color iconColor: Theme.hatYellow
+    property size iconSize: Qt.size(24, 24)
+    property int iconGap: 10
     property string subtitle: ""
     property color subtitleColor: Theme.value
     property string value: ""
     property color valueColor: Theme.value
     property bool opensPage: false
     property bool opensBrowser: false
+    // In front of the last icon, for something new. The description has to say what.
+    property bool dotted: false
+    property string browserIcon: "open-in-new"
 
     readonly property bool hasValue: value !== ""
 
@@ -25,13 +30,15 @@ BaseRow {
         : subtitle + value
 
     contentItem: RowLayout {
-        spacing: 10
+        spacing: root.iconGap
         opacity: root.enabled ? 1 : Theme.dimmed
 
         Icon {
             visible: root.iconName !== ""
             glyph: visible ? root.iconName : "add"
             color: root.iconColor
+            implicitWidth: root.iconSize.width
+            implicitHeight: root.iconSize.height
         }
 
         // Next to a value the title gets the width it needs, and the value what is left.
@@ -70,11 +77,18 @@ BaseRow {
             color: Theme.chevron
         }
 
+        Dot {
+            visible: root.dotted
+            implicitWidth: 10
+            implicitHeight: 10
+            radius: 5
+        }
+
         Icon {
             visible: root.opensBrowser
-            glyph: "open-in-new"
-            size: 22
-            color: Theme.chevron
+            glyph: root.browserIcon
+            size: root.browserIcon === "open-in-new" ? 22 : 24
+            color: root.browserIcon === "open-in-new" ? Theme.chevron : Theme.ink
         }
     }
 }

@@ -300,6 +300,16 @@ private slots:
         QCOMPARE(lost, (QList<QVariantList>{{true}, {false}}));
     }
 
+    void tellsWhenTheCiphersChange() {
+        QSignalSpy changed(m_state.get(), &ServiceState::shadowsocksCiphersChanged);
+        connectTo(u"logged-in"_s);
+        QCOMPARE(changed.size(), 1);
+        m_client->close();
+        m_client->open();
+        QTRY_COMPARE(m_state->contact(), Contact::Connected);
+        QCOMPARE(changed.size(), 1); // the same as before
+    }
+
     void sleepsBeforeItHasEverConnected() {
         QSignalSpy lost(m_state.get(), &ServiceState::contactLost);
         m_client->open();

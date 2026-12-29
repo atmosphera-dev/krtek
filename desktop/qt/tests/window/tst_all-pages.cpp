@@ -86,6 +86,11 @@ bool openPage(AppForTests &app, Route route) {
     return app.route() == route;
 }
 
+// As the user does it, on the page with the languages.
+void chooseLanguage(AppForTests &app, const QString &language) {
+    app.preferences.change([&language](auto &values) { values.preferredLocale = language; });
+}
+
 } // namespace
 
 class AllPagesTest : public QObject {
@@ -114,7 +119,7 @@ private slots:
                 continue;
             const auto expected = settledTexts(german);
             const auto before = settledTexts(app);
-            app.catalog.setLanguage(u"de"_s);
+            chooseLanguage(app, u"de"_s);
             // Nothing is waited for: a later event could hide that a page missed the change.
             QCoreApplication::processEvents();
             if (const auto actual = textsOf(app); actual != expected) {
@@ -129,7 +134,7 @@ private slots:
                 QTest::qFail("Texts stay as they were", __FILE__, __LINE__);
             }
             QVERIFY2(before != expected, qPrintable(nameOf(route)));
-            app.catalog.setLanguage(u"en"_s);
+            chooseLanguage(app, PreferenceValues().preferredLocale);
             ++compared;
         }
         QVERIFY(compared > 2);

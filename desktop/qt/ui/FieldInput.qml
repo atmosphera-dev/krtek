@@ -110,6 +110,7 @@ T.TextField {
             look: root.look
             text: root.placeholderText
             color: root.placeholderTextColor
+            horizontalAlignment: root.horizontalAlignment
             Accessible.ignored: true
         }
 
@@ -118,6 +119,7 @@ T.TextField {
             visible: root.shortened
             look: root.look
             text: root.displayText
+            horizontalAlignment: root.horizontalAlignment
             Accessible.ignored: true
         }
     }

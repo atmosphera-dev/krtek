@@ -6,6 +6,7 @@
 #include "catalog.h"
 #include "end-signals.h"
 #include "fonts.h"
+#include "keep-language.h"
 #include "logs.h"
 #include "preferences.h"
 #include "single-instance.h"
@@ -50,9 +51,7 @@ int runApp(int &argc, char **argv, const CommandLine &commandLine) {
 
     Preferences preferences;
     Catalog catalog;
-    const auto chooseLanguage = [&] { catalog.setLanguage(preferences.values().preferredLocale); };
-    chooseLanguage();
-    QObject::connect(&preferences, &Preferences::changed, &catalog, chooseLanguage);
+    keepChosenLanguage(catalog, preferences);
 
     Session session(catalog, preferences, optionsFor(commandLine));
     MainWindow mainWindow(session);
