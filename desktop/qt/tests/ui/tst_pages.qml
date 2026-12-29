@@ -152,6 +152,17 @@ ControlCase {
         page.takeFocus();
         verify(page.last.activeFocus);
         verify(page.scrollArea.contentY > 0);
+        // A place that is off doesn't take it.
+        page.initialFocus = null;
+        page.last.focus = false;
+        test.forceActiveFocus();
+        page.places = { "off": { reveal: () => {} }, "on": { reveal: () => page.last.forceActiveFocus() } };
+        page.goTo("off");
+        page.takeFocus();
+        verify(shownParts(page, "LineText")[0].activeFocus);
+        page.goTo("on");
+        page.takeFocus();
+        verify(page.last.activeFocus);
     }
 
     function test_theButtonsAskThePage() {

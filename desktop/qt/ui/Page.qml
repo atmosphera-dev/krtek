@@ -46,7 +46,9 @@ FocusScope {
         if (shownPlace) {
             shownPlace.reveal();
             shownPlace = null;
-            return;
+            // Nothing there takes the focus while all of it is off.
+            if (activeFocus)
+                return;
         }
         (initialFocus ?? titleItem ?? root).forceActiveFocus(Qt.OtherFocusReason);
     }
