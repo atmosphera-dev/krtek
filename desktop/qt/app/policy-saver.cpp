@@ -81,7 +81,8 @@ void PolicySaver::goOn() {
     }
     const auto change = *std::exchange(m_change, std::nullopt);
     const auto finished = std::exchange(m_finished, nullptr);
-    m_keptPage.reset();
+    // Until the page has the answer, because it may want to stay longer.
+    const auto keptPage = std::exchange(m_keptPage, nullptr);
     finished(change);
     // The next change can have been started just now.
     if (!isSaving() && !m_waitingRequests.isEmpty())
