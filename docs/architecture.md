@@ -816,7 +816,10 @@ are exposed as a Local read error, never as an OFF/empty replacement. A damaged
 rule, tunnel or split DNS entry is off by itself (`rule_fault`, `tunnel_fault`); its
 ranges stay blocked if they can be read. `validate_replacement` lets a replacement
 keep such an entry as it is, or turn it off, so that everything else can be changed.
-A new fault is refused, and so is turning a damaged entry on. The expected
+A new fault is refused, and so is turning a damaged entry on. If a rule loses its
+fault because something else was changed, for example the 65th rule when another one
+is deleted, it is saved as off (`turn_off_what_a_fault_has_held`, for every change of
+the settings). So no rule begins to permit traffic unless the user turns it on. The expected
 snapshot is an exact comparison token, including representable invalid policy,
 so a valid replacement can repair it without changing unrelated settings.
 The exclusion preference participates in that token: a legacy expected policy

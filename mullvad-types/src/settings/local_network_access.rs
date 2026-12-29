@@ -243,6 +243,16 @@ pub enum PolicyError {
     HomeTunnel(#[from] home_tunnel::PolicyError),
 }
 
+impl LocalBypassRule {
+    /// Remove what is there twice, in the same order.
+    fn deduplicate(&mut self) {
+        let mut cidrs = HashSet::new();
+        self.cidrs.retain(|cidr| cidrs.insert(*cidr));
+        let mut ssids = HashSet::new();
+        self.ssid_ids.retain(|ssid| ssids.insert(ssid.clone()));
+    }
+}
+
 impl LocalNetworkAccess {
     /// Validate updates before deduplication, including disabled rules. Loading
     /// existing settings uses the normal upstream deserialization path instead.
@@ -344,10 +354,47 @@ impl LocalNetworkAccess {
             .collect();
         let rules = self.rules.iter_mut().zip(is_valid);
         for (rule, _) in rules.filter(|(_, is_valid)| *is_valid) {
-            let mut cidrs = HashSet::new();
-            rule.cidrs.retain(|cidr| cidrs.insert(*cidr));
-            let mut ssids = HashSet::new();
-            rule.ssid_ids.retain(|ssid| ssids.insert(ssid.clone()));
+            rule.deduplicate();
+        }
+    }
+
+    /// Turn off each rule that only a fault has kept from permitting something in `saved`, if it has
+    /// none any more although nobody has edited it: another rule was deleted, or somebody has removed
+    /// what was there twice. Turning it on is up to the user.
+    pub fn turn_off_what_a_fault_has_held(&mut self, saved: &Self) {
+        let content = |rule: &LocalBypassRule| {
+            let mut rule = rule.clone();
+            rule.deduplicate();
+            rule
+        };
+        let split = |policy: &Self| -> (Vec<_>, Vec<_>) {
+            let rules = policy.rules.iter().enumerate();
+            let (damaged, valid): (Vec<_>, Vec<_>) = rules
+                .filter(|(_, rule)| rule.enabled)
+                .partition(|(index, _)| policy.rule_fault(*index).is_some());
+            let contents = |rules: Vec<(usize, &LocalBypassRule)>| {
+                let rules = rules.into_iter();
+                rules.map(|(_, rule)| content(rule)).collect()
+            };
+            (contents(damaged), contents(valid))
+        };
+        let (mut held, mut in_use) = split(saved);
+        // These are still held, or were in use before. Two rules can be the same.
+        for rule in split(self).0 {
+            held.iter()
+                .position(|held| *held == rule)
+                .map(|index| held.swap_remove(index));
+        }
+        for index in 0..self.rules.len() {
+            if !self.rules[index].enabled || self.rule_fault(index).is_some() {
+                continue;
+            }
+            let rule = content(&self.rules[index]);
+            if let Some(before) = in_use.iter().position(|before| *before == rule) {
+                in_use.swap_remove(before);
+            } else if held.contains(&rule) {
+                self.rules[index].enabled = false;
+            }
         }
     }
 
@@ -616,6 +663,136 @@ mod tests {
             assert_eq!(next.rules[1], saved.rules[1]);
             assert_eq!(next.permitting_rules(address).count(), 0);
         }
+    }
+
+    fn numbered(number: u128) -> LocalBypassRule {
+        LocalBypassRule {
+            id: Uuid::from_u128(number),
+            name: format!("Rule {number}"),
+            enabled: true,
+            cidrs: vec![format!("10.{number}.0.0/16").parse().unwrap()],
+            ssid_ids: vec![],
+        }
+    }
+
+    fn with_rules(rules: impl IntoIterator<Item = LocalBypassRule>) -> LocalNetworkAccess {
+        LocalNetworkAccess {
+            enabled: true,
+            rules: rules.into_iter().collect(),
+            ..Default::default()
+        }
+    }
+
+    type Change = fn(&mut LocalNetworkAccess);
+
+    /// Saves a change. Returns whether the last rule is on, and whether it permits something.
+    fn last_after(saved: &LocalNetworkAccess, change: Change) -> (bool, bool) {
+        let last = saved.rules.last().unwrap();
+        let address = last.cidrs[0].network().ip();
+        assert_eq!(saved.permitting_rules(address).count(), 0);
+        let mut next = saved.clone();
+        change(&mut next);
+        assert_eq!(next.validate_replacement(saved), Ok(()));
+        next.turn_off_what_a_fault_has_held(saved);
+        let rule = next.rules.iter().rfind(|rule| rule.name == last.name);
+        let is_on = rule.is_some_and(|rule| rule.enabled);
+        (is_on, next.permitting_rules(address).count() > 0)
+    }
+
+    #[test]
+    fn no_rule_begins_to_permit_because_something_else_was_changed() {
+        let first = || numbered(1);
+        let repeated = |change: fn(&mut LocalBypassRule)| {
+            let mut rule = numbered(2);
+            change(&mut rule);
+            with_rules([first(), rule])
+        };
+        let clean: Change = |next| next.rules[1].deduplicate();
+        let delete: Change = |next| drop(next.rules.remove(0));
+        for (kind, saved, change) in [
+            ("over the limit", with_rules((1..=65).map(numbered)), delete),
+            (
+                "same ID",
+                with_rules([
+                    first(),
+                    LocalBypassRule {
+                        id: first().id,
+                        ..numbered(2)
+                    },
+                ]),
+                delete,
+            ),
+            (
+                "too many ranges",
+                repeated(|rule| rule.cidrs = vec![rule.cidrs[0]; MAX_CIDRS_PER_RULE + 1]),
+                clean,
+            ),
+            (
+                "too many Wi-Fi names",
+                repeated(|rule| {
+                    let name = SsidIdentity::from_bytes(b"Home".to_vec()).unwrap();
+                    rule.ssid_ids = vec![name; MAX_SSIDS_PER_RULE + 1];
+                }),
+                clean,
+            ),
+        ] {
+            assert_eq!(last_after(&saved, change), (false, false), "{kind}");
+            // Still held, so it stays as it is.
+            let unrelated: Change = |next| next.rules[0].name = "Other".into();
+            assert_eq!(last_after(&saved, unrelated), (true, false), "{kind}");
+        }
+        // These can only be repaired by editing the rule itself.
+        for fault in [
+            LocalBypassRule {
+                name: "n".repeat(MAX_RULE_NAME_CHARS + 1),
+                ..numbered(2)
+            },
+            LocalBypassRule {
+                cidrs: (0..=MAX_CIDRS_PER_RULE)
+                    .map(|number| format!("10.2.{number}.0/24").parse().unwrap())
+                    .collect(),
+                ..numbered(2)
+            },
+        ] {
+            let saved = with_rules([first(), fault]);
+            assert_eq!(last_after(&saved, delete), (true, false));
+        }
+    }
+
+    #[test]
+    fn a_rule_that_the_user_repairs_or_turns_on_stays_on() {
+        let twin = LocalBypassRule {
+            id: numbered(1).id,
+            ..numbered(2)
+        };
+        let saved = with_rules([numbered(1), twin.clone()]);
+        let own_id: Change = |next| next.rules[1].id = Uuid::from_u128(3);
+        assert_eq!(last_after(&saved, own_id), (true, true));
+
+        let mut off = saved.clone();
+        off.rules[1].enabled = false;
+        let delete: Change = |next| drop(next.rules.remove(0));
+        assert_eq!(last_after(&off, delete), (false, false));
+        let delete_and_turn_on: Change = |next| {
+            next.rules.remove(0);
+            next.rules[0].enabled = true;
+        };
+        assert_eq!(last_after(&off, delete_and_turn_on), (true, true));
+
+        // The other one is not concerned, also if it looks the same.
+        for second in [twin, numbered(1)] {
+            let saved = with_rules([numbered(1), second]);
+            let mut next = saved.clone();
+            next.rules.pop();
+            next.turn_off_what_a_fault_has_held(&saved);
+            assert_eq!(next, with_rules([numbered(1)]));
+        }
+        let mut first_off = with_rules([numbered(1), numbered(1)]);
+        first_off.rules[0].enabled = false;
+        let mut next = first_off.clone();
+        next.rules[0].enabled = true;
+        next.turn_off_what_a_fault_has_held(&first_off);
+        assert!(next.rules[0].enabled);
     }
 
     #[test]
