@@ -231,7 +231,7 @@ impl SettingsPersister {
                 "{}",
                 error.display_chain_with_msg("Failed to resume Home tunnel retirement")
             );
-            return persister;
+            should_save = false;
         }
 
         if should_save {

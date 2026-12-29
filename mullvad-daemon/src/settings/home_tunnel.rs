@@ -414,11 +414,14 @@ fn is_damaged(error: &Error) -> bool {
     matches!(error, Error::ReadError(_, error) if error.kind() == std::io::ErrorKind::InvalidData)
 }
 
-/// Whether a file has this ID of a tunnel or a key, also if the file is damaged.
+/// Whether a file has this ID of a tunnel or a key, also if the file is damaged, or if somebody has
+/// written the ID in another way.
 #[cfg(any(target_os = "android", target_os = "linux", test))]
 fn names(bytes: &[u8], id: Uuid) -> bool {
-    let id = id.to_string();
-    bytes.windows(id.len()).any(|part| part == id.as_bytes())
+    let id = id.simple().to_string();
+    let mut text = bytes.to_ascii_lowercase();
+    text.retain(|byte| *byte != b'-');
+    text.windows(id.len()).any(|part| part == id.as_bytes())
 }
 
 /// Sync and close a sibling temp before replacing the destination on Windows.
@@ -1368,6 +1371,35 @@ mod tests {
         vault.1.store(false, Ordering::Relaxed);
         SettingsPersister::load_with_home_retirement(&work.0, &vault).await;
         assert!(vault.read(old).is_err() && vault.read(new).is_ok());
+    }
+
+    #[test]
+    fn an_id_is_found_however_it_is_written() {
+        let id = Uuid::from_u128(0xabcd_ef01_2345_6789_abcd_ef01_2345_6789);
+        for text in [
+            id.to_string(),
+            id.simple().to_string(),
+            id.to_string().to_uppercase(),
+        ] {
+            assert!(names(
+                format!("{{\"secret_ref\": \"{text}\", cut").as_bytes(),
+                id
+            ));
+            assert!(!names(&text.as_bytes()[1..], id));
+        }
+        assert!(!names(b"", id));
+    }
+
+    #[tokio::test]
+    async fn a_damaged_journal_does_not_keep_unused_keys() {
+        let work = TestSettingsDir::new();
+        let mut settings = SettingsPersister::load(&work.0).await;
+        let vault = FakeVault::default();
+        let installed = install_profile(&mut settings, &vault).await;
+        let orphan = stage_orphan(&vault);
+        std::fs::write(settings.home_retirement_path(), [1; 15]).unwrap();
+        SettingsPersister::load_with_home_retirement(&work.0, &vault).await;
+        assert!(vault.read(installed).is_ok() && vault.read(orphan).is_err());
     }
 
     #[tokio::test]

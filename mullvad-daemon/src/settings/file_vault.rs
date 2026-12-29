@@ -72,6 +72,11 @@ impl FileVault {
     /// that was not stored completely.
     fn remove_unused(&self, is_used: &dyn Fn(CredentialRef) -> bool) -> io::Result<()> {
         for directory in entries(&self.root())? {
+            if !fs::symlink_metadata(&directory)?.is_dir() {
+                // Not made by this vault. What a link leads to is not touched.
+                remove_file(&directory)?;
+                continue;
+            }
             let profile = id(&directory);
             let mut is_empty = true;
             for file in entries(&directory)? {
@@ -291,6 +296,10 @@ mod tests {
             let unfinished = vault.profile(Uuid::from_u128(profile)).join(".unfinished");
             fs::write(unfinished, "part of a key").unwrap();
         }
+        let elsewhere = dir.0.join("elsewhere");
+        fs::create_dir(&elsewhere).unwrap();
+        fs::write(elsewhere.join("file"), "of somebody").unwrap();
+        std::os::unix::fs::symlink(&elsewhere, vault.root().join("link")).unwrap();
         let used = [reference(1, 2), reference(3, 3)];
         vault.delete_unused(&|key| used.contains(&key)).unwrap();
         let mut left: Vec<_> = entries(&vault.root())
@@ -301,6 +310,7 @@ mod tests {
         left.sort();
         assert_eq!(left, used.map(|key| vault.file(key)));
         assert_eq!(entries(&vault.root()).unwrap().len(), 2);
+        assert!(elsewhere.join("file").exists());
 
         vault.delete_unused(&|_| false).unwrap();
         assert!(entries(&vault.root()).unwrap().is_empty());
