@@ -60,7 +60,7 @@ ControlCase {
         const page = createTemporaryObject(longLists, test);
         const row = page.rows.itemAt(data.row);
         page.middleItem = row;
-        page.goTo("");
+        page.goTo("", false);
         const area = page.scrollArea;
         const end = area.contentHeight - area.height;
         const middle = row.mapToItem(area, 0, row.height / 2).y;
@@ -69,12 +69,14 @@ ControlCase {
         else
             compare(area.contentY, data.y > 0 ? 0 : end);
         // The user goes on from there, and comes back to it.
-        area.contentY = 7;
-        page.goTo("");
-        compare(area.contentY, 7);
+        for (const position of [7, 0]) {
+            area.contentY = position;
+            page.goTo("", true);
+            compare(area.contentY, position);
+        }
         waitForRendering(page);
         area.contentY = 0;
-        page.goTo("");
+        page.goTo("", false);
         if (data.y === 0)
             fuzzyCompare(row.mapToItem(area, 0, row.height / 2).y, area.height / 2, 1);
     }

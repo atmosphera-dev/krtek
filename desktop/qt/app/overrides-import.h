@@ -27,6 +27,9 @@ public:
     Saved importFile(const QString &path);
     void clear() { m_settings.clearOverrides(); }
 
+signals:
+    void textChanged();
+
 private:
     MullvadSettings &m_settings;
     QString m_text;

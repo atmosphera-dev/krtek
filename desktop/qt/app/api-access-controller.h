@@ -43,6 +43,7 @@ signals:
 
 private:
     ApiTest &testOf(const QString &id);
+    void lookWhetherItIsInUse();
     void update();
 
     Session &m_session;

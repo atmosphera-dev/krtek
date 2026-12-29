@@ -59,11 +59,11 @@ class OverridesTextController : public QObject {
     Q_PROPERTY(QString text READ text NOTIFY changed)
 
 public:
-    explicit OverridesTextController(Session &session) : m_session(session) {}
+    explicit OverridesTextController(Session &session);
 
     const QString &text() const { return m_session.overridesImport.text(); }
 
-    Q_INVOKABLE void setText(const QString &text);
+    Q_INVOKABLE void setText(const QString &text) { m_session.overridesImport.setText(text); }
     // Goes back, where it is imported.
     Q_INVOKABLE void save();
 

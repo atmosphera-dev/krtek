@@ -99,7 +99,7 @@ private slots:
         const auto &entry = m_navigation->shown();
         QVERIFY(entry.id != before.id);
         QCOMPARE(entry.arguments, before.arguments);
-        QCOMPARE(entry.scrollPosition, 0);
+        QVERIFY(!entry.scrollPosition);
         // Nothing slides, and Back goes the same way as before.
         QCOMPARE(m_transitions, QList{PageTransition::None});
         QCOMPARE(entry.transition, before.transition);
@@ -202,7 +202,7 @@ private slots:
         m_navigation->rememberScrollPosition(id, 120);
         m_navigation->rememberSection(id, u"advanced"_s, true);
         m_navigation->push(Route::PrivacyPolicy);
-        QCOMPARE(m_navigation->current().scrollPosition, 0);
+        QVERIFY(!m_navigation->current().scrollPosition);
         QVERIFY(m_navigation->current().openSections.isEmpty());
 
         m_navigation->pop();
@@ -212,9 +212,9 @@ private slots:
         // Opened again it is a new page.
         m_navigation->pop();
         m_navigation->push(Route::UserInterfaceSettings);
-        QCOMPARE(m_navigation->current().scrollPosition, 0);
+        QVERIFY(!m_navigation->current().scrollPosition);
         m_navigation->rememberScrollPosition(id, 50);
-        QCOMPARE(m_navigation->current().scrollPosition, 0);
+        QVERIFY(!m_navigation->current().scrollPosition);
     }
 
     void changesTheScreenOnceMoreAtMost() {

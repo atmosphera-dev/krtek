@@ -479,6 +479,12 @@ ControlCase {
         // Tab leaves it.
         keyClick(Qt.Key_Tab);
         compare([edited.count, next.activeFocus], [24, true]);
+        // Whoever comes back finds the line again.
+        input.cursorPosition = input.length;
+        keyClick(Qt.Key_Backtab, Qt.ShiftModifier);
+        verify(input.activeFocus);
+        wait(0);
+        tryVerify(() => input.cursorRectangle.y >= area.contentY && input.cursorRectangle.y + input.cursorRectangle.height <= area.contentY + area.height);
     }
 
     function test_whatWasDeletedIsForgottenToo() {

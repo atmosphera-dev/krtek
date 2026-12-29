@@ -76,11 +76,9 @@ void OverridesController::update() {
     emit changed();
 }
 
-void OverridesTextController::setText(const QString &text) {
-    if (text == this->text())
-        return;
-    m_session.overridesImport.setText(text);
-    emit changed();
+OverridesTextController::OverridesTextController(Session &session) : m_session(session) {
+    connect(&session.overridesImport, &OverridesImport::textChanged, this,
+            &OverridesTextController::changed);
 }
 
 void OverridesTextController::save() {
