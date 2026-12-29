@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "session.h"
 
+#include <QLoggingCategory>
+
 namespace krtek::app {
 namespace {
+
+Q_LOGGING_CATEGORY(log, "krtek.session")
 
 bool wantsVersionInfo() {
     return qEnvironmentVariable("KRTEK_DISABLE_UPDATE_NOTIFICATION") != u"1";
@@ -28,6 +32,7 @@ Session::Session(const Catalog &catalog, Preferences &preferences, SessionOption
     QObject::connect(&service, &Service::connected, &serviceSwitch, &ServiceSwitch::check);
     QObject::connect(&service, &Service::contactLost, &serviceSwitch, &ServiceSwitch::check);
     QObject::connect(&service, &Service::connected, &connection, [this](bool isFirst) {
+        qCInfo(log) << "Connected to the service";
         if (isFirst)
             connectAtStart();
     });

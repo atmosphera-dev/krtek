@@ -2,6 +2,7 @@
 // The program itself, from its start to its end. There is no service, so it waits for one.
 #include "app-info.h"
 #include "bus-peer.h"
+#include "preferences-file.h"
 #include "single-instance.h"
 
 #include <QDBusConnectionInterface>
@@ -18,6 +19,10 @@ using app::SingleInstance;
 namespace {
 
 constexpr int patience = 60'000;
+
+QString logs() {
+    return preferencesFolder() + u"/logs"_s;
+}
 
 bool isRunning() {
     return QDBusConnection::sessionBus().interface()->isServiceRegistered(
@@ -51,6 +56,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(isRunning(), patience);
         Program second;
         QCOMPARE(second.waitForEnd(), 0);
+        // It has not touched anything of the first one.
+        QVERIFY(!QFile::exists(logs() + u"/frontend-main.old.log"_s));
         QCOMPARE(first.process.state(), QProcess::Running);
         first.end(SIGINT);
         QCOMPARE(first.waitForEnd(), 0);
@@ -71,6 +78,12 @@ private slots:
         program.end(signal);
         QCOMPARE(program.waitForEnd(), 0);
         QVERIFY(!isRunning());
+        QFile file(logs() + u"/frontend-main.log"_s);
+        QVERIFY(file.open(QFile::ReadOnly));
+        const auto lines = QString::fromUtf8(file.readAll()).trimmed().split(u'\n');
+        QVERIFY2(lines.first().endsWith(u"][info] Running version "_s + productVersion()),
+                 qPrintable(lines.first()));
+        QVERIFY2(lines.last().endsWith(u"][info] The app has ended"), qPrintable(lines.last()));
     }
 
     void handsItsTokenToTheOneThatRuns() {

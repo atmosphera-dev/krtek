@@ -6,16 +6,21 @@
 #include "catalog.h"
 #include "end-signals.h"
 #include "fonts.h"
+#include "logs.h"
 #include "preferences.h"
 #include "single-instance.h"
 
 #include <QGuiApplication>
+#include <QLoggingCategory>
+#include <QScopeGuard>
 
 using namespace Qt::StringLiterals;
 
 namespace krtek::app {
 
 namespace {
+
+Q_LOGGING_CATEGORY(log, "krtek.start")
 
 SessionOptions optionsFor(const CommandLine &commandLine) {
     SessionOptions options;
@@ -38,6 +43,9 @@ int runApp(int &argc, char **argv, const CommandLine &commandLine) {
     SingleInstance instance(QDBusConnection::sessionBus());
     if (const auto role = instance.begin(activationToken); role != SingleInstance::Role::First)
         return role == SingleInstance::Role::Second ? 0 : 1;
+    const Logs logs(preferencesFolder() + u"/logs"_s);
+    qCInfo(log).noquote() << "Running version" << productVersion();
+    const auto end = qScopeGuard([] { qCInfo(log) << "The app has ended"; });
     ui::installFonts();
 
     Preferences preferences;
