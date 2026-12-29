@@ -18,7 +18,11 @@ impl WireGuardIntent {
     ) -> (HomeTunnelStatus, bool) {
         let state = self.state(mullvad_verified, carrier);
         // In every other state it is not what the tunnel waits for.
-        let problem = problem.filter(|_| state == HomeTunnelState::Connecting);
+        let is_trying = matches!(
+            state,
+            HomeTunnelState::Connecting | HomeTunnelState::CarrierFailed
+        );
+        let problem = problem.filter(|_| is_trying);
         let network = self
             .has_profile
             .then(|| HomeConditionNetwork::from_observation(&self.observation))
@@ -193,6 +197,9 @@ mod tests {
         assert_eq!(sample(Some(connected), problem), (None, 3, true));
         let gone = HomeTunnelState::CredentialsUnavailable;
         assert_eq!(sample(Some(gone), problem), (None, 4, true));
+        let refused = Some(HomeTunnelProblem::SystemRefused);
+        let failed = HomeTunnelState::CarrierFailed;
+        assert_eq!(sample(Some(failed), refused), (refused, 5, true));
     }
 
     #[test]

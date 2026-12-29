@@ -32,7 +32,7 @@ use talpid_routing::RouteManagerHandle;
 use talpid_types::net::wireguard::TunnelParameters;
 use talpid_wireguard::{
     home_carrier::HomeCarrierStatus,
-    home_native::{HomeLink, HomeNative, HomeSystem, MullvadTunnel, NativeNames},
+    home_native::{HomeLink, HomeNative, HomeSystem, MullvadTunnel, NativeNames, Problem},
 };
 use tokio::{
     sync::{Notify, watch},
@@ -155,6 +155,7 @@ impl Engine {
             Self::UnreadableKeys(_, tries) if tries.is_lasting() => {
                 Some(HomeTunnelProblem::KeysUnreadable)
             }
+            Self::Running(_, engine) => engine.problem().map(tunnel_problem),
             _ => None,
         }
     }
@@ -850,6 +851,17 @@ fn tunnel_state(status: HomeCarrierStatus) -> HomeTunnelState {
             last_handshake_unix_seconds,
         },
         HomeCarrierStatus::Failed => HomeTunnelState::CarrierFailed,
+    }
+}
+
+fn tunnel_problem(problem: Problem) -> HomeTunnelProblem {
+    match problem {
+        Problem::NoNetwork => HomeTunnelProblem::NoNetwork,
+        Problem::ServerNotFound => HomeTunnelProblem::ServerNotFound,
+        Problem::NoAnswer => HomeTunnelProblem::NoAnswer,
+        Problem::SystemRefused => HomeTunnelProblem::SystemRefused,
+        Problem::Unusable => HomeTunnelProblem::ConfigurationUnusable,
+        Problem::NoMullvad => HomeTunnelProblem::MullvadNotConnected,
     }
 }
 

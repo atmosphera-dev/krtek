@@ -108,6 +108,15 @@ describe('WireGuard texts', () => {
       'The keys of this tunnel can’t be read now. Krtek keeps trying.',
     );
     expect(wireGuardStatusText({ ...tunnel, enabled: false }, unreadable, 0)).toBe('Off');
+    for (const state of [{ type: 'connecting' }, { type: 'failed' }] as const) {
+      const silent = { ...status(state), problem: 'no-answer' as const };
+      expect(wireGuardStatusText(tunnel, silent, 0)).toBe(
+        'No answer from the server. Krtek keeps trying.',
+      );
+    }
+    expect(wireGuardStatusText(tunnel, status({ type: 'failed' }), 0)).toBe(
+      'Can’t start the tunnel. Krtek keeps trying.',
+    );
   });
 
   it('should say why it waits when the daemon knows no networks', () => {

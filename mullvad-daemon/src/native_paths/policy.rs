@@ -144,7 +144,7 @@ impl Policy {
         let carrier = || status.carrier();
         state
             .intent
-            .sample_status(|| is_mullvad_connected, carrier, status.wireguard_problem)
+            .sample_status(|| is_mullvad_connected, carrier, status.problem())
     }
 
     /// Every change is complete before the lock is released.

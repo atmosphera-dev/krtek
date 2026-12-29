@@ -514,7 +514,7 @@ test.describe('WireGuard', () => {
       await util.ipc.privateNetworks.setPolicy.handle({ type: 'error', error: 'failed' });
       await page.getByTestId('tunnel-enabled').click();
       await expect(page.getByTestId('notice-text')).toHaveText(
-        'Could not save the rules. Try again.',
+        'Not saved. The settings from before still apply.',
       );
       await expect(page.getByTestId('tunnel-enabled')).toBeChecked();
       expect(await positions()).toEqual(expected);

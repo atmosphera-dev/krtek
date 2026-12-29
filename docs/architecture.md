@@ -107,6 +107,11 @@ and can't be read, it is read again three times within ten seconds, then every f
 every change of the settings, the networks or Mullvad. After the first ten seconds the status names
 the problem. No engine runs meanwhile. The ranges are blocked as without a tunnel.
 
+While the tunnel doesn't connect, `HomeTunnelStatus.problem` says why with a fixed word, never with
+a name, an address or a key. The engine's words are in `home_native::Problem`; "no answer" comes once
+the search counts the server as silent. The state stays what it is, so an app that doesn't know the
+field shows the same as before.
+
 #### The system layer on Linux
 
 The `krtek-native-paths` crate brings the system to one `SystemPlan`: every

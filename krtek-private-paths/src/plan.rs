@@ -198,6 +198,14 @@ impl ImplementationStatus {
             _ => self.wireguard.clone(),
         }
     }
+
+    /// Why that is so.
+    pub fn problem(&self) -> Option<HomeTunnelProblem> {
+        match self.ranges {
+            Applied::Failed(_) => Some(HomeTunnelProblem::SystemRefused),
+            _ => self.wireguard_problem,
+        }
+    }
 }
 
 /// What brings one operating system to a [`Plan`]. It decides no policy, and what it can't carry
@@ -315,10 +323,13 @@ mod tests {
     fn a_tunnel_without_its_ranges_has_failed() {
         let mut status = ImplementationStatus {
             wireguard: Some(HomeTunnelState::Connecting),
+            wireguard_problem: Some(HomeTunnelProblem::NoAnswer),
             ..Default::default()
         };
         assert_eq!(status.carrier(), Some(HomeTunnelState::Connecting));
+        assert_eq!(status.problem(), Some(HomeTunnelProblem::NoAnswer));
         status.ranges = Applied::Failed("on purpose".into());
         assert_eq!(status.carrier(), Some(HomeTunnelState::CarrierFailed));
+        assert_eq!(status.problem(), Some(HomeTunnelProblem::SystemRefused));
     }
 }

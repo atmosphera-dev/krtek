@@ -316,6 +316,9 @@ describe('WireGuard status', () => {
       )?.problem;
     expect(problem(grpcTypes.HomeTunnelStatus.Problem.NO_PROBLEM)).toBeUndefined();
     expect(problem(grpcTypes.HomeTunnelStatus.Problem.KEYS_UNREADABLE)).toBe('keys-unreadable');
+    expect(problem(grpcTypes.HomeTunnelStatus.Problem.MULLVAD_NOT_CONNECTED)).toBe(
+      'mullvad-not-connected',
+    );
     expect(problem(99)).toBeUndefined();
   });
 

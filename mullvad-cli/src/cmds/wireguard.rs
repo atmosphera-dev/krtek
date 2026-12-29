@@ -341,11 +341,10 @@ fn describe_state(
             let seconds = now.saturating_sub(*last_handshake_unix_seconds).max(0);
             format!("Connected, last handshake {seconds} seconds ago")
         }
-        HomeTunnelState::Connecting => match problem {
-            None => "Connecting".to_owned(),
-            Some(HomeTunnelProblem::KeysUnreadable) => {
-                blocked("Its keys can't be read now, trying again")
-            }
+        HomeTunnelState::Connecting | HomeTunnelState::CarrierFailed => match problem {
+            Some(problem) => blocked(describe_problem(problem)),
+            None if *state == HomeTunnelState::Connecting => "Connecting".to_owned(),
+            None => blocked("Failed, trying again"),
         },
         HomeTunnelState::Inactive => blocked("Not running"),
         HomeTunnelState::WaitingForMullvad => blocked("Waiting for Mullvad to connect"),
@@ -353,13 +352,26 @@ fn describe_state(
         HomeTunnelState::CredentialsUnavailable => {
             blocked("Its keys are gone or damaged. Import the tunnel again")
         }
-        HomeTunnelState::CarrierFailed => blocked("Failed, trying again"),
         HomeTunnelState::PausedByCondition { reason } => blocked(match reason {
             HomePauseReason::MatchingSsid(_) => "Paused on this Wi-Fi network",
             HomePauseReason::MatchingCidr(_) => "Paused on this network",
             HomePauseReason::NoMatch => "Paused, not on one of its networks",
             HomePauseReason::Unknown => "Paused, the Wi-Fi name is not known",
         }),
+    }
+}
+
+fn describe_problem(problem: HomeTunnelProblem) -> &'static str {
+    match problem {
+        HomeTunnelProblem::KeysUnreadable => "Its keys can't be read now, trying again",
+        HomeTunnelProblem::ServerNotFound => "The server's name was not found, trying again",
+        HomeTunnelProblem::NoNetwork => "There is no network, trying again",
+        HomeTunnelProblem::NoAnswer => "No answer from the server, trying again",
+        HomeTunnelProblem::SystemRefused => "The system refused the tunnel, trying again",
+        HomeTunnelProblem::ConfigurationUnusable => {
+            "Its configuration can't be used here, trying again"
+        }
+        HomeTunnelProblem::MullvadNotConnected => "Waiting for Mullvad to connect",
     }
 }
 
@@ -886,6 +898,11 @@ mod tests {
             text,
             "Its keys can't be read now, trying again. Its ranges are blocked"
         );
+        let silent = Some(HomeTunnelProblem::NoAnswer);
+        for state in [HomeTunnelState::Connecting, HomeTunnelState::CarrierFailed] {
+            let text = describe_state(true, &state, silent, false, 107);
+            assert_eq!(text, "No answer from the server, trying again");
+        }
         for state in [
             HomeTunnelState::WaitingForMullvad,
             HomeTunnelState::WaitingForNetwork,

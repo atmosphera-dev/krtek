@@ -109,6 +109,18 @@ pub struct HomeTunnelStatus {
 pub enum HomeTunnelProblem {
     /// The keys may be there, and can't be read now.
     KeysUnreadable,
+    /// The server's name was not found.
+    ServerNotFound,
+    /// This device has no network.
+    NoNetwork,
+    /// The server is asked and doesn't answer.
+    NoAnswer,
+    /// The system refused the interface, the socket, the routes or the firewall rules.
+    SystemRefused,
+    /// The configuration can't be used, at least not on this network.
+    ConfigurationUnusable,
+    /// The tunnel goes through Mullvad, which is not connected.
+    MullvadNotConnected,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]

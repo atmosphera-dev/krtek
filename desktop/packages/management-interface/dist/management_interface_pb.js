@@ -31060,7 +31060,13 @@ proto.mullvad_daemon.management_interface.HomeTunnelStatus.Error = {
  */
 proto.mullvad_daemon.management_interface.HomeTunnelStatus.Problem = {
   NO_PROBLEM: 0,
-  KEYS_UNREADABLE: 1
+  KEYS_UNREADABLE: 1,
+  SERVER_NOT_FOUND: 2,
+  NO_NETWORK: 3,
+  NO_ANSWER: 4,
+  SYSTEM_REFUSED: 5,
+  CONFIGURATION_UNUSABLE: 6,
+  MULLVAD_NOT_CONNECTED: 7
 };
 
 /**

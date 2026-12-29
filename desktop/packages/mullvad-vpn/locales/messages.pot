@@ -4131,6 +4131,10 @@ msgid "Auto-switch WireGuard"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Can’t start the tunnel. Krtek keeps trying."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "cellular"
 msgstr ""
 
@@ -4292,6 +4296,10 @@ msgid "MTU (optional)"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "No answer from the server. Krtek keeps trying."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "No match"
 msgstr ""
 
@@ -4446,11 +4454,27 @@ msgid "The keys of this tunnel can’t be read now. Krtek keeps trying."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "The server’s name was not found. Krtek keeps trying."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The system refused the tunnel. Krtek keeps trying."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "The WireGuard tunnel or local settings changed. Review your settings and try again."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "There is no network. Krtek keeps trying."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "These settings are ignored."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration can’t be used here. Krtek keeps trying."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"

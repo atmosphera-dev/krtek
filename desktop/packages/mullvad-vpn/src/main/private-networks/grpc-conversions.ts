@@ -437,7 +437,16 @@ function unreadableLocalNetworkStatus(revision: number): LocalNetworkStatus {
 
 // Lists in the order of the numbers in management_interface.proto.
 // A problem that only a newer daemon knows is none.
-const wireGuardProblems: Array<WireGuardProblem | undefined> = [undefined, 'keys-unreadable'];
+const wireGuardProblems: Array<WireGuardProblem | undefined> = [
+  undefined,
+  'keys-unreadable',
+  'server-not-found',
+  'no-network',
+  'no-answer',
+  'system-refused',
+  'configuration-unusable',
+  'mullvad-not-connected',
+];
 const localForwarding: Array<LocalForwarding | undefined> = [
   'not-available',
   'off',

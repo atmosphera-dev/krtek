@@ -100,7 +100,14 @@ export type WireGuardState =
   | { type: 'paused'; reason: PauseReason };
 
 /** Why the tunnel doesn't connect, while the daemon keeps trying. */
-export type WireGuardProblem = 'keys-unreadable';
+export type WireGuardProblem =
+  | 'keys-unreadable'
+  | 'server-not-found'
+  | 'no-network'
+  | 'no-answer'
+  | 'system-refused'
+  | 'configuration-unusable'
+  | 'mullvad-not-connected';
 
 export interface WireGuardStatus {
   revision: number;

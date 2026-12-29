@@ -325,6 +325,7 @@ export function wireGuardStatusText(
             'Waiting. Conditions are not available yet.',
           );
     case 'connecting':
+    case 'failed':
       return status.problem === undefined
         ? stateText(status.state)
         : wireGuardProblemText(status.problem);
@@ -341,6 +342,33 @@ function wireGuardProblemText(problem: WireGuardProblem): string {
         'wireguard-tunnel-feature',
         'The keys of this tunnel can’t be read now. Krtek keeps trying.',
       );
+    case 'server-not-found':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'The server’s name was not found. Krtek keeps trying.',
+      );
+    case 'no-network':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'There is no network. Krtek keeps trying.',
+      );
+    case 'no-answer':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'No answer from the server. Krtek keeps trying.',
+      );
+    case 'system-refused':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'The system refused the tunnel. Krtek keeps trying.',
+      );
+    case 'configuration-unusable':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This configuration can’t be used here. Krtek keeps trying.',
+      );
+    case 'mullvad-not-connected':
+      return stateText({ type: 'waiting-for-mullvad' });
   }
 }
 
@@ -398,7 +426,7 @@ function stateText(state?: WireGuardState): string {
     case 'failed':
       return messages.pgettext(
         'wireguard-tunnel-feature',
-        'Couldn’t connect to the WireGuard tunnel.',
+        'Can’t start the tunnel. Krtek keeps trying.',
       );
     case 'keys-unavailable':
       return messages.pgettext(
