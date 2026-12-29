@@ -19,6 +19,10 @@ inner=$("$test_env" bash -c 'echo "$HOME $DBUS_SESSION_BUS_ADDRESS"')
 [[ ${inner% *} != "$HOME" && ${inner#* } != "$outer_bus" ]] || fail "the test shares home or bus: $inner"
 [[ ! -e ${inner% *} ]] || fail "the home of the test is still there"
 
+# shellcheck disable=SC2016 # Expanded by the inner shell.
+language=$(LANGUAGE=de "$test_env" bash -c 'echo "${LANGUAGE-none}"')
+[[ $language == none ]] || fail "the test has the language of the user: $language"
+
 status=0
 "$test_env" bash -c 'exit 7' || status=$?
 [[ $status == 7 ]] || fail "exit code 7 became $status"
