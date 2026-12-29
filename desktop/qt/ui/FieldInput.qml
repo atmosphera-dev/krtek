@@ -14,6 +14,8 @@ T.TextField {
     property string problemText: ""
     property string hint: ""
     property bool secret: false
+    // The text is only in the field, and nobody gives it a value. For keys, which no other property may hold.
+    property bool keepsText: false
     // A field drops line breaks. With this, text of several lines is given to `linesPasted` instead.
     property bool splitsLines: false
 
@@ -27,7 +29,7 @@ T.TextField {
     signal linesPasted(text: string, start: int, end: int)
 
     function showValue() {
-        if (text === value)
+        if (keepsText || text === value)
             return;
         const caret = cursorPosition;
         text = value;
@@ -59,7 +61,7 @@ T.TextField {
     passwordCharacter: "\u2022"
     inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | (secret ? Qt.ImhSensitiveData : Qt.ImhNone)
     selectByMouse: true
-    persistentSelection: menu.visible
+    persistentSelection: menu.opened
     hoverEnabled: true
     clip: true
     // Qt doesn't tell the name of a password field.
@@ -80,27 +82,9 @@ T.TextField {
         }
     }
 
-    cursorDelegate: Rectangle {
-        id: caret
-
-        width: 1
-        color: Theme.hatYellow
-        visible: root.cursorVisible
-
-        SequentialAnimation on opacity {
-            running: root.cursorVisible && Application.styleHints.cursorFlashTime > 0
-            loops: Animation.Infinite
-            PropertyAction { value: 1 }
-            PauseAnimation { duration: Application.styleHints.cursorFlashTime / 2 }
-            PropertyAction { value: 0 }
-            PauseAnimation { duration: Application.styleHints.cursorFlashTime / 2 }
-        }
-
-        // Not in the middle of a blink while the user types.
-        Connections {
-            target: root
-            function onCursorPositionChanged() { caret.opacity = 1; }
-        }
+    cursorDelegate: TextCaret {
+        shown: root.cursorVisible
+        position: root.cursorPosition
     }
 
     UiText {
@@ -135,49 +119,12 @@ T.TextField {
         id: pasted
     }
 
-    Item {
-        id: pointer
-    }
-
-    TapHandler {
-        acceptedButtons: Qt.RightButton
-        onTapped: point => {
-            pointer.x = point.position.x;
-            pointer.y = point.position.y;
-            root.forceActiveFocus(Qt.MouseFocusReason);
-            menu.openFor(pointer, false);
-        }
-    }
-
-    Menu {
+    TextMenu {
         id: menu
 
-        toTheRight: true
-
-        MenuOption {
-            text: Tr.now.text("", "Cut")
-            enabled: root.selectedText !== "" && !root.secret && !root.readOnly
-            onTriggered: root.cut()
-        }
-
-        MenuOption {
-            text: Tr.now.text("", "Copy")
-            enabled: root.selectedText !== "" && !root.secret
-            onTriggered: root.copy()
-        }
-
-        MenuOption {
-            text: Tr.now.text("", "Paste")
-            enabled: !root.readOnly
-            onTriggered: root.pasteText()
-        }
-
-        MenuDivider {}
-
-        MenuOption {
-            text: Tr.now.text("", "Select All")
-            enabled: root.length > 0
-            onTriggered: root.selectAll()
-        }
+        anchors.fill: parent
+        field: root
+        secret: root.secret
+        onPasteRequested: root.pasteText()
     }
 }

@@ -19,6 +19,22 @@ ControlCase {
     Component { id: search; SearchField { width: 300; label: "Search"; clearText: "Clear" } }
     Component { id: account; AccountField { width: 300; label: "Account number"; onEdited: text => value = text } }
     Component { id: code; CodeField { width: 300; label: "Voucher"; onEdited: text => value = text } }
+    Component { id: multiline; MultilineField { width: 300; label: "Configuration" } }
+    Component {
+        id: form
+
+        Column {
+            id: ownText
+
+            property alias text: formText
+
+            FilledField { width: 300; label: "Private key"; fieldName: "key"; keepsText: true; secret: true }
+            FilledField { width: 300; label: "Address"; fieldName: "address"; keepsText: true }
+            FilledField { width: 300; label: "Something else"; value: "else" }
+            MultilineField { width: 300; label: "Configuration"; fieldName: "all"; keepsText: true }
+            FormText { id: formText; form: ownText }
+        }
+    }
     Component { id: statusLine; StatusLine { width: 300 } }
     Component {
         id: repeated
@@ -264,7 +280,7 @@ ControlCase {
     }
 
     function findMenu(input) {
-        return Array.from(input.data).find(child => child.toString().startsWith("Menu_"));
+        return Array.from(parts(input, "TextMenu")[0].data).find(child => child.toString().startsWith("Menu_"));
     }
 
     function test_aPastedListGetsAFieldForEach(data) {
@@ -297,6 +313,64 @@ ControlCase {
         compare(field.value, "");
         choose(2);
         compare(field.value, "abc");
+    }
+
+    function test_aTextOfSeveralLinesGrows() {
+        const field = make(multiline);
+        const label = shownParts(field, "LineText")[0];
+        const input = field.children.find(child => child.cursorRectangle !== undefined);
+        compare(field.implicitHeight, 231);
+        compare(label.look, Theme.body);
+        field.focusInput();
+        compare(label.look, Theme.small);
+        const edited = spy(field, "edited");
+        field.edited.connect(text => field.value = text);
+        type("ab");
+        keyClick(Qt.Key_Return);
+        type("c");
+        compare(field.value, "ab\nc");
+        compare(edited.count, 4);
+        compare(input.positionToRectangle(3).y - input.positionToRectangle(0).y, 22);
+        field.value = "1\n".repeat(19) + "20";
+        compare(field.implicitHeight, 24 + 20 * 22 + 9 + 1);
+        compare(input.Accessible.name, "Configuration");
+        compare(input.Accessible.role, Accessible.EditableText);
+    }
+
+    function test_tabLeavesATextOfSeveralLines() {
+        const field = make(multiline);
+        const next = make(filled);
+        field.focusInput();
+        keyClick(Qt.Key_Tab);
+        verify(next.activeFocus);
+        keyClick(Qt.Key_Backtab);
+        verify(field.activeFocus);
+        compare(field.typed, "");
+    }
+
+    function test_aFormKeepsItsOwnText() {
+        const group = make(form);
+        const [key, address] = parts(group, "FilledField");
+        const edited = spy(key, "edited");
+        key.focusInput();
+        type("secret");
+        compare(edited.count, 6);
+        compare(key.value, "");
+        address.focusInput();
+        type("10");
+        parts(group, "MultilineField")[0].focusInput();
+        type("x");
+        const read = () => {
+            const texts = group.text.read();
+            return [texts.key, texts.address, texts.all, Object.keys(texts).length];
+        };
+        compare(read(), ["secret", "10", "x", 3]);
+        group.text.clear();
+        compare(read(), ["", "", "", 3]);
+        // Nothing can bring it back.
+        inputOf(key).undo();
+        compare(inputOf(key).text, "");
+        compare(parts(group, "FilledField")[2].value, "else");
     }
 
     function test_theStatusHasAHeightOfItsOwn() {
