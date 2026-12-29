@@ -7,6 +7,7 @@ members = [
   "installer-downloader",
   "krtek-dns",
   "krtek-native-paths",
+  "krtek-netfilter",
   "krtek-private-paths",
   "mullvad-api",
   "mullvad-api/mullvad-api-constants",

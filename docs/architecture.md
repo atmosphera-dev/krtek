@@ -408,6 +408,12 @@ error: first after one second, and never later than five seconds after the last 
 it lasts. Such a try starts no tunnel, since the firewall comes first. The log has each line of these
 tries once, and again every ten minutes (`logging::repeats`).
 
+In the disconnected state, the state machine says that Lockdown mode blocks because of the setting,
+also if the system has refused the firewall. On Linux the daemon therefore asks the one who writes
+the table (`SharedOpenings::status`) and only says "locked down" if the table is there. While the
+system refuses it, the daemon (`lockdown`) tries again after the same pauses, and `krtek status` says
+so.
+
 #### State machine inputs
 
 There are two types of inputs that the tunnel state machine reacts to. The first one is commands sent
@@ -469,6 +475,17 @@ metadata that might be useful.
 ### System DNS management
 
 ### Firewall integration
+
+On Linux every change to the firewall goes through `krtek-netfilter`. The kernel only takes a
+transaction that arrives in one datagram, and it answers each rule before the first answer can be
+read. So this crate joins the transaction into one piece and makes room for it and for all answers. A
+change that is too large for that is refused before anything is sent.
+
+If the kernel refuses a policy with the local ranges in it, the same policy is sent without them:
+their ranges are closed then, and everything else is blocked as Mullvad wants it. If it refuses that
+too, the table from before stays, or none if there was none. Each of Mullvad's tables blocks the
+internet outside the tunnel, also the one of a connection that has ended. Whether it is still the same
+table is told by its number, since another program may have replaced it.
 
 ### Connection logic
 

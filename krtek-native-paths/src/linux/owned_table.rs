@@ -10,11 +10,11 @@
 //! The second one sends questions to the DNS forwarder, which ends with the process.
 
 use super::{
-    nft::{BEFORE_OTHERS, REDIRECT_CHAINS, add_chains, batch_for, send_over},
+    nft::{BEFORE_OTHERS, REDIRECT_CHAINS, add_chains},
     permissions::{Chain, Rule},
 };
 use crate::names::{DNS_REDIRECT_TABLE, LOCAL_FIREWALL_TABLE};
-use nftnl::{MsgType, NlMsg, ProtoFamily, Table};
+use nftnl::{Batch, MsgType, NlMsg, ProtoFamily, Table};
 use nix::{
     fcntl::{FcntlArg, fcntl},
     sys::{
@@ -124,12 +124,12 @@ impl OwnedTable {
         let name = CString::new(self.name)?;
         let table = Table::new(&name, ProtoFamily::Inet);
         let owned = TableMessage(name);
-        let mut batch = batch_for(rules.len());
+        let mut batch = Batch::new();
         batch.add(&owned, MsgType::Add);
         batch.add(&owned, MsgType::Del);
         batch.add(&owned, MsgType::Add);
         add_chains(&mut batch, &table, self.chains, rules, self.before)?;
-        send_over(&socket.socket, &batch.finalize())?;
+        krtek_netfilter::send_over(&socket.socket, &batch.finalize())?;
         self.socket = Some(socket);
         Ok(())
     }

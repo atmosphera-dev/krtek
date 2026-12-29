@@ -3098,6 +3098,7 @@ dependencies = [
  "inotify 0.10.2",
  "ipnetwork",
  "krtek-dns",
+ "krtek-netfilter",
  "krtek-private-paths",
  "libc",
  "log",
@@ -3118,6 +3119,16 @@ dependencies = [
  "talpid-types",
  "thiserror 2.0.19",
  "tokio",
+]
+
+[[package]]
+name = "krtek-netfilter"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "mnl",
+ "nftnl",
+ "nix 0.31.3",
 ]
 
 [[package]]
@@ -6148,10 +6159,10 @@ dependencies = [
  "insta",
  "ipnetwork",
  "jnix",
+ "krtek-netfilter",
  "libc",
  "log",
  "memoffset 0.6.5",
- "mnl",
  "nftnl",
  "nix 0.31.3",
  "parking_lot",

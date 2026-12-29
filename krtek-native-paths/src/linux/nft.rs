@@ -9,11 +9,12 @@ use crate::{
     },
 };
 use ipnetwork::IpNetwork;
+pub use krtek_netfilter::send;
 use netlink_sys::{
     AsyncSocket, AsyncSocketExt, SocketAddr, TokioSocket, protocols::NETLINK_NETFILTER,
 };
 use nftnl::{
-    Batch, FinalizedBatch, MsgType, ProtoFamily, Table,
+    Batch, MsgType, ProtoFamily, Table,
     expr::{
         Expression, IcmpCode, Icmpv6HeaderField, Immediate, InterfaceName, Nat, NatType, Payload,
         Register, RejectionType, TransportHeaderField, Verdict, ct::States,
@@ -113,7 +114,7 @@ impl Chain {
 ///
 /// Returns the port the change was made from, which is how [`Watcher`] tells it apart.
 pub fn replace_table(rules: &[Rule], dns_rules: Option<&[Rule]>) -> io::Result<u32> {
-    let mut batch = batch_for(rules.len() + dns_rules.map_or(0, <[Rule]>::len));
+    let mut batch = Batch::new();
     let (table, dns_table) = (table(FIREWALL_TABLE)?, table(DNS_FIREWALL_TABLE)?);
     add_deletion(&mut batch, &table);
     batch.add(&table, MsgType::Add);
@@ -539,67 +540,6 @@ fn match_family(rule: &mut nftnl::Rule<'_>, family: IpFamily) {
     };
     rule.add_expr(&nft_expr!(meta nfproto));
     rule.add_expr(&nft_expr!(cmp == family as u8));
-}
-
-/// A batch with room for this many rules in one piece. The default is enough for a few dozen
-/// ranges.
-pub fn batch_for(rules: usize) -> Batch {
-    /// Every rule here is shorter than that.
-    const RULE: usize = 1024;
-    let size = rules.saturating_mul(RULE).min(256 << 20) as u32;
-    Batch::with_page_size(size.max(nftnl::default_batch_page_size()))
-}
-
-/// Send one transaction and wait until the kernel has confirmed every part of it.
-pub fn send(batch: &FinalizedBatch) -> io::Result<u32> {
-    send_over(&mnl::Socket::new(mnl::Bus::Netfilter)?, batch)
-}
-
-/// After an error, answers may be left in the socket.
-pub fn send_over(socket: &mnl::Socket, batch: &FinalizedBatch) -> io::Result<u32> {
-    // The kernel takes back what arrives without its end in the same datagram.
-    let pages: Vec<_> = batch.iter().collect();
-    let [transaction] = pages[..] else {
-        return Err(io::Error::other("the firewall change is too large"));
-    };
-    make_room(socket, transaction.len(), batch.sequence_numbers().len())?;
-    let port = socket.portid();
-    if socket.send(transaction)? < transaction.len() {
-        return Err(io::Error::other("the firewall change was cut off"));
-    }
-
-    let mut buffer = vec![0; nftnl::nft_nlmsg_maxsize() as usize];
-    let mut expected = batch.sequence_numbers();
-    while !expected.is_empty() {
-        for message in socket.recv(&mut buffer[..])? {
-            let sequence = expected
-                .next()
-                .ok_or_else(|| io::Error::other("netfilter confirmed more than was sent"))?;
-            mnl::cb_run(message?, sequence, port)?;
-        }
-    }
-    Ok(port)
-}
-
-/// Let the socket hold the whole transaction, and a confirmation for each of its messages: all
-/// of them arrive before the first one can be read.
-fn make_room(socket: &mnl::Socket, transaction: usize, messages: usize) -> io::Result<()> {
-    /// What the kernel counts for a small message, generously.
-    const CONFIRMATION: usize = 2048;
-    // SAFETY: The descriptor belongs to `socket`, which outlives this function.
-    let descriptor = unsafe { BorrowedFd::borrow_raw(socket.as_raw_fd()) };
-    let least = 1 << 17;
-    setsockopt(
-        &descriptor,
-        sockopt::SndBufForce,
-        &(transaction * 2).max(least),
-    )?;
-    setsockopt(
-        &descriptor,
-        sockopt::RcvBufForce,
-        &(messages * CONFIRMATION).max(least),
-    )?;
-    Ok(())
 }
 
 /// Hears about every change to the firewall of this system.
