@@ -15,6 +15,8 @@ FieldInput {
     implicitHeight: 48
     leftPadding: 42
     rightPadding: 42
+    // The letters stand where a browser puts them.
+    topPadding: 2
     opacity: enabled ? 1 : Theme.dimmed
     Accessible.searchEdit: true
     // What is typed is only the text of a search, so it stays without an owner.

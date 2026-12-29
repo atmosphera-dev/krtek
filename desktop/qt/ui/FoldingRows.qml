@@ -8,6 +8,7 @@ Item {
 
     required property bool expanded
     default property alias rows: content.data
+    readonly property alias list: content
     property real shownHeight: expanded ? content.implicitHeight : 0
 
     Layout.fillWidth: true
