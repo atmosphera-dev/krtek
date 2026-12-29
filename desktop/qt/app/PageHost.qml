@@ -27,6 +27,8 @@ Item {
         target: root.pages
 
         function onSlideStarted() {
+            // The page that leaves would still get the keys.
+            root.forceActiveFocus();
             motion.restart();
         }
 

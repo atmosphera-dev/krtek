@@ -30,6 +30,9 @@ SplitDnsDraft splitDnsDraft(const SplitDns &splitDns);
 SplitDnsDraft initialSplitDnsDraft(const Policy &policy, const std::optional<DnsTunnel> &tunnel);
 // Empty fields don't make a draft different.
 bool sameSplitDnsDraft(const SplitDnsDraft &a, const SplitDnsDraft &b);
+// Whether they mean the same. With every change of the settings, the service also writes the domains in
+// its own way, and each only once.
+bool sameSplitDnsMeaning(const SplitDnsDraft &a, const SplitDnsDraft &b);
 
 // The choices in the list of connections. An import is about its tunnel, so it can't be left out.
 QList<SplitDnsPath> splitDnsPaths(bool hasTunnel, bool hasLocalRule, bool importing = false);

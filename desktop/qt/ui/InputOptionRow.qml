@@ -15,7 +15,7 @@ FocusScope {
     property string hint: ""
     property int maximumLength: 5
     property alias validator: field.validator
-    readonly property bool valid: root.isValid(draft)
+    readonly property bool valid: field.acceptableInput && root.isValid(draft)
     property string draft: value
     property string lastValid: value
 

@@ -118,6 +118,16 @@ def partition(predicate, relays, custom_lists):
     fits_exit = lambda relay, general: not any(  # noqa: E731
         _why_not_exit(relay, general, custom_lists).values())
     everything = all_relays(relays)
+    if context in ("entry", "exit"):
+        entries = [each for each in everything
+                   if fits_exit(each, question.entry.general_constraints)
+                   and not any(_why_not_entry(each, question.entry).values())]
+        exits = [each for each in everything if fits_exit(each, question.exit)]
+        # One relay can't be both. The service looks at the entries first.
+        if len(entries) == 1:
+            exits = [each for each in exits if each.hostname != entries[0].hostname]
+        alone = exits if context == "entry" else entries
+        taken = alone[0].hostname if len(alone) == 1 else None
     for relay in everything:
         needs_other_entry = False
         if context in ("singlehop", "autohop"):
@@ -130,14 +140,10 @@ def partition(predicate, relays, custom_lists):
         elif context == "entry":
             why = _why_not_exit(relay, question.entry.general_constraints, custom_lists)
             why.update(_why_not_entry(relay, question.entry))
-            others = [each for each in everything if fits_exit(each, question.exit)]
-            why["conflict_with_other_hop"] = [each.hostname for each in others] == [relay.hostname]
         else:
             why = _why_not_exit(relay, question.exit, custom_lists)
-            others = [each for each in everything
-                      if fits_exit(each, question.entry.general_constraints)
-                      and not any(_why_not_entry(each, question.entry).values())]
-            why["conflict_with_other_hop"] = [each.hostname for each in others] == [relay.hostname]
+        if context in ("entry", "exit") and not any(why.values()):
+            why["conflict_with_other_hop"] = relay.hostname == taken
         if any(why.values()):
             discard = answer.discards.add()
             discard.relay.hostname = relay.hostname

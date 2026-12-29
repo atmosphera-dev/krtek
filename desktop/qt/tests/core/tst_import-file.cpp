@@ -6,7 +6,11 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <array>
+
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 using namespace Qt::StringLiterals;
 using namespace krtek::networks;
@@ -72,6 +76,22 @@ private slots:
                                                 "b"),
                                           noCode)),
                  ImportProblem::InvalidInput);
+    }
+
+    void overwritesWhatItHasReadBeforeAnError() {
+        std::array<int, 2> pipe{};
+        QCOMPARE(::pipe2(pipe.data(), O_NONBLOCK | O_CLOEXEC), 0);
+        const auto [reader, writer] = pipe;
+        QCOMPARE(::write(writer, canary.constData(), size_t(canary.size())), canary.size());
+        QByteArray buffer(2 * canary.size(), 'x');
+        // It is not at its end, and has nothing more for now.
+        QVERIFY(!readSecret(reader, buffer));
+        QCOMPARE(buffer, QByteArray(2 * canary.size(), '\0'));
+        QCOMPARE(::write(writer, canary.constData(), size_t(canary.size())), canary.size());
+        ::close(writer);
+        QCOMPARE(readSecret(reader, buffer), canary.size());
+        QVERIFY(buffer.startsWith(canary));
+        ::close(reader);
     }
 
     // None of them may keep it waiting.

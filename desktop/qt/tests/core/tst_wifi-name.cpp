@@ -29,6 +29,10 @@ private slots:
                                  "b\0",
                                  7)),
                  u"a\ufffd\ufffdb\ufffd"_s);
+        // All characters that change the direction: U+061C, U+200E and F, U+202A to E, U+2066 to 9.
+        for (const QChar character : u"\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e"
+                                     u"\u2066\u2067\u2068\u2069"_s)
+            QCOMPARE(text(QString(character).toUtf8()), u"\ufffd"_s);
         QCOMPARE(text("\xef\xbb\xbf"
                       "A"),
                  u"\ufeffA"_s);

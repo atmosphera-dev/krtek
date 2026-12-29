@@ -95,6 +95,26 @@ private slots:
         }
     }
 
+    // With every change, the service stores each range and domain once and in its own spelling.
+    void takesTheSpellingOfTheServiceForNoConflict() {
+        const auto doubled = with(rule, [](auto &rule) { rule.ranges << rule.ranges.first(); });
+        const auto renamed = with(ruleDraft(doubled), [](auto &draft) { draft.name = u"Mine"_s; });
+        const auto change = prepareRule(policy, doubled, renamed);
+        QCOMPARE(change.kind, Kind::Change);
+        QCOMPARE(change.policy.rules, QList{*ruleFromDraft(renamed)});
+
+        const auto spelled = with(
+            configured, [](auto &policy) { policy.splitDns.suffixes = {u".HOME."_s, u"home."_s}; });
+        SplitDnsEdit edit = openSplitDnsEdit(spelled);
+        edit.draft.domains = {u"home"_s, u"lan"_s};
+        QCOMPARE(prepareSplitDns(configured, edit), changeTo(with(configured, [](auto &policy) {
+                     policy.splitDns.suffixes = {u"home."_s, u"lan."_s};
+                 })));
+        const auto theirs =
+            with(configured, [](auto &policy) { policy.splitDns.suffixes = {u"other."_s}; });
+        QCOMPARE(prepareSplitDns(theirs, edit), conflict);
+    }
+
     void hasNothingToDoWhenItIsAlreadyAsWanted() {
         const auto saved = with(policy, [](auto &policy) {
             policy.rules.first().name = u"Mine"_s;

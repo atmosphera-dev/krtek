@@ -23,12 +23,21 @@ function(krtek_product_version repository output)
     set(${output} "${version}" PARENT_SCOPE)
 endfunction()
 
-# Configure again when another commit is checked out.
+# The files and folders that change with the version: when another commit is checked out, and when a tag
+# comes or goes. A tag is a file in the folder of the tags, or a line in packed-refs.
+function(krtek_product_version_files repository output)
+    set(files "${repository}/dist-assets/desktop-product-version.txt")
+    foreach(name IN ITEMS HEAD logs/HEAD refs/tags packed-refs)
+        krtek_git("${repository}" file rev-parse --path-format=absolute --git-path ${name})
+        if(NOT file STREQUAL "" AND EXISTS "${file}")
+            list(APPEND files "${file}")
+        endif()
+    endforeach()
+    set(${output} "${files}" PARENT_SCOPE)
+endfunction()
+
+# Configure again when the version can be another one.
 function(krtek_watch_product_version repository)
-    set(watched "${repository}/dist-assets/desktop-product-version.txt")
-    krtek_git("${repository}" log rev-parse --path-format=absolute --git-path logs/HEAD)
-    if(EXISTS "${log}")
-        list(APPEND watched "${log}")
-    endif()
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${watched})
+    krtek_product_version_files("${repository}" files)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${files})
 endfunction()

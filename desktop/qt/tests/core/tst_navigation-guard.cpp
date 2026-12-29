@@ -87,6 +87,17 @@ private slots:
         QVERIFY(question.asking());
     }
 
+    void stopsAskingWhenSavingStarts() {
+        LeaveQuestion question(m_guard);
+        question.setState(true, false);
+        leave();
+        QVERIFY(question.asking());
+        question.setState(true, true);
+        QVERIFY(!question.asking());
+        question.discard();
+        QCOMPARE(m_left, 0);
+    }
+
     void leavesWithoutAskingAfterSaving() {
         LeaveQuestion question(m_guard);
         question.setState(true, true);

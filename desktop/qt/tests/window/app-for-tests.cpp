@@ -4,6 +4,8 @@
 #include "app-info.h"
 #include "fonts.h"
 
+#include <QTemporaryDir>
+
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
@@ -51,6 +53,16 @@ void collectItems(QQuickItem *from, QList<QQuickItem *> &found) {
 } // namespace
 
 AppForTests::AppForTests(const QString &scene) : AppForTests(Options{.scene = scene}) {}
+
+// Not the settings of whoever starts a test or takes pictures without test-env.
+FoldersForTests::FoldersForTests() {
+    static const QTemporaryDir folder;
+    if (!folder.isValid())
+        qFatal("There is no place for the settings of a test");
+    for (const char *name :
+         {"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"})
+        qputenv(name, QFile::encodeName(folder.filePath(QString::fromLatin1(name))));
+}
 
 // Everything that has to be there before the session starts.
 AppForTests::Prepared::Prepared(const Options &options, FakeService &service,

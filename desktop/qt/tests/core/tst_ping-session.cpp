@@ -25,6 +25,16 @@ DnsAnswer answerWith(const QStringList &addresses, std::optional<uint> code = 0)
             .route = {.kind = RouteKind::SystemDns}};
 }
 
+// Answers the packet on its way when it has to stop, as the app does.
+struct AnsweringCalls : FakeToolCalls {
+    void stopPing() override {
+        FakeToolCalls::stopPing();
+        // The answer can lead to the next packet.
+        QPromise<PingProbe> promise = std::move(openProbe);
+        settle(promise, PingProbe());
+    }
+};
+
 } // namespace
 
 class PingSessionTest : public QObject {
@@ -149,6 +159,37 @@ private slots:
         settle(m_calls.openProbe, reply);
         QCoreApplication::processEvents();
         QCOMPARE(m_calls.pinged.size(), 1);
+    }
+
+    void sendsNothingMoreWhileItsPageGoes() {
+        AnsweringCalls calls;
+        calls.probe = [] { return std::nullopt; };
+        auto session = std::make_unique<PingSession>(calls);
+        session->edit(u"192.0.2.10"_s);
+        session->start();
+        QTRY_COMPARE(calls.pinged.size(), 1);
+        session.reset();
+        QTest::qWait(50);
+        QCOMPARE(calls.pinged.size(), 1);
+    }
+
+    // Whoever hears of a change can stop it right away.
+    void sendsNothingMoreWhenItIsStoppedByAChange() {
+        for (const int changes : {1, 2, 3}) {
+            PingSession session(m_calls);
+            m_calls.pinged.clear();
+            session.edit(u"192.0.2.10"_s);
+            int heard = 0;
+            connect(&session, &PingSession::changed, &session, [&] {
+                if (++heard == changes)
+                    session.stop();
+            });
+            session.start();
+            QTRY_VERIFY(!session.state().isRunning && heard >= changes);
+            QTest::qWait(50);
+            // It starts, then it has the route, then the first reply.
+            QCOMPARE(m_calls.pinged.size(), changes == 3 ? 1 : 0);
+        }
     }
 
     void looksUpANameFirst() {

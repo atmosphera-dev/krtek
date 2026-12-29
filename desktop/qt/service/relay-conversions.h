@@ -10,6 +10,8 @@ namespace krtek::service {
 relays::RelayList readRelayList(const rpc::RelayList &list);
 
 relays::LocationId readGeographicLocation(const rpc::GeographicLocationConstraint &location);
+// False for a kind of choice that is newer than this version. An empty one means any location.
+bool isKnownLocation(const rpc::LocationConstraint &constraint);
 relays::LocationChoice readLocation(const rpc::LocationConstraint &constraint);
 rpc::LocationConstraint writeLocation(const relays::LocationChoice &location);
 

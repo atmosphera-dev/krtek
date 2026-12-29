@@ -136,6 +136,12 @@ relays::LocationId readGeographicLocation(const rpc::GeographicLocationConstrain
             .hostname = valueOf(location, &Location::hasHostname, &Location::hostname)};
 }
 
+bool isKnownLocation(const rpc::LocationConstraint &constraint) {
+    // Fields that the protos of this version don't have count too.
+    return constraint.hasCustomList() || constraint.hasLocation() ||
+           constraint == rpc::LocationConstraint();
+}
+
 relays::LocationChoice readLocation(const rpc::LocationConstraint &constraint) {
     if (constraint.hasCustomList())
         return relays::LocationId{.customList = constraint.customList()};

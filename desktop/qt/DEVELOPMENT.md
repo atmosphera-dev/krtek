@@ -50,7 +50,7 @@ The gallery shows them in all their states:
 ```sh
 build-dev/tests/krtek-gallery --list
 build-dev/tests/krtek-gallery --page Rows
-build-dev/tests/krtek-gallery --page Fields --size 640x480 --language pl --save fields.png
+build-dev/tests/krtek-gallery --page Fields --size 820x900 --language pl --save fields.png
 ```
 
 A page is a file `tests/ui/gallery/<Name>Page.qml`.

@@ -47,6 +47,8 @@ Group {
                 if (!selected)
                     root.chosen(modelData.value);
             }
+            // See SwitchRow.
+            Accessible.onToggleAction: click()
 
             contentItem: RowLayout {
                 spacing: 10

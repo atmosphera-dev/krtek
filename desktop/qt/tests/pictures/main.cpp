@@ -67,6 +67,11 @@ QString fileName(const QString &name, const QSize &size) {
     return u"%1_%2x%3.png"_s.arg(name).arg(size.width()).arg(size.height());
 }
 
+// Those whose name starts with `only`.
+bool isWanted(const QString &name, const QString &only) {
+    return name.startsWith(only);
+}
+
 void save(AppForTests &app, const QDir &folder, const QString &name, const QSize &size) {
     app.resize(size);
     // The mouse of the desktop may be somewhere on the page.
@@ -78,17 +83,22 @@ void save(AppForTests &app, const QDir &folder, const QString &name, const QSize
 }
 
 // The state while the service is away has no scene.
-void takeLaunchPictures(const QDir &folder) {
+void takeLaunchPictures(const QDir &folder, const QString &only) {
     for (const auto &answer : {u"active"_s, u"inactive"_s}) {
+        const QString name = answer == u"active" ? u"launch"_s : u"launch-service-off"_s;
+        const QString dialog = answer == u"active" ? u"dialog-launch"_s : name;
+        if (!isWanted(name, only) && !isWanted(dialog, only))
+            continue;
         AppForTests app({.startService = false, .serviceCommand = {u"echo"_s, answer}});
         QTest::qWait(300);
-        const QString name = answer == u"active" ? u"launch"_s : u"launch-service-off"_s;
-        for (const auto &size : sizes)
-            save(app, folder, name, size);
-        if (answer == u"active") {
+        if (isWanted(name, only)) {
+            for (const auto &size : sizes)
+                save(app, folder, name, size);
+        }
+        if (dialog != name && isWanted(dialog, only)) {
             app.click(u"Learn more"_s);
             for (const auto &size : sizes)
-                save(app, folder, u"dialog-launch"_s, size);
+                save(app, folder, dialog, size);
         }
     }
 }
@@ -105,7 +115,7 @@ int main(int argc, char **argv) {
     const QString only = options.value(u"only"_s);
 
     for (const auto &picture : pictures) {
-        if (!picture.name.startsWith(only))
+        if (!isWanted(picture.name, only))
             continue;
         AppForTests app(picture.scene);
         for (const auto &name : picture.presses) {
@@ -116,7 +126,6 @@ int main(int argc, char **argv) {
             save(app, folder, picture.name, size);
         QTextStream(stdout) << picture.name << Qt::endl;
     }
-    if (u"launch"_s.startsWith(only))
-        takeLaunchPictures(folder);
+    takeLaunchPictures(folder, only);
     return 0;
 }

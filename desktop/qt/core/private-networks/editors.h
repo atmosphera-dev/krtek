@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The open editors of the private networks. Each compares with what it was opened with, or with what the
 // last conflict was about, and keeps what the user has typed whatever changes meanwhile. `saved()` tells
-// that the page can close.
+// that everything is stored and the page can close.
 #pragma once
 
 #include "field-rows.h"
@@ -23,7 +23,7 @@ public:
 
     bool isSaving() const { return m_changes.isSaving(); }
     const MaybeProblem &problem() const { return m_changes.problem(); }
-    virtual bool isDirty() const = 0;
+    bool isDirty() const { return !m_isSaved && hasChanges(); }
     void save();
 
 signals:
@@ -31,14 +31,19 @@ signals:
     void saved();
 
 protected:
+    virtual bool hasChanges() const = 0;
     virtual PrepareChange prepareChange() const = 0;
     // After a conflict the user has seen the message, so a second save may replace what is stored.
+    // After saving, this is what the next save starts from.
     virtual void rebase(const Policy &policy) = 0;
     // Call when the user has changed something.
     void edited();
 
 private:
+    void finishSaving(const Policy &stored);
+
     ChangeSession m_changes;
+    bool m_isSaved = false;
 };
 
 // "Edit routed ranges"
@@ -50,9 +55,9 @@ public:
 
     FieldRows &ranges() { return m_ranges; }
     const Tunnel &shown() const { return m_shown; }
-    bool isDirty() const override { return m_ranges.texts() != m_shown.routedRanges; }
 
 private:
+    bool hasChanges() const override { return m_ranges.texts() != m_shown.routedRanges; }
     PrepareChange prepareChange() const override;
     void rebase(const Policy &policy) override;
 
@@ -70,9 +75,9 @@ public:
     const ConditionsDraft &draft() const { return m_draft; }
     const Tunnel &shown() const { return m_shown; }
     void setDraft(const ConditionsDraft &draft);
-    bool isDirty() const override;
 
 private:
+    bool hasChanges() const override;
     PrepareChange prepareChange() const override;
     void rebase(const Policy &policy) override;
 
@@ -104,9 +109,8 @@ public:
     void onConnectedWifi(const std::optional<ConnectedWifi> &wifi);
     const std::optional<WifiRequestProblem> &wifiProblem() const { return m_wifiProblem; }
 
-    bool isDirty() const override { return !sameRuleDraft(draft(), m_baseline); }
-
 private:
+    bool hasChanges() const override { return !sameRuleDraft(draft(), m_baseline); }
     PrepareChange prepareChange() const override;
     void rebase(const Policy &policy) override;
     void setWifiNames(const QList<WifiRow> &rows);
@@ -135,9 +139,9 @@ public:
     // The settings to choose rules and the tunnel from, with the new rule if there is one.
     Policy choices() const;
     bool canSave() const;
-    bool isDirty() const override { return isChanged(m_edit); }
 
 private:
+    bool hasChanges() const override { return isChanged(m_edit); }
     PrepareChange prepareChange() const override;
     void rebase(const Policy &policy) override;
     Policy current() const { return m_access.policy().value_or(m_opened); }

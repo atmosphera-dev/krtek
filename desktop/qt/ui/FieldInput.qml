@@ -41,6 +41,8 @@ T.TextField {
     }
 
     function pasteText() {
+        if (readOnly)
+            return;
         const lines = splitsLines ? pasted.severalLines() : "";
         if (lines !== "")
             linesPasted(lines, selectionStart, selectionEnd);

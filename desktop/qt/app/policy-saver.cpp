@@ -11,11 +11,16 @@ PolicySaver::PolicySaver(service::DaemonClient &client, const service::ServiceSt
     : PolicyAccess(parent), m_client(client), m_service(service), m_navigation(navigation) {
     m_waiting.setSingleShot(true);
     m_waiting.setInterval(patience);
-    connect(&m_waiting, &QTimer::timeout, this, [this] { finishReading({}); });
+    connect(&m_waiting, &QTimer::timeout, this, [this] {
+        if (m_change->next() == networks::PolicyChange::Step::Save)
+            finishSending(networks::PolicyError::Failed);
+        else
+            finishReading({});
+    });
     connect(&service, &service::ServiceState::connected, this, [this] {
         if (!std::exchange(m_isRead, true))
             emit policyChanged();
-        if (m_waiting.isActive())
+        if (m_waiting.isActive() && m_change->next() == networks::PolicyChange::Step::Read)
             readAgain();
     });
     connect(&service, &service::ServiceState::settingsChanged, this, &PolicySaver::policyChanged);
@@ -76,7 +81,8 @@ void PolicySaver::goOn() {
     }
     const auto change = *std::exchange(m_change, std::nullopt);
     const auto finished = std::exchange(m_finished, nullptr);
-    m_keptPage.reset();
+    // Until the page has the answer, because it may want to stay longer.
+    const auto keptPage = std::exchange(m_keptPage, nullptr);
     finished(change);
     // The next change can have been started just now.
     if (!isSaving() && !m_waitingRequests.isEmpty())
@@ -87,11 +93,20 @@ void PolicySaver::goOn() {
 
 void PolicySaver::sendChange() {
     m_era = m_client.era();
+    m_waiting.start();
     (this->*m_send)(m_change->policy())
-        .then(this, [this](const Result<Done, networks::PolicyError> &result) {
-            m_change->saved(result);
-            goOn();
-        });
+        .then(this,
+              [this, question = ++m_question](const Result<Done, networks::PolicyError> &result) {
+                  if (question == m_question)
+                      finishSending(result);
+              });
+}
+
+void PolicySaver::finishSending(const Result<Done, networks::PolicyError> &result) {
+    m_waiting.stop();
+    ++m_question;
+    m_change->saved(result);
+    goOn();
 }
 
 // Asks the service for its settings, and again whenever it comes back. The answer waits until everything
@@ -100,8 +115,9 @@ void PolicySaver::readAgain() {
     if (m_service.contact() != service::ServiceState::Contact::Connected)
         return;
     m_client.getSettings().then(
-        this, [this](const Result<settings::Settings, service::CallError> &result) {
-            if (result && m_waiting.isActive())
+        this, [this, question = ++m_question](
+                  const Result<settings::Settings, service::CallError> &result) {
+            if (result && question == m_question)
                 finishReading({.policy = result.value().privateNetworks,
                                .unreadable = !result.value().privateNetworks,
                                .reconnected = m_client.era() != m_era});
@@ -110,6 +126,7 @@ void PolicySaver::readAgain() {
 
 void PolicySaver::finishReading(const networks::NewestPolicy &newest) {
     m_waiting.stop();
+    ++m_question;
     m_change->read(newest);
     goOn();
 }
