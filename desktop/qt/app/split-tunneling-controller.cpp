@@ -4,6 +4,7 @@
 #include <QPointer>
 
 #include <algorithm>
+#include <utility>
 
 namespace krtek::app {
 
@@ -57,6 +58,8 @@ void SplitTunnelingController::showNotice(AppNotice notice, const QString &name)
 
 void SplitTunnelingController::closeDialog() {
     m_showsDialog = false;
+    if (std::exchange(m_hasFailedMeanwhile, false))
+        return sayNotStarted();
     emit changed();
 }
 
@@ -70,8 +73,16 @@ void SplitTunnelingController::start(const std::optional<QStringList> &command) 
         return showNotice(AppNotice::NoCommand);
     m_session.apps.start(*command).then(this, [this](bool hasStarted) {
         if (!hasStarted)
-            showNotice(AppNotice::NotStarted);
+            sayNotStarted();
     });
+}
+
+void SplitTunnelingController::sayNotStarted() {
+    // The question that the user is reading comes first.
+    if (m_showsDialog)
+        m_hasFailedMeanwhile = true;
+    else
+        showNotice(AppNotice::NotStarted);
 }
 
 void SplitTunnelingController::chooseFile() {

@@ -64,6 +64,18 @@ private slots:
         const auto page = splitTunnelingPage({}, m_catalog);
         QVERIFY(page.isReading);
         QVERIFY(page.notFound.isEmpty());
+        // Whether there is one with this name is not known yet.
+        const auto searching = splitTunnelingPage({.search = u"x"_s}, m_catalog);
+        QVERIFY(searching.isReading);
+        QVERIFY(searching.notFound.isEmpty());
+    }
+
+    void stopsReadingWhenThereAreNoApps() {
+        const auto page = splitTunnelingPage({.apps = QList<App>()}, m_catalog);
+        QVERIFY(!page.isReading);
+        QVERIFY(page.notFound.isEmpty());
+        QVERIFY(!splitTunnelingPage({.apps = QList<App>(), .search = u"x"_s}, m_catalog)
+                     .notFound.isEmpty());
     }
 
     void showsTheAppsAlsoWhenTheyCanNotBeExcluded() {
