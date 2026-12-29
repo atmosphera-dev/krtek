@@ -16,6 +16,9 @@
 #include "private-networks/rules-page.h"
 #include "private-networks/split-dns-page.h"
 #include "private-networks/tunnel-page.h"
+#include "row-list.h"
+#include "settings/obfuscation-pages.h"
+#include "settings/vpn-page.h"
 #include "tools/tool-pages.h"
 
 #include <qqmlregistration.h>
@@ -172,6 +175,24 @@ struct PingPageForQml {
 struct DnsCheckPageForQml {
     Q_GADGET
     QML_FOREIGN(krtek::tools::DnsCheckPage)
+    QML_ANONYMOUS
+};
+
+struct RowListForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::RowList)
+    QML_ANONYMOUS
+};
+
+struct VpnPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::settings::VpnPage)
+    QML_ANONYMOUS
+};
+
+struct PortPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::settings::PortPage)
     QML_ANONYMOUS
 };
 
