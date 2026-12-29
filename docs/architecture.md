@@ -87,7 +87,9 @@ old one is stopped and joined first.
 Both ask a server that does not answer in pauses of one minute at first and 15 minutes at most
 (`home_carrier::patience`), and one that nobody has used for 15 minutes whether it is still there.
 An app that uses the tunnel is not kept waiting for the end of a pause. On Linux, neither is a
-network that comes back or a system that wakes up (`home_native::search`).
+network that comes back or a system that wakes up (`home_native::search`). Two clocks tell
+a sleep, because one of them stands still. In a light sleep both can go on, so systemd-logind is asked
+too, if it is there (`SleepWatch`, `talpid_dbus::logind`). Whoever tells it first, a sleep counts once.
 
 On Linux the WireGuard keys are in `wireguard-keys` in the settings directory, in files that
 only root can read (`FileVault`), not in `settings.json`. Resetting the settings deletes them.
@@ -400,9 +402,9 @@ A high-level overview of the tunnel state machine can be seen in the diagram bel
 The state machine stays in its error state until it is told to connect. On Linux the daemon does that
 by itself (`keep_trying`) if the firewall, the system's DNS or the start of the tunnel failed: after 5
 seconds, then after pauses that double up to 5 minutes. The pauses begin from the start again after a
-connection, a change of the settings or of the network, or a click. A try is the same `Connect`
-command as a click, so the firewall goes from blocking to connecting in one transaction and nothing
-else is opened. Once the user disconnects there is no next try.
+connection, a change of the settings or of the network, a click, or when the system wakes up. A try is
+the same `Connect` command as a click, so the firewall goes from blocking to connecting in one
+transaction and nothing else is opened. Once the user disconnects there is no next try.
 
 If even blocking failed, traffic goes out directly until a try works. So it tries again after any
 error: first after one second, and never later than five seconds after the last try, for as long as

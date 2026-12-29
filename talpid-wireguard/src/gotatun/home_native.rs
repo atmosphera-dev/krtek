@@ -30,7 +30,7 @@ use tunnel_obfuscation::amnezia::Codec;
 use self::{
     interface::{Interface, InterfaceError, InterfaceReceive, InterfaceSend},
     problem::SOMEWHERE,
-    search::{Next, Search, Seen, SleepWatch},
+    search::{Next, Search, Seen},
     socket::{InsideMullvad, OneSocket, OuterSocket, Permission},
     underlay::{Underlay, Underlays},
 };
@@ -46,10 +46,12 @@ use super::{
 };
 
 pub use problem::Problem;
+pub use sleep::SleepWatch;
 
 mod interface;
 mod problem;
 mod search;
+mod sleep;
 mod socket;
 mod underlay;
 
