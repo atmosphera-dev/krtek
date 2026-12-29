@@ -18,13 +18,13 @@ async fn keep(table: SharedOpenings, mut changes: Watcher) {
     let mut repairs = Repairs::default();
     // Nobody has told what happened before this one listened.
     let missed = Err(io::Error::from(io::ErrorKind::Interrupted));
-    if table.is_foreign(&missed) {
+    if is_foreign(&table, missed).await {
         repairs.is_news(Instant::now());
     }
     loop {
         tokio::select! {
             ports = changes.changed_from() => {
-                if table.is_foreign(&ports) && repairs.is_news(Instant::now()) {
+                if is_foreign(&table, ports).await && repairs.is_news(Instant::now()) {
                     log::warn!("Mullvad's firewall table was changed by another program");
                 }
             }
@@ -39,6 +39,13 @@ async fn keep(table: SharedOpenings, mut changes: Watcher) {
             }
         }
     }
+}
+
+/// Asks the kernel, and waits while the table is being written. In doubt it is written again.
+async fn is_foreign(table: &SharedOpenings, ports: io::Result<Vec<u32>>) -> bool {
+    let table = table.clone();
+    let answer = tokio::task::spawn_blocking(move || table.is_foreign(&ports));
+    answer.await.unwrap_or(true)
 }
 
 /// When the table is written again. One time is enough for many changes.
