@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "active-features.h"
+#include "home/active-features.h"
 
-#include "home-texts.h"
+#include "home/home-texts.h"
 
 #include <algorithm>
 

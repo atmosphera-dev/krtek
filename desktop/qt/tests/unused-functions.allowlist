@@ -2,15 +2,8 @@
 service/daemon-client-account.cpp:clearAccountHistory        # for the account pages
 service/daemon-client-account.cpp:createAccount              # for the account pages
 service/daemon-client-account.cpp:deleteAccount              # for the account pages
-service/daemon-client-account.cpp:getExpiry                  # for the account pages
-service/daemon-client-account.cpp:getWwwAuthToken            # for the account pages
 service/daemon-client-account.cpp:listDevices                # for the account pages
-service/daemon-client-account.cpp:login                      # for the account pages
-service/daemon-client-account.cpp:logout                     # for the account pages
 service/daemon-client-account.cpp:submitVoucher              # for the account pages
-service/daemon-client-account.cpp:connectTunnel              # for the main page
-service/daemon-client-account.cpp:disconnectTunnel           # for the main page
-service/daemon-client-account.cpp:reconnectTunnel            # for the main page
 service/daemon-client-networks.cpp:cancelImport              # for the pages of the private networks
 service/daemon-client-networks.cpp:confirmImport             # for the pages of the private networks
 service/daemon-client-networks.cpp:deleteTunnel              # for the pages of the private networks
@@ -18,8 +11,6 @@ service/daemon-client-networks.cpp:inspectPingRoute          # for the pages of 
 service/daemon-client-networks.cpp:previewImport             # for the pages of the private networks
 service/daemon-client-networks.cpp:previewManualImport       # for the pages of the private networks
 service/daemon-client-networks.cpp:runDnsCheck               # for the pages of the private networks
-service/daemon-client.h:era                                  # for the pages of the private networks
-service/service-state.h:networks                             # for the pages of the private networks
 service/daemon-client-settings.cpp:abortUpgrade              # only on macOS and Windows
 service/daemon-client-settings.cpp:addSplitTunnelApp         # only on macOS and Windows
 service/daemon-client-settings.cpp:checkVolumes              # only on macOS and Windows
@@ -44,7 +35,6 @@ service/daemon-client-settings.cpp:setAutoConnect            # for the settings 
 service/daemon-client-settings.cpp:setDaita                  # for the settings pages
 service/daemon-client-settings.cpp:setDnsOptions             # for the settings pages
 service/daemon-client-settings.cpp:setEnableIpv6             # for the settings pages
-service/daemon-client-settings.cpp:setLockdownMode           # for the settings pages
 service/daemon-client-settings.cpp:setObfuscation            # for the settings pages
 service/daemon-client-settings.cpp:setQuantumResistant       # for the settings pages
 service/daemon-client-settings.cpp:setRelayChoice            # for the settings pages
@@ -57,9 +47,7 @@ service/daemon-client-settings.cpp:partitionRelays           # for the page with
 service/daemon-client-settings.cpp:setEnableRecents          # for the page with the servers
 service/daemon-client-settings.cpp:updateCustomList          # for the page with the servers
 service/service-state.h:accountHistory                       # for the window, which comes next
-service/service-state.h:contact                              # for the window, which comes next
 service/service-state.h:lossWasPlanned                       # for the window, which comes next
-service/service-state.h:serviceVersion                       # for the window, which comes next
 core/catalog-language.cpp:languages  # for the page with the languages
 core/catalog.h:language  # for the page with the languages
 core/catalog.h:locale  # for dates and numbers
@@ -68,19 +56,15 @@ core/navigation-guard.cpp:keepEditing  # for the editors
 core/navigation-guard.cpp:leaveSaved  # for the editors
 core/navigation-rules.cpp:hasBackButton  # for the frame of the window
 core/navigation-rules.cpp:isBackKey  # for the frame of the window
-core/navigation.cpp:keepPage  # for the editors
 core/navigation.cpp:openFromFrame  # for the frame of the window
 core/navigation.cpp:pop  # for the frame of the window
 core/navigation.cpp:popOrMain  # for the frame of the window
 core/navigation.cpp:rememberScrollPosition  # for the frame of the window
 core/navigation.cpp:rememberSection  # for the pages with sections that open
-core/navigation.cpp:setConnectedToDaemon  # for the client of the service
 core/navigation.cpp:setWindowHidden  # for the frame of the window
 core/navigation.cpp:transitionFinished  # for the frame of the window
 core/navigation.h:leaveGuard  # for the editors
 core/navigation.h:length  # for the frame of the window
-core/navigation.h:shown  # for the frame of the window
-core/preferences.h:change  # for the pages with the settings of the app
 core/field-rows.cpp:paste  # called by QML
 core/field-rows.cpp:setDescribe  # for the pages of private networks
 core/field-rows.cpp:setTexts  # for the pages of private networks
@@ -91,20 +75,9 @@ core/field-rows.cpp:splitRanges  # for the pages of private networks
 core/home/active-features.cpp:settingOf  # for the window, which comes next
 core/home/active-features.cpp:updateFeatureRows  # for the window, which comes next
 core/home/app-notices.cpp:appNotice  # for the window, which comes next
-core/home/connection-details.cpp:inAddress  # for the window, which comes next
-core/home/connection-details.cpp:placeAfter  # for the window, which comes next
-core/home/connection-status.cpp:mullvadStatus  # for the window, which comes next
-core/home/connection-status.cpp:trafficNote  # for the window, which comes next
-core/home/connection-status.cpp:wireGuardStatus  # for the window, which comes next
 core/home/frame.cpp:accountPill  # for the window, which comes next
 core/home/frame.cpp:hero  # for the window, which comes next
 core/home/main-page.cpp:mainPage  # for the window, which comes next
-core/home/mullvad-access.cpp:mullvadAccess  # for the window, which comes next
 core/home/notice.cpp:noticeContent  # for the window, which comes next
-core/home/notice.cpp:unblockAction  # for the window, which comes next
-core/home/tunnel-prediction.cpp:canConnect  # for the window, which comes next
-core/home/tunnel-prediction.cpp:canReconnect  # for the window, which comes next
-core/private-networks/tunnel-switch.cpp:canSwitchTunnel  # for the window, which comes next
-core/private-networks/tunnel-switch.cpp:prepareTunnelSwitch  # for the window, which comes next
 core/private-networks/tunnel-texts.cpp:policyErrorText  # for the window, which comes next
-core/version-info.cpp:shownVersion  # for the window, which comes next
+core/home/connection-details.cpp:connectionDetails  # for the window, which comes next

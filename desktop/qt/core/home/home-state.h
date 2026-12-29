@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "connection-status.h"
-#include "mullvad-access.h"
+#include "home/connection-status.h"
+#include "home/mullvad-access.h"
 
 namespace krtek::home {
 

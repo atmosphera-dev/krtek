@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "frame.h"
+#include "home/frame.h"
 
 #include "capital-letters.h"
-#include "connection-details.h"
-#include "home-texts.h"
+#include "home/connection-details.h"
+#include "home/home-texts.h"
 #include "time-left.h"
 
 namespace krtek::home {

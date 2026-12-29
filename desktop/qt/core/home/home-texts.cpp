@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "home-texts.h"
+#include "home/home-texts.h"
 
-#include "mullvad-rows.h"
+#include "home/mullvad-rows.h"
 
 namespace krtek::home {
 

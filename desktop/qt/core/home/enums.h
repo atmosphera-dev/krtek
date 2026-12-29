@@ -21,15 +21,12 @@ enum class Status {
     Paused,
     Unprotected,
 };
-Q_ENUM_NS(Status)
 
 // Which connections the headline is about.
 enum class Names { Nothing, Mullvad, WireGuard, Both };
-Q_ENUM_NS(Names)
 
 // What happens to all other traffic while only WireGuard is connected.
 enum class TrafficNote { Nothing, Direct, Lockdown };
-Q_ENUM_NS(TrafficNote)
 
 // How a status is colored. Theme.toneColors has the colors in this order.
 enum class Tone { Positive, Neutral, Muted, Paused, Negative };
@@ -38,10 +35,9 @@ Q_ENUM_NS(Tone)
 // What the Mullvad account allows right now. It only decides what the Mullvad part of the app shows.
 // It never decides which page the app opens on, and never affects WireGuard.
 enum class Access { LoggedOut, DeviceRemoved, OutOfTime, Ready };
-Q_ENUM_NS(Access)
 
 // Box: with a border and a title. Plain: only a text in the middle.
-enum class NoticeShape { Nothing, Box, Plain };
+enum class NoticeShape { Hidden, Box, Plain };
 Q_ENUM_NS(NoticeShape)
 
 // The sign in front of the title.
@@ -50,7 +46,6 @@ Q_ENUM_NS(NoticeSign)
 
 // What the button under the text does.
 enum class NoticeAction { Nothing, GoToLogin, AddTime, Unblock };
-Q_ENUM_NS(NoticeAction)
 
 // What the icon next to the text does.
 enum class NoticeSideAction { Nothing, OpenLink, Troubleshoot, Close };

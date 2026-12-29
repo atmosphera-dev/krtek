@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "session.h"
+
+namespace krtek::app {
+namespace {
+
+bool wantsVersionInfo() {
+    return qEnvironmentVariable("KRTEK_DISABLE_UPDATE_NOTIFICATION") != u"1";
+}
+
+} // namespace
+
+Session::Session(const Catalog &catalog, Preferences &preferences, SessionOptions options)
+    : catalog(catalog), preferences(preferences), client(options.client),
+      service(client, wantsVersionInfo()), navigation(nullptr, options.resetDelay),
+      account(client, service, options.clock), connection(client, service, account),
+      policySaver(client, service, navigation), wireGuard(service, policySaver),
+      home(service, account, connection, wireGuard), versions(service, preferences),
+      links(client, QDBusConnection::sessionBus(), options.openLink),
+      serviceSwitch(options.serviceCommand), options(std::move(options)) {
+    using Service = service::ServiceState;
+    QObject::connect(&service, &Service::contactChanged, &navigation, [this] {
+        navigation.setConnectedToDaemon(service.contact() == Service::Contact::Connected);
+    });
+    QObject::connect(&service, &Service::connected, &serviceSwitch, &ServiceSwitch::check);
+    QObject::connect(&service, &Service::contactLost, &serviceSwitch, &ServiceSwitch::check);
+    QObject::connect(&service, &Service::connected, &connection, [this](bool isFirst) {
+        if (isFirst)
+            connectAtStart();
+    });
+    serviceSwitch.check();
+    client.open();
+}
+
+void Session::onWindowActive() {
+    if (service.contact() != service::ServiceState::Contact::Connected)
+        return;
+    account.refresh();
+    service.readVersionInfo();
+}
+
+// The time that is left may not be known yet. The service refuses if there is none.
+void Session::connectAtStart() {
+    if (!options.isDevelopment && preferences.values().autoConnect &&
+        account.access() == home::Access::Ready)
+        connection.connectTunnel();
+}
+
+} // namespace krtek::app

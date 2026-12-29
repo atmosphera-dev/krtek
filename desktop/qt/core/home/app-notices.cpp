@@ -32,9 +32,15 @@ void makeClosable(NoticeContent &notice, NoticeClosing closing, const Catalog &c
 
 // All of the second sentence is a link.
 QString withLink(const QString &sentence, const QString &link) {
-    const QString marked = u"%(link)s"_s;
+    const QString marked = u"<a>%(link)s</a>"_s;
     return (sentence.isEmpty() ? QString() : formatStyledText(sentence, {}) + u' ') +
-           formatStyledText(u"<a>"_s + marked + u"</a>"_s, {{u"link"_s, link}});
+           formatStyledText(marked, {{u"link"_s, link}});
+}
+
+// The sign after a link that opens the browser.
+QString withBrowserSign(const QString &text) {
+    return text + u"&nbsp;<img src=\"qrc:/krtek/icons/icon-external.svg\" width=\"14\" "
+                  "height=\"14\" align=\"middle\">"_s;
 }
 
 QString blockingTitle(const Catalog &catalog) {
@@ -121,6 +127,7 @@ Notice unsupportedVersion(const AppNoticeInput &input, const Catalog &catalog) {
                                                        "unsupported app version.")),
             catalog.text(translatable("notifications", "Please click here to update now"))));
     shown.marked = true;
+    shown.text = withBrowserSign(shown.text);
     shown.link.url = downloadPage;
     return shown;
 }
@@ -192,6 +199,7 @@ Notice updateAvailable(const AppNoticeInput &input, const Catalog &catalog) {
     shown.linkName =
         catalog.text(translatable("accessibility", "New version available, click here to go to "
                                                    "download page, opens externally"));
+    shown.text = withBrowserSign(shown.text);
     shown.link.url = downloadPage;
     if (beta)
         makeClosable(shown, NoticeClosing::Update, catalog);

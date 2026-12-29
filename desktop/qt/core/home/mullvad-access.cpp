@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "mullvad-access.h"
+#include "home/mullvad-access.h"
 
 namespace krtek::home {
 

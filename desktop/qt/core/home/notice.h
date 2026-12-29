@@ -45,7 +45,7 @@ struct NoticeInput {
     bool busy = false;
 };
 
-// The notice with all its texts. Its kind is Nothing when there is nothing to say.
+// The notice with all its texts. It is Hidden when there is nothing to say.
 NoticeContent noticeContent(const NoticeInput &input, const Catalog &catalog);
 
 } // namespace krtek::home

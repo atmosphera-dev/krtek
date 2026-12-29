@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "main-page.h"
+#include "home/main-page.h"
 
-#include "active-features.h"
-#include "connection-details.h"
-#include "home-texts.h"
-#include "mullvad-rows.h"
+#include "home/active-features.h"
+#include "home/connection-details.h"
+#include "home/home-texts.h"
+#include "home/mullvad-rows.h"
 #include "private-networks/tunnel-texts.h"
 
 using namespace Qt::StringLiterals;

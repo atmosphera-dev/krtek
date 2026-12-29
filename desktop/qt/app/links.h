@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "daemon-client.h"
+
+#include <QDBusConnection>
+#include <QUrl>
+
+namespace krtek::app {
+
+// Opens pages of the web in the user's browser. The desktop's portal does that. Without one the program
+// `xdg-open` does.
+class Links : public QObject {
+    Q_OBJECT
+
+public:
+    using Fallback = std::function<void(const QUrl &)>;
+
+    Links(service::DaemonClient &client, const QDBusConnection &bus, Fallback fallback = xdgOpen,
+          QObject *parent = nullptr);
+
+    void open(const QUrl &url);
+    // Mullvad's page then knows the account.
+    void openWithLogin(const QUrl &url);
+
+    static void xdgOpen(const QUrl &url);
+
+private:
+    service::DaemonClient &m_client;
+    QDBusConnection m_bus;
+    Fallback m_fallback;
+};
+
+} // namespace krtek::app

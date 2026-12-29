@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "connection-details.h"
+#include "home/connection-details.h"
+
+#include "home/mullvad-rows.h"
 
 #include <algorithm>
 
@@ -74,12 +76,20 @@ std::optional<tunnel::Location> selectedPlace(const settings::Settings &settings
 } // namespace
 
 QString inAddress(const tunnel::State &state) {
-    const bool isLive =
-        state.phase == tunnel::Phase::Connected || state.phase == tunnel::Phase::Connecting;
-    if (!isLive || !state.relay)
+    if (!hasLiveConnection(mullvadStatus(state)) || !state.relay)
         return {};
     const auto endpoint = firstEndpoint(*state.relay);
     return u"%1 %2"_s.arg(endpoint.address, protocolName(endpoint.protocol)).trimmed();
+}
+
+ConnectionDetails connectionDetails(const tunnel::State &state,
+                                    const std::optional<tunnel::Location> &place) {
+    ConnectionDetails details{.in = inAddress(state)};
+    if (place && hasLiveConnection(mullvadStatus(state))) {
+        details.outIpv4 = place->ipv4;
+        details.outIpv6 = place->ipv6;
+    }
+    return details;
 }
 
 QString hostnameText(const QString &hostname, const QString &entryHostname,

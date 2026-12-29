@@ -16,6 +16,14 @@ private slots:
             QVERIFY(!isBeta(version));
     }
 
+    void comparesOnlyRealVersions() {
+        QVERIFY(fitTogether(u"2026.5"_s, u"2026.5"_s));
+        QVERIFY(!fitTogether(u"2026.5"_s, u"2026.6"_s));
+        QVERIFY(fitTogether(u"2026.5"_s, {}));
+        QVERIFY(fitTogether(u"2026.5-dev-1a2b3c"_s, u"2026.6"_s));
+        QVERIFY(!isDevelopment(u"2026.5-beta1"_s));
+    }
+
     void leavesOutAZeroAtTheEnd() {
         QCOMPARE(shownVersion(u"2026.5.0"_s), u"2026.5"_s);
         QCOMPARE(shownVersion(u"2026.5-beta1"_s), u"2026.5-beta1"_s);

@@ -47,6 +47,15 @@ private slots:
         QCOMPARE(inAddress({.phase = tunnel::Phase::Connecting}), QString());
     }
 
+    void showsTheOwnAddressOnlyWithAConnection() {
+        const tunnel::Location place{.ipv4 = u"198.51.100.16"_s, .ipv6 = u"2001:db8::1"_s};
+        QCOMPARE(connectionDetails(connected({.endpoint = server}), place),
+                 (ConnectionDetails{u"203.0.113.14:51820 UDP"_s, place.ipv4, place.ipv6}));
+        QCOMPARE(connectionDetails({.phase = tunnel::Phase::Connecting}, {}), ConnectionDetails());
+        QCOMPARE(connectionDetails({.phase = tunnel::Phase::Disconnected}, place),
+                 ConnectionDetails());
+    }
+
     void namesBothServersOfAMultihopConnection() {
         const Catalog catalog;
         QCOMPARE(hostnameText(u"ca-van-wg-202"_s, {}, catalog), u"ca-van-wg-202"_s);

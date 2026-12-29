@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "notice.h"
+#include "home/notice.h"
 
-#include "home-texts.h"
+#include "home/home-texts.h"
 #include "private-networks/tunnel-texts.h"
 
 namespace krtek::home {

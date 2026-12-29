@@ -3,7 +3,6 @@
 // MainConnectionStatusTest.kt and MainMascotTest.kt.
 #include "home/connection-status.h"
 
-#include <QMetaEnum>
 #include <QTest>
 
 using namespace krtek;
@@ -15,11 +14,8 @@ using enum krtek::home::Status;
 namespace {
 
 QList<Status> allStatuses() {
-    const auto names = QMetaEnum::fromType<Status>();
-    QList<Status> all;
-    for (int i = 0; i < names.keyCount(); ++i)
-        all << static_cast<Status>(names.value(i));
-    return all;
+    return {Connected, Connecting,        Disconnected,      Disconnecting, Blocking,   Blocked,
+            Error,     WaitingForMullvad, WaitingForNetwork, Paused,        Unprotected};
 }
 
 tunnel::State errorState(bool isBlocking) {

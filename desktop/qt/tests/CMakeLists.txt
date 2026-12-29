@@ -40,7 +40,7 @@ krtek_add_cpp_tests(service krtek-service krtek-rpc krtek-test-support)
 target_compile_definitions(service-network-conversions
     PRIVATE "SHARED_TESTDATA=\"${KRTEK_REPOSITORY}/mullvad-management-interface/testdata\"")
 krtek_add_cpp_tests(ui krtek-ui krtek-uiplugin)
-krtek_add_cpp_tests(window krtek-app krtek-appplugin)
+krtek_add_cpp_tests(window krtek-test-support krtek-app krtek-appplugin)
 
 # Needs the installed service, so it is built here and run by hand.
 krtek_add_executable(check-real-service real-service/check-real-service.cpp)

@@ -10,6 +10,24 @@ namespace krtek::home {
 // The address that this computer talks to, as "203.0.113.14:51820 UDP". Empty without a connection.
 QString inAddress(const tunnel::State &state);
 
+// The page with the addresses. What nobody knows yet is empty.
+struct ConnectionDetails {
+    Q_GADGET
+    Q_PROPERTY(QString in MEMBER in)
+    Q_PROPERTY(QString outIpv4 MEMBER outIpv4)
+    Q_PROPERTY(QString outIpv6 MEMBER outIpv6)
+
+public:
+    QString in{};
+    QString outIpv4{};
+    QString outIpv6{};
+
+    bool operator==(const ConnectionDetails &) const = default;
+};
+
+ConnectionDetails connectionDetails(const tunnel::State &state,
+                                    const std::optional<tunnel::Location> &place);
+
 // "ca-van-wg-202", or "ca-van-wg-202 via se-got-wg-001".
 QString hostnameText(const QString &hostname, const QString &entryHostname, const Catalog &catalog);
 

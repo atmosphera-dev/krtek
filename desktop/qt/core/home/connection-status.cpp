@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "connection-status.h"
+#include "home/connection-status.h"
 
 namespace krtek::home {
 namespace {

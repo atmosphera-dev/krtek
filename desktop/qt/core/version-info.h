@@ -71,8 +71,15 @@ public:
 // As in "2027.1-beta2".
 bool isBeta(const QString &version);
 
-// The app has to be of the same version as the service. "2026.5.0" is the same as "2026.5".
+// "2026.5.0" is shown as "2026.5".
 QString shownVersion(const QString &version);
+
+// Built from the sources in between two versions, as in "2026.5-dev-1a2b3c".
+bool isDevelopment(const QString &version);
+
+// Whether the app and the service are of the same version. Nobody has to care about that while they
+// develop, or while the service has not answered.
+bool fitTogether(const QString &app, const QString &service);
 
 // The entries for Linux, without the names of the systems: "[linux, macOS] Text".
 QStringList parseChangelog(const QString &text);

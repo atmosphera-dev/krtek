@@ -48,7 +48,6 @@ struct NoticeContent {
     Q_PROPERTY(int textLines MEMBER textLines)
     Q_PROPERTY(QString linkName MEMBER linkName)
     Q_PROPERTY(bool inProgress MEMBER inProgress)
-    Q_PROPERTY(krtek::home::NoticeAction action MEMBER action)
     Q_PROPERTY(QString actionText MEMBER actionText)
     Q_PROPERTY(bool actionEnabled MEMBER actionEnabled)
     Q_PROPERTY(krtek::home::NoticeSideAction sideAction MEMBER sideAction)
@@ -56,7 +55,7 @@ struct NoticeContent {
     Q_PROPERTY(krtek::home::Troubleshooting troubleshooting MEMBER troubleshooting)
 
 public:
-    NoticeShape shape = NoticeShape::Nothing;
+    NoticeShape shape = NoticeShape::Hidden;
     NoticeSign sign = NoticeSign::Block;
     QString title{};
     int titleLines = 1;

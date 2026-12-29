@@ -2,8 +2,8 @@
 // The rows of Mullvad on the main page.
 #pragma once
 
-#include "connection-status.h"
-#include "mullvad-access.h"
+#include "home/connection-status.h"
+#include "home/mullvad-access.h"
 
 namespace krtek::home {
 

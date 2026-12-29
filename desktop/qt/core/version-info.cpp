@@ -34,6 +34,14 @@ QString shownVersion(const QString &version) {
     return start < 0 ? version : QString(version).remove(start, 2);
 }
 
+bool isDevelopment(const QString &version) {
+    return version.contains("-dev-"_L1);
+}
+
+bool fitTogether(const QString &app, const QString &service) {
+    return service.isEmpty() || isDevelopment(app) || service == app;
+}
+
 QStringList parseChangelog(const QString &text) {
     QStringList entries;
     for (const QString &line : text.split(u'\n')) {
