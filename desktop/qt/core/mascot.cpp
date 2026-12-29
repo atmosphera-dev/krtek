@@ -112,7 +112,7 @@ Wipe::Wipe(Picture picture) : m_state{picture, picture}, m_transition{picture, p
 void Wipe::show(const State &state, bool reducedMotion) {
     const Transition next = transition(m_state, state);
     m_state = state;
-    if (!isFinished() && shouldKeepWipe(m_transition, next)) {
+    if (!isFinished() && !reducedMotion && shouldKeepWipe(m_transition, next)) {
         m_transition.mode = Mode::Once;
         return;
     }

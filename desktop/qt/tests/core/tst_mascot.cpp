@@ -202,6 +202,13 @@ private slots:
         wipe.show(connecting, true);
         QVERIFY(wipe.isFinished());
         QCOMPARE(wipe.current().to, Picture::Mullvad);
+        // Also when a wipe has begun that leads to the right picture.
+        Wipe begun;
+        begun.show(connecting, false);
+        begun.advance(wipeDuration / 2);
+        begun.show(settled(Picture::Mullvad), true);
+        QVERIFY(begun.isFinished());
+        QCOMPARE(begun.current().to, Picture::Mullvad);
     }
 
     void hasAFileForEachPicture() {

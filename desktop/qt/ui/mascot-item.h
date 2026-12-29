@@ -57,10 +57,12 @@ protected:
 private:
     void changeState(const mascot::State &state);
     void showProgress();
+    void runTimer();
 
     mascot::State m_state;
     mascot::Wipe m_wipe;
     bool m_reducedMotion = false;
+    QMetaObject::Connection m_windowVisible;
     QBasicTimer m_timer;
     QElapsedTimer m_sinceLastStep;
 };

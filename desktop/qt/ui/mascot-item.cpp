@@ -79,6 +79,9 @@ void Mascot::setReducedMotion(bool reducedMotion) {
     if (reducedMotion) {
         m_wipe.finish();
         showProgress();
+    } else {
+        // Something may still be connecting.
+        polish();
     }
     emit reducedMotionChanged();
 }
@@ -99,29 +102,39 @@ void Mascot::timerEvent(QTimerEvent *event) {
         DrawnItem::timerEvent(event);
         return;
     }
-    const auto elapsed = static_cast<int>(m_sinceLastStep.restart());
-    // Nobody sees it in a hidden window.
-    if (isVisible() && window() && window()->isVisible()) {
-        m_wipe.advance(elapsed);
-        showProgress();
-    }
+    m_wipe.advance(static_cast<int>(m_sinceLastStep.restart()));
+    showProgress();
 }
 
 void Mascot::itemChange(ItemChange change, const ItemChangeData &data) {
     DrawnItem::itemChange(change, data);
-    if (change == ItemSceneChange && data.window)
-        polish();
+    if (change == ItemSceneChange) {
+        disconnect(m_windowVisible);
+        if (data.window) {
+            m_windowVisible =
+                connect(data.window, &QWindow::visibleChanged, this, &Mascot::runTimer);
+            polish();
+        }
+    }
+    if (change == ItemSceneChange || change == ItemVisibleHasChanged)
+        runTimer();
 }
 
 void Mascot::showProgress() {
-    if (m_wipe.isFinished()) {
+    runTimer();
+    redraw();
+    emit progressChanged();
+}
+
+// Only while something moves and somebody can see it: the app spends most of its time in the tray.
+void Mascot::runTimer() {
+    const bool isSeen = isVisible() && window() && window()->isVisible();
+    if (m_wipe.isFinished() || !isSeen) {
         m_timer.stop();
     } else if (!m_timer.isActive()) {
         m_sinceLastStep.start();
         m_timer.start(step, Qt::PreciseTimer, this);
     }
-    redraw();
-    emit progressChanged();
 }
 
 QImage Mascot::draw(QSize pixels, qreal) const {
