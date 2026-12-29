@@ -208,6 +208,14 @@ PageFrame {
             placeholder: Tr.now.text("", "Default")
             hint: root.controller.state.mtuHelp
             onChosen: value => root.controller.setMtu(value)
+
+            Connections {
+                target: root.controller
+
+                function onMtuNotSaved() {
+                    mtu.onNotSaved();
+                }
+            }
         }
     }
 

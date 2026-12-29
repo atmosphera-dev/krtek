@@ -32,6 +32,11 @@ StackHeader {
         chosen(draft);
     }
 
+    // The last one was not saved, so the same one can be chosen again.
+    function onNotSaved() {
+        sent = value;
+    }
+
     // Shows where the user has been taken to.
     function reveal() {
         field.forceActiveFocus(Qt.OtherFocusReason);

@@ -210,6 +210,15 @@ private slots:
         app.press(Qt::Key_Return);
         QTRY_COMPARE(options(app).mtu, 0u);
         QCOMPARE(app.service.takeCalls().count(u"SetWireguardMtu"_s), 3);
+
+        // What was refused can be sent again.
+        app.service.failNext(u"SetWireguardMtu"_s, u"INTERNAL"_s);
+        app.type(u"1300"_s);
+        app.press(Qt::Key_Return);
+        waitForCall(app.service, u"SetWireguardMtu"_s);
+        QTRY_COMPARE(app.items(u"NumberRow"_s).first()->property("sent").toString(), QString());
+        app.press(Qt::Key_Return);
+        QTRY_COMPARE(options(app).mtu, 1300u);
     }
 
     void switchesDaita() {

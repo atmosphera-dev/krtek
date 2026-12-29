@@ -73,6 +73,7 @@ public:
 signals:
     void changed();
     void dnsChanged();
+    void mtuNotSaved();
 
 private:
     void update();
