@@ -18,6 +18,7 @@ else
 fi
 rm -f "$UPGRADE_MARKER" "$WAS_RUNNING_MARKER"
 
+# Electron only: begin
 # Check if the system supports a new-enough AppArmor version.
 function supported_apparmor() {
     [[ -e /etc/apparmor.d/abi/4.0 ]]
@@ -31,3 +32,4 @@ if supported_apparmor; then
     cp /opt/Krtek/resources/apparmor_krtek /etc/apparmor.d/krtek
     apparmor_parser -r /etc/apparmor.d/krtek || echo "Failed to reload apparmor profile"
 fi
+# Electron only: end
