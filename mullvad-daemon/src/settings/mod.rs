@@ -112,6 +112,8 @@ impl Error {
             Self::WriteError(_, error) | Self::DeleteError(_, error) if is_full(error) => {
                 Some(FULL)
             }
+            // Nothing was tried, since the file has other settings. See `storage::save`.
+            Self::WriteError(_, error) if error.kind() == io::ErrorKind::Other => None,
             Self::WriteError(..) | Self::DeleteError(..) => Some(NOT_WRITABLE),
             Self::UpdateFailed(error) => match error.downcast_ref::<StoreError>() {
                 Some(StoreError::Full) => Some(FULL),
@@ -926,6 +928,7 @@ mod test {
             (write(QuotaExceeded), Code::FailedPrecondition, FULL),
             (write(ReadOnlyFilesystem), Code::FailedPrecondition, LOCKED),
             (write(PermissionDenied), Code::FailedPrecondition, LOCKED),
+            (write(Other), Code::FailedPrecondition, b""),
             (refused(twice), Code::InvalidArgument, TWICE),
             (refused(invalid), Code::InvalidArgument, b""),
             (refused(PolicyError::Conflict), Code::Aborted, b""),

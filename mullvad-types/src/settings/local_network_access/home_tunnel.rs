@@ -367,19 +367,25 @@ pub(super) fn validate(
 }
 
 fn validate_routes(tunnel: &HomeTunnel, rules: &[LocalBypassRule]) -> Result<(), PolicyError> {
-    for route in &tunnel.routed_prefixes {
+    let fault = route_faults(tunnel, rules).next();
+    fault.map_or(Ok(()), |(_, fault)| Err(fault))
+}
+
+/// Each range that the tunnel can't have.
+fn route_faults(
+    tunnel: &HomeTunnel,
+    rules: &[LocalBypassRule],
+) -> impl Iterator<Item = (IpNetwork, PolicyError)> {
+    tunnel.routed_prefixes.iter().filter_map(|route| {
+        let mut local = rules.iter().flat_map(|rule| &rule.cidrs);
         if route.ip() != route.network() || route.prefix() == 0 {
-            return Err(PolicyError::InvalidRoute);
+            Some((*route, PolicyError::InvalidRoute))
+        } else if local.any(|local| local.network() == *route) {
+            Some((*route, PolicyError::LocalCollision))
+        } else {
+            None
         }
-        if rules
-            .iter()
-            .flat_map(|rule| &rule.cidrs)
-            .any(|local| local.network() == *route)
-        {
-            return Err(PolicyError::LocalCollision);
-        }
-    }
-    Ok(())
+    })
 }
 
 type Tunnels<'a> = (&'a [HomeTunnel], &'a [LocalBypassRule]);
@@ -405,11 +411,10 @@ pub(super) fn validate_replacement(
         if tunnel.amnezia_unusable() && !keeps(|old, new| old.amnezia == new.amnezia) {
             return Err(PolicyError::InvalidAmnezia);
         }
-        if let Err(fault) = validate_routes(tunnel, next.1) {
-            let was_there = old.is_some_and(|old| validate_routes(old, saved.1) == Err(fault));
-            if !was_there || !keeps(|old, new| old.routed_prefixes == new.routed_prefixes) {
-                return Err(fault);
-            }
+        let old = old.filter(|old| old.routed_prefixes == tunnel.routed_prefixes);
+        let old: Vec<_> = old.map_or(vec![], |old| route_faults(old, saved.1).collect());
+        if let Some((_, fault)) = route_faults(tunnel, next.1).find(|fault| !old.contains(fault)) {
+            return Err(fault);
         }
     }
     Ok(())
@@ -440,6 +445,37 @@ mod tests {
             dns_servers: vec![],
             secret_ref: Uuid::new_v4(),
             amnezia: None,
+        }
+    }
+
+    #[test]
+    fn a_damaged_range_hides_no_new_collision() {
+        let rule = |cidr: &str| LocalBypassRule {
+            id: Uuid::new_v4(),
+            name: "Local".into(),
+            enabled: false,
+            cidrs: vec![cidr.parse().unwrap()],
+            ssid_ids: vec![],
+        };
+        for damaged in ["10.1.2.3/16", "10.7.0.0/16"] {
+            let mut tunnel = profile();
+            tunnel.routed_prefixes =
+                vec![damaged.parse().unwrap(), "192.168.50.0/24".parse().unwrap()];
+            let saved = LocalNetworkAccess {
+                rules: vec![rule("10.7.0.0/16")],
+                home_tunnels: vec![tunnel],
+                ..Default::default()
+            };
+            assert!(saved.validate().is_err());
+            let mut next = saved.clone();
+            next.rules.push(rule("192.168.60.0/24"));
+            assert_eq!(next.validate_replacement(&saved), Ok(()), "{damaged}");
+            next.rules.push(rule("192.168.50.0/24"));
+            assert_eq!(
+                next.validate_replacement(&saved),
+                Err(PolicyError::LocalCollision.into()),
+                "{damaged}"
+            );
         }
     }
 

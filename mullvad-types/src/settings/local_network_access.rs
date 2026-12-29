@@ -255,21 +255,26 @@ impl LocalNetworkAccess {
 
     /// Validate a policy that would replace `saved`. What is damaged there already, and is the same
     /// here or only off now, is no fault: one damaged entry must not block every other change. Any
-    /// new fault is refused, also next to an old one.
+    /// other damaged entry is refused, also a copy of one.
     pub fn validate_replacement(&self, saved: &Self) -> Result<(), PolicyError> {
+        let mut damaged: Vec<_> = (0..saved.rules.len())
+            .filter(|index| saved.rule_fault(*index).is_some())
+            .map(|index| &saved.rules[index])
+            .collect();
         for (index, rule) in self.rules.iter().enumerate() {
-            let is_old = |old: &LocalBypassRule| {
+            let Some(fault) = self.rule_fault(index) else {
+                continue;
+            };
+            let is_old = |old: &&LocalBypassRule| {
                 let off = LocalBypassRule {
                     enabled: false,
-                    ..old.clone()
+                    ..(*old).clone()
                 };
-                old == rule || off == *rule
+                *old == rule || off == *rule
             };
-            if let Some(fault) = self.rule_fault(index)
-                && !saved.rules.iter().any(is_old)
-            {
-                return Err(fault);
-            }
+            // Each excuses only one.
+            let old = damaged.iter().position(is_old).ok_or(fault)?;
+            damaged.swap_remove(old);
         }
         if let Err(fault) = self.split_dns.validate(&self.rules, &self.home_tunnels)
             && !self.keeps_damaged_split_dns(saved)
@@ -583,6 +588,19 @@ mod tests {
             let address = "192.168.240.10".parse().unwrap();
             assert_eq!(policy.permitting_rules(address).count(), 1, "{fault}");
         }
+    }
+
+    #[test]
+    fn a_saved_rule_is_no_excuse_for_a_copy_of_it() {
+        let valid = policy();
+        let mut copied = valid.clone();
+        copied.rules.push(valid.rules[0].clone());
+        let refused = Err(PolicyError::DuplicateRuleId);
+        assert_eq!(copied.validate_replacement(&valid), refused);
+        assert_eq!(copied.validate_replacement(&copied), Ok(()));
+        let mut twice = copied.clone();
+        twice.rules.push(valid.rules[0].clone());
+        assert_eq!(twice.validate_replacement(&copied), refused);
     }
 
     #[test]
