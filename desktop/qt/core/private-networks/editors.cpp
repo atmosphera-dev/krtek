@@ -184,6 +184,8 @@ PrepareChange RuleEditor::prepareChange() const {
 
 void RuleEditor::rebase(const Policy &policy) {
     m_original = ruleOf(policy, m_draft.id);
+    if (m_original)
+        m_baseline = ruleDraft(*m_original);
 }
 
 SplitDnsEditor::SplitDnsEditor(PolicyAccess &access, const Policy &opened, const SplitDnsEdit &edit,

@@ -280,6 +280,22 @@ private slots:
         QCOMPARE(access.stored.rules.first().wifiNames, (QStringList{burrow, shed}));
     }
 
+    // What is stored now is what the user would lose changes to.
+    void comparesWithWhatWasSavedLast() {
+        FakePolicyAccess access(opened);
+        RuleEditor editor(access, rule);
+        editor.setName(u"Mine"_s);
+        editor.fillConnectedWifi({});
+        access.holds = true;
+        editor.save();
+        editor.onConnectedWifi(ConnectedWifi(shed));
+        access.letGo();
+        editor.removeWifiName(editor.draft().wifiNames.last().id);
+        QVERIFY(!editor.isDirty());
+        editor.setName(rule.name);
+        QVERIFY(editor.isDirty());
+    }
+
     void doesNotOverwriteANameThatWasTypedWhileWaiting() {
         FakePolicyAccess access(opened);
         RuleEditor editor(access, anywhere, 50ms);
