@@ -6,6 +6,8 @@
 #include "file-chooser.h"
 #include "home.h"
 #include "links.h"
+#include "location-choice.h"
+#include "matching-servers.h"
 #include "mullvad-settings.h"
 #include "network-calls.h"
 #include "overrides-import.h"
@@ -58,6 +60,8 @@ struct Session {
     AccountNavigation accountNavigation;
     Connection connection;
     MullvadSettings mullvadSettings;
+    MatchingServers matchingServers;
+    LocationChoice locationChoice;
     OverridesImport overridesImport;
     PolicySaver policySaver;
     WireGuard wireGuard;

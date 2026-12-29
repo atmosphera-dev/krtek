@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What holds for every page of Mullvad's settings. From inherited-screens.spec.ts.
+// What holds for every page of Mullvad's settings and servers. From inherited-screens.spec.ts.
 #include "page-steps.h"
 
 #include <QSet>

@@ -35,10 +35,8 @@ public:
 
     Q_INVOKABLE void setDaita(bool on) { m_session.mullvadSettings.setDaita(on); }
     Q_INVOKABLE void setMultihop(int mode) {
-        m_session.mullvadSettings.changeRelays([mode](settings::RelayChoice newest) {
-            newest.multihop = settings::Multihop(mode);
-            return newest;
-        });
+        m_session.locationChoice.setMultihop(settings::Multihop(mode));
+        m_session.locationChoice.showHop(locations::Hop::Exit);
     }
 
 signals:

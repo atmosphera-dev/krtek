@@ -3,6 +3,7 @@
 // the place and look of everything in it. See DEVELOPMENT.md.
 #include "account-pictures.h"
 #include "app-for-tests.h"
+#include "location-pictures.h"
 #include "measure.h"
 #include "settings-pictures.h"
 
@@ -151,7 +152,7 @@ int main(int argc, char **argv) {
             save(app, folder, picture.name, size);
         QTextStream(stdout) << picture.name << Qt::endl;
     }
-    for (const auto &picture : accountPictures() + settingsPictures()) {
+    for (const auto &picture : accountPictures() + settingsPictures() + locationPictures()) {
         if (!isWanted(picture.name, only))
             continue;
         AppForTests app({.scene = picture.scene,

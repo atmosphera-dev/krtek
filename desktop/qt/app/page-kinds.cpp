@@ -11,6 +11,7 @@
 #include "connection-details-controller.h"
 #include "delete-account-controller.h"
 #include "interface-controller.h"
+#include "filter-controller.h"
 #include "launch-controller.h"
 #include "login-controller.h"
 #include "main-controller.h"
@@ -19,6 +20,7 @@
 #include "overrides-controllers.h"
 #include "placeholder-controller.h"
 #include "relay-choice-controller.h"
+#include "select-location-controller.h"
 #include "settings-controller.h"
 #include "too-many-devices-controller.h"
 #include "vpn-settings-controller.h"
@@ -101,6 +103,10 @@ PageKind pageKind(Route route) {
         return page<InterfaceController>(u"InterfacePage.qml"_s);
     case Route::SelectLanguage:
         return page<InterfaceController>(u"LanguagePage.qml"_s);
+    case Route::SelectLocation:
+        return pageAbout<SelectLocationController>(u"SelectLocationPage.qml"_s);
+    case Route::Filter:
+        return pageAbout<FilterController>(u"FilterPage.qml"_s);
     case Route::AppInfo:
         return page<AppInfoController>(u"AppInfoPage.qml"_s);
     case Route::Changelog:

@@ -17,8 +17,6 @@ QString PlaceholderController::title() const {
     switch (m_route) {
     case Route::WireGuardSettings:
         return home::wireGuardName;
-    case Route::SelectLocation:
-        return m_catalog.text(translatable("select-location-nav", "Select location"));
     case Route::ProblemReport:
         return m_catalog.text(translatable("support-view", "Report a problem"));
     case Route::SplitTunneling:
