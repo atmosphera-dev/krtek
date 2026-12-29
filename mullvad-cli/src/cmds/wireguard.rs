@@ -239,11 +239,11 @@ fn read_limited(source: impl Read) -> io::Result<Vec<u8>> {
 
 /// The words of the apps. A setting is named, its value never.
 fn describe_refusal(refusal: &types::HomeImportRefusal) -> String {
-    use types::home_import_refusal::Reason;
+    use types::home_import_refusal::{Fault, Reason};
     let text = match refusal.reason() {
-        Reason::Unrecognized => "Check your WireGuard configuration and try again",
+        Reason::Unrecognized => "This is not a WireGuard or AmneziaWG configuration",
         Reason::TooLarge => "This configuration is too large",
-        Reason::Damaged => "This link is damaged or incomplete. Try again",
+        Reason::Damaged => "This link is cut off or changed. Copy the whole link again",
         Reason::NewerFormat => "This link was made by a newer Amnezia version",
         Reason::Subscription => "Amnezia Premium and Free keys aren't supported",
         Reason::AdminLink => "This link gives full access to a server. Share a connection instead",
@@ -251,7 +251,12 @@ fn describe_refusal(refusal: &types::HomeImportRefusal) -> String {
         Reason::Ambiguous => "This link has several connections. Share just one",
         Reason::Incomplete => "This link has no connection to import",
         Reason::InvalidField => {
-            return format!("Check {} in your configuration", refusal.field);
+            let fault = match refusal.fault() {
+                Fault::Missing => "is missing",
+                Fault::Wrong => "has a wrong value",
+                Fault::Twice => "is there twice",
+            };
+            return format!("{} {fault}", refusal.field);
         }
     };
     text.to_owned()
@@ -931,18 +936,30 @@ mod tests {
 
     #[test]
     fn a_refusal_says_why_and_names_the_setting() {
-        use types::home_import_refusal::Reason;
+        use types::home_import_refusal::{Fault, Reason};
         let describe = |reason, field: &str| {
             describe_refusal(&types::HomeImportRefusal {
                 reason,
                 field: field.into(),
+                ..Default::default()
             })
         };
         let mut texts: Vec<_> = (0..10).map(|reason| describe(reason, "MTU")).collect();
         assert_eq!(
             texts[Reason::InvalidField as usize],
-            "Check MTU in your configuration"
+            "MTU has a wrong value"
         );
+        for (fault, expected) in [
+            (Fault::Missing, "MTU is missing"),
+            (Fault::Twice, "MTU is there twice"),
+        ] {
+            let refusal = types::HomeImportRefusal {
+                reason: Reason::InvalidField.into(),
+                field: "MTU".into(),
+                fault: fault.into(),
+            };
+            assert_eq!(describe_refusal(&refusal), expected);
+        }
         // A reason that this version does not know.
         assert_eq!(describe(99, ""), texts[Reason::Unrecognized as usize]);
         texts.sort();

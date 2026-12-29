@@ -14,6 +14,7 @@ import {
   LocalRuleState,
   PauseReason,
   SaveProblem,
+  SettingFault,
   SplitDnsPath,
   SplitDnsState,
   WifiUnknownReason,
@@ -174,27 +175,39 @@ export function policyConditionText(condition: PolicyCondition): string | undefi
   }
 }
 
-export function importErrorText(error: ImportError): string {
-  if (typeof error === 'object') {
-    return sprintf(
+function settingFaultText(fault: SettingFault): string {
+  switch (fault) {
+    case 'missing':
       // TRANSLATORS: Available placeholders:
       // TRANSLATORS: %(setting)s - the name of a setting in a WireGuard configuration, such as "MTU"
-      messages.pgettext('wireguard-tunnel-feature', 'Check %(setting)s in your configuration.'),
-      { setting: error.name },
-    );
+      return messages.pgettext('wireguard-tunnel-feature', '%(setting)s is missing.');
+    case 'wrong':
+      // TRANSLATORS: Available placeholders:
+      // TRANSLATORS: %(setting)s - the name of a setting in a WireGuard configuration, such as "MTU"
+      return messages.pgettext('wireguard-tunnel-feature', '%(setting)s has a wrong value.');
+    case 'twice':
+      // TRANSLATORS: Available placeholders:
+      // TRANSLATORS: %(setting)s - the name of a setting in a WireGuard configuration, such as "MTU"
+      return messages.pgettext('wireguard-tunnel-feature', '%(setting)s is there twice.');
+  }
+}
+
+export function importErrorText(error: ImportError): string {
+  if (typeof error === 'object') {
+    return sprintf(settingFaultText(error.fault), { setting: error.name });
   }
   switch (error) {
     case 'invalid-input':
       return messages.pgettext(
         'wireguard-tunnel-feature',
-        'Check your WireGuard configuration and try again.',
+        'This is not a WireGuard or AmneziaWG configuration.',
       );
     case 'input-too-large':
       return messages.pgettext('wireguard-tunnel-feature', 'This configuration is too large.');
     case 'link-damaged':
       return messages.pgettext(
         'wireguard-tunnel-feature',
-        'This link is damaged or incomplete. Try again.',
+        'This link is cut off or changed. Copy the whole link again.',
       );
     case 'link-too-new':
       return messages.pgettext(
@@ -227,10 +240,9 @@ export function importErrorText(error: ImportError): string {
         'This link has no connection to import.',
       );
     case 'file-unreadable':
-      return messages.pgettext(
-        'wireguard-tunnel-feature',
-        'Couldn’t read the file. Choose a .conf or .vpn file.',
-      );
+      return messages.pgettext('wireguard-tunnel-feature', 'This file can’t be opened.');
+    case 'no-qr-code':
+      return messages.pgettext('wireguard-tunnel-feature', 'There is no QR code in this picture.');
     case 'preview-expired':
       return messages.pgettext(
         'wireguard-tunnel-feature',

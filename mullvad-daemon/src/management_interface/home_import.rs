@@ -1,5 +1,5 @@
 use crate::settings::home_import::{
-    self, ConfirmError, Draft, ImportError, Manual, Preview, Refusal,
+    self, ConfirmError, Draft, Fault, ImportError, Manual, Preview, Refusal,
 };
 use mullvad_management_interface::{Code, Status, types};
 #[cfg(any(target_os = "android", target_os = "linux"))]
@@ -73,7 +73,7 @@ impl From<ConfirmError> for Status {
 
 /// The answer to a preview that was refused.
 pub(super) fn refused(refusal: Refusal) -> types::HomeImportResult {
-    use types::home_import_refusal::Reason;
+    use types::home_import_refusal::{Fault as WireFault, Reason};
     let (reason, field) = match refusal {
         Refusal::Unrecognized => (Reason::Unrecognized, ""),
         Refusal::TooLarge => (Reason::TooLarge, ""),
@@ -84,11 +84,17 @@ pub(super) fn refused(refusal: Refusal) -> types::HomeImportResult {
         Refusal::OtherProtocol => (Reason::OtherProtocol, ""),
         Refusal::Ambiguous => (Reason::Ambiguous, ""),
         Refusal::Incomplete => (Reason::Incomplete, ""),
-        Refusal::InvalidField(field) => (Reason::InvalidField, field),
+        Refusal::InvalidField(field, _) => (Reason::InvalidField, field),
+    };
+    let fault = match refusal {
+        Refusal::InvalidField(_, Fault::Missing) => WireFault::Missing,
+        Refusal::InvalidField(_, Fault::Twice) => WireFault::Twice,
+        _ => WireFault::Wrong,
     };
     let refusal = types::HomeImportRefusal {
         reason: reason.into(),
         field: field.to_owned(),
+        fault: fault.into(),
     };
     types::HomeImportResult {
         result: Some(types::home_import_result::Result::Refusal(refusal)),
@@ -223,7 +229,7 @@ mod tests {
 
     #[test]
     fn a_refusal_names_the_setting_and_only_a_missing_source_is_an_error() {
-        use types::home_import_refusal::Reason;
+        use types::home_import_refusal::{Fault, Reason};
         let config = |text: &str| types::HomeImportRequest {
             source: Some(Source::Configuration(types::HomeImportConfiguration {
                 utf8: text.as_bytes().to_vec(),
@@ -235,20 +241,35 @@ mod tests {
                 ..Default::default()
             })),
         };
-        for (request, reason, field) in [
-            (config("canary"), Reason::Unrecognized, ""),
-            (config(&" ".repeat(65537)), Reason::TooLarge, ""),
+        let twice = "[Interface]\nMTU = 1420\nMTU = 1420\n";
+        for (request, reason, field, fault) in [
+            (config("canary"), Reason::Unrecognized, "", Fault::Wrong),
+            (
+                config(&" ".repeat(65537)),
+                Reason::TooLarge,
+                "",
+                Fault::Wrong,
+            ),
+            (config(twice), Reason::InvalidField, "MTU", Fault::Twice),
+            (
+                config("[Interface]\n[Peer]\n"),
+                Reason::InvalidField,
+                "PrivateKey",
+                Fault::Missing,
+            ),
             (
                 config("[Interface]\nPrivateKey = canary\n"),
                 Reason::InvalidField,
                 "PrivateKey",
+                Fault::Wrong,
             ),
-            (manual, Reason::InvalidField, "PrivateKey"),
+            (manual, Reason::InvalidField, "PrivateKey", Fault::Wrong),
         ] {
             let refusal = parse(request).expect("complete request").err().unwrap();
             let expected = types::HomeImportRefusal {
                 reason: reason.into(),
                 field: field.to_owned(),
+                fault: fault.into(),
             };
             let result = refused(refusal);
             assert!(!format!("{refusal:?} {result:?}").contains("canary"));
@@ -308,7 +329,7 @@ mod tests {
             Refusal::OtherProtocol,
             Refusal::Ambiguous,
             Refusal::Incomplete,
-            Refusal::InvalidField("MTU"),
+            Refusal::InvalidField("MTU", Fault::Twice),
         ];
         for (value, refusal) in (0i32..).zip(refusals) {
             let Some(types::home_import_result::Result::Refusal(wire)) = refused(refusal).result
@@ -317,6 +338,7 @@ mod tests {
             };
             assert_eq!(wire.reason, value);
             assert_eq!(wire.field, if value == 9 { "MTU" } else { "" });
+            assert_eq!(wire.fault, if value == 9 { 2 } else { 0 });
         }
     }
 }

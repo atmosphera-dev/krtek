@@ -29,6 +29,7 @@ import {
   PauseReason,
   PolicyChangeError,
   SaveProblem,
+  SettingFault,
   SplitDnsPath,
   SplitDnsPolicy,
   SplitDnsState,
@@ -448,6 +449,7 @@ const wireGuardProblems: Array<WireGuardProblem | undefined> = [
   'configuration-unusable',
   'mullvad-not-connected',
 ];
+const settingFaults: Array<SettingFault | undefined> = ['wrong', 'missing', 'twice'];
 const localForwarding: Array<LocalForwarding | undefined> = [
   'not-available',
   'off',
@@ -608,7 +610,11 @@ function convertFromImportRefusal(refusal: grpcTypes.HomeImportRefusal): ImportE
       return 'no-client-configuration';
     case Reason.INVALID_FIELD:
       return refusal.getField()
-        ? { type: 'invalid-setting', name: refusal.getField() }
+        ? {
+            type: 'invalid-setting',
+            name: refusal.getField(),
+            fault: settingFaults[refusal.getFault()] ?? 'wrong',
+          }
         : 'invalid-input';
     default:
       return 'invalid-input';

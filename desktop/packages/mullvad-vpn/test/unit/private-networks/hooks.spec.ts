@@ -390,7 +390,7 @@ describe('Hooks', () => {
     setPolicy(localNetworkAccess());
     app.privateNetworks.previewImport.mockResolvedValue({ type: 'error', error: 'invalid-input' });
     await act(() => result.current.previewText('PrivateKey = canary'));
-    expect(result.current.errorText).toBe('Check your WireGuard configuration and try again.');
+    expect(result.current.errorText).toBe('This is not a WireGuard or AmneziaWG configuration.');
     expect(JSON.stringify([store.getState(), result.current])).not.toContain('canary');
   });
 

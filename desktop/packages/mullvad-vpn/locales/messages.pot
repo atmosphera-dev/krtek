@@ -4059,6 +4059,24 @@ msgid_plural "%(count)d conditions"
 msgstr[0] ""
 msgstr[1] ""
 
+#. Available placeholders:
+#. %(setting)s - the name of a setting in a WireGuard configuration, such as "MTU"
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s has a wrong value."
+msgstr ""
+
+#. Available placeholders:
+#. %(setting)s - the name of a setting in a WireGuard configuration, such as "MTU"
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is missing."
+msgstr ""
+
+#. Available placeholders:
+#. %(setting)s - the name of a setting in a WireGuard configuration, such as "MTU"
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is there twice."
+msgstr ""
+
 msgctxt "wireguard-tunnel-feature"
 msgid "A routed range is already used by a local network rule."
 msgstr ""
@@ -4166,6 +4184,10 @@ msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Choose .conf or .vpn file"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose another file"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -4502,6 +4524,10 @@ msgid "There is no network. Krtek keeps trying."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "There is no QR code in this picture."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "These settings are ignored."
 msgstr ""
 
@@ -4511,6 +4537,14 @@ msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "This configuration is too large."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This file can’t be opened."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not a WireGuard or AmneziaWG configuration."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -4527,6 +4561,10 @@ msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "This link has several connections. Share just one."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link is cut off or changed. Copy the whole link again."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"

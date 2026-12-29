@@ -411,7 +411,7 @@ describe('Import contents', () => {
     });
     expect(await readImportFile(file, () => undefined)).toEqual({
       type: 'error',
-      error: 'file-unreadable',
+      error: 'no-qr-code',
     });
   });
 });

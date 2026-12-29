@@ -1031,7 +1031,8 @@ none, and the DNS servers for Amnezia's two placeholders in a DNS line; the same
 reads it. Links are unpacked within fixed limits. A link that carries access to a server
 or a subscription is refused. Its secrets are skipped in the unpacked input, never copied
 out of it, and wiped with it. The preview answers with a draft or with a reason, which
-names a setting at most and never holds anything from the input.
+names a setting at most, with what is wrong with it (missing, a wrong value or there
+twice), and never holds anything from the input.
 
 Amnezia shows a link as a series of QR codes. The Android app collects their parts in
 memory, in any order, and only gives the daemon the whole link. The parts are wiped when

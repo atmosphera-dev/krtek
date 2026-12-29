@@ -810,6 +810,14 @@ message HomeImportRefusal {
   Reason reason = 1;
   // The fixed name of a setting, only with INVALID_FIELD.
   string field = 2;
+
+  enum Fault {
+    WRONG = 0;
+    MISSING = 1;
+    TWICE = 2;
+  }
+  // What is wrong with that setting.
+  Fault fault = 3;
 }
 
 message LocalNetworkPolicyUpdate {

@@ -119,6 +119,7 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportManual', 
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportPreview', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportRefusal', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportRefusal.Fault', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportRefusal.Reason', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportRequest', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportRequest.SourceCase', null, global);
@@ -21722,7 +21723,8 @@ proto.mullvad_daemon.management_interface.HomeImportRefusal.prototype.toObject =
 proto.mullvad_daemon.management_interface.HomeImportRefusal.toObject = function(includeInstance, msg) {
   var f, obj = {
     reason: jspb.Message.getFieldWithDefault(msg, 1, 0),
-    field: jspb.Message.getFieldWithDefault(msg, 2, "")
+    field: jspb.Message.getFieldWithDefault(msg, 2, ""),
+    fault: jspb.Message.getFieldWithDefault(msg, 3, 0)
   };
 
   if (includeInstance) {
@@ -21767,6 +21769,10 @@ proto.mullvad_daemon.management_interface.HomeImportRefusal.deserializeBinaryFro
       var value = /** @type {string} */ (reader.readString());
       msg.setField(value);
       break;
+    case 3:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.HomeImportRefusal.Fault} */ (reader.readEnum());
+      msg.setFault(value);
+      break;
     default:
       reader.skipField();
       break;
@@ -21810,6 +21816,13 @@ proto.mullvad_daemon.management_interface.HomeImportRefusal.serializeBinaryToWri
       f
     );
   }
+  f = message.getFault();
+  if (f !== 0.0) {
+    writer.writeEnum(
+      3,
+      f
+    );
+  }
 };
 
 
@@ -21827,6 +21840,15 @@ proto.mullvad_daemon.management_interface.HomeImportRefusal.Reason = {
   AMBIGUOUS: 7,
   INCOMPLETE: 8,
   INVALID_FIELD: 9
+};
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRefusal.Fault = {
+  WRONG: 0,
+  MISSING: 1,
+  TWICE: 2
 };
 
 /**
@@ -21862,6 +21884,24 @@ proto.mullvad_daemon.management_interface.HomeImportRefusal.prototype.getField =
  */
 proto.mullvad_daemon.management_interface.HomeImportRefusal.prototype.setField = function(value) {
   return jspb.Message.setProto3StringField(this, 2, value);
+};
+
+
+/**
+ * optional Fault fault = 3;
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportRefusal.Fault}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRefusal.prototype.getFault = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.HomeImportRefusal.Fault} */ (jspb.Message.getFieldWithDefault(this, 3, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportRefusal.Fault} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportRefusal} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportRefusal.prototype.setFault = function(value) {
+  return jspb.Message.setProto3EnumField(this, 3, value);
 };
 
 

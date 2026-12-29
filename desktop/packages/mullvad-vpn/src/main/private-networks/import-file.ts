@@ -34,7 +34,7 @@ export async function readImportFile(
     }
     const configuration = contents.length > MAX_PICTURE_BYTES ? undefined : readQrCode(contents);
     return configuration === undefined
-      ? { type: 'error', error: 'file-unreadable' }
+      ? { type: 'error', error: 'no-qr-code' }
       : { type: 'success', value: configuration };
   } catch {
     return { type: 'error', error: 'file-unreadable' };
