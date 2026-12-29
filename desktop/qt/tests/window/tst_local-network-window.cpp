@@ -202,6 +202,45 @@ private slots:
         QVERIFY(!app.pageText().contains(notSaved));
     }
 
+    // One damaged rule doesn't lock the page, and can be repaired.
+    void repairsADamagedRule() {
+        NetworkApp app(u"invalid-policy"_s);
+        app.open(Route::LocalNetworkSharing);
+        const QString damaged = u"Damaged, so it is off. Edit or delete it."_s;
+        QCOMPARE(app.pageText().count(damaged), 1);
+        app.push(excluded);
+        QTRY_VERIFY(!app.isOn(excluded));
+        QVERIFY(app.pageText().contains(damaged));
+        app.push(u"Edit"_s);
+        QTRY_COMPARE(app.route(), Route::LocalNetworkRule);
+        app.enter(u"Local range"_s, u"192.168.1.0/24"_s);
+        app.push(saveRule);
+        QTRY_COMPARE(app.route(), Route::LocalNetworkSharing);
+        QTRY_VERIFY(!app.pageText().contains(damaged));
+        QCOMPARE(app.policy().rules.first().ranges, QStringList{u"192.168.1.0/24"_s});
+    }
+
+    void deletesTheSecondOfTwoRulesWithOneId() {
+        NetworkApp app(u"rule-twice"_s);
+        app.open(Route::LocalNetworkSharing);
+        const QString damaged = u"Damaged, so it is off. Delete it."_s;
+        QCOMPARE(app.pageText().count(damaged), 1);
+        QVERIFY(app.onPage(u"Edit"_s, 1)->isEnabled());
+        QVERIFY(!app.onPage(u"Edit"_s, 3)->isEnabled());
+        app.push(u"Delete"_s, 3);
+        QVERIFY(app.dialogText().contains(u"Copy"_s));
+        app.answer(u"Delete"_s);
+        QTRY_COMPARE(app.policy().rules.size(), 2);
+        QCOMPARE(app.policy().rules.first().name, u"Home"_s);
+        QTRY_VERIFY(!app.pageText().contains(damaged));
+        // The first one has the id for itself now, and can still be deleted.
+        app.push(u"Delete"_s);
+        QTRY_VERIFY(app.dialogText().contains(u"Home"_s));
+        app.answer(u"Delete"_s);
+        QTRY_COMPARE(app.policy().rules.size(), 1);
+        QCOMPARE(app.policy().rules.first().name, u"Shed"_s);
+    }
+
     void keepsAskingAboutAnotherRule() {
         NetworkApp app(u"rules"_s);
         app.open(Route::LocalNetworkSharing);

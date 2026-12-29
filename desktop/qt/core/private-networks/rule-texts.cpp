@@ -136,6 +136,14 @@ QString ruleStateText(const std::optional<RuleStatus> &status, const Catalog &ca
     Q_UNREACHABLE_RETURN({});
 }
 
+QString damagedRuleText(bool canOnlyBeDeleted, const Catalog &catalog) {
+    return catalog.text(
+        canOnlyBeDeleted
+            ? translatable("local-network-rules-feature", "Damaged, so it is off. Delete it.")
+            : translatable("local-network-rules-feature",
+                           "Damaged, so it is off. Edit or delete it."));
+}
+
 QString ruleName(const LocalRule &rule, const Catalog &catalog) {
     return rule.name.isEmpty()
                ? catalog.text(translatable("local-network-rules-feature", "Unnamed rule"))

@@ -73,6 +73,7 @@ public:
 struct TunnelPageInput {
     Tunnel tunnel{};
     PolicyCondition condition = PolicyCondition::Ready;
+    bool isDamaged = false; // see tunnelFault()
     bool splitDnsOn = false;
     std::optional<TunnelStatus> status{};
     std::optional<LocalStatus> local{};

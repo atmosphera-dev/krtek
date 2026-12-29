@@ -333,9 +333,11 @@ private slots:
         using enum PolicyCondition;
         QCOMPARE(policyConditionText(Loading, catalog), QString());
         QCOMPARE(policyConditionText(Ready, catalog), QString());
-        QVERIFY(policyConditionText(Unreadable, catalog).contains(u"could not be read"_s));
-        QVERIFY(
-            policyConditionText(SplitDnsInvalid, catalog).contains(u"Editing is unavailable"_s));
+        QCOMPARE(
+            policyConditionText(Unreadable, catalog),
+            u"This version of Krtek can’t read your saved WireGuard and local settings. They have "
+            "not been changed. Update Krtek."_s);
+        QCOMPARE(policyConditionText(SplitDnsInvalid, catalog), QString());
     }
 
     void saysWhatWasNotSavedAndWhy() {

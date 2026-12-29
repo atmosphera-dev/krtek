@@ -55,7 +55,7 @@ SplitDnsPage splitDnsPage(const SplitDnsInput &input, const Catalog &catalog) {
 }
 
 SplitDnsStep splitDnsStep(PolicyCondition condition, const std::optional<Policy> &policy) {
-    if (condition == PolicyCondition::Unreadable || condition == PolicyCondition::Invalid)
+    if (condition == PolicyCondition::Unreadable)
         return SplitDnsStep::Unavailable;
     if (condition == PolicyCondition::Loading || !policy)
         return SplitDnsStep::Nothing;

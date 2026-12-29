@@ -358,6 +358,21 @@ private slots:
         }
     }
 
+    void saysThatADamagedSettingKeepsTheTunnelOff() {
+        NetworkApp app(u"damaged-tunnel"_s);
+        app.open(toTunnel);
+        for (const auto &size : bothSizes) {
+            app.resize(size);
+            QCOMPARE(
+                app.description(useTunnel),
+                u"A damaged setting keeps this tunnel off. Check its ranges and conditions."_s);
+            QCOMPARE(app.stickingOut(), QStringList());
+        }
+        app.push(useTunnel);
+        QTRY_VERIFY(!app.isOn(useTunnel));
+        QCOMPARE(app.description(useTunnel), u"Off"_s);
+    }
+
     void showsLongNamesInside() {
         NetworkApp app(u"long-names"_s);
         app.open(toTunnel);

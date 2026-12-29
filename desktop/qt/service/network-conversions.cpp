@@ -194,6 +194,13 @@ std::optional<Stored> findStored(const QList<Stored> &all, const QString &id) {
     return found == all.end() ? std::nullopt : std::optional(*found);
 }
 
+// Of several with one id in a damaged file, the one that still looks like this rule.
+rpc::LocalBypassRule storedRule(const QList<rpc::LocalBypassRule> &all, const LocalRule &rule) {
+    const auto same = std::ranges::find_if(
+        all, [&rule](const rpc::LocalBypassRule &stored) { return readRule(stored) == rule; });
+    return same == all.end() ? findStored(all, rule.id).value_or(rpc::LocalBypassRule()) : *same;
+}
+
 rpc::LocalBypassRule writeRule(rpc::LocalBypassRule rule, const LocalRule &from) {
     rule.setId_proto(from.id);
     rule.setName(from.name);
@@ -465,8 +472,7 @@ std::optional<rpc::LocalNetworkAccess> writePolicy(const rpc::LocalNetworkAccess
 
     QList<rpc::LocalBypassRule> rules;
     for (const LocalRule &rule : policy.rules)
-        rules << writeRule(findStored(stored.rules(), rule.id).value_or(rpc::LocalBypassRule()),
-                           rule);
+        rules << writeRule(storedRule(stored.rules(), rule), rule);
     changed.setRules(rules);
 
     QList<rpc::HomeTunnel> tunnels;

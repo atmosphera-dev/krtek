@@ -14,9 +14,10 @@ PreparedChange refused(EditorProblem problem) {
     return {.kind = Kind::Refused, .problem = problem};
 }
 
-PreparedChange changeTo(const Policy &policy) {
-    if (policyFault(policy))
-        return refused(EditorProblem::InvalidRule);
+PreparedChange changeTo(const Policy &policy, const Policy &saved) {
+    if (const auto fault = replacementFault(policy, saved))
+        return refused(fault == PolicyFault::RangeUsedTwice ? EditorProblem::RangeUsedTwice
+                                                            : EditorProblem::InvalidRule);
     return {.kind = Kind::Change, .policy = policy};
 }
 
@@ -30,7 +31,7 @@ std::optional<DnsTunnel> dnsTunnelOf(const Policy &policy) {
 PreparedChange prepareSwitch(const Policy &policy, const Policy &changed) {
     if (changed == policy)
         return {.kind = Kind::Unchanged};
-    return policyFault(policy) ? refused(EditorProblem::InvalidRule) : changeTo(changed);
+    return changeTo(changed, policy);
 }
 
 PreparedChange prepareRulesSwitch(const Policy &policy, bool on) {
@@ -72,8 +73,13 @@ PreparedChange prepareTunnelDeletion(const Policy &policy, const Tunnel &confirm
     return {.kind = Kind::Change, .policy = policy};
 }
 
-PreparedChange prepareRuleDeletion(const Policy &policy, const QString &id) {
-    return prepareSwitch(policy, withoutRule(policy, id));
+PreparedChange prepareRuleDeletion(const Policy &policy, const LocalRule &rule, bool hadTwin) {
+    const auto changed = withoutRule(policy, rule, hadTwin);
+    // Of two with one id, none looks like the one that was shown. If only one is left, that is the other
+    // one: this one is gone already.
+    if (!changed && hasTwin(policy.rules, rule.id))
+        return {.kind = Kind::Conflict};
+    return prepareSwitch(policy, changed.value_or(policy));
 }
 
 PreparedChange prepareRanges(const Policy &policy, const Tunnel &shown, const QStringList &ranges) {
@@ -88,7 +94,7 @@ PreparedChange prepareRanges(const Policy &policy, const Tunnel &shown, const QS
         return {.kind = Kind::Conflict};
     if (const auto problem = rangesProblem(ranges, policy))
         return refused(*problem);
-    return changeTo(withTunnel(policy, {.routedRanges = ranges}));
+    return changeTo(withTunnel(policy, {.routedRanges = ranges}), policy);
 }
 
 PreparedChange prepareConditions(const Policy &policy, const Tunnel &shown,
@@ -104,7 +110,7 @@ PreparedChange prepareConditions(const Policy &policy, const Tunnel &shown,
         return {.kind = Kind::Unchanged};
     if (tunnel->conditions != shown.conditions)
         return {.kind = Kind::Conflict};
-    return changeTo(withTunnel(policy, {.conditions = draft.conditions}));
+    return changeTo(withTunnel(policy, {.conditions = draft.conditions}), policy);
 }
 
 PreparedChange prepareRule(const Policy &policy, const std::optional<LocalRule> &original,
@@ -115,7 +121,7 @@ PreparedChange prepareRule(const Policy &policy, const std::optional<LocalRule> 
     if (sameRule(ruleOf(policy, rule->id), rule))
         return {.kind = Kind::Unchanged};
     const auto changed = withRule(policy, original, *rule);
-    return changed ? changeTo(*changed) : PreparedChange{.kind = Kind::Conflict};
+    return changed ? changeTo(*changed, policy) : PreparedChange{.kind = Kind::Conflict};
 }
 
 SplitDnsEdit openSplitDnsEdit(const Policy &policy, bool turnOn,
@@ -150,7 +156,7 @@ PreparedChange prepareSplitDns(const Policy &policy, const SplitDnsEdit &edit) {
     SplitDnsDraft turnedOn = edit.draft;
     turnedOn.enabled = true;
     const auto problem = splitDnsProblem(turnedOn, candidate->rules, dnsTunnelOf(*candidate));
-    const auto changed = withSplitDns(*candidate, edit.draft);
+    const auto changed = withSplitDns(*candidate, edit.draft, policy);
     if (!problem && changed == policy)
         return {.kind = Kind::Unchanged};
     const auto expected = edit.isFresh ? splitDnsDraft(SplitDns()) : edit.baseline;

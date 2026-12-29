@@ -151,8 +151,8 @@ private slots:
     void waitsForTheSettingsButNotWithoutAService() {
         QVERIFY(!canQuit(PolicyCondition::Loading, true, false));
         QVERIFY(canQuit(PolicyCondition::Loading, false, false));
-        for (const auto condition : {PolicyCondition::Unreadable, PolicyCondition::Invalid,
-                                     PolicyCondition::SplitDnsInvalid, PolicyCondition::Ready}) {
+        for (const auto condition : {PolicyCondition::Unreadable, PolicyCondition::SplitDnsInvalid,
+                                     PolicyCondition::Ready}) {
             QVERIFY(canQuit(condition, true, false));
             QVERIFY(!canQuit(condition, true, true));
         }

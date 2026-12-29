@@ -59,7 +59,8 @@ void WireGuardController::update() {
         m_tunnel = networks::tunnelPage(
             {.tunnel = *tunnel,
              .condition = m_session.policySaver.condition(),
-             .splitDnsOn = policy && policy->splitDns.enabled,
+             .isDamaged = networks::tunnelFault(*policy).has_value(),
+             .splitDnsOn = policy->splitDns.enabled,
              .status = networks.tunnel,
              .local = networks.local,
              .deletion = networks.support.deleteTunnel,

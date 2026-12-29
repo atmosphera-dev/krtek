@@ -28,20 +28,46 @@ class Refusal(Exception):
         self.code, self.message, self.details = code, message, details
 
 
-def policy_problem(policy):
-    if len(policy.rules) > 64 or len(policy.home_tunnels) > 1:
-        return "too many Local or Home records"
-    for rule in policy.rules:
-        if rule.enabled and not rule.cidrs:
-            return "a rule needs a range"
-        if len(rule.name) > 64 or len(rule.cidrs) > 32 or len(rule.ssid_ids) > 16:
-            return "a rule is too long"
+def rule_fault(rules, index):
+    rule = rules[index]
+    if index >= 64:
+        return "too many local rules"
+    if any(other.id == rule.id for other in rules[:index]):
+        return "duplicate local rule identifier"
+    if len(rule.name) > 64 or len(rule.cidrs) > 32 or len(rule.ssid_ids) > 16:
+        return "a rule is too long"
+    if rule.enabled and not rule.cidrs:
+        return "a rule needs a range"
+    return None
+
+
+def policy_problem(policy, saved):
+    """What is damaged already can stay as it is or be turned off, but only that."""
+    if len(policy.home_tunnels) > max(1, len(saved.home_tunnels)):
+        return "too many Home records"
+    damaged = [rule for index, rule in enumerate(saved.rules) if rule_fault(saved.rules, index)]
+    for index, rule in enumerate(policy.rules):
+        fault = rule_fault(policy.rules, index)
+        old = next((old for old in damaged if rule in (old, _turned_off(old))), None)
+        if fault and old is None:
+            return fault
+        if fault:
+            damaged.remove(old)
+        if rule in saved.rules:
+            continue
         for cidr in rule.cidrs:
             network = ipaddress.ip_network(cidr)
             if not any(network.version == scope.version and network.subnet_of(scope)
                        for scope in LOCAL_RANGES):
                 return "a range is not local"
     return None
+
+
+def _turned_off(rule):
+    copy = type(rule)()
+    copy.CopyFrom(rule)
+    copy.enabled = False
+    return copy
 
 
 def comparable(policy):
@@ -640,7 +666,7 @@ class Service:
     def SetLocalNetworkAccess(self, request):
         if not request.HasField("policy"):
             raise Refusal(Code.INVALID_ARGUMENT, "missing local network policy")
-        problem = policy_problem(request.policy)
+        problem = policy_problem(request.policy, self.policy)
         if problem:
             raise Refusal(Code.INVALID_ARGUMENT, problem)
         if request.HasField("expected"):

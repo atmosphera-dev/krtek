@@ -575,6 +575,25 @@ def invalid_policy(service):
 
 
 @scene
+def rule_twice(service):
+    """Two rules with one id, as after an edit of the settings file by hand"""
+    rules(service)
+    policy = service.settings.local_network_access
+    policy.rules.add().CopyFrom(policy.rules[0])
+    policy.rules[2].name = "Copy"
+
+
+@scene
+def damaged_tunnel(service):
+    """The tunnel is on, but one of its ranges is that of a rule"""
+    rules(service)
+    tunnel_connected(service)
+    policy = service.settings.local_network_access
+    policy.home_tunnels[0].routed_prefixes.append(policy.rules[0].cidrs[0])
+    service.tunnel_phase = {"inactive": {}}
+
+
+@scene
 def upgrade_available(service):
     """There is a newer version"""
     update(service.version_info, {"supported": True, "suggested_upgrade": {

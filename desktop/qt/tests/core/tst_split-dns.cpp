@@ -25,7 +25,7 @@ const SplitDns stored{
 const SplitDnsDraft opened = splitDnsDraft(stored);
 
 std::optional<SplitDns> save(const SplitDnsDraft &draft, const Policy &policy) {
-    const auto changed = withSplitDns(policy, draft);
+    const auto changed = withSplitDns(policy, draft, policy);
     return changed ? std::optional(changed->splitDns) : std::nullopt;
 }
 
@@ -201,9 +201,11 @@ private slots:
         const auto current = with(policyWith({off, rule}), [](auto &policy) {
             policy.skipLocalRulesForExcludedApps = false;
         });
-        QCOMPARE(withSplitDns(current, opened),
+        QCOMPARE(withSplitDns(current, opened, current),
                  with(current, [](auto &policy) { policy.splitDns = stored; }));
-        QVERIFY(!withSplitDns(policyWith({rule, rule}), opened));
+        // A copy of a rule is refused, unless it is stored already.
+        QVERIFY(!withSplitDns(policyWith({rule, rule}), opened, policyWith({rule})));
+        QVERIFY(withSplitDns(policyWith({rule, rule}), opened, policyWith({rule, rule})));
     }
 
     void needsTheTunnelThatWasChosen() {

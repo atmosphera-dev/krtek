@@ -14,13 +14,15 @@ struct RuleRow {
     Q_PROPERTY(QString ranges MEMBER ranges)
     Q_PROPERTY(QString network MEMBER network)
     Q_PROPERTY(QString status MEMBER status)
+    Q_PROPERTY(bool canEdit MEMBER canEdit)
 
 public:
-    QString key{}; // the id of the rule
+    QString key{}; // see ruleKey()
     QString name{};
     QString ranges{};
     QString network{};
     QString status{};
+    bool canEdit = true;
 
     bool operator==(const RuleRow &) const = default;
 };

@@ -153,6 +153,10 @@ QString tunnelStatusText(const Tunnel &tunnel, const std::optional<TunnelStatus>
                    ? phaseText(phase, catalog)
                    : catalog.text(translatable("wireguard-tunnel-feature", "Off"));
     }
+    if (surroundings.isDamaged)
+        return catalog.text(translatable("wireguard-tunnel-feature",
+                                         "A damaged setting keeps this tunnel off. Check its "
+                                         "ranges and conditions."));
     if (surroundings.isUnprotected)
         return catalog.text(translatable("wireguard-tunnel-feature", "Not protected"));
     if (phase == TunnelPhase::Connected)

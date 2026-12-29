@@ -17,7 +17,7 @@ class LocalNetworkController : public QObject {
     QML_UNCREATABLE("C++ makes it")
     Q_PROPERTY(bool allowsLan READ allowsLan NOTIFY changed)
     Q_PROPERTY(krtek::networks::RulesPage state READ state NOTIFY changed)
-    // Rows of {key, name, ranges, network, status}. The key is what the intents take.
+    // Rows of {key, name, ranges, network, status, canEdit}. The key is what the intents take.
     Q_PROPERTY(QAbstractItemModel *rules READ rules CONSTANT)
     // "Enable local network rules?"
     Q_PROPERTY(bool asksToEnable READ asksToEnable NOTIFY changed)
@@ -60,6 +60,9 @@ private:
     Session &m_session;
     networks::ChangeSession m_changes;
     networks::DeletionQuestion m_deletion;
+    // As it was shown, and whether another one had its id then.
+    networks::LocalRule m_ruleToDelete;
+    bool m_hadTwin = false;
     QString m_deletionText;
     networks::RulesPage m_state;
     RowsOf<networks::RuleRow> m_rules;

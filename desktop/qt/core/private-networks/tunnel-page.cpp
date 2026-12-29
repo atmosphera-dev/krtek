@@ -31,8 +31,7 @@ WireGuardStep wireGuardStep(const WireGuardStepInput &input) {
         return *input.import;
     if (input.hasTunnel)
         return WireGuardStep::Tunnel;
-    if (input.condition == PolicyCondition::Unreadable ||
-        input.condition == PolicyCondition::Invalid)
+    if (input.condition == PolicyCondition::Unreadable)
         return WireGuardStep::Unavailable;
     return input.condition == PolicyCondition::Loading || input.isSaved ? WireGuardStep::Nothing
                                                                         : WireGuardStep::Choices;
@@ -60,13 +59,14 @@ bool observesNetworks(const std::optional<LocalStatus> &status) {
 TunnelPage tunnelPage(const TunnelPageInput &input, const Catalog &catalog) {
     const Tunnel &tunnel = input.tunnel;
     const bool isUnprotected = input.local && input.local->unprotected;
-    const bool canChange = input.condition == PolicyCondition::Ready && !input.isBusy;
+    const bool canChange = canChangePolicy(input.condition) && !input.isBusy;
     return {
         .isOn = tunnel.enabled,
         .status = tunnelStatusText(tunnel, input.status,
                                    {.now = input.now,
                                     .observesNetworks = observesNetworks(input.local),
-                                    .isUnprotected = isUnprotected},
+                                    .isUnprotected = isUnprotected,
+                                    .isDamaged = input.isDamaged},
                                    catalog),
         .isUnprotected = tunnel.enabled && isUnprotected,
         .isPaused = tunnel.enabled && !isUnprotected && input.status &&

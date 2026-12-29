@@ -21,7 +21,7 @@ bool Quit::hasService() const {
 
 // Without a service, or with settings that the app can't change, WireGuard stays as it is.
 bool Quit::isWireGuardOn() const {
-    if (!hasService() || m_saver.condition() != networks::PolicyCondition::Ready)
+    if (!hasService() || !networks::canChangePolicy(m_saver.condition()))
         return false;
     const auto tunnel = networks::tunnelOf(*m_saver.policy());
     return tunnel && tunnel->enabled;

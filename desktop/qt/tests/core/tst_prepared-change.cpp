@@ -125,12 +125,12 @@ private slots:
         QCOMPARE(prepareConditions(saved, tunnel, conditions), unchanged);
         QCOMPARE(prepareRule(saved, rule, editedRule), unchanged);
         QCOMPARE(prepareRule(saved, {}, editedRule), unchanged);
-        QCOMPARE(prepareRuleDeletion(policyWith({}, {tunnel}), rule.id), unchanged);
+        QCOMPARE(prepareRuleDeletion(policyWith({}, {tunnel}), rule), unchanged);
         QCOMPARE(prepareTunnelDeletion(policyWith({rule}), tunnel), unchanged);
     }
 
     void deletesWhatWasConfirmedAndNothingElse() {
-        QCOMPARE(prepareRuleDeletion(newer, rule.id),
+        QCOMPARE(prepareRuleDeletion(newer, rule),
                  changeTo(with(newer, [](auto &policy) { policy.rules.clear(); })));
         QCOMPARE(prepareTunnelDeletion(newer, tunnel), changeTo(newer));
         for (const Tunnel &other : {otherTunnel, importedAgain})
@@ -169,11 +169,23 @@ private slots:
                  })));
     }
 
-    // Neither may look as if it worked.
-    void aSwitchDoesNotTouchInvalidSettings() {
-        const auto invalid = policyWith({rule, rule}, {tunnel});
-        QCOMPARE(prepareRulesSwitch(invalid, true), refused(EditorProblem::InvalidRule));
-        QCOMPARE(prepareRuleDeletion(invalid, rule.id), refused(EditorProblem::InvalidRule));
+    void changesTheRestBesideADamagedRule() {
+        const auto damaged = policyWith({rule, rule}, {tunnel});
+        QCOMPARE(prepareRulesSwitch(damaged, true),
+                 changeTo(with(damaged, [](auto &policy) { policy.enabled = true; })));
+        QCOMPARE(prepareRuleDeletion(damaged, rule), changeTo(policyWith({rule}, {tunnel})));
+        // Two others have the id now, and neither is the one that was shown.
+        const auto renamed = with(rule, [](auto &rule) { rule.name = u"Den"_s; });
+        QCOMPARE(prepareRuleDeletion(damaged, renamed), conflict);
+        // The one that was shown is gone already, after a try whose answer was lost.
+        QCOMPARE(prepareRuleDeletion(policyWith({rule}), renamed, true), unchanged);
+    }
+
+    void saysWhenARuleTakesARangeOfTheTunnel() {
+        const auto taken =
+            with(rule, [](auto &rule) { rule.ranges = {tunnel.routedRanges.first()}; });
+        QCOMPARE(prepareRule(policyWith({}, {tunnel}), {}, ruleDraft(taken)),
+                 refused(EditorProblem::RangeUsedTwice));
     }
 
     void turnsOnSplitDnsOnlyWhenItsSettingsAreComplete() {

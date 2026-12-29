@@ -91,13 +91,11 @@ QString policyConditionText(PolicyCondition condition, const Catalog &catalog) {
     switch (condition) {
     case PolicyCondition::Unreadable:
         return catalog.text(translatable("local-network-rules-feature",
-                                         "Local rules could not be read. Editing is unavailable; "
-                                         "stored rules have not been changed."));
-    case PolicyCondition::Invalid:
+                                         "This version of Krtek can’t read your saved WireGuard "
+                                         "and local settings. They have not been changed. Update "
+                                         "Krtek."));
+    // Its own page says so.
     case PolicyCondition::SplitDnsInvalid:
-        return catalog.text(translatable("local-network-rules-feature",
-                                         "Stored Local rules are invalid. Editing is unavailable; "
-                                         "stored rules have not been changed."));
     case PolicyCondition::Loading:
     case PolicyCondition::Ready:
         return {};
