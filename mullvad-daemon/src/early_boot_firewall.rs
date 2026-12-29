@@ -50,6 +50,8 @@ fn block_all(allow_lan: bool) -> Result<(), Error> {
         allowed_endpoint: None,
     };
     log::info!("Applying firewall policy {policy}");
+    // This process ends right after it.
+    firewall.openings().let_go()?;
     firewall.apply_policy(policy)?;
     Ok(())
 }

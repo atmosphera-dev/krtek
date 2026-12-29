@@ -1,6 +1,7 @@
 use super::{FirewallArguments, FirewallPolicy};
 use crate::split_tunnel;
 use ipnetwork::IpNetwork;
+use krtek_netfilter::Life;
 use nftnl::{
     Batch, Chain, FinalizedBatch, ProtoFamily, Rule, Table,
     expr::{self, IcmpCode, Payload, RejectionType, Verdict},
@@ -163,7 +164,7 @@ impl Firewall {
     /// Remove [`TABLE_NAME`] nftable.
     pub fn reset_policy(&mut self) -> Result<()> {
         log::debug!("Removing table and chain from netfilter");
-        self.openings.remove_policy(&Self::removal())?;
+        self.openings.remove_policy()?;
 
         Ok(())
     }
@@ -171,13 +172,7 @@ impl Firewall {
     fn removal() -> FinalizedBatch {
         let table = Table::new(TABLE_NAME, ProtoFamily::Inet);
         let mut batch = Batch::new();
-
-        // Our batch will add and remove the table even though the goal is just to remove
-        // it. This because only removing it throws a strange error if the
-        // table does not exist.
-        batch.add(&table, nftnl::MsgType::Add);
-        batch.add(&table, nftnl::MsgType::Del);
-
+        krtek_netfilter::remove_table(&mut batch, &table);
         batch.finalize()
     }
 
@@ -243,13 +238,11 @@ struct PolicyBatch<'a> {
 impl<'a> PolicyBatch<'a> {
     /// Bootstrap a new nftnl message batch object and add the initial messages creating the
     /// table and chains.
-    pub fn new(table: &'a Table) -> Self {
+    pub fn new(table: &'a Table, life: Life) -> Self {
         let mut batch = Batch::new();
 
         // Create the table if it does not exist and clear it otherwise.
-        batch.add(table, nftnl::MsgType::Add);
-        batch.add(table, nftnl::MsgType::Del);
-        batch.add(table, nftnl::MsgType::Add);
+        krtek_netfilter::replace_table(&mut batch, table, life);
 
         let mut prerouting_chain = Chain::new(PREROUTING_CHAIN_NAME, table);
         prerouting_chain.set_hook(nftnl::Hook::PreRouting, PREROUTING_CHAIN_PRIORITY);

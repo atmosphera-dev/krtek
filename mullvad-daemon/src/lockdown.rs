@@ -59,6 +59,13 @@ impl Firewall {
         self.trying.while_unblocked(is_behind, now);
     }
 
+    /// The last thing that happens to the table.
+    pub fn let_go(&self) {
+        if let Err(error) = self.table.let_go() {
+            log::error!("The firewall is not let go: {error}");
+        }
+    }
+
     /// Its result is a change of the table.
     pub fn try_again(&mut self) {
         self.trying.pause_until_failure();

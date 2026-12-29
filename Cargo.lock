@@ -3127,8 +3127,10 @@ version = "0.0.0"
 dependencies = [
  "libc",
  "mnl",
+ "netlink-sys",
  "nftnl",
  "nix 0.31.3",
+ "tokio",
 ]
 
 [[package]]

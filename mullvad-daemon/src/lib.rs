@@ -1441,6 +1441,8 @@ impl Daemon {
             tunnel_state_machine_handle,
             target_state,
             account_manager,
+            #[cfg(target_os = "linux")]
+            firewall,
             ..
         } = self;
 
@@ -1452,6 +1454,8 @@ impl Daemon {
         account_manager.shutdown().await;
 
         tunnel_state_machine_handle.try_join().await;
+        #[cfg(target_os = "linux")]
+        firewall.let_go();
         // Wait for the management interface server to shut down
         management_interface.stop().await;
 

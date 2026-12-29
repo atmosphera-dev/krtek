@@ -3,10 +3,20 @@
 //! The kernel only takes a change as a whole if it comes in one datagram, and it confirms every rule
 //! before the first confirmation can be read. A socket has room for neither by itself, once there
 //! are a few hundred rules.
+//!
+//! Also whose a table is, and noticing when somebody else changes it.
 #![cfg(target_os = "linux")]
 
+mod table;
+mod watcher;
+
+pub use table::{Life, Owner, remove_table, replace_table};
+pub use watcher::Watcher;
+
 use nftnl::{FinalizedBatch, nftnl_sys as sys};
-use nix::sys::socket::{setsockopt, sockopt};
+use nix::sys::socket::{
+    AddressFamily, SockFlag, SockProtocol, SockType, setsockopt, socket, sockopt,
+};
 use std::{
     ffi::CStr,
     io,
@@ -24,7 +34,29 @@ const LEAST_ROOM: usize = 1 << 17;
 /// firewall is as it was before. The exception is an error while the confirmations are read: then the
 /// whole transaction can be in place, and [`table_handle`] tells whether there is another table.
 pub fn send(batch: &FinalizedBatch) -> io::Result<u32> {
-    send_over(&mnl::Socket::new(mnl::Bus::Netfilter)?, batch)
+    send_over(&open_socket()?, batch)
+}
+
+/// A socket for changes that no program inherits which this process starts. Otherwise a table that
+/// belongs to it would do so for as long as that program runs.
+pub fn open_socket() -> io::Result<mnl::Socket> {
+    let own = socket(
+        AddressFamily::Netlink,
+        SockType::Raw,
+        SockFlag::SOCK_CLOEXEC,
+        SockProtocol::NetlinkNetFilter,
+    )?;
+    // `mnl` can't open one that is not inherited. So it opens another one, and the number of that
+    // becomes one of this socket, before it is bound.
+    let socket = mnl::Socket::open(mnl::Bus::Netfilter)?;
+    // SAFETY: Both are open, and only `socket` uses the number that changes its meaning.
+    let replaced = unsafe { libc::dup3(own.as_raw_fd(), socket.as_raw_fd(), libc::O_CLOEXEC) };
+    if replaced == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    const ANY_PORT: libc::pid_t = 0;
+    socket.bind(0, ANY_PORT)?;
+    Ok(socket)
 }
 
 /// [`send`] over a socket that is there already. Returns its port. After an error, answers may be

@@ -9,8 +9,10 @@ license.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
 mnl = { version = "0.3.1", features = ["mnl-1-0-4"] }
+netlink-sys = { workspace = true, features = ["tokio_socket"] }
 nftnl = { version = "0.9.2", features = ["nftnl-1-2-0"] }
 nix = { workspace = true, features = ["socket"] }
+tokio = { workspace = true, features = ["net"] }
 
 [lints]
 workspace = true

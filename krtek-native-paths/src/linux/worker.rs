@@ -4,12 +4,15 @@ use super::{
     Error, HookError, Result, Status, clear_system,
     firewall::{Decision, Firewall},
     neighbours::told_address,
-    nft::Watcher,
     reverse_path,
     routing::{self, Interface, LocalInterface, Routing},
 };
-use crate::SystemPlan;
+use crate::{
+    SystemPlan,
+    names::{DNS_FIREWALL_TABLE, FIREWALL_TABLE},
+};
 use futures::{StreamExt, channel::mpsc::UnboundedReceiver as MessageReceiver, future::BoxFuture};
+use krtek_netfilter::Watcher;
 use netlink_packet_core::{NetlinkMessage, NetlinkPayload};
 use netlink_packet_route::{RouteNetlinkMessage, rule::RuleMessage};
 use rtnetlink::{MulticastGroup, sys::SocketAddr};
@@ -90,7 +93,8 @@ impl Worker {
     ) -> Result<Self> {
         let (connection, handle, changes) =
             rtnetlink::new_multicast_connection(&GROUPS).map_err(Error::Watch)?;
-        let table_changes = Watcher::new().map_err(Error::Watch)?;
+        let table_changes =
+            Watcher::new(&[FIREWALL_TABLE, DNS_FIREWALL_TABLE]).map_err(Error::Watch)?;
         tokio::spawn(connection);
         Ok(Worker {
             firewall,
