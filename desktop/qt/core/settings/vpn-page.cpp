@@ -57,7 +57,9 @@ VpnPage vpnPage(const Settings &settings, const Catalog &catalog) {
             .ipVersions = {catalog.text(translatable("", "Automatic")),
                            catalog.text(translatable("", "IPv4")),
                            catalog.text(translatable("", "IPv6"))},
-            .ipVersion = int(ipVersions.indexOf(relayChoiceOf(settings.relay).ipVersion)),
+            .ipVersion = canChooseRelays(settings.relay)
+                             ? int(ipVersions.indexOf(relayChoiceOf(settings.relay).ipVersion))
+                             : -1,
             .canChooseIpVersion = canChooseRelays(settings.relay),
             .mtu = tunnel.mtu == 0 ? QString() : QString::number(tunnel.mtu),
             .mtuHelp = catalog.text(

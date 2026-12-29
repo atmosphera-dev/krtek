@@ -44,7 +44,7 @@ public:
     bool ipv6 = false;
     bool quantumResistant = false;
     QString antiCensorship{};
-    // The names of `ipVersionAt()`, and which one is chosen.
+    // The names of `ipVersionAt()`, and which one is chosen. -1: the app can't read it.
     QVariantList ipVersions{};
     int ipVersion = 0;
     bool canChooseIpVersion = false;

@@ -75,11 +75,12 @@ private slots:
         settings.relay = CustomRelay{};
         page = vpnPage(settings, catalog);
         QVERIFY(!page.quantumResistant && page.canChooseIpVersion);
-        QCOMPARE(page.antiCensorship, u"Automatic"_s);
+        QCOMPARE(page.antiCensorship, QString());
         QCOMPARE(page.ipVersion, 0);
         QCOMPARE(page.mtu, QString());
         settings.relay = {};
         QVERIFY(!vpnPage(settings, catalog).canChooseIpVersion);
+        QCOMPARE(vpnPage(settings, catalog).ipVersion, -1);
     }
 
     void namesTheWaysAroundCensorship() {
