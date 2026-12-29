@@ -34,7 +34,7 @@ void LocationChoice::choose(const relays::LocationId &place) {
     // Not to the place that was chosen before.
     QFuture<bool>(saved).then(this, [this](bool worked) {
         if (worked)
-            m_connection.connectTunnel();
+            m_connection.run(home::MullvadAction::Connect);
     });
 }
 
