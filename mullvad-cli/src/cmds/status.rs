@@ -125,7 +125,19 @@ async fn is_lockdown_missing(rpc: &mut MullvadProxyClient) -> bool {
 
 pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
     let mut rpc = MullvadProxyClient::new().await?;
-    let state = rpc.get_tunnel_state().await?;
+    let mut event_rpc = rpc.clone();
+    let (event_stream, state) = subscribe_then_snapshot(
+        async {
+            if cmd == Some(Status::Listen) {
+                Ok(Some(event_rpc.events_listen().await?))
+            } else {
+                Ok(None)
+            }
+        },
+        rpc.get_tunnel_state(),
+    )
+    .await?;
+    let state = state?;
     let device = rpc.get_device().await?;
 
     print_account_logged_out(&state, &device);
@@ -136,28 +148,12 @@ pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
     }
 
     let explicit_local = cmd == Some(Status::Local);
-    let mut event_rpc = rpc.clone();
-    let (event_stream, local_configured) = subscribe_then_snapshot(
-        async {
-            if cmd == Some(Status::Listen) {
-                Ok(Some(event_rpc.events_listen().await?))
-            } else {
-                Ok(None)
-            }
-        },
-        async {
-            if args.json || args.debug {
-                false
-            } else {
-                rpc.get_settings()
-                    .await
-                    .ok()
-                    .is_some_and(|settings| local_policy_configured(&settings.local_network_access))
-            }
-        },
-    )
-    .await?;
-    // `listen` must not miss that it is in place meanwhile.
+    let local_configured = !args.json
+        && !args.debug
+        && rpc
+            .get_settings()
+            .await
+            .is_ok_and(|settings| local_policy_configured(&settings.local_network_access));
     if is_text && is_lockdown_refused(&mut rpc).await {
         println!("{LOCKDOWN_REFUSED}");
     }
