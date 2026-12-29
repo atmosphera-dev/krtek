@@ -69,6 +69,15 @@ describe('Tunnel state', () => {
     };
     await expect(tunnelStateHandler.expectAfter('connecting', refuseLate)).rejects.toThrow();
     expect(tunnelStateHandler.tunnelState.state).toEqual('error');
+
+    // And so does the one of a newer request.
+    const refuseAfterNewer = () => {
+      tunnelStateHandler.expectNextTunnelState('disconnecting');
+      return refuse();
+    };
+    await expect(tunnelStateHandler.expectAfter('connecting', refuseAfterNewer)).rejects.toThrow();
+    expect(tunnelStateHandler.tunnelState.state).toEqual('disconnecting');
+    tunnelStateHandler.resetFallback();
   });
 
   it('Should time out and use last known state', () => {

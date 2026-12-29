@@ -17,6 +17,8 @@ export default class TunnelStateHandler {
   // it get's the new state from the daemon. The latest state from the daemon is saved as fallback
   // if the assumed state isn't reached.
   private tunnelStateFallback?: TunnelState;
+  // Tells the latest assumption from earlier ones.
+  private expectation = 0;
   // Scheduler for discarding the assumed next state.
   private tunnelStateFallbackScheduler = new Scheduler();
 
@@ -38,6 +40,7 @@ export default class TunnelStateHandler {
   // The timeout is needed to move out of the "predicted" state in case an actual state is never
   // emitted.
   public expectNextTunnelState(state: 'connecting' | 'disconnecting') {
+    this.expectation += 1;
     this.tunnelStateFallback = this.tunnelState;
 
     this.setTunnelState(
@@ -60,12 +63,13 @@ export default class TunnelStateHandler {
     request: () => Promise<void>,
   ): Promise<void> {
     this.expectNextTunnelState(state);
+    const { expectation } = this;
     try {
       await request();
     } catch (error) {
       const before = this.tunnelStateFallback;
-      this.resetFallback();
-      if (before) {
+      if (before && expectation === this.expectation) {
+        this.resetFallback();
         this.setTunnelState(before);
       }
       throw error;

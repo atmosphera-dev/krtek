@@ -353,7 +353,7 @@ test.describe('Main layout', () => {
     await Promise.all([util.ipc.tunnel.disconnect.expect(), mullvad.click()]);
   });
 
-  test('Should say that Mullvad was not turned on when the service does not answer', async () => {
+  test('Should say so when the service does not answer', async () => {
     await showState(stripStates[2]);
     await app.evaluate(({ ipcMain }, event) => {
       ipcMain.removeHandler(event);
@@ -362,7 +362,7 @@ test.describe('Main layout', () => {
     await page.getByRole('switch', { name: 'Mullvad' }).click();
     const slot = page.getByTestId('notice-slot');
     await expect(slot.getByTestId('title')).toHaveText('Mullvad');
-    const text = slot.getByText('Mullvad was not turned on: Krtek’s service does not answer.');
+    const text = slot.getByText('Krtek’s service does not answer. Mullvad may still be off.');
     await expect(text).toBeVisible();
     await expectInside(text, slot, 'Mullvad problem');
 

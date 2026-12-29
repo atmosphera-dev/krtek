@@ -1522,15 +1522,15 @@ msgid "Location"
 msgstr ""
 
 msgctxt "home-view"
-msgid "Mullvad did not reconnect: Krtek’s service does not answer."
+msgid "Krtek’s service does not answer. Mullvad may not have reconnected."
 msgstr ""
 
 msgctxt "home-view"
-msgid "Mullvad was not turned off: Krtek’s service does not answer."
+msgid "Krtek’s service does not answer. Mullvad may still be on."
 msgstr ""
 
 msgctxt "home-view"
-msgid "Mullvad was not turned on: Krtek’s service does not answer."
+msgid "Krtek’s service does not answer. Mullvad may still be off."
 msgstr ""
 
 #. Status while traffic to private addresses is not blocked, but should be.

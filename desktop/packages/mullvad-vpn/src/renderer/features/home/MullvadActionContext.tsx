@@ -3,7 +3,7 @@ import React from 'react';
 import log from '../../../shared/logging';
 import { useAppContext } from '../../context';
 import { useTemporaryText } from '../wireguard/hooks';
-import { MullvadAction, mullvadActionProblemText, runMullvadAction } from './utils/mullvad-action';
+import { MullvadAction, mullvadActionProblemText } from './utils/mullvad-action';
 
 interface MullvadActionContextValue {
   /** Never rejects. What went wrong is in `problemText`. */
@@ -22,7 +22,7 @@ export function useMullvadAction(): MullvadActionContextValue {
   return context;
 }
 
-/** The one place that turns Mullvad on and off, so that no failure is silent. */
+/** Shows that turning Mullvad on or off didn't work. The main process has tried for a while then. */
 export function MullvadActionProvider({ children }: React.PropsWithChildren) {
   const { connectTunnel, disconnectTunnel, reconnectTunnel } = useAppContext();
   const [failed, setFailed] = React.useState<MullvadAction>();
@@ -32,16 +32,20 @@ export function MullvadActionProvider({ children }: React.PropsWithChildren) {
     async (action: MullvadAction) => {
       latest.current += 1;
       const current = latest.current;
-      const isWanted = () => current === latest.current;
       setFailed(undefined);
       const run = {
         connect: connectTunnel,
         disconnect: () => disconnectTunnel('gui-disconnect-button'),
         reconnect: reconnectTunnel,
       }[action];
-      if (!(await runMullvadAction(run, isWanted))) {
-        log.error(`The service did not answer to: ${action}`);
-        setFailed(action);
+      try {
+        await run();
+      } catch (e) {
+        const error = e as Error;
+        log.error(`Failed to ${action} the tunnel: ${error.message}`);
+        if (current === latest.current) {
+          setFailed(action);
+        }
       }
     },
     [connectTunnel, disconnectTunnel, reconnectTunnel],
