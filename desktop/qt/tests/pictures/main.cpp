@@ -4,6 +4,7 @@
 #include "account-pictures.h"
 #include "app-for-tests.h"
 #include "desktop-pictures.h"
+#include "location-pictures.h"
 #include "measure.h"
 #include "network-pictures.h"
 #include "settings-pictures.h"
@@ -197,7 +198,8 @@ int main(int argc, char **argv) {
             take(picture, folder, scrolls);
     }
     const AppsForTests apps;
-    for (const auto &picture : accountPictures() + settingsPictures() + desktopPictures(apps)) {
+    for (const auto &picture :
+         accountPictures() + settingsPictures() + desktopPictures(apps) + locationPictures()) {
         if (!isWanted(picture.name, only))
             continue;
         AppForTests app({.scene = picture.scene,

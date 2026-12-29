@@ -35,7 +35,8 @@ PageFrame {
 
         InputOptionRow {
             function isValid(text: string): bool {
-                return root.controller.isPort(text);
+                // Reading the state asks again when the ranges have changed.
+                return root.controller.state.takesOthers && root.controller.isPort(text);
             }
 
             function cleaned(text: string): string {

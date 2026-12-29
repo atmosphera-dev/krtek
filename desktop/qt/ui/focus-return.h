@@ -7,7 +7,7 @@
 namespace krtek::ui {
 
 // Gives the focus back to what had it before a menu or a dialog has opened. Who has come there with the
-// keyboard sees the ring again.
+// keyboard, or types in a field, sees the ring.
 class FocusReturn : public QObject {
     Q_OBJECT
     QML_ELEMENT

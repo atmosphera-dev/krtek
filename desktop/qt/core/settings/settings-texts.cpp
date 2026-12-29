@@ -35,8 +35,9 @@ QString obfuscationName(ObfuscationMode mode, const Catalog &catalog) {
     case Off:
         return catalog.text(translatable("", "Off"));
     case Auto:
-    case Unknown:
         return catalog.text(translatable("", "Automatic"));
+    case Unknown:
+        return {};
     }
     Q_UNREACHABLE_RETURN({});
 }

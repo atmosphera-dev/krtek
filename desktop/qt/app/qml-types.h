@@ -14,6 +14,7 @@
 #include "home/frame.h"
 #include "home/main-page.h"
 #include "home/notice-content.h"
+#include "locations/enums.h"
 #include "navigation-guard.h"
 #include "navigation-rules.h"
 #include "private-networks/rules-page.h"
@@ -128,6 +129,13 @@ struct ProxiesForQml {
     Q_GADGET
     QML_FOREIGN_NAMESPACE(krtek::proxies)
     QML_NAMED_ELEMENT(Proxies)
+};
+
+// The enums of krtek::locations, as `Locations.Place`.
+struct LocationsForQml {
+    Q_GADGET
+    QML_FOREIGN_NAMESPACE(krtek::locations)
+    QML_NAMED_ELEMENT(Locations)
 };
 
 struct LeaveQuestionForQml {

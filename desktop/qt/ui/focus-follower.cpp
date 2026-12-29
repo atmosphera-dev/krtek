@@ -63,8 +63,10 @@ void FocusFollower::show(QQuickItem *item) {
 }
 
 void FocusFollower::scrollTo(qreal position) {
-    const qreal last = qMax(m_view->property("contentHeight").toReal() - m_view->height(), 0.0);
-    m_view->setProperty("contentY", qBound(0.0, position, last));
+    // A long list can start somewhere else than at 0.
+    const qreal first = m_view->property("originY").toReal();
+    const qreal rest = m_view->property("contentHeight").toReal() - m_view->height();
+    m_view->setProperty("contentY", qBound(first, position, first + qMax(rest, 0.0)));
 }
 
 void FocusFollower::watch(QQuickWindow *window) {

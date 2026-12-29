@@ -201,7 +201,7 @@ private slots:
         const quint64 id = m_navigation->current().id;
         m_navigation->rememberScrollPosition(id, 120);
         m_navigation->rememberSection(id, u"advanced"_s, true);
-        m_navigation->push(Route::Support);
+        m_navigation->push(Route::PrivacyPolicy);
         QCOMPARE(m_navigation->current().scrollPosition, 0);
         QVERIFY(m_navigation->current().openSections.isEmpty());
 
@@ -218,13 +218,13 @@ private slots:
     }
 
     void changesTheScreenOnceMoreAtMost() {
-        m_navigation->push(Route::Support);
-        QCOMPARE(m_navigation->shown().route, Route::Support);
+        m_navigation->push(Route::PrivacyPolicy);
+        QCOMPARE(m_navigation->shown().route, Route::PrivacyPolicy);
         m_navigation->push(Route::ProblemReport);
         m_navigation->pop();
         m_navigation->push(Route::AppInfo);
         QCOMPARE(m_navigation->current().route, Route::AppInfo);
-        QCOMPARE(m_navigation->shown().route, Route::Support);
+        QCOMPARE(m_navigation->shown().route, Route::PrivacyPolicy);
         QCOMPARE(m_transitions, QList{PageTransition::Push});
 
         m_navigation->transitionFinished();

@@ -30,6 +30,7 @@ RowLayout {
         FilledField { label: "Profile name"; value: "Home"; problemText: "This name is taken" }
         SearchField { label: "Search"; placeholderText: "Search for..."; clearText: "Clear" }
         SearchField { label: "Search"; value: "Got"; clearText: "Clear" }
+        SearchField { label: "Search"; value: "Got"; clearText: "Clear"; isPale: true }
         RowLayout {
             SmallField { label: "Port"; value: "51820"; Layout.fillWidth: false; implicitWidth: 102 }
             SmallField { label: "Port"; value: "999999"; invalid: true; Layout.fillWidth: false; implicitWidth: 102 }

@@ -40,6 +40,15 @@ public:
     QFuture<std::optional<settings::NameError>>
     saveAccessMethod(const settings::AccessMethod &method);
 
+    // Lists of places. They give what was wrong, if anything.
+    using NameProblem = std::optional<settings::NameError>;
+    QFuture<NameProblem> createList(const relays::CustomList &list);
+    QFuture<NameProblem>
+    changeList(const QString &id,
+               const std::function<relays::CustomList(const relays::CustomList &)> &change);
+    Saved deleteList(const QString &id);
+    Saved setEnableRecents(bool on);
+
     Saved changeDns(const settings::DnsChange &change);
     Saved changeObfuscation(
         const std::function<settings::Obfuscation(const settings::Obfuscation &)> &change);

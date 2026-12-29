@@ -7,7 +7,7 @@ Page {
     id: root
 
     // At the right end of the title.
-    property alias actions: actions.data
+    property alias actions: bar.actions
     default property alias body: column.data
     property alias footer: footer.data
     // For a page with steps that have no footer.
@@ -22,14 +22,14 @@ Page {
 
     // For screen readers and the keyboard, when the page opens.
     function focusTitle() {
-        name.forceActiveFocus(Qt.OtherFocusReason);
+        bar.titleItem.forceActiveFocus(Qt.OtherFocusReason);
     }
 
     function show(item: Item) {
         scroll.show(item);
     }
 
-    titleItem: name
+    titleItem: bar.titleItem
     scrollArea: area
     onLockedChanged: {
         if (locked && scroll.activeFocus)
@@ -40,33 +40,10 @@ Page {
         anchors.fill: parent
         spacing: 0
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: Theme.pageLeft + 4
-            Layout.rightMargin: Theme.pageRight
-            Layout.minimumHeight: Theme.titleBarHeight
-            Layout.maximumHeight: Theme.titleBarHeight
-            spacing: 16
+        TitleBar {
+            id: bar
 
-            LineText {
-                id: name
-
-                Layout.fillWidth: true
-                look: Theme.pageTitle
-                text: root.title
-                // Tab goes on from here into the page. Without this it would start over in the window.
-                activeFocusOnTab: activeFocus
-                Accessible.role: Accessible.Heading
-                Accessible.name: text
-                Accessible.focusable: true
-            }
-
-            RowLayout {
-                id: actions
-
-                spacing: 24
-                visible: children.length > 0
-            }
+            title: root.title
         }
 
         ColumnLayout {

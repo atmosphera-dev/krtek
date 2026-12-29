@@ -36,7 +36,9 @@ QList<OverviewRow> mullvadRows(const OverviewInput &input, const Catalog &catalo
             {.key = u"multihop"_s,
              .title = catalog.text(translatable("settings-view", "Multihop")),
              .iconName = u"fork-right"_s,
-             .value = valueText(relayChoiceOf(input.settings.relay).multihop, catalog),
+             .value = canChooseRelays(input.settings.relay)
+                          ? valueText(relayChoiceOf(input.settings.relay).multihop, catalog)
+                          : QString(),
              .isUsable = input.hasAccount,
              .target = Route::MultihopSettings},
             {.key = u"api-access"_s,

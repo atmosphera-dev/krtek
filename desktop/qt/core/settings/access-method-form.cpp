@@ -102,19 +102,19 @@ QList<ProxyField> neededFields(const ProxyFields &fields) {
 Proxy proxyOf(const ProxyFields &fields) {
     switch (fields.type) {
     case ProxyType::Shadowsocks:
-        return Shadowsocks{.ip = fields.address,
+        return Shadowsocks{.ip = settings::withoutLeadingZeros(fields.address),
                            .port = fields.port.toUInt(),
                            .password = fields.password,
                            .cipher = fields.cipher};
     case ProxyType::Socks5Remote:
-        return Socks5Remote{.ip = fields.address,
+        return Socks5Remote{.ip = settings::withoutLeadingZeros(fields.address),
                             .port = fields.port.toUInt(),
                             .login = fields.hasLogin
                                          ? std::optional(SocksLogin{.username = fields.username,
                                                                     .password = fields.password})
                                          : std::nullopt};
     case ProxyType::Socks5Local:
-        return Socks5Local{.remoteIp = fields.address,
+        return Socks5Local{.remoteIp = settings::withoutLeadingZeros(fields.address),
                            .remotePort = fields.port.toUInt(),
                            .remoteProtocol =
                                fields.usesUdp ? tunnel::Protocol::Udp : tunnel::Protocol::Tcp,

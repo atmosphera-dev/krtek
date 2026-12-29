@@ -12,6 +12,8 @@
 #include <QQuickWindow>
 #include <QTimer>
 
+#include <optional>
+
 using namespace Qt::StringLiterals;
 
 namespace {

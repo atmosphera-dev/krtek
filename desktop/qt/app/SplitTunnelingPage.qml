@@ -72,6 +72,7 @@ PageFrame {
         label: placeholderText
         placeholderText: Tr.now.text("", "Search for...")
         clearText: Tr.now.text("", "Clear")
+        isPale: true
         enabled: root.controller.state.isSupported
         onSearched: text => root.controller.search(text)
     }
