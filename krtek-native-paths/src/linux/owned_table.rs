@@ -14,18 +14,16 @@ use super::{
     permissions::{Chain, Rule},
 };
 use crate::names::{DNS_REDIRECT_TABLE, LOCAL_FIREWALL_TABLE};
-use nftnl::{Batch, MsgType, NlMsg, ProtoFamily, Table};
+use krtek_netfilter::{Life, replace_table};
+use nftnl::{Batch, ProtoFamily, Table};
 use nix::{
     fcntl::{FcntlArg, fcntl},
-    sys::{
-        resource::{Resource, getrlimit},
-        socket::{AddressFamily, SockFlag, SockProtocol, SockType, socket},
-    },
+    sys::resource::{Resource, getrlimit},
 };
 use std::{
-    ffi::{CString, c_void},
+    ffi::CString,
     io,
-    os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd},
+    os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd},
 };
 
 pub struct OwnedTable {
@@ -53,27 +51,13 @@ unsafe impl Send for Socket {}
 
 impl Socket {
     fn new() -> io::Result<Self> {
-        let owner = socket(
-            AddressFamily::Netlink,
-            SockType::Raw,
-            SockFlag::SOCK_CLOEXEC,
-            SockProtocol::NetlinkNetFilter,
-        )?;
+        let socket = krtek_netfilter::open_socket()?;
+        // SAFETY: It is open for as long as `socket` lives.
+        let owner = unsafe { BorrowedFd::borrow_raw(socket.as_raw_fd()) };
         let (limit, _) = getrlimit(Resource::RLIMIT_NOFILE)?;
-        let closed_first = fcntl(&owner, FcntlArg::F_DUPFD_CLOEXEC(high_number(limit)))?;
+        let closed_first = fcntl(owner, FcntlArg::F_DUPFD_CLOEXEC(high_number(limit)))?;
         // SAFETY: It is a new descriptor, and nobody else has it.
         let closed_first = unsafe { OwnedFd::from_raw_fd(closed_first) };
-        // `mnl` can't open one that is not inherited. So it opens another one, and the number of
-        // that becomes one of this socket, before it is bound.
-        let socket = mnl::Socket::open(mnl::Bus::Netfilter)?;
-        // SAFETY: Both are open, and only `socket` uses the number that changes its meaning.
-        let replaced =
-            unsafe { libc::dup3(owner.as_raw_fd(), socket.as_raw_fd(), libc::O_CLOEXEC) };
-        if replaced == -1 {
-            return Err(io::Error::last_os_error());
-        }
-        const ANY_PORT: libc::pid_t = 0;
-        socket.bind(0, ANY_PORT)?;
         Ok(Socket {
             socket,
             closed_first,
@@ -123,11 +107,8 @@ impl OwnedTable {
         };
         let name = CString::new(self.name)?;
         let table = Table::new(&name, ProtoFamily::Inet);
-        let owned = TableMessage(name);
         let mut batch = Batch::new();
-        batch.add(&owned, MsgType::Add);
-        batch.add(&owned, MsgType::Del);
-        batch.add(&owned, MsgType::Add);
+        replace_table(&mut batch, &table, Life::WithProcess);
         add_chains(&mut batch, &table, self.chains, rules, self.before)?;
         krtek_netfilter::send_over(&socket.socket, &batch.finalize())?;
         self.socket = Some(socket);
@@ -135,63 +116,9 @@ impl OwnedTable {
     }
 }
 
-/// The message for a table that belongs to the socket it comes from. Linux 5.12 and later.
-struct TableMessage(CString);
-
-impl TableMessage {
-    fn message(&self, sequence: u32, kind: MsgType) -> Vec<u8> {
-        const SUBSYSTEM: u16 = libc::NFNL_SUBSYS_NFTABLES as u16;
-        const NAME: u16 = 1;
-        const FLAGS: u16 = 2;
-        const OWNER: u32 = 2;
-        let kind = match kind {
-            MsgType::Add => libc::NFT_MSG_NEWTABLE,
-            MsgType::Del => libc::NFT_MSG_DELTABLE,
-        };
-        // Family, version and an unused number.
-        let mut content = vec![libc::NFPROTO_INET as u8, 0, 0, 0];
-        for (attribute, value) in [
-            (NAME, self.0.as_bytes_with_nul()),
-            (FLAGS, &OWNER.to_be_bytes()),
-        ] {
-            content.extend((4 + value.len() as u16).to_ne_bytes());
-            content.extend(attribute.to_ne_bytes());
-            content.extend(value);
-            content.resize(content.len().next_multiple_of(4), 0);
-        }
-        let mut message = (16 + content.len() as u32).to_ne_bytes().to_vec();
-        message.extend((SUBSYSTEM << 8 | kind as u16).to_ne_bytes());
-        message.extend(((libc::NLM_F_REQUEST | libc::NLM_F_ACK) as u16).to_ne_bytes());
-        message.extend(sequence.to_ne_bytes());
-        message.extend([0; 4]);
-        message.extend(content);
-        message
-    }
-}
-
-// SAFETY: The message is a few dozen bytes long.
-unsafe impl NlMsg for TableMessage {
-    unsafe fn write(&self, buffer: *mut c_void, sequence: u32, kind: MsgType) {
-        let message = self.message(sequence, kind);
-        // SAFETY: The caller has room for the largest message there is.
-        unsafe { std::ptr::copy_nonoverlapping(message.as_ptr(), buffer.cast(), message.len()) };
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_message_says_whose_table_it_is() {
-        let table = TableMessage(CString::new("abcd").unwrap());
-        let message = table.message(7, MsgType::Add);
-        assert_eq!(message.len(), 40);
-        assert_eq!(message[..4], 40u32.to_ne_bytes());
-        // The name with its closing zero, and room up to the next multiple of four.
-        assert_eq!(message[20..32], *b"\x09\0\x01\0abcd\0\0\0\0");
-        assert_eq!(message[32..], *b"\x08\0\x02\0\0\0\0\x02");
-    }
 
     #[test]
     fn the_number_is_high_but_allowed() {

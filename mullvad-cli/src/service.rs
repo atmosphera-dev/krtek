@@ -1,7 +1,7 @@
 //! What to say when nobody answers because Krtek's system service is off.
 
 use mullvad_management_interface::Error as ManagementError;
-use std::{fs, io, path::Path};
+use std::{fs, io, path::Path, process::Command};
 
 const SETTINGS: &str = "/etc/krtek/settings.json";
 
@@ -10,7 +10,11 @@ pub fn explain(error: anyhow::Error) -> anyhow::Error {
     if !is_off(&error) {
         return error;
     }
-    anyhow::Error::msg(message(has_lockdown_mode(Path::new(SETTINGS))))
+    let text = match is_failing(&unit_state()) {
+        true => FAILING.to_owned(),
+        false => message(has_lockdown_mode(Path::new(SETTINGS))),
+    };
+    anyhow::Error::msg(text)
 }
 
 /// There is no socket, or only one that a killed service has left.
@@ -30,6 +34,38 @@ fn is_off(error: &anyhow::Error) -> bool {
         })
     });
     is_connection && is_unanswered
+}
+
+/// Turning the service on doesn't help then. What it has blocked stays blocked, and its block for the
+/// startup would come back with every restart of the computer.
+const FAILING: &str = "Krtek's system service can't be started. The network can stay blocked until \
+    it runs again. To see why it fails:\n    \
+    journalctl --unit krtek-daemon\n\
+    To get back online without Krtek:\n    \
+    sudo systemctl disable --now krtek-daemon\n    \
+    sudo /opt/Krtek/resources/krtek-setup reset-firewall";
+
+/// What systemd says about the service. Everybody may ask. Empty without systemd.
+fn unit_state() -> String {
+    let output = Command::new("systemctl")
+        .args(["show", "krtek-daemon"])
+        .args(["--property", "ActiveState,NRestarts"])
+        .output();
+    output.map_or_else(
+        |_| String::new(),
+        |output| String::from_utf8_lossy(&output.stdout).into_owned(),
+    )
+}
+
+/// It has given up, or starts again and again. One that has failed once and is starting now is fine.
+fn is_failing(state: &str) -> bool {
+    const MANY_RESTARTS: u32 = 3;
+    let value = |name: &str| {
+        let mut lines = state.lines();
+        lines.find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+    };
+    let restarts = value("NRestarts").and_then(|number| number.parse().ok());
+    value("ActiveState") == Some("failed") || restarts.unwrap_or(0) >= MANY_RESTARTS
 }
 
 fn message(has_lockdown_mode: bool) -> String {
@@ -64,6 +100,25 @@ mod tests {
             explain(missing).to_string(),
             "Failed to read the configuration"
         );
+    }
+
+    #[test]
+    fn a_service_that_fails_again_and_again_is_not_just_off() {
+        for (state, expected) in [
+            ("ActiveState=failed\nNRestarts=5\n", true),
+            ("NRestarts=5\nActiveState=failed\n", true),
+            ("ActiveState=failed\nNRestarts=0\n", true),
+            // A slow one never reaches systemd's limit.
+            ("ActiveState=active\nNRestarts=3\n", true),
+            ("ActiveState=activating\nNRestarts=12\n", true),
+            ("ActiveState=activating\nNRestarts=1\n", false),
+            ("ActiveState=inactive\nNRestarts=0\n", false),
+            ("", false),
+        ] {
+            assert_eq!(is_failing(state), expected, "{state}");
+        }
+        // The package tests run exactly what it says.
+        assert_eq!(FAILING.matches("\n    sudo ").count(), 2);
     }
 
     #[test]

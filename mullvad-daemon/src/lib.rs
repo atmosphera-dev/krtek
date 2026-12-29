@@ -1441,6 +1441,8 @@ impl Daemon {
             tunnel_state_machine_handle,
             target_state,
             account_manager,
+            #[cfg(target_os = "linux")]
+            firewall,
             ..
         } = self;
 
@@ -1452,6 +1454,8 @@ impl Daemon {
         account_manager.shutdown().await;
 
         tunnel_state_machine_handle.try_join().await;
+        #[cfg(target_os = "linux")]
+        firewall.let_go();
         // Wait for the management interface server to shut down
         management_interface.stop().await;
 
@@ -1627,6 +1631,13 @@ impl Daemon {
                 )
                 .await
         };
+        self.publish_local_network_status(status);
+    }
+
+    fn publish_local_network_status(
+        &mut self,
+        status: Option<mullvad_types::settings::local_network_access::status::LocalNetworkStatus>,
+    ) {
         if let Some(status) = status {
             self.management_interface
                 .notifier()
@@ -1952,6 +1963,10 @@ impl Daemon {
     #[cfg(target_os = "linux")]
     fn firewall_changed(&mut self) {
         self.firewall.observe(tokio::time::Instant::now());
+        let status = self
+            .local_network
+            .mullvad_table_changed(&self.settings.local_network_access, self.firewall.problem());
+        self.publish_local_network_status(status);
         let is_locked_down = self.firewall.is_locked_down();
         if let TunnelState::Disconnected { locked_down, .. } = &mut self.tunnel_state
             && *locked_down != is_locked_down

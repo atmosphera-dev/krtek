@@ -46,6 +46,9 @@ impl From<&LocalNetworkStatus> for proto::LocalNetworkStatus {
                 status.settings_source,
             ) as i32,
             blocked_dns: status.blocked_dns.iter().map(From::from).collect(),
+            mullvad_table: status.mullvad_table.map(|problem| {
+                proto::local_network_status::MullvadTableProblem::from(problem) as i32
+            }),
         }
     }
 }
@@ -133,6 +136,14 @@ impl TryFrom<proto::LocalNetworkStatus> for LocalNetworkStatus {
                 .into_iter()
                 .map(BlockedDnsServer::try_from)
                 .collect::<Result<_, _>>()?,
+            mullvad_table: status
+                .mullvad_table
+                .map(|problem| {
+                    proto::local_network_status::MullvadTableProblem::try_from(problem)
+                        .map(MullvadTableProblem::from)
+                        .map_err(|_| invalid())
+                })
+                .transpose()?,
         })
     }
 }
@@ -247,6 +258,12 @@ enum_conversion!(
     VpnPermissionMissing
 );
 enum_conversion!(
+    MullvadTableProblem,
+    proto::local_network_status::MullvadTableProblem,
+    Refused,
+    OwnedByAnother
+);
+enum_conversion!(
     SettingsSource,
     proto::local_network_status::SettingsSource,
     File,
@@ -332,6 +349,7 @@ mod tests {
                 local_guard: LocalGuard::NotReported,
                 settings_source: SettingsSource::File,
                 blocked_dns: vec![],
+                mullvad_table: None,
             })
             .collect()
     }
@@ -481,6 +499,30 @@ mod tests {
             change(&mut wire.blocked_dns[0]);
             assert!(LocalNetworkStatus::try_from(wire).is_err());
         }
+    }
+
+    #[test]
+    fn a_missing_mullvad_table_is_an_additional_field_that_others_leave_out() {
+        for (number, problem) in [
+            (0, MullvadTableProblem::Refused),
+            (1, MullvadTableProblem::OwnedByAnother),
+        ] {
+            let sample = LocalNetworkStatus {
+                mullvad_table: Some(problem),
+                ..samples().remove(0)
+            };
+            let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+            let (rest, field) = encoded.split_at(encoded.len() - 2);
+            assert_eq!(field, [0x60, number]); // Field 12.
+            for (bytes, expected) in [(&encoded[..], Some(problem)), (rest, None)] {
+                let wire = proto::LocalNetworkStatus::decode(bytes).unwrap();
+                let status = LocalNetworkStatus::try_from(wire).unwrap();
+                assert_eq!(status.mullvad_table, expected);
+            }
+        }
+        let mut wire = proto::LocalNetworkStatus::from(&samples()[0]);
+        wire.mullvad_table = Some(99);
+        assert!(LocalNetworkStatus::try_from(wire).is_err());
     }
 
     #[test]

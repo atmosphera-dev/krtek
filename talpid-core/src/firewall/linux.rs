@@ -1,6 +1,7 @@
 use super::{FirewallArguments, FirewallPolicy};
 use crate::split_tunnel;
 use ipnetwork::IpNetwork;
+use krtek_netfilter::{Life, TableInKernel};
 use nftnl::{
     Batch, Chain, FinalizedBatch, ProtoFamily, Rule, Table,
     expr::{self, IcmpCode, Payload, RejectionType, Verdict},
@@ -20,6 +21,7 @@ use talpid_types::net::{
     TransportProtocol,
 };
 
+mod kept;
 mod openings;
 #[cfg(test)]
 mod policy_test;
@@ -163,7 +165,7 @@ impl Firewall {
     /// Remove [`TABLE_NAME`] nftable.
     pub fn reset_policy(&mut self) -> Result<()> {
         log::debug!("Removing table and chain from netfilter");
-        self.openings.remove_policy(&Self::removal())?;
+        self.openings.remove_policy()?;
 
         Ok(())
     }
@@ -171,13 +173,7 @@ impl Firewall {
     fn removal() -> FinalizedBatch {
         let table = Table::new(TABLE_NAME, ProtoFamily::Inet);
         let mut batch = Batch::new();
-
-        // Our batch will add and remove the table even though the goal is just to remove
-        // it. This because only removing it throws a strange error if the
-        // table does not exist.
-        batch.add(&table, nftnl::MsgType::Add);
-        batch.add(&table, nftnl::MsgType::Del);
-
+        krtek_netfilter::remove_table(&mut batch, &table);
         batch.finalize()
     }
 
@@ -215,16 +211,12 @@ impl Firewall {
             .map_err(Error::NetlinkSendError)
     }
 
-    /// The number of Mullvad's table.
-    fn verify_table() -> Result<u64> {
-        let handle = krtek_netfilter::table_handle(TABLE_NAME).map_err(Error::NetlinkRecvError)?;
-        handle.ok_or_else(|| {
-            log::error!(
-                "Expected '{}' netfilter table to be set, but it is not",
-                TABLE_NAME.to_string_lossy()
-            );
-            Error::NetfilterTableNotSetError
-        })
+    /// Mullvad's table, as the kernel has it.
+    fn verify_table() -> Result<TableInKernel> {
+        let table = krtek_netfilter::table_in_kernel(TABLE_NAME);
+        table
+            .map_err(Error::NetlinkRecvError)?
+            .ok_or(Error::NetfilterTableNotSetError)
     }
 }
 
@@ -243,13 +235,11 @@ struct PolicyBatch<'a> {
 impl<'a> PolicyBatch<'a> {
     /// Bootstrap a new nftnl message batch object and add the initial messages creating the
     /// table and chains.
-    pub fn new(table: &'a Table) -> Self {
+    pub fn new(table: &'a Table, life: Life) -> Self {
         let mut batch = Batch::new();
 
         // Create the table if it does not exist and clear it otherwise.
-        batch.add(table, nftnl::MsgType::Add);
-        batch.add(table, nftnl::MsgType::Del);
-        batch.add(table, nftnl::MsgType::Add);
+        krtek_netfilter::replace_table(&mut batch, table, life);
 
         let mut prerouting_chain = Chain::new(PREROUTING_CHAIN_NAME, table);
         prerouting_chain.set_hook(nftnl::Hook::PreRouting, PREROUTING_CHAIN_PRIORITY);

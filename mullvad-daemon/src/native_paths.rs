@@ -9,7 +9,10 @@ use mullvad_types::{
     settings::local_network_access::{
         LocalNetworkAccess,
         home_tunnel::HomeTunnelStatus,
-        status::{ForwardingAvailability, LocalGuard, LocalNetworkStatus, UnprotectedReason},
+        status::{
+            ForwardingAvailability, LocalGuard, LocalNetworkStatus, MullvadTableProblem,
+            UnprotectedReason,
+        },
     },
     states::TargetState,
 };
@@ -55,6 +58,8 @@ pub struct LocalNetworkRuntime {
     other_network: Arc<Notify>,
     /// The daemon will be back soon, or the machine is about to stop.
     keeps_blocks: bool,
+    /// Told by the owner of that table.
+    mullvad_table: Option<MullvadTableProblem>,
 }
 
 /// Lets Mullvad's addresses out of the private ranges before it connects.
@@ -103,6 +108,7 @@ impl LocalNetworkRuntime {
             network_changed,
             other_network: Arc::default(),
             keeps_blocks: false,
+            mullvad_table: None,
         })
     }
 
@@ -213,11 +219,22 @@ impl LocalNetworkRuntime {
         self.publish(policy)
     }
 
+    /// Mullvad's tunnel state doesn't tell when nothing is blocked, so this status does.
+    pub fn mullvad_table_changed(
+        &mut self,
+        policy: &LocalNetworkAccess,
+        problem: Option<MullvadTableProblem>,
+    ) -> Option<LocalNetworkStatus> {
+        self.mullvad_table = problem;
+        self.publish(policy)
+    }
+
     fn publish(&mut self, policy: &LocalNetworkAccess) -> Option<LocalNetworkStatus> {
         let system = self.paths.shared().current_status();
         let mut sample = with_delivery(self.policy.local_status(), policy, &system);
         sample.split_dns = self.paths.split_dns_state();
         sample.blocked_dns = self.paths.blocked_dns_servers();
+        sample.mullvad_table = self.mullvad_table;
         self.local.publish_sample(sample)
     }
 
