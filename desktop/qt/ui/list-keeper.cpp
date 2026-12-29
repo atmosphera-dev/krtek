@@ -112,16 +112,44 @@ QQuickItem *ListKeeper::rowAt(int index) const {
     return row;
 }
 
+void ListKeeper::showRow(int index) {
+    constexpr int contain = 4; // ListView.Contain
+    QMetaObject::invokeMethod(m_list, "positionViewAtIndex", index, contain);
+    layOut();
+}
+
+bool ListKeeper::hasNextStop(QQuickItem *item, int step) const {
+    auto *next = item->nextItemInFocusChain(step > 0);
+    const auto *row = next && next != item ? rowOf(next) : nullptr;
+    // After the last item of the window comes the first one again.
+    return row && (*indexOf(row) - *indexOf(rowOf(item))) * step >= 0;
+}
+
+void ListKeeper::makeNextStop(int index, int step) {
+    const int count = m_list->property("count").toInt();
+    for (int next = index + step; next >= 0 && next < count; next += step) {
+        if (!rowAt(next))
+            showRow(next);
+        if (auto *row = rowAt(next); row && firstStop(row))
+            return;
+    }
+    showRow(index);
+}
+
 bool ListKeeper::eventFilter(QObject *window, QEvent *event) {
     if (event->type() == QEvent::KeyPress && m_window && m_list) {
         const int key = static_cast<QKeyEvent *>(event)->key();
-        const auto *row =
-            m_window->activeFocusItem() ? rowOf(m_window->activeFocusItem()) : nullptr;
+        auto *item = m_window->activeFocusItem();
+        const auto *row = item ? rowOf(item) : nullptr;
         if (row && (key == Qt::Key_Tab || key == Qt::Key_Backtab)) {
-            constexpr int contain = 4; // ListView.Contain
-            QMetaObject::invokeMethod(m_list, "positionViewAtIndex", *indexOf(row), contain);
-            layOut();
+            const int index = *indexOf(row);
+            const int step = key == Qt::Key_Tab ? 1 : -1;
+            showRow(index);
             sort();
+            if (!hasNextStop(item, step)) {
+                makeNextStop(index, step);
+                sort();
+            }
         }
     }
     return QObject::eventFilter(window, event);

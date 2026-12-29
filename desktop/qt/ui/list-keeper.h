@@ -39,6 +39,12 @@ private:
     void onFocusChanged();
     bool hasLostFocus() const;
     void focusNearestRow();
+    // Whether Tab, or Backtab with a `step` of -1, stays in the list with the rows that are there now.
+    bool hasNextStop(QQuickItem *item, int step) const;
+    // Makes the next row that can take the focus. Without one the list stays where it is.
+    void makeNextStop(int index, int step);
+    // Scrolls as little as needed, and has the row made.
+    void showRow(int index);
     // The row that something is in, or nothing.
     QQuickItem *rowOf(QQuickItem *item) const;
     QQuickItem *rowAt(int index) const;
