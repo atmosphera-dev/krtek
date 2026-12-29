@@ -203,8 +203,7 @@ impl Importer for MullvadProxyClient {
 /// Returns whether the tunnel was imported.
 ///
 /// What is replaced is looked up after the preview. The daemon refuses the import once if the tunnel
-/// has changed since, and then this asks again. So the consent is for the very tunnel that is
-/// replaced.
+/// has changed since, and then this asks again. So nothing is replaced that the user has not heard of.
 async fn import_into(
     daemon: &mut impl Importer,
     configuration: Vec<u8>,

@@ -483,7 +483,17 @@ async fn an_import_is_forgotten_after_ten_minutes() {
         .unwrap();
     imports.is_too_old().await;
     assert_eq!(start.elapsed(), Duration::from_secs(600));
-    imports.forget();
+    // Also if a confirmation comes first.
+    let dir = TestSettingsDir::new();
+    let mut settings = SettingsPersister::load(&dir.0).await;
+    let vault = TestVault::default();
+    let id = imports.0.as_ref().unwrap().id;
+    let result = imports.confirm(id, None, None, &mut settings, &vault).await;
+    assert!(matches!(
+        result,
+        Err(ConfirmError::Import(ImportError::NoDraft))
+    ));
+    assert_eq!(vault.1.load(Ordering::Relaxed), 0);
     assert!(imports.0.is_none());
     assert!(
         tokio::time::timeout(long, imports.is_too_old())

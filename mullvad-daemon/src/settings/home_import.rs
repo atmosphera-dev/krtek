@@ -110,6 +110,14 @@ impl Imports {
         settings: &mut SettingsPersister,
         vault: &dyn Vault,
     ) -> Result<(), ConfirmError> {
+        // The daemon can get here before it has forgotten it.
+        if self
+            .0
+            .as_ref()
+            .is_some_and(|draft| draft.ends <= Instant::now())
+        {
+            self.forget();
+        }
         let pending = self
             .0
             .as_mut()
