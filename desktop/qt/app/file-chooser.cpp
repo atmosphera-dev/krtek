@@ -3,6 +3,7 @@
 
 #include <QCoreApplication>
 #include <QDBusArgument>
+#include <QDBusMetaType>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QUrl>
@@ -18,10 +19,63 @@ const QString portalName = u"org.freedesktop.portal.Desktop"_s;
 const QString portalPath = u"/org/freedesktop/portal/desktop"_s;
 const QString requestInterface = u"org.freedesktop.portal.Request"_s;
 
+// The types that a dialog offers, as the portal wants them: a name with its patterns.
+struct FilePattern {
+    uint kind = 0; // a pattern, and no MIME type
+    QString pattern{};
+};
+struct FileType {
+    QString name{};
+    QList<FilePattern> patterns{};
+};
+
+QDBusArgument &operator<<(QDBusArgument &out, const FilePattern &from) {
+    out.beginStructure();
+    out << from.kind << from.pattern;
+    out.endStructure();
+    return out;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &in, FilePattern &to) {
+    in.beginStructure();
+    in >> to.kind >> to.pattern;
+    in.endStructure();
+    return in;
+}
+
+QDBusArgument &operator<<(QDBusArgument &out, const FileType &from) {
+    out.beginStructure();
+    out << from.name << from.patterns;
+    out.endStructure();
+    return out;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &in, FileType &to) {
+    in.beginStructure();
+    in >> to.name >> to.patterns;
+    in.endStructure();
+    return in;
+}
+
+QVariantMap portalOptions(const FileQuestion &question) {
+    QVariantMap options;
+    if (!question.acceptText.isEmpty())
+        options.insert(u"accept_label"_s, question.acceptText);
+    if (!question.pattern.isEmpty())
+        options.insert(u"filters"_s, QVariant::fromValue(QList<FileType>{
+                                         {.name = question.typeName,
+                                          .patterns = {{.pattern = question.pattern}}}}));
+    return options;
+}
+
 } // namespace
 
 FileChooser::FileChooser(const QDBusConnection &bus, QObject *parent)
     : QObject(parent), m_bus(bus), m_portal(portalName, bus) {
+    qDBusRegisterMetaType<FilePattern>();
+    qDBusRegisterMetaType<QList<FilePattern>>();
+    qDBusRegisterMetaType<FileType>();
+    qDBusRegisterMetaType<QList<FileType>>();
     // A portal that ends takes its dialog and the answer along.
     connect(&m_portal, &QDBusServiceWatcher::serviceOwnerChanged, this,
             [this](const QString &, const QString &oldOwner) {
@@ -30,7 +84,7 @@ FileChooser::FileChooser(const QDBusConnection &bus, QObject *parent)
             });
 }
 
-bool FileChooser::open(const Finished &finished) {
+bool FileChooser::open(const Finished &finished, const FileQuestion &question) {
     if (isOpen())
         return false;
     m_finished = finished;
@@ -39,10 +93,12 @@ bool FileChooser::open(const Finished &finished) {
     const QString sender = m_bus.baseService().mid(1).replace(u'.', u'_');
     listenTo(portalPath + u"/request/%1/%2"_s.arg(sender, token));
 
-    auto question = QDBusMessage::createMethodCall(
+    auto options = portalOptions(question);
+    options.insert(u"handle_token"_s, token);
+    auto call = QDBusMessage::createMethodCall(
         portalName, portalPath, u"org.freedesktop.portal.FileChooser"_s, u"OpenFile"_s);
-    question << QString() << QString() << QVariantMap{{u"handle_token"_s, token}};
-    auto *answer = new QDBusPendingCallWatcher(m_bus.asyncCall(question), this);
+    call << QString() << QString() << options;
+    auto *answer = new QDBusPendingCallWatcher(m_bus.asyncCall(call), this);
     connect(answer, &QDBusPendingCallWatcher::finished, this, [this, answer, count = m_count] {
         answer->deleteLater();
         const QDBusPendingReply<QDBusObjectPath> reply = *answer;

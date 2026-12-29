@@ -23,8 +23,8 @@ Session::Session(const Catalog &catalog, Preferences &preferences, SessionOption
       wireGuard(service, policySaver), networkCalls(client, service, options.pingProgram),
       home(service, account, connection, wireGuard), versions(service, preferences),
       links(client, QDBusConnection::sessionBus(), options.openLink),
-      fileChooser(QDBusConnection::sessionBus()), serviceSwitch(options.serviceCommand),
-      options(std::move(options)) {
+      fileChooser(QDBusConnection::sessionBus()), apps(options.apps),
+      serviceSwitch(options.serviceCommand), options(std::move(options)) {
     using Service = service::ServiceState;
     QObject::connect(&service, &Service::contactChanged, &navigation, [this] {
         navigation.setConnectedToDaemon(service.contact() == Service::Contact::Connected);

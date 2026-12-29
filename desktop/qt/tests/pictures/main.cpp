@@ -3,6 +3,7 @@
 // the place and look of everything in it. See DEVELOPMENT.md.
 #include "account-pictures.h"
 #include "app-for-tests.h"
+#include "desktop-pictures.h"
 #include "measure.h"
 
 #include <QCommandLineParser>
@@ -151,14 +152,18 @@ int main(int argc, char **argv) {
             save(app, folder, picture.name, size);
         QTextStream(stdout) << picture.name << Qt::endl;
     }
-    for (const auto &picture : accountPictures()) {
+    const AppsForTests apps;
+    for (const auto &picture : accountPictures() + desktopPictures(apps)) {
         if (!isWanted(picture.name, only))
             continue;
         AppForTests app(
             {.scene = picture.scene, .now = now, .loginResultTime = std::chrono::hours(1)});
         picture.steps(app);
-        for (const auto &size : sizes)
+        for (const auto &size : sizes) {
+            app.resize(size);
+            picture.atEachSize(app);
             save(app, folder, picture.name, size);
+        }
         QTextStream(stdout) << picture.name << Qt::endl;
     }
     takeLaunchPictures(folder, only);

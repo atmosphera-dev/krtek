@@ -87,7 +87,8 @@ app.click(u"WireGuard"_s, QAccessible::CheckBox);
 QTRY_COMPARE(app.description(u"WireGuard"_s), u"Connected"_s);
 ```
 
-Classes behind a page can be tested without a window, with `SessionForTests`.
+Classes behind a page can be tested without a window, with `SessionForTests`. `AppsForTests` makes a computer
+with other apps, and stand-ins for the programs that Krtek starts.
 
 Pictures: a line in `tests/pictures/main.cpp`, or with more steps as in `account-pictures.cpp`. This takes all of them, in both sizes, or those that start with
 a name:

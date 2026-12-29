@@ -37,8 +37,6 @@ QString PlaceholderController::title() const {
         return u"DAITA"_s;
     case Route::MultihopSettings:
         return m_catalog.text(translatable("wireguard-settings-view", "Multihop"));
-    case Route::SplitTunneling:
-        return home::splitTunnelingName;
     case Route::LocalNetworkSharing:
         return m_catalog.text(translatable("vpn-settings-view", "Local network sharing"));
     case Route::SettingsImport:

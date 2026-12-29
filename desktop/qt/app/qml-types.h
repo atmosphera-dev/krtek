@@ -7,6 +7,7 @@
 #include "account/delete-account.h"
 #include "account/login-page.h"
 #include "account/voucher-page.h"
+#include "desktop/split-tunneling-page.h"
 #include "home/connection-details.h"
 #include "home/frame.h"
 #include "home/main-page.h"
@@ -172,6 +173,18 @@ struct PingPageForQml {
 struct DnsCheckPageForQml {
     Q_GADGET
     QML_FOREIGN(krtek::tools::DnsCheckPage)
+    QML_ANONYMOUS
+};
+
+struct SplitTunnelingPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::desktop::SplitTunnelingPage)
+    QML_ANONYMOUS
+};
+
+struct AppDialogForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::desktop::AppDialog)
     QML_ANONYMOUS
 };
 

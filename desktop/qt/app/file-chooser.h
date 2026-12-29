@@ -11,6 +11,13 @@
 
 namespace krtek::app {
 
+// What kind of file it is, and the word on the button that takes it. Empty: any, and the usual word.
+struct FileQuestion {
+    QString acceptText{};
+    QString typeName{};
+    QString pattern{}; // such as "*.json"
+};
+
 // The desktop's own file dialog, through its portal. One at a time.
 class FileChooser : public QObject {
     Q_OBJECT
@@ -22,8 +29,8 @@ public:
     explicit FileChooser(const QDBusConnection &bus, QObject *parent = nullptr);
 
     bool isOpen() const { return m_finished != nullptr; }
-    // Asks for one file, whatever its type. False while another question is open.
-    bool open(const Finished &finished);
+    // Asks for one file. False while another question is open.
+    bool open(const Finished &finished, const FileQuestion &question = {});
 
 private slots:
     void onResponse(uint code, const QVariantMap &results, const QDBusMessage &message);

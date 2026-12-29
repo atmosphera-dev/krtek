@@ -22,6 +22,8 @@ public:
     struct Options {
         QString scene = QStringLiteral("logged-in");
         bool startService = true;
+        // What the service has to know before the app asks it.
+        std::function<void(FakeService &)> prepareService{};
         // Otherwise the test opens the window, or something does that it looks at.
         bool showWindow = true;
         // The user has seen the changes in this version, so there is no notice about them.
@@ -33,6 +35,8 @@ public:
         std::chrono::milliseconds resetDelay = std::chrono::minutes(2);
         std::chrono::milliseconds loginResultTime{0};
         std::function<void(krtek::PreferenceValues &)> preferences{};
+        // An app has started when krtek-exclude ends without an error, however long that takes.
+        krtek::app::Apps::Options apps{.startTime = std::chrono::hours(1)};
     };
     explicit AppForTests(const Options &options);
     explicit AppForTests(const QString &scene = QStringLiteral("logged-in"));

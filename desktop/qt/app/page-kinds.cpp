@@ -11,6 +11,7 @@
 #include "main-controller.h"
 #include "manage-devices-controller.h"
 #include "placeholder-controller.h"
+#include "split-tunneling-controller.h"
 #include "too-many-devices-controller.h"
 
 using namespace Qt::StringLiterals;
@@ -66,6 +67,8 @@ PageKind pageKind(Route route) {
         return pageAbout<TimeAddedController>(u"TimeAddedPage.qml"_s);
     case Route::SetupFinished:
         return page<SetupFinishedController>(u"SetupFinishedPage.qml"_s);
+    case Route::SplitTunneling:
+        return page<SplitTunnelingController>(u"SplitTunnelingPage.qml"_s);
     default:
         // Not made yet. The last one of them takes the placeholder away.
         return pageAbout<PlaceholderController>(u"PlaceholderPage.qml"_s);

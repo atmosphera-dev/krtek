@@ -2,6 +2,7 @@
 // The file dialog of the desktop, when the portal behind it goes away.
 #include "file-chooser.h"
 
+#include <QDBusArgument>
 #include <QDBusObjectPath>
 #include <QTest>
 
@@ -20,10 +21,13 @@ class SilentPortal : public QObject {
 
 public:
     int questions = 0;
+    QVariantMap options;
 
 public slots:
-    Q_SCRIPTABLE QDBusObjectPath OpenFile(const QString &, const QString &, const QVariantMap &) {
+    Q_SCRIPTABLE QDBusObjectPath OpenFile(const QString &, const QString &,
+                                          const QVariantMap &asked) {
         ++questions;
+        options = asked;
         return QDBusObjectPath(portalPath + u"/request/1"_s);
     }
 };
@@ -47,10 +51,43 @@ private slots:
                 [&outcome](FileChooser::Outcome how, const QString &) { outcome = how; }));
             QTRY_COMPARE(portal.questions, times);
             QVERIFY(!outcome);
+            QCOMPARE(portal.options.keys(), QStringList{u"handle_token"_s});
             QVERIFY(bus.unregisterService(portalName));
             QTRY_COMPARE(outcome, FileChooser::Outcome::Cancelled);
             QVERIFY(!chooser.isOpen());
         }
+    }
+
+    void asksForOneTypeOfFile() {
+        auto bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, u"portal"_s);
+        SilentPortal portal;
+        QVERIFY(bus.registerObject(portalPath, &portal, QDBusConnection::ExportScriptableSlots));
+        QVERIFY(bus.registerService(portalName));
+        FileChooser chooser(QDBusConnection::sessionBus());
+        QVERIFY(chooser.open(
+            [](FileChooser::Outcome, const QString &) {},
+            {.acceptText = u"Import"_s, .typeName = u"Settings"_s, .pattern = u"*.json"_s}));
+        QTRY_COMPARE(portal.questions, 1);
+        QCOMPARE(portal.options[u"accept_label"_s], u"Import"_s);
+        const auto filters = portal.options[u"filters"_s].value<QDBusArgument>();
+        QCOMPARE(filters.currentSignature(), u"a(sa(us))"_s);
+        QString name;
+        QString pattern;
+        uint kind = 1;
+        filters.beginArray();
+        filters.beginStructure();
+        filters >> name;
+        filters.beginArray();
+        filters.beginStructure();
+        filters >> kind >> pattern;
+        filters.endStructure();
+        filters.endArray();
+        filters.endStructure();
+        filters.endArray();
+        QCOMPARE(name, u"Settings"_s);
+        QCOMPARE(kind, 0u); // a pattern, and no MIME type
+        QCOMPARE(pattern, u"*.json"_s);
+        bus.unregisterService(portalName);
     }
 };
 

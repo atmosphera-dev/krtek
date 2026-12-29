@@ -45,7 +45,7 @@ target_compile_definitions(service-network-conversions
 krtek_add_cpp_tests(ui krtek-ui krtek-uiplugin)
 add_library(krtek-window-test-support STATIC window/app-for-tests.cpp window/app-for-tests.h
     window/session-for-tests.cpp window/session-for-tests.h window/panel-for-tests.cpp
-    window/panel-for-tests.h window/bus-peer.h)
+    window/panel-for-tests.h window/bus-peer.h window/apps-for-tests.h window/file-portal.h)
 target_include_directories(krtek-window-test-support INTERFACE window)
 target_link_libraries(krtek-window-test-support PUBLIC krtek-test-support krtek-app Qt6::Test
     PRIVATE krtek-options)
@@ -78,7 +78,8 @@ krtek_add_test(gallery "${CMAKE_CURRENT_SOURCE_DIR}/check-gallery" $<TARGET_FILE
 
 # The pages of the app, each in a scene of the fake service. See DEVELOPMENT.md.
 krtek_add_executable(krtek-pictures pictures/main.cpp pictures/account-pictures.cpp
-    pictures/account-pictures.h pictures/measure.cpp pictures/measure.h)
+    pictures/account-pictures.h pictures/desktop-pictures.cpp pictures/desktop-pictures.h
+    pictures/measure.cpp pictures/measure.h pictures/page-picture.h)
 target_link_libraries(krtek-pictures PRIVATE krtek-window-test-support krtek-app krtek-appplugin)
 
 krtek_add_test(program "${CMAKE_CURRENT_SOURCE_DIR}/check-program" $<TARGET_FILE:krtek-gui>
