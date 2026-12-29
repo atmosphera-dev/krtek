@@ -3,6 +3,7 @@
 
 #include <QEvent>
 #include <QGuiApplication>
+#include <QScopeGuard>
 
 using namespace Qt::StringLiterals;
 
@@ -45,12 +46,28 @@ WindowController::~WindowController() {
     saveChange();
 }
 
-void WindowController::show() {
+void WindowController::show(const QString &activationToken) {
     if (hasSizeOfItsOwn())
         bringBackOntoScreen();
-    m_window.show();
+    // Qt takes it from there, once, for the next window that it shows or activates.
+    const auto forget = qScopeGuard([] { qunsetenv("XDG_ACTIVATION_TOKEN"); });
+    if (!activationToken.isEmpty())
+        qputenv("XDG_ACTIVATION_TOKEN", activationToken.toUtf8());
+    m_window.setWindowStates(m_window.windowStates() & ~Qt::WindowMinimized);
+    m_window.setVisible(true);
     m_window.raise();
     m_window.requestActivate();
+}
+
+void WindowController::hide() {
+    m_window.setVisible(false);
+}
+
+void WindowController::toggle(const QString &activationToken) {
+    if (m_window.isVisible())
+        hide();
+    else
+        show(activationToken);
 }
 
 bool WindowController::eventFilter(QObject *object, QEvent *event) {

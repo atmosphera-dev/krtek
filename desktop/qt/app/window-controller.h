@@ -33,7 +33,11 @@ public:
                      QObject *parent = nullptr);
     ~WindowController() override;
 
-    void show();
+    // The token comes from whoever asks for the window, and lets it come to the front on Wayland.
+    void show(const QString &activationToken = {});
+    void hide();
+    // Shown is also a window behind others or a minimized one.
+    void toggle(const QString &activationToken = {});
 
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;

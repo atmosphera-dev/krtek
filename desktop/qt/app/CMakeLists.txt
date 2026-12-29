@@ -22,6 +22,14 @@ qt_add_resources(krtek-app "krtek-changes" PREFIX "/krtek"
     BASE "${KRTEK_REPOSITORY}/desktop/packages/mullvad-vpn"
     FILES "${KRTEK_REPOSITORY}/desktop/packages/mullvad-vpn/changes.txt")
 
+# The lock in the tray, in all its colors and on the way from open to closed.
+set(tray "${KRTEK_REPOSITORY}/desktop/packages/mullvad-vpn/assets/images/menubar-icons/linux")
+file(GLOB tray_icons CONFIGURE_DEPENDS "${tray}/*.png")
+if(NOT tray_icons)
+    message(FATAL_ERROR "No icons in ${tray}")
+endif()
+qt_add_resources(krtek-app "krtek-tray" PREFIX "/krtek/tray" BASE "${tray}" FILES ${tray_icons})
+
 krtek_add_executable(krtek-gui main.cpp)
 target_link_libraries(krtek-gui PRIVATE krtek-app krtek-appplugin)
 install(TARGETS krtek-gui RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")

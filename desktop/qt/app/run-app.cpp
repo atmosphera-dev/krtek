@@ -7,6 +7,7 @@
 #include "main-window.h"
 #include "preferences.h"
 #include "reduced-motion.h"
+#include "tray.h"
 #include "window-controller.h"
 
 #include <QGuiApplication>
@@ -29,7 +30,7 @@ SessionOptions optionsFor(const CommandLine &commandLine) {
 int runApp(int &argc, char **argv, const CommandLine &commandLine) {
     // The desktop asks for the name while the application object is made.
     QGuiApplication::setDesktopFileName(QString::fromLatin1(appId));
-    QCoreApplication::setApplicationName(u"Krtek"_s);
+    QCoreApplication::setApplicationName(productName());
     const QGuiApplication application(argc, argv);
     ui::installFonts();
 
@@ -49,6 +50,15 @@ int runApp(int &argc, char **argv, const CommandLine &commandLine) {
                      [&] { mainWindow.setReducedMotion(reducedMotion.isReduced()); });
     WindowStateStore windowState;
     WindowController controller(*window, windowState, placementOn(QGuiApplication::platformName()));
+    Tray tray(catalog, preferences, session.service, session.account, session.connection,
+              QDBusConnection::sessionBus());
+    QObject::connect(&tray, &Tray::clicked, &controller, &WindowController::toggle);
+    QObject::connect(&tray, &Tray::openRequested, &controller, [&] { controller.show(); });
+    // The app also ends if that failed.
+    QObject::connect(&tray, &Tray::quitRequested, qApp, [&] {
+        session.connection.disconnectTunnel(tunnel::DisconnectSource::TrayDisconnectQuit)
+            .then(qApp, &QCoreApplication::quit);
+    });
     if (commandLine.quitAfterLoad)
         QObject::connect(window, &QQuickWindow::frameSwapped, qApp, &QCoreApplication::quit,
                          Qt::QueuedConnection);
