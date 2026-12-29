@@ -44,11 +44,15 @@ target_compile_definitions(service-network-conversions
     PRIVATE "SHARED_TESTDATA=\"${KRTEK_REPOSITORY}/mullvad-management-interface/testdata\"")
 krtek_add_cpp_tests(ui krtek-ui krtek-uiplugin)
 add_library(krtek-window-test-support STATIC window/app-for-tests.cpp window/app-for-tests.h
-    window/session-for-tests.cpp window/session-for-tests.h)
+    window/session-for-tests.cpp window/session-for-tests.h window/panel-for-tests.cpp
+    window/panel-for-tests.h window/bus-peer.h)
 target_include_directories(krtek-window-test-support INTERFACE window)
 target_link_libraries(krtek-window-test-support PUBLIC krtek-test-support krtek-app Qt6::Test
     PRIVATE krtek-options)
 krtek_add_cpp_tests(window krtek-window-test-support krtek-app krtek-appplugin)
+# Starts the program itself.
+target_compile_definitions(window-program PRIVATE "KRTEK_GUI=\"$<TARGET_FILE:krtek-gui>\"")
+add_dependencies(window-program krtek-gui)
 # Draws the QR code that it reads.
 target_link_libraries(window-wireguard-pages PRIVATE ZXing::ZXing)
 

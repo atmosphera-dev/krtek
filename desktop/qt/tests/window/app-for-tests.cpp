@@ -90,6 +90,8 @@ AppForTests::AppForTests(const Options &options)
     QAccessible::installUpdateHandler(listen);
     announcements.clear();
     mainWindow.setReducedMotion(true);
+    if (!options.showWindow)
+        return;
     window.show();
     window.requestActivate();
     if (!QTest::qWaitForWindowActive(&window, patience))

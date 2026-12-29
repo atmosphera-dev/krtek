@@ -1,112 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The icon in the tray, as a panel sees it.
-#include "bus-peer.h"
+#include "panel-for-tests.h"
 #include "session-for-tests.h"
 #include "tray.h"
 
-#include <QDBusContext>
 #include <QImage>
 #include <QSignalSpy>
 
 using namespace Qt::StringLiterals;
 using namespace krtek;
-using app::MenuLayout;
-using app::MenuPropertiesList;
 using app::Tray;
 using app::TrayImages;
 
 namespace {
-
-const QString watcherName = u"org.kde.StatusNotifierWatcher"_s;
-const QString itemInterface = u"org.kde.StatusNotifierItem"_s;
-const QString menuInterface = u"com.canonical.dbusmenu"_s;
-
-// A mole in all its sizes, or a single picture.
-TrayImages imagesOf(const QString &icon) {
-    const auto read = [](const QString &file) {
-        const QImage image(u":/krtek/tray/"_s + file);
-        if (image.isNull())
-            qFatal("There is no %ls", qUtf16Printable(file));
-        return app::toTrayImage(image);
-    };
-    if (icon.endsWith(u".png"))
-        return {read(icon)};
-    TrayImages images;
-    for (const int size : {16, 32, 48, 64})
-        images << read(u"%1-%2.png"_s.arg(icon).arg(size));
-    return images;
-}
-
-// The panel, with only the part that a program sees.
-class Panel : public QObject, protected QDBusContext {
-    Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.kde.StatusNotifierWatcher")
-
-public:
-    Panel() {
-        if (!m_peer.bus.registerObject(u"/StatusNotifierWatcher"_s, this,
-                                       QDBusConnection::ExportScriptableSlots))
-            qFatal("The panel can't start");
-        start();
-    }
-
-    void start() { m_peer.bus.registerService(watcherName); }
-    void stop() {
-        m_peer.bus.unregisterService(watcherName);
-        registrations = 0;
-    }
-
-    QVariant property(const QString &name) const {
-        return m_peer.property(m_service, m_path, itemInterface, name);
-    }
-    QDBusMessage item(const QString &method, const QVariantList &arguments) const {
-        return m_peer.ask(m_service, m_path, itemInterface, method, arguments);
-    }
-    QDBusMessage menu(const QString &method, const QVariantList &arguments) const {
-        const auto path = property(u"Menu"_s).value<QDBusObjectPath>().path();
-        return m_peer.ask(m_service, path, menuInterface, method, arguments);
-    }
-
-    bool shows(const QString &icon) const {
-        return qdbus_cast<TrayImages>(property(u"IconPixmap"_s)) == imagesOf(icon);
-    }
-    QString tooltip() const { return qdbus_cast<app::TrayTooltip>(property(u"ToolTip"_s)).title; }
-
-    // The items as a panel lists them, with a star before those that can't be chosen.
-    QStringList items() const {
-        const auto answer = menu(u"GetLayout"_s, {0, -1, QStringList()});
-        const auto layout = qdbus_cast<MenuLayout>(answer.arguments().value(1));
-        QStringList texts;
-        for (const auto &child : layout.children) {
-            const auto item = qdbus_cast<MenuLayout>(child.variant()).properties;
-            const bool isEnabled = item.value(u"enabled"_s, true).toBool();
-            texts << (item.value(u"type"_s) == u"separator"_s
-                          ? u"-"_s
-                          : (isEnabled ? QString() : u"*"_s) + item.value(u"label"_s).toString());
-        }
-        return texts;
-    }
-    void choose(const QString &text) const {
-        const auto id = static_cast<int>(items().indexOf(text)) + 1;
-        if (id == 0)
-            qFatal("The menu has no %ls", qUtf16Printable(text));
-        menu(u"Event"_s, {id, u"clicked"_s, QVariant::fromValue(QDBusVariant(QString())), 0U});
-    }
-
-    int registrations = 0;
-
-public slots:
-    Q_SCRIPTABLE void RegisterStatusNotifierItem(const QString &path) {
-        ++registrations;
-        m_service = message().service();
-        m_path = path;
-    }
-
-private:
-    BusPeer m_peer{u"panel"_s};
-    QString m_service;
-    QString m_path;
-};
 
 struct TrayForTests {
     explicit TrayForTests(const QString &scene) : test(scene) {}

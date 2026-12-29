@@ -9,6 +9,7 @@
 #include <QTest>
 
 using namespace Qt::StringLiterals;
+using krtek::opensWindowAtStart;
 using krtek::Preferences;
 using krtek::PreferenceValues;
 
@@ -19,6 +20,16 @@ private slots:
     void init() {
         m_folder.emplace();
         QVERIFY(m_folder->isValid());
+    }
+
+    void saysWhetherTheWindowOpensAtStart() {
+        PreferenceValues values;
+        QVERIFY(opensWindowAtStart(values));
+        values.startMinimized = true;
+        QVERIFY(!opensWindowAtStart(values));
+        values = {};
+        values.unpinnedWindow = false;
+        QVERIFY(!opensWindowAtStart(values));
     }
 
     void createsAFileWithTheDefaults() {
