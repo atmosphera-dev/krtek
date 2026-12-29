@@ -5,12 +5,29 @@ import QtQuick
 // a letter is higher than its line. So what must not move has a fixed height of its own.
 Text {
     property TextStyle look: Theme.text
+    // Qt makes room for the highest of all fonts in a line. So letters of another font, such as the Asian
+    // ones, would stand lower than others.
+    property real sunk: 0
+
+    function sinks(): real {
+        const above = verticalAlignment === Text.AlignVCenter ? (height - implicitHeight) / 2 : 0;
+        return Math.max(0, baselineOffset - topPadding - above - look.metrics.ascent);
+    }
+
+    // Not while the font is changing, when only some of these values are new.
+    function raise() {
+        sunk = sinks();
+    }
 
     font: look.font
     color: Theme.ink
     textFormat: Text.PlainText
     lineHeightMode: Text.FixedHeight
     lineHeight: look.lineHeight
-    topPadding: look.leading
-    bottomPadding: -look.leading
+    topPadding: look.leading - sunk
+    bottomPadding: -topPadding
+    onBaselineOffsetChanged: {
+        if (Math.abs(sinks() - sunk) > 0.01)
+            Qt.callLater(raise);
+    }
 }
