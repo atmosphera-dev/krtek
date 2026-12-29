@@ -8,8 +8,7 @@
 
 namespace krtek::app {
 
-// "Disconnect & quit" in the settings. It turns off both connections: the service would keep WireGuard on
-// by itself.
+// The ways in which the user ends the app.
 class Quit : public QObject {
     Q_OBJECT
 
@@ -21,9 +20,14 @@ public:
 
     bool disconnects() const;
     bool isPossible() const;
-    // The app stays open when WireGuard can't be turned off, because the button would have promised
-    // something that didn't happen.
+    // "Disconnect & quit" in the settings. It turns off both connections: the service would keep WireGuard
+    // on by itself. The app stays open when that fails, because the button would have promised something
+    // that didn't happen.
     void start();
+    // "Disconnect & quit" in the tray, whose menu is about Mullvad. WireGuard stays on.
+    void startFromTray();
+    // Only the app ends, and every connection stays.
+    void endApp() { m_endApp(); }
     // Why it stayed open.
     const networks::MaybeProblem &problem() const { return m_problem; }
 
@@ -34,7 +38,7 @@ private:
     bool hasService() const;
     bool isWireGuardOn() const;
     void turnOffWireGuard();
-    void disconnectAndEnd();
+    void disconnectAndEnd(tunnel::DisconnectSource source);
     void setQuitting(bool isQuitting, const networks::MaybeProblem &problem);
 
     const service::ServiceState &m_service;

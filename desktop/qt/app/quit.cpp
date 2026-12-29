@@ -42,7 +42,11 @@ void Quit::start() {
     if (isWireGuardOn())
         turnOffWireGuard();
     else
-        disconnectAndEnd();
+        disconnectAndEnd(tunnel::DisconnectSource::QuitButton);
+}
+
+void Quit::startFromTray() {
+    disconnectAndEnd(tunnel::DisconnectSource::TrayDisconnectQuit);
 }
 
 void Quit::turnOffWireGuard() {
@@ -56,13 +60,13 @@ void Quit::turnOffWireGuard() {
             if (change.problem())
                 setQuitting(false, change.problem());
             else
-                disconnectAndEnd();
+                disconnectAndEnd(tunnel::DisconnectSource::QuitButton);
         });
 }
 
 // Mullvad doesn't keep the app open: the service ends the connection, or it will not at all.
-void Quit::disconnectAndEnd() {
-    m_connection.disconnectTunnel(tunnel::DisconnectSource::QuitButton).then(this, m_endApp);
+void Quit::disconnectAndEnd(tunnel::DisconnectSource source) {
+    m_connection.disconnectTunnel(source).then(this, m_endApp);
 }
 
 void Quit::setQuitting(bool isQuitting, const networks::MaybeProblem &problem) {

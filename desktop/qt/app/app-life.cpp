@@ -6,7 +6,7 @@
 namespace krtek::app {
 
 AppLife::AppLife(Session &session, MainWindow &mainWindow, const AppLifeOptions &options)
-    : m_session(session), m_endApp(options.endApp), m_reducedMotion(options.sessionBus),
+    : m_session(session), m_reducedMotion(options.sessionBus),
       m_window(*mainWindow.window(), m_windowState, placementOn(QGuiApplication::platformName())),
       m_tray(session.catalog, session.preferences, session.service, session.account, session.home,
              session.connection, options.sessionBus),
@@ -23,10 +23,10 @@ AppLife::AppLife(Session &session, MainWindow &mainWindow, const AppLifeOptions 
     });
     connect(&m_tray, &Tray::clicked, &m_window, &WindowController::toggle);
     connect(&m_tray, &Tray::openRequested, &m_window, [this] { m_window.show(); });
-    connect(&m_tray, &Tray::quitRequested, this, &AppLife::quitFromTray);
+    connect(&m_tray, &Tray::quitRequested, &session.quit, &Quit::startFromTray);
     connect(&m_notifier, &Notifier::dotChanged, &m_tray, &Tray::setDot);
     connect(&m_notifier, &Notifier::openRequested, &m_window, &WindowController::show);
-    connect(&m_quitKey, &QShortcut::activated, this, m_endApp);
+    connect(&m_quitKey, &QShortcut::activated, &session.quit, &Quit::endApp);
     connect(&session.service, &service::ServiceState::connected, this, &AppLife::onConnected);
     followWindow(*mainWindow.window());
     followSleep();
@@ -62,12 +62,6 @@ void AppLife::followSleep() {
 void AppLife::onConnected() {
     if (!m_session.account.isLoggedIn())
         m_window.show();
-}
-
-// The app also ends if disconnecting failed.
-void AppLife::quitFromTray() {
-    m_session.connection.disconnectTunnel(tunnel::DisconnectSource::TrayDisconnectQuit)
-        .then(this, m_endApp);
 }
 
 } // namespace krtek::app

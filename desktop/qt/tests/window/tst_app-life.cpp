@@ -87,11 +87,7 @@ struct LifeForTests {
     }
 
     AppForTests app;
-    int timesEnded = 0;
-    app::AppLife life{
-        app.session, app.mainWindow, {.systemBus = QDBusConnection::sessionBus(), .endApp = [this] {
-                                          ++timesEnded;
-                                      }}};
+    app::AppLife life{app.session, app.mainWindow, {.systemBus = QDBusConnection::sessionBus()}};
 };
 
 } // namespace
@@ -110,7 +106,7 @@ private slots:
         QTest::qWait(50);
         // Qt would only end the program itself, not a test.
         QVERIFY(!QGuiApplication::quitOnLastWindowClosed());
-        QCOMPARE(test.timesEnded, 0);
+        QCOMPARE(test.app.timesEnded, 0);
         QCOMPARE(test.app.session.service.contact(), Contact::Connected);
 
         // It comes back as it was left.
@@ -189,17 +185,19 @@ private slots:
         QTRY_VERIFY(logind.isDelayed());
     }
 
-    void disconnectsMullvadAndQuitsFromTheTray() {
+    void disconnectsOnlyMullvadAndQuitsFromTheTray() {
         const Panel panel;
-        LifeForTests test({.scene = u"connected"_s});
+        LifeForTests test({.scene = u"both-connected"_s});
         test.start();
         QTRY_VERIFY(panel.registrations == 1 && panel.items().contains(u"Disconnect & quit"_s));
         test.app.service.holdNext(u"DisconnectTunnel"_s);
         panel.choose(u"Disconnect & quit"_s);
         QCOMPARE(test.app.waitForRequest(u"DisconnectTunnel"_s), u"desktop tray-disconnect-quit"_s);
-        QCOMPARE(test.timesEnded, 0);
+        QCOMPARE(test.app.timesEnded, 0);
         test.app.service.release(u"DisconnectTunnel"_s);
-        QTRY_COMPARE(test.timesEnded, 1);
+        QTRY_COMPARE(test.app.timesEnded, 1);
+        QVERIFY(test.app.session.wireGuard.tunnel()->enabled);
+        QVERIFY(!test.app.service.takeCalls().contains(u"SetLocalNetworkAccess"_s));
     }
 
     void quitsAlsoWhenDisconnectingFails() {
@@ -209,13 +207,13 @@ private slots:
         QTRY_VERIFY(panel.registrations == 1 && panel.items().contains(u"Disconnect & quit"_s));
         test.app.service.failNext(u"DisconnectTunnel"_s, u"INTERNAL"_s);
         panel.choose(u"Disconnect & quit"_s);
-        QTRY_COMPARE(test.timesEnded, 1);
+        QTRY_COMPARE(test.app.timesEnded, 1);
 
         // Without the service there is nothing to disconnect.
         test.app.service.kill();
         QTRY_VERIFY(panel.items().contains(u"Quit"_s));
         panel.choose(u"Quit"_s);
-        QTRY_COMPARE(test.timesEnded, 2);
+        QTRY_COMPARE(test.app.timesEnded, 2);
     }
 
     void quitsWithAKey() {
@@ -223,7 +221,7 @@ private slots:
         test.start();
         test.app.service.takeCalls();
         test.app.press(Qt::Key_Q, Qt::ControlModifier);
-        QTRY_COMPARE(test.timesEnded, 1);
+        QTRY_COMPARE(test.app.timesEnded, 1);
         // Mullvad stays connected.
         QVERIFY(!test.app.service.takeCalls().contains(u"DisconnectTunnel"_s));
     }
@@ -231,7 +229,7 @@ private slots:
     void remembersThatTheChangesWereSeen() {
         AppForTests app({.showWindow = false, .changesSeen = false});
         {
-            const app::AppLife life(app.session, app.mainWindow, {.endApp = [] {}});
+            const app::AppLife life(app.session, app.mainWindow);
             QVERIFY(app.preferences.values().changelogDisplayedForVersion.isEmpty());
         }
         QCOMPARE(app.preferences.values().changelogDisplayedForVersion,
