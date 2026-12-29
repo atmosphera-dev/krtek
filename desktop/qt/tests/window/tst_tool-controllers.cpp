@@ -72,7 +72,8 @@ private slots:
                 page->stop();
             else
                 page.reset();
-            QTRY_COMPARE(running(), 0);
+            // Not only when its time is over.
+            QCOMPARE(running(), 0);
         }
     }
 
