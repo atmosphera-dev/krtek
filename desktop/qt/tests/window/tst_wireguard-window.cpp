@@ -182,8 +182,7 @@ private slots:
         NetworkApp app;
         app.open(toAdd);
         app.push(u"Enter manually"_s);
-        QTRY_COMPARE(app.focusName(), QString());
-        QVERIFY(app.onPage(u"Private key"_s)->hasActiveFocus());
+        QTRY_VERIFY(app.onPage(u"Private key"_s)->hasActiveFocus());
         for (const auto &name : {u"Private key"_s, u"Preshared key (optional)"_s}) {
             app.enter(name, key);
             QVERIFY(QAccessible::queryAccessibleInterface(app.onPage(name))->state().passwordEdit);
@@ -539,9 +538,7 @@ private:
         auto tunnel =
             app.service.control(u"settings"_s)[u"local_network_access"_s][u"home_tunnels"_s][0]
                 .toObject();
-        for (const auto &[name, value] : change.asKeyValueRange())
-            tunnel.insert(name.toString(), value);
-        return {{u"home_tunnels"_s, QJsonArray{tunnel}}};
+        return {{u"home_tunnels"_s, QJsonArray{changed(tunnel, change)}}};
     }
 };
 

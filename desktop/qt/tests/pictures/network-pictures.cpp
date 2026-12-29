@@ -338,12 +338,10 @@ Steps scrollTo(const QString &text) {
 }
 
 QJsonObject localStatus(const QString &forwarding, const QJsonObject &more = {}) {
-    QJsonObject all{{u"observer_available"_s, true},
-                    {u"forwarding"_s, forwarding},
-                    {u"current_wifi"_s, QJsonObject{{u"unknown"_s, u"NOT_ON_WIFI"_s}}}};
-    for (const auto &[name, value] : more.asKeyValueRange())
-        all.insert(name.toString(), value);
-    return all;
+    return changed(QJsonObject{{u"observer_available"_s, true},
+                               {u"forwarding"_s, forwarding},
+                               {u"current_wifi"_s, QJsonObject{{u"unknown"_s, u"NOT_ON_WIFI"_s}}}},
+                   more);
 }
 
 Steps local(const QString &forwarding, const QJsonObject &more = {}) {
@@ -513,16 +511,13 @@ QJsonObject systemDns() {
 // Two answers like those of a server at home, with what is different in them. Null takes something away.
 Steps dnsAnswers(const QJsonObject &first, const QJsonObject &second) {
     const auto make = [](bool isIpv6, const QJsonObject &change) {
-        QJsonObject all{{u"outcome"_s, u"RESPONSE"_s},       {u"response_code"_s, 0},
-                        {u"latency_ms"_s, isIpv6 ? 18 : 12}, {u"server"_s, u"192.168.1.1"_s},
-                        {u"route"_s, systemDns()},           {u"ipv6"_s, isIpv6}};
-        for (const auto &[name, value] : change.asKeyValueRange()) {
-            if (value.isNull())
-                all.remove(name.toString());
-            else
-                all.insert(name.toString(), value);
-        }
-        return all;
+        return changed(QJsonObject{{u"outcome"_s, u"RESPONSE"_s},
+                                   {u"response_code"_s, 0},
+                                   {u"latency_ms"_s, isIpv6 ? 18 : 12},
+                                   {u"server"_s, u"192.168.1.1"_s},
+                                   {u"route"_s, systemDns()},
+                                   {u"ipv6"_s, isIpv6}},
+                       change);
     };
     return answerWith(u"RunDnsCheck"_s, u"DnsCheckResponse"_s,
                       {{u"answers"_s, QJsonArray{make(false, first), make(true, second)}}});

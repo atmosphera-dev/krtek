@@ -5,6 +5,9 @@
 
 #include <QJsonObject>
 
+// Something for the fake service with other values in it. Null takes one away.
+QJsonObject changed(QJsonObject object, const QJsonObject &changes);
+
 // The window on the pages of private networks and tools. They are longer than the window, so what a test
 // clicks is scrolled to first.
 class NetworkApp : public AppForTests {

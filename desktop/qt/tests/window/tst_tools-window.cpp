@@ -17,20 +17,14 @@ const QString target = u"IP address or hostname"_s;
 const QString domain = u"Domain name"_s;
 
 QJsonObject answer(const QJsonObject &change = {}) {
-    QJsonObject all{{u"outcome"_s, u"RESPONSE"_s},
-                    {u"response_code"_s, 0},
-                    {u"latency_ms"_s, 23},
-                    {u"server"_s, u"192.168.1.1"_s},
-                    {u"addresses"_s, QJsonArray{u"192.168.1.20"_s}},
-                    {u"route"_s, QJsonObject{{u"kind"_s, u"SYSTEM_DNS_DIRECT"_s},
-                                             {u"interface_name"_s, u"eth0"_s}}}};
-    for (const auto &[name, value] : change.asKeyValueRange()) {
-        if (value.isNull())
-            all.remove(name.toString());
-        else
-            all.insert(name.toString(), value);
-    }
-    return all;
+    return changed(QJsonObject{{u"outcome"_s, u"RESPONSE"_s},
+                               {u"response_code"_s, 0},
+                               {u"latency_ms"_s, 23},
+                               {u"server"_s, u"192.168.1.1"_s},
+                               {u"addresses"_s, QJsonArray{u"192.168.1.20"_s}},
+                               {u"route"_s, QJsonObject{{u"kind"_s, u"SYSTEM_DNS_DIRECT"_s},
+                                                        {u"interface_name"_s, u"eth0"_s}}}},
+                   change);
 }
 
 void check(NetworkApp &app, const QJsonArray &answers) {

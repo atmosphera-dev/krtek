@@ -247,17 +247,16 @@ private slots:
         NetworkApp app(u"rules"_s);
         QJsonArray rules;
         for (int i = 0; i < 20; ++i)
-            rules << QJsonObject{
-                {u"id"_s, u"00000000-0000-4000-8000-0000000001%1"_s.arg(i, 2, 10, u'0')},
-                {u"name"_s, u"Home %1"_s.arg(i)},
-                {u"enabled"_s, true},
-                {u"cidrs"_s, QJsonArray{u"192.168.1.0/24"_s}}};
+            rules << QJsonObject{{u"id"_s, u"00000000-0000-4000-8000-0000000001%1"_s.arg(10 + i)},
+                                 {u"name"_s, u"Home %1"_s.arg(i)},
+                                 {u"enabled"_s, true},
+                                 {u"cidrs"_s, QJsonArray{u"192.168.1.0/24"_s}}};
         app.changePolicy(
             {{u"rules"_s, rules},
              {u"split_dns"_s, QJsonObject{{u"enabled"_s, true},
                                           {u"suffixes"_s, QJsonArray{u"home.arpa"_s}},
                                           {u"home_resolver"_s, u"192.168.1.1"_s},
-                                          {u"local_rule_id"_s, rules.last()[u"id"_s]},
+                                          {u"local_rule_id"_s, rules.last().toObject()[u"id"_s]},
                                           {u"path_mode"_s, u"SPLIT_DNS_PATH_MODE_LOCAL"_s}}}});
         app.resize(bothSizes.last());
         openEditor(app);

@@ -70,6 +70,16 @@ QQuickItem *ancestor(QQuickItem *item, const QString &type) {
 
 } // namespace
 
+QJsonObject changed(QJsonObject object, const QJsonObject &changes) {
+    for (auto it = changes.begin(); it != changes.end(); ++it) {
+        if (it.value().isNull())
+            object.remove(it.key());
+        else
+            object.insert(it.key(), it.value());
+    }
+    return object;
+}
+
 NetworkApp::NetworkApp(const QString &scene) : NetworkApp(Options{.scene = scene}) {}
 
 NetworkApp::NetworkApp(const Options &options) : AppForTests(options) {
