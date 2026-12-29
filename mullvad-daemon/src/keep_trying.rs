@@ -98,7 +98,7 @@ impl KeepTrying {
     }
 
     /// A next try is planned.
-    #[cfg(any(target_os = "linux", test))]
+    #[cfg(target_os = "linux")]
     pub fn is_waiting(&self) -> bool {
         self.next.is_some()
     }

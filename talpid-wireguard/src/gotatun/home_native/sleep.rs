@@ -11,14 +11,17 @@ use tokio::sync::watch;
 const SHORTEST_SLEEP: Duration = Duration::from_secs(2);
 /// The clocks and systemd-logind don't tell at the same moment. Within this time it is the same sleep.
 const SAME_WAKE: Duration = Duration::from_secs(10);
-/// How often the clocks are compared while somebody only waits for this.
+/// How often the clocks are compared for somebody who only waits, and has something to do then.
 const CHECK_INTERVAL: Duration = Duration::from_secs(1);
+/// The same for somebody who has nothing to do. An old sleep must not count as a new one later.
+const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Tells whether the system has slept since the last time that somebody asked.
 pub struct SleepWatch {
     start: Instant,
     all: Instant,
-    awake: std::time::Instant,
+    /// Tokio's clock, so that both go on together in tests that move it.
+    awake: tokio::time::Instant,
     /// Changes with every wake that systemd-logind tells.
     told: watch::Receiver<u64>,
     wakes: Wakes,
@@ -34,7 +37,7 @@ impl SleepWatch {
         Self {
             start: Instant::now(),
             all: Instant::now(),
-            awake: std::time::Instant::now(),
+            awake: tokio::time::Instant::now(),
             told,
             wakes: Wakes::default(),
         }
@@ -42,21 +45,31 @@ impl SleepWatch {
 
     /// Since the last time that this was asked. Each sleep counts once.
     pub fn has_slept(&mut self) -> bool {
-        let (all, awake) = (Instant::now(), std::time::Instant::now());
+        let (all, awake) = (Instant::now(), tokio::time::Instant::now());
         let by_clocks = was_asleep(all.duration_since(self.all), awake - self.awake);
         (self.all, self.awake) = (all, awake);
-        let is_told = self.told.has_changed().unwrap_or(false);
-        self.told.mark_unchanged();
+        // In one step, or what comes in between would be lost.
+        let is_told = self.told.borrow_and_update().has_changed();
         self.wakes
             .is_new(all.duration_since(self.start), by_clocks || is_told)
     }
 
+    /// What has been until now doesn't count any more. Whoever still tells the last sleep doesn't
+    /// make it a new one.
+    pub(super) fn forget(&mut self) {
+        let _ = self.has_slept();
+    }
+
     /// Ends after the next sleep. For somebody who doesn't look regularly anyway.
-    pub async fn woke(&mut self) {
+    pub async fn woke(&mut self, has_to_do: bool) {
+        let interval = match has_to_do {
+            true => CHECK_INTERVAL,
+            false => IDLE_CHECK_INTERVAL,
+        };
         while !self.has_slept() {
             tokio::select! {
                 Ok(()) = self.told.changed() => self.told.mark_changed(),
-                () = tokio::time::sleep(CHECK_INTERVAL) => (),
+                () = tokio::time::sleep(interval) => (),
             }
         }
     }
@@ -129,15 +142,37 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_sleep_that_is_told_again_after_a_new_connection_is_the_same() {
+        let (system, told) = watch::channel(0);
+        let mut sleep = SleepWatch::listening_to(told);
+        // As if the clocks had told it.
+        assert!(sleep.wakes.is_new(Duration::from_millis(1), true));
+        sleep.forget();
+        system.send(1).unwrap();
+        assert!(!sleep.has_slept());
+
+        let (system, told) = watch::channel(0);
+        let mut sleep = SleepWatch::listening_to(told);
+        system.send(1).unwrap();
+        sleep.forget();
+        assert!(!sleep.has_slept(), "it was before the connection");
+    }
+
     #[tokio::test(start_paused = true)]
     async fn whoever_waits_is_told_too() {
         let (system, told) = watch::channel(0);
         let mut sleep = SleepWatch::listening_to(told);
         let minute = Duration::from_secs(60);
-        assert!(tokio::time::timeout(minute, sleep.woke()).await.is_err());
+        let nothing = async |sleep: &mut SleepWatch, has_to_do| {
+            let woke = sleep.woke(has_to_do);
+            assert!(tokio::time::timeout(minute, woke).await.is_err());
+        };
+        nothing(&mut sleep, true).await;
         system.send(1).unwrap();
-        sleep.woke().await;
+        sleep.woke(false).await;
+        nothing(&mut sleep, false).await;
         drop(system);
-        assert!(tokio::time::timeout(minute, sleep.woke()).await.is_err());
+        nothing(&mut sleep, true).await;
     }
 }

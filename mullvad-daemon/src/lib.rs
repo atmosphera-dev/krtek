@@ -1498,12 +1498,7 @@ impl Daemon {
                 let (firewall, firewall_try) =
                     (std::future::pending::<()>(), std::future::pending::<()>());
                 #[cfg(target_os = "linux")]
-                let slept = async {
-                    match self.keep_trying.is_waiting() {
-                        true => self.sleep.woke().await,
-                        false => std::future::pending().await,
-                    }
-                };
+                let slept = self.sleep.woke(self.keep_trying.is_waiting());
                 #[cfg(not(target_os = "linux"))]
                 let slept = std::future::pending::<()>();
                 let (feed, owner, broker) = self.local_network.notifications();

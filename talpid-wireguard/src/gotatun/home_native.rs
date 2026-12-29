@@ -163,6 +163,7 @@ impl HomeNative {
             attempts: 0,
             interface: None,
             problem: None,
+            sleep: SleepWatch::start(),
             observe,
             status_changed,
         };
@@ -319,6 +320,8 @@ struct Worker<S> {
     interface: Option<Interface>,
     /// What went wrong last. It stays the reason until the server answers or an input changes.
     problem: Option<Problem>,
+    /// Longer than a connection, so that a sleep which ends one doesn't count for the next one too.
+    sleep: SleepWatch,
     observe: watch::Sender<Observation>,
     status_changed: Arc<Notify>,
 }
@@ -597,7 +600,7 @@ impl<S: HomeSystem> Worker<S> {
         mut search: Search,
     ) -> (End, bool) {
         let keepalive = self.config.keepalive;
-        let mut sleep = SleepWatch::start();
+        self.sleep.forget();
         let mut handshakes = HandshakeClock::start();
         let mut handshake = None;
         let mut last_handshake = Instant::now();
@@ -661,7 +664,7 @@ impl<S: HomeSystem> Worker<S> {
                 waiting: connection.requests.waiting(now),
                 answered: new.is_some(),
                 online: !offline,
-                slept: sleep.has_slept(),
+                slept: self.sleep.has_slept(),
             });
             let ask = keepalive_until_answered(keepalive);
             match next {
