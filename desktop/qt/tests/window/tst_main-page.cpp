@@ -271,39 +271,37 @@ private slots:
         QCOMPARE(rows(app).size(), 16);
     }
 
-    void opensTheSettingOfAFeature_data() {
-        QTest::addColumn<QString>("name");
-        QTest::addColumn<Route>("route");
-        const auto row = [](const QString &name, Route route) {
-            QTest::newRow(qPrintable(name)) << name << route;
+    void opensTheSettingOfEachFeature() {
+        const QList<std::pair<QString, Route>> settings{
+            {u"DAITA"_s, Route::DaitaSettings},
+            {u"Quantum resistance"_s, Route::VpnSettings},
+            {u"Multihop"_s, Route::MultihopSettings},
+            {u"Automatic multihop"_s, Route::MultihopSettings},
+            {u"Split tunneling"_s, Route::SplitTunneling},
+            {u"Lockdown mode"_s, Route::AutoConnect},
+            {u"UDP-over-TCP"_s, Route::AntiCensorship},
+            {u"Shadowsocks"_s, Route::AntiCensorship},
+            {u"QUIC"_s, Route::AntiCensorship},
+            {u"LWO"_s, Route::AntiCensorship},
+            {u"WireGuard port"_s, Route::AntiCensorship},
+            {u"Local network sharing"_s, Route::LocalNetworkSharing},
+            {u"DNS content blockers"_s, Route::VpnSettings},
+            {u"Custom DNS"_s, Route::VpnSettings},
+            {u"Server IP override"_s, Route::SettingsImport},
+            {u"MTU"_s, Route::VpnSettings},
         };
-        row(u"DAITA"_s, Route::DaitaSettings);
-        row(u"Quantum resistance"_s, Route::VpnSettings);
-        row(u"Multihop"_s, Route::MultihopSettings);
-        row(u"Automatic multihop"_s, Route::MultihopSettings);
-        row(u"Split tunneling"_s, Route::SplitTunneling);
-        row(u"Lockdown mode"_s, Route::AutoConnect);
-        for (const auto &name :
-             {u"UDP-over-TCP"_s, u"Shadowsocks"_s, u"QUIC"_s, u"LWO"_s, u"WireGuard port"_s})
-            row(name, Route::AntiCensorship);
-        row(u"Local network sharing"_s, Route::LocalNetworkSharing);
-        row(u"DNS content blockers"_s, Route::VpnSettings);
-        row(u"Custom DNS"_s, Route::VpnSettings);
-        row(u"Server IP override"_s, Route::SettingsImport);
-        row(u"MTU"_s, Route::VpnSettings);
-    }
-    void opensTheSettingOfAFeature() {
-        QFETCH(QString, name);
-        QFETCH(Route, route);
         AppForTests app(u"connected-with-all-features"_s);
         app.click(u"Active features"_s);
         QTRY_COMPARE(app.route(), Route::ActiveFeatures);
-        app.control(name)->forceActiveFocus();
-        app.press(Qt::Key_Return);
-        QTRY_COMPARE(app.route(), route);
-        QVERIFY(app.session.navigation.shown().arguments.contains(u"row"_s));
-        app.press(Qt::Key_Escape);
-        QTRY_COMPARE(app.route(), Route::ActiveFeatures);
+        for (const auto &[name, route] : settings) {
+            QTRY_COMPARE(app.items(u"Page"_s).size(), 1);
+            app.control(name)->forceActiveFocus();
+            app.press(Qt::Key_Return);
+            QTRY_VERIFY2(app.route() == route, qPrintable(name));
+            QVERIFY(app.session.navigation.shown().arguments.contains(u"row"_s));
+            app.press(Qt::Key_Escape);
+            QTRY_COMPARE(app.route(), Route::ActiveFeatures);
+        }
     }
 };
 
