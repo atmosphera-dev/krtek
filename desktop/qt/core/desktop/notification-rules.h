@@ -42,8 +42,8 @@ public:
     bool notifyTunnel(const tunnel::State &state, const std::optional<Notification> &notification);
     // For a new connection to the service, or none: the next error is told again, even the same one.
     void forgetTunnel();
-    // Once for each time that it begins. Without `isUnprotected` nobody knows.
-    bool notifyRanges(std::optional<bool> isUnprotected, const Notification &notification);
+    // About something that lasts, once for each time that it begins. Without `isThere` nobody knows.
+    bool notifyWhile(std::optional<bool> isThere, const Notification &notification);
     // It doesn't apply any more.
     void withdraw(Subject subject);
     // The user looks at the window.
@@ -85,7 +85,8 @@ private:
     tunnel::Phase m_lastPhase = tunnel::Phase::Unknown;
     // What the user was told last, with every detail, since the text depends on them.
     std::optional<tunnel::ErrorDetails> m_lastError;
-    bool m_isUnprotected = false;
+    // What `notifyWhile` was told to be there.
+    std::set<Subject> m_lasting;
     bool m_hasDot = false;
 };
 

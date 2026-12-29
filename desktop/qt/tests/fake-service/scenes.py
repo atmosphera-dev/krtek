@@ -250,13 +250,6 @@ def locked_down(service):
 
 
 @scene
-def lockdown_without_block(service):
-    """Disconnected with Lockdown mode on, but the system has refused the firewall"""
-    locked_down(service)
-    service.tunnel.disconnected.locked_down = False
-
-
-@scene
 def logged_out_locked_down(service):
     """Nobody is logged in, and lockdown mode blocks the internet"""
     logged_out(service)
@@ -620,6 +613,20 @@ def damaged_tunnel(service):
     policy = service.settings.local_network_access
     policy.home_tunnels[0].routed_prefixes.append(policy.rules[0].cidrs[0])
     service.tunnel_phase = {"inactive": {}}
+
+
+@scene
+def blocked_without_firewall(service):
+    """Mullvad says that it blocks, but the system has refused the firewall"""
+    blocked(service)
+    service.mullvad_table = 0
+
+
+@scene
+def connected_without_firewall(service):
+    """Mullvad is connected, but another program holds the firewall table"""
+    connected(service)
+    service.mullvad_table = 1
 
 
 @scene

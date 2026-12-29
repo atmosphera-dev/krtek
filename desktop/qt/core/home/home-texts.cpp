@@ -56,10 +56,19 @@ QString noteText(TrafficNote note, const Catalog &catalog) {
     case TrafficNote::Lockdown:
         return catalog.text(
             translatable("home-view", "Other traffic is blocked: Lockdown mode is on."));
-    case TrafficNote::LockdownMissing:
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
+QString tableProblemText(networks::MullvadTableProblem problem, const Catalog &catalog) {
+    switch (problem) {
+    case networks::MullvadTableProblem::Refused:
+        return catalog.text(translatable("home-view", "The system refused the firewall, so nothing "
+                                                      "is blocked. Krtek keeps trying."));
+    case networks::MullvadTableProblem::OwnedByAnother:
         return catalog.text(translatable(
-            "home-view", "Lockdown mode is on, but the system refused the firewall, so "
-                         "nothing is blocked. Krtek keeps trying."));
+            "home-view", "Another program has taken over Krtek’s firewall table, so nothing is "
+                         "blocked. Krtek blocks again when that program lets it go."));
     }
     Q_UNREACHABLE_RETURN({});
 }

@@ -133,6 +133,22 @@ private slots:
         QVERIFY(!test.dot);
     }
 
+    void saysThatNothingIsBlocked() {
+        NotificationService desktop;
+        NotifierForTests test(u"logged-in"_s);
+        test.test.service.showScene(u"blocked"_s);
+        QTRY_COMPARE(desktop.visible.size(), 1);
+        // Nothing else may say that Mullvad blocks.
+        test.test.service.showScene(u"blocked-without-firewall"_s);
+        QTRY_VERIFY(!desktop.texts().isEmpty() &&
+                    desktop.texts().first().startsWith(u"The system refused the firewall"_s));
+        QCOMPARE(desktop.visible.size(), 1);
+        QVERIFY(test.dot);
+        test.test.service.showScene(u"locked-down"_s);
+        QTRY_VERIFY(desktop.visible.isEmpty());
+        QVERIFY(!test.dot);
+    }
+
     void saysNothingWhileTheWindowIsOpen() {
         NotificationService desktop;
         NotifierForTests test(u"logged-in"_s);

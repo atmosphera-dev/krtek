@@ -46,7 +46,7 @@ void addWireGuard(MainPage &page, const MainPageInput &input, const Catalog &cat
 
 MainPage mainPage(const MainPageInput &input, const Catalog &catalog) {
     const auto &state = input.state;
-    const auto text = mullvadRowText(state.mullvad, state.access, catalog);
+    const auto text = mullvadRowText(shownMullvadStatus(state), state.access, catalog);
     const auto mullvad = mullvadSwitch(state.mullvad, state.access);
     MainPage page{.mullvadStatus = text.text,
                   .mullvadTone = text.tone,

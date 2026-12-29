@@ -47,6 +47,13 @@ private slots:
         QCOMPARE(lockFrame({.home = {.known = true}, .tunnel = lockedDown}), blocking);
         QCOMPARE(lockFrame({.tunnel = lockedDown}), blocking);
         QCOMPARE(lockFrame({}), open);
+        // Mullvad can say what it wants while nothing is blocked.
+        for (const auto mullvad : {Status::Blocked, Status::Connecting, Status::Connected})
+            QCOMPARE(lockFrame({.home = {.known = true,
+                                         .mullvad = mullvad,
+                                         .tableProblem = networks::MullvadTableProblem::Refused},
+                                .tunnel = lockedDown}),
+                     open);
     }
 
     void namesThePictures() {

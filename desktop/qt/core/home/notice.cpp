@@ -95,6 +95,8 @@ bool loginUnblocksInternet(Status mullvad) {
 NoticeKind noticeKind(const HomeState &state, const NoticeReasons &reasons) {
     if (!state.known)
         return NoticeKind::Nothing;
+    if (state.tableProblem)
+        return NoticeKind::NothingBlocked;
     if (state.mullvad == Status::Error && reasons.notification)
         return NoticeKind::Notification;
     if (state.unprotected)
@@ -111,7 +113,7 @@ NoticeKind noticeKind(const HomeState &state, const NoticeReasons &reasons) {
         return NoticeKind::Connecting;
     if (state.mullvad == Status::Blocked)
         return NoticeKind::Blocked;
-    if (state.note == TrafficNote::Lockdown || state.note == TrafficNote::LockdownMissing)
+    if (state.note == TrafficNote::Lockdown)
         return NoticeKind::Traffic;
     if (reasons.notification)
         return NoticeKind::Notification;
@@ -125,6 +127,11 @@ NoticeContent noticeContent(const NoticeInput &input, const Catalog &catalog) {
                                .notification = input.notification.has_value()})) {
     case NoticeKind::Nothing:
         return {};
+    // The word above says "Not protected". There is nothing to press, also not "Unblock".
+    case NoticeKind::NothingBlocked:
+        return {.shape = NoticeShape::Plain,
+                .text = tableProblemText(*state.tableProblem, catalog),
+                .textLines = 7};
     case NoticeKind::RangesUnprotected:
         return unblockable(unprotectedNotice(catalog), input, catalog);
     case NoticeKind::MullvadProblem:

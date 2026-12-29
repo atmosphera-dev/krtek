@@ -80,14 +80,14 @@ void NotificationRules::forgetTunnel() {
     withdraw(Subject::Tunnel);
 }
 
-bool NotificationRules::notifyRanges(std::optional<bool> isUnprotected,
-                                     const Notification &notification) {
-    if (!isUnprotected)
+bool NotificationRules::notifyWhile(std::optional<bool> isThere, const Notification &notification) {
+    if (!isThere)
         return false;
-    const bool wasUnprotected = std::exchange(m_isUnprotected, *isUnprotected);
-    if (!m_isUnprotected)
-        withdraw(Subject::Ranges);
-    return m_isUnprotected && !wasUnprotected && notify(notification);
+    if (*isThere)
+        return m_lasting.insert(notification.subject).second && notify(notification);
+    m_lasting.erase(notification.subject);
+    withdraw(notification.subject);
+    return false;
 }
 
 void NotificationRules::withdraw(Subject subject) {

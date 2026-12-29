@@ -13,4 +13,5 @@ tools-feature	The program “ping” is not installed.
 tools-feature	The program “ping” can’t be started: %(reason)s
 tools-feature	The network changed: %(route)s
 tools-feature	%(count)d more sent while the network changed, not counted	%(count)d more sent while the network changed, not counted
-home-view	Lockdown mode is on, but the system refused the firewall, so nothing is blocked. Krtek keeps trying.
+home-view	The system refused the firewall, so nothing is blocked. Krtek keeps trying.
+home-view	Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go.

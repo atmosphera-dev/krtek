@@ -198,17 +198,25 @@ private slots:
         QVERIFY(app.isChecked(u"Mullvad"_s));
     }
 
-    void saysThatLockdownModeBlocksNothing() {
-        AppForTests app(u"lockdown-without-block"_s);
+    void saysThatNothingIsBlocked() {
+        AppForTests app(u"blocked-without-firewall"_s);
         const auto text = [&app] {
             return app.item(u"notice-slot"_s)
                 ->findChild<QObject *>(u"notice"_s)
                 ->property("text")
                 .toString();
         };
-        QTRY_VERIFY2(text().contains(u"so nothing is blocked"_s), qPrintable(text()));
-        app.showScene(u"locked-down"_s);
-        QTRY_VERIFY(!text().contains(u"so nothing is blocked"_s));
+        QTRY_VERIFY2(
+            text().startsWith(u"The system refused the firewall, so nothing is blocked."_s),
+            qPrintable(text()));
+        QCOMPARE(headline(app), u"Not protected"_s);
+        // Also while Mullvad says that all is well.
+        app.showScene(u"connected-without-firewall"_s);
+        QTRY_VERIFY2(text().startsWith(u"Another program has taken over"_s), qPrintable(text()));
+        QCOMPARE(headline(app), u"Not protected"_s);
+        app.showScene(u"blocked"_s);
+        QTRY_COMPARE(headline(app), u"Blocked"_s);
+        QVERIFY(!text().contains(u"nothing is blocked"_s));
     }
 
     void repeatsAClickWhileTheServiceIsAwayForAMoment() {

@@ -145,18 +145,38 @@ private slots:
         state.mullvad = Disconnected;
         state.note = TrafficNote::Lockdown;
         QCOMPARE(noticeKind(state, {.notification = true}), NoticeKind::Traffic);
-        state.note = TrafficNote::LockdownMissing;
-        QCOMPARE(noticeKind(state, {.notification = true}), NoticeKind::Traffic);
-        QCOMPARE(
-            noticeContent({.state = state}, catalog).text,
-            u"Lockdown mode is on, but the system refused the firewall, so nothing is blocked. "
-            "Krtek keeps trying."_s);
         state.note = TrafficNote::Direct;
         QCOMPARE(noticeKind(state, {.notification = true}), NoticeKind::Notification);
         QCOMPARE(noticeKind(state, {}), NoticeKind::Traffic);
         const auto note = noticeContent({.state = state}, catalog);
         QCOMPARE(note.shape, NoticeShape::Plain);
         QCOMPARE(note.text, u"Other traffic goes out directly."_s);
+    }
+
+    void saysBeforeAllElseThatNothingIsBlocked() {
+        using enum networks::MullvadTableProblem;
+        for (const auto mullvad : {Connected, Connecting, Blocked, Disconnected, Error}) {
+            HomeState state{.known = true,
+                            .mullvad = mullvad,
+                            .access = Access::OutOfTime,
+                            .unprotected = true,
+                            .tableProblem = Refused};
+            QCOMPARE(noticeKind(
+                         state,
+                         {.mullvadProblem = true, .wireGuardProblem = true, .notification = true}),
+                     NoticeKind::NothingBlocked);
+            const auto refused =
+                noticeContent({.state = state, .unblock = UnblockAction::Disconnect}, catalog);
+            QCOMPARE(refused.text, u"The system refused the firewall, so nothing is blocked. "
+                                   "Krtek keeps trying."_s);
+            // There is nothing to unblock.
+            QCOMPARE(refused.action, NoticeAction::Nothing);
+            state.tableProblem = OwnedByAnother;
+            QCOMPARE(noticeContent({.state = state}, catalog).text,
+                     u"Another program has taken over Krtek’s firewall table, so nothing is "
+                     "blocked. Krtek blocks again when that program lets it go."_s);
+        }
+        QCOMPARE(noticeKind({.tableProblem = Refused}, {}), NoticeKind::Nothing);
     }
 
     void unblocksOnlyWithoutAnAccount() {

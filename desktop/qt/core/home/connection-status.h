@@ -23,14 +23,11 @@ Names connectionNames(Status mullvad, Status wireGuard);
 
 // What Lockdown mode does while Mullvad is off.
 enum class Lockdown {
-    Unknown, // the setting isn't known, so nothing is claimed
+    Unknown, // the setting isn't known, or the block isn't there yet: nothing is claimed
     Off,
     Blocks,
-    Changing, // the setting is saved a moment before the block is there
-    Missing,  // it is on, but the system has refused the block
 };
-// `isSettled`: the state and the setting have been like this for a while.
-Lockdown lockdownOf(const tunnel::State &state, std::optional<bool> isOn, bool isSettled);
+Lockdown lockdownOf(const tunnel::State &state, std::optional<bool> isOn);
 
 TrafficNote trafficNote(Status mullvad, Status wireGuard, Lockdown lockdown);
 

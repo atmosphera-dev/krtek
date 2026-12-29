@@ -514,6 +514,9 @@ LocalStatus readLocalStatus(const rpc::LocalNetworkStatus &from) {
     if (from.hasUnprotected())
         status.unprotected = sameValue(from.unprotected(), Unprotected::VpnPermissionMissing)
                                  .value_or(Unprotected::Interrupted);
+    if (from.hasMullvadTable())
+        status.mullvadTable = sameValue(from.mullvadTable(), MullvadTableProblem::OwnedByAnother)
+                                  .value_or(MullvadTableProblem::Refused);
     const bool isReadable =
         take(status.forwarding, sameValue(from.forwarding(), Forwarding::Failed)) &&
         take(status.connectedWifi,
@@ -521,7 +524,10 @@ LocalStatus readLocalStatus(const rpc::LocalNetworkStatus &from) {
                                        &rpc::LocalNetworkStatus::currentWifi))) &&
         take(status.rules, readAll<RuleStatus>(from.rules(), readRuleStatus)) &&
         take(status.blockedDns, readAll<BlockedDns>(from.blockedDns(), readBlockedDns));
-    return isReadable ? status : LocalStatus{.revision = from.revision()};
+    // That nothing is blocked is too important to go with the rest.
+    return isReadable
+               ? status
+               : LocalStatus{.revision = from.revision(), .mullvadTable = status.mullvadTable};
 }
 
 rpc::HomeImportRequest writeImportText(const QByteArray &utf8) {

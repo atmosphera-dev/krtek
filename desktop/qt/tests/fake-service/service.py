@@ -109,6 +109,8 @@ class Service:
         self.is_performing_post_upgrade = False
         self.unknown_calls = set()
         self.wifi, self.unprotected = None, False
+        # Why Mullvad's firewall table isn't there, although it should be.
+        self.mullvad_table = None
         # Servers that systemd-resolved may not ask, while split DNS is on.
         self.blocked_dns = []
         # What the tunnel does, if it isn't what follows from the settings.
@@ -651,6 +653,8 @@ class Service:
             status.current_wifi.ssid = self.wifi
         if self.unprotected:
             status.unprotected = 0
+        if self.mullvad_table is not None:
+            status.mullvad_table = self.mullvad_table
         return status
 
     def _save_policy(self, policy):

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // From test/unit/home/connection-status.spec.ts and mascot.spec.ts, which have the cases of Android's
 // MainConnectionStatusTest.kt and MainMascotTest.kt.
-#include "home/connection-status.h"
+#include "home/home-state.h"
 
 #include <QTest>
 
@@ -134,23 +134,41 @@ private slots:
             QCOMPARE(trafficNote(mullvad, Connected, Lockdown::Off), TrafficNote::Nothing);
     }
 
-    void saysWhenLockdownModeBlocksNothing() {
+    void claimsNoBlockOfLockdownModeThatIsNotThere() {
         const tunnel::State off{.phase = tunnel::Phase::Disconnected};
         tunnel::State locked = off;
         locked.lockedDown = true;
-        QCOMPARE(lockdownOf(off, {}, true), Lockdown::Unknown);
-        QCOMPARE(lockdownOf(off, false, true), Lockdown::Off);
-        QCOMPARE(lockdownOf(locked, true, false), Lockdown::Blocks);
-        QCOMPARE(lockdownOf(off, true, false), Lockdown::Changing);
-        QCOMPARE(lockdownOf(off, true, true), Lockdown::Missing);
-        // Whatever WireGuard does.
-        for (const auto wireGuard : {Disconnected, Connecting, Connected}) {
-            QCOMPARE(trafficNote(Disconnected, wireGuard, Lockdown::Missing),
-                     TrafficNote::LockdownMissing);
-            QCOMPARE(trafficNote(Disconnected, wireGuard, Lockdown::Changing),
-                     TrafficNote::Nothing);
-            QCOMPARE(trafficNote(Connecting, wireGuard, Lockdown::Missing), TrafficNote::Nothing);
+        QCOMPARE(lockdownOf(off, {}), Lockdown::Unknown);
+        QCOMPARE(lockdownOf(off, false), Lockdown::Off);
+        QCOMPARE(lockdownOf(locked, true), Lockdown::Blocks);
+        // The setting is saved a moment before the block is there.
+        QCOMPARE(lockdownOf(off, true), Lockdown::Unknown);
+    }
+
+    // Whatever Mullvad and WireGuard say.
+    void neverSaysThatSomethingIsBlockedWhileNothingIs() {
+        for (const auto mullvad : allStatuses()) {
+            for (const auto wireGuard : allStatuses()) {
+                HomeState state{.known = true, .mullvad = mullvad, .wireGuard = wireGuard};
+                QCOMPARE(headline(state), headline(mullvad, wireGuard));
+                QCOMPARE(connectionNames(state), connectionNames(mullvad, wireGuard));
+                QCOMPARE(shownMullvadStatus(state), mullvad);
+                QCOMPARE(mascotFor(state), mascotFor(mullvad, wireGuard));
+                state.tableProblem = networks::MullvadTableProblem::Refused;
+                QCOMPARE(headline(state), Unprotected);
+                QCOMPARE(connectionNames(state), Names::Nothing);
+                QVERIFY(shownMullvadStatus(state) != Blocked &&
+                        shownMullvadStatus(state) != Blocking);
+            }
         }
+        const HomeState blocked{.mullvad = Blocked,
+                                .tableProblem = networks::MullvadTableProblem::OwnedByAnother};
+        QCOMPARE(mascotFor(blocked).destination, Picture::Disconnected);
+        // What it does is true all the same.
+        const HomeState connected{.mullvad = Connected,
+                                  .tableProblem = networks::MullvadTableProblem::Refused};
+        QCOMPARE(shownMullvadStatus(connected), Connected);
+        QCOMPARE(mascotFor(connected).destination, Picture::Mullvad);
     }
 
     void colorsAPauseDifferently() {

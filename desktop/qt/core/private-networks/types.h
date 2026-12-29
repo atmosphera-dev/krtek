@@ -271,6 +271,13 @@ struct BlockedDns {
 enum class LocalGuard { NotReported, Closed, System, BestEffort, SeveralCables };
 Q_ENUM_NS(LocalGuard)
 
+// Why nothing of what Mullvad should block is blocked, whatever its state says.
+enum class MullvadTableProblem {
+    Refused,        // by the system
+    OwnedByAnother, // another program holds the firewall table of this name
+};
+Q_ENUM_NS(MullvadTableProblem)
+
 struct LocalStatus {
     Q_GADGET
     Q_PROPERTY(bool observerAvailable MEMBER observerAvailable)
@@ -290,6 +297,7 @@ public:
     SplitDnsState splitDns = SplitDnsState::NotReported;
     LocalGuard localGuard = LocalGuard::NotReported;
     QList<BlockedDns> blockedDns{}; // one for each server
+    std::optional<MullvadTableProblem> mullvadTable{};
 
     bool operator==(const LocalStatus &) const = default;
 };

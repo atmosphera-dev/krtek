@@ -11,7 +11,7 @@ namespace krtek::desktop {
 enum class Severity { Info, Low, Medium, High };
 
 // There is one notification about each of these at a time.
-enum class Subject { Tunnel, AccountTime, NewVersion, OutOfSync, Ranges };
+enum class Subject { Tunnel, AccountTime, NewVersion, OutOfSync, Ranges, Firewall };
 
 struct NotificationLink {
     QString url{};

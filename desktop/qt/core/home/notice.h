@@ -20,6 +20,7 @@ bool loginUnblocksInternet(Status mullvad);
 
 enum class NoticeKind {
     Nothing,
+    NothingBlocked,
     RangesUnprotected,
     MullvadProblem,
     WireGuardProblem,
@@ -31,7 +32,7 @@ enum class NoticeKind {
     Traffic,
 };
 
-// Only the most important one is shown. First that traffic might be leaking, then the answer to what
+// Only the most important one is shown. First that nothing is blocked, then that traffic might be leaking, then the answer to what
 // the user just did, which goes away again. After that what stops Mullvad from working, what is
 // blocked right now, and everything else.
 struct NoticeReasons {

@@ -379,6 +379,25 @@ private slots:
         QCOMPARE(readLocalStatus(status), LocalStatus{.revision = 3});
     }
 
+    void readsThatNothingIsBlocked() {
+        using Problem = rpc::LocalNetworkStatus::MullvadTableProblem;
+        rpc::ConnectedWifi wifi;
+        wifi.setUnknown(rpc::ConnectedWifi::UnknownReason::NOT_ON_WIFI);
+        rpc::LocalNetworkStatus status;
+        status.setRevision(3);
+        status.setCurrentWifi(wifi);
+        QVERIFY(!readLocalStatus(status).mullvadTable);
+        status.setMullvadTable(Problem::MULLVAD_TABLE_PROBLEM_REFUSED);
+        QCOMPARE(readLocalStatus(status).mullvadTable, MullvadTableProblem::Refused);
+        status.setMullvadTable(Problem::MULLVAD_TABLE_PROBLEM_OWNED_BY_ANOTHER);
+        QCOMPARE(readLocalStatus(status).mullvadTable, MullvadTableProblem::OwnedByAnother);
+        // Another reason is no less serious, and it counts even if the rest can't be read.
+        status.setMullvadTable(Problem(99));
+        status.setForwarding(rpc::LocalNetworkStatus::ForwardingAvailability(99));
+        QCOMPARE(readLocalStatus(status),
+                 (LocalStatus{.revision = 3, .mullvadTable = MullvadTableProblem::Refused}));
+    }
+
     void readsWhyTheTunnelIsPausedAndWhere() {
         const auto paused = [](auto change) {
             rpc::HomeConditionPause pause;
