@@ -75,6 +75,7 @@ ControlCase {
         }
     }
 
+    Component { id: scopes; FocusScope { width: 200; height: 60 } }
     Component { id: buttons; ActionButton { width: 200; text: "Next" } }
     Component {
         id: scrollArea
@@ -257,6 +258,19 @@ ControlCase {
         mouseClick(opener);
         tryVerify(() => dialog.opened);
         verify(keep.activeFocus && !ringOf(keep).visible);
+    }
+
+    function test_theFocusStaysWhereAControlWasThatIsGone() {
+        const { opener, dialog } = make(dialogs);
+        const place = make(scopes);
+        opener.parent = place;
+        opener.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryVerify(() => dialog.opened);
+        opener.enabled = false;
+        dialog.shown = false;
+        tryVerify(() => !dialog.visible);
+        verify(place.activeFocus);
     }
 
     function test_theFocusGoesElsewhereWhenItsPlaceIsGone() {

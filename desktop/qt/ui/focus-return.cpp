@@ -5,8 +5,20 @@
 
 namespace krtek::ui {
 
+namespace {
+
+QQuickItem *placeOf(const QQuickItem *item) {
+    auto *place = item ? item->parentItem() : nullptr;
+    while (place && !place->isFocusScope())
+        place = place->parentItem();
+    return place;
+}
+
+} // namespace
+
 Qt::FocusReason FocusReturn::remember(QQuickItem *item) {
     m_item = item && item->window() ? item->window()->activeFocusItem() : nullptr;
+    m_place = placeOf(m_item);
     m_isOpen = true;
     m_isKeyboard = m_item && m_item->property("visualFocus").toBool();
     return m_isKeyboard ? Qt::TabFocusReason : Qt::PopupFocusReason;
@@ -16,6 +28,8 @@ void FocusReturn::giveBack() {
     m_isOpen = false;
     if (m_item && m_item->isEnabled() && m_item->isVisible())
         focus(*m_item);
+    else if (m_place)
+        m_place->forceActiveFocus(Qt::PopupFocusReason);
     m_item = nullptr;
 }
 

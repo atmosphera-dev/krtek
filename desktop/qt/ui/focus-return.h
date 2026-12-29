@@ -25,6 +25,8 @@ private:
     void focus(QQuickItem &item);
 
     QPointer<QQuickItem> m_item;
+    // Where the item is, for when it is gone or can't have the focus any more.
+    QPointer<QQuickItem> m_place;
     bool m_isOpen = false;
     bool m_isKeyboard = false;
 };
