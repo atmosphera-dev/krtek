@@ -49,9 +49,6 @@ core/navigation.cpp:rememberSection  # for the pages with sections that open
 core/navigation.h:length  # for the tests
 core/field-rows.cpp:paste  # called by QML
 core/field-rows.h:canAdd  # called by QML
-core/field-rows.cpp:splitRanges  # for the pages of private networks
-core/private-networks/conditions.cpp:addTypedRange  # handed on as a function, which the check does not see
-core/private-networks/conditions.cpp:addTypedWifiName  # handed on as a function, which the check does not see
 core/private-networks/policy-rules.cpp:policyCondition  # used in a header
 core/private-networks/prepared-change.cpp:isChanged  # used in a header
 core/private-networks/rule-draft.cpp:sameRuleDraft  # used in a header

@@ -73,7 +73,7 @@ RuleEditor::RuleEditor(PolicyAccess &access, const std::optional<LocalRule> &ori
                        std::chrono::milliseconds patience, QObject *parent)
     : Editor(access, parent), m_draft(original ? ruleDraft(*original) : newRuleDraft()),
       m_baseline(m_draft), m_original(original) {
-    m_ranges.setSplit(splitRanges);
+    m_ranges.setSplit([](const QString &text) { return splitRanges(text); });
     m_ranges.setTexts(m_draft.ranges);
     connect(&m_ranges, &FieldRows::edited, this, &RuleEditor::edited);
     m_patience.setSingleShot(true);

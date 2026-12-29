@@ -70,7 +70,7 @@ void AutoSwitchController::typeWifiName(const QString &text) {
 }
 
 void AutoSwitchController::addWifiName() {
-    edit(networks::addTypedWifiName);
+    edit([](const ConditionsDraft &draft) { return networks::addTypedWifiName(draft); });
 }
 
 void AutoSwitchController::addCurrentWifi() {
@@ -89,7 +89,7 @@ void AutoSwitchController::typeRange(const QString &text) {
 }
 
 void AutoSwitchController::addRange() {
-    edit(networks::addTypedRange);
+    edit([](const ConditionsDraft &draft) { return networks::addTypedRange(draft); });
 }
 
 void AutoSwitchController::addCurrentSubnet() {
