@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-pragma ComponentBehavior: Bound
-
 import QtQuick
 import QtQuick.Layouts
 import Krtek.Ui
@@ -29,44 +27,9 @@ Dialog {
             text: root.details
         }
 
-        ColumnLayout {
-            Layout.fillWidth: true
+        BulletList {
             visible: root.steps.length > 0
-            spacing: 0
-            Accessible.role: Accessible.List
-
-            Repeater {
-                model: root.steps
-
-                RowLayout {
-                    id: step
-
-                    required property string modelData
-
-                    spacing: 0
-
-                    // The point of the list, on the first line of the text.
-                    Item {
-                        Layout.preferredWidth: 20
-                        Layout.preferredHeight: Theme.dialogText.lineHeight
-                        Layout.alignment: Qt.AlignTop
-
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            x: 4
-                            width: 5
-                            height: 5
-                            radius: 2.5
-                            color: Theme.value
-                        }
-                    }
-
-                    DialogText {
-                        text: step.modelData
-                        Accessible.role: Accessible.ListItem
-                    }
-                }
-            }
+            texts: root.steps
         }
     }
 

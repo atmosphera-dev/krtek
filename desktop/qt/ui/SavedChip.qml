@@ -7,6 +7,8 @@ Rectangle {
     id: root
 
     required property string text
+    // For screen readers.
+    property string name: text
     required property string removeText
 
     signal chosen
@@ -33,16 +35,23 @@ Rectangle {
             implicitWidth: implicitContentWidth + leftPadding + rightPadding
             leftPadding: 16
             rightPadding: 12
-            text: root.text
+            text: root.name
             opacity: enabled ? 1 : Theme.dimmed
             onClicked: root.chosen()
 
-            contentItem: LineText {
-                look: Theme.savedAccount
-                text: use.text
-                color: use.hovered ? Theme.hatYellow : Theme.ink
-                verticalAlignment: Text.AlignVCenter
-                Accessible.ignored: true
+            contentItem: Item {
+                implicitWidth: number.implicitWidth
+
+                LineText {
+                    id: number
+
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
+                    look: Theme.savedAccount
+                    text: root.text
+                    color: use.hovered ? Theme.hatYellow : Theme.ink
+                    Accessible.ignored: true
+                }
             }
 
             background: Item {

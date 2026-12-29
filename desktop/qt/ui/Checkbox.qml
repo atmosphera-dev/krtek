@@ -7,6 +7,8 @@ BaseButton {
     id: root
 
     required property bool on
+    property TextStyle look: Theme.title
+    property int gap: 8
 
     signal changeRequested(on: bool)
 
@@ -20,13 +22,13 @@ BaseButton {
     onClicked: changeRequested(!on)
 
     contentItem: RowLayout {
-        spacing: 8
+        spacing: root.gap
 
         CheckMark { on: root.on }
 
         UiText {
             Layout.fillWidth: true
-            look: Theme.title
+            look: root.look
             text: root.text
             wrapMode: Text.Wrap
             Accessible.ignored: true

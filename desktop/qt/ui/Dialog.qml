@@ -14,6 +14,8 @@ T.Popup {
     property string name: title
     property string iconName: ""
     property color iconColor: Theme.ink
+    // For the icons with a wide edge of their own.
+    property int iconMargin: 8
     property bool busy: false
     default property alias body: body.data
     property alias buttons: buttons.data
@@ -94,7 +96,7 @@ T.Popup {
 
             Icon {
                 Layout.alignment: Qt.AlignHCenter
-                Layout.topMargin: 8
+                Layout.topMargin: root.iconMargin
                 visible: root.iconName !== "" && !root.busy
                 glyph: root.iconName !== "" ? root.iconName : "info"
                 size: 48

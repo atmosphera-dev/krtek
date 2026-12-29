@@ -57,10 +57,16 @@ QtObject {
     readonly property TextStyle heading: TextStyle { display: true; weight: Font.DemiBold; size: 17; lineHeight: 24 }
     readonly property TextStyle title: TextStyle { weight: Font.DemiBold; size: 16; lineHeight: 22 }
     readonly property TextStyle body: TextStyle { size: 16; lineHeight: 22 }
+    readonly property TextStyle boldBody: TextStyle { weight: Font.Bold; size: 16; lineHeight: 22 }
+    // All digits have the same width.
+    readonly property TextStyle digits: TextStyle { size: 16; lineHeight: 22; equalDigits: true }
+    readonly property TextStyle hiddenDigits: TextStyle { size: 16; lineHeight: 22; letterSpacing: 1 }
+    readonly property TextStyle newNumber: TextStyle { weight: Font.Bold; size: 20; lineHeight: 26 }
     readonly property TextStyle text: TextStyle { size: 14; lineHeight: 20 }
     readonly property TextStyle strongText: TextStyle { weight: Font.DemiBold; size: 14; lineHeight: 20 }
     readonly property TextStyle savedAccount: TextStyle { weight: Font.DemiBold; size: 14; lineHeight: 20; equalDigits: true }
     readonly property TextStyle dialogText: TextStyle { size: 15; lineHeight: 21 }
+    readonly property TextStyle strongDialogText: TextStyle { weight: Font.DemiBold; size: 15; lineHeight: 21 }
     readonly property TextStyle small: TextStyle { size: 12; lineHeight: 16 }
     readonly property TextStyle strongSmall: TextStyle { weight: Font.DemiBold; size: 12; lineHeight: 16 }
     readonly property TextStyle noticeTitle: TextStyle { weight: Font.DemiBold; size: root.compact ? 13 : 14; lineHeight: 20 }

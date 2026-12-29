@@ -13,6 +13,17 @@ FocusScope {
     // For a page where the user types first.
     property Item initialFocus: null
 
+    // Read to screen readers each time it changes while the page is open.
+    property string announcement: ""
+
+    onAnnouncementChanged: {
+        if (isOpen && announcement !== "")
+            Accessible.announce(announcement);
+    }
+
+    property bool isOpen: false
+    Component.onCompleted: isOpen = true
+
     // For screen readers and the keyboard, when the page opens.
     function takeFocus() {
         (initialFocus ?? titleItem ?? root).forceActiveFocus(Qt.OtherFocusReason);
