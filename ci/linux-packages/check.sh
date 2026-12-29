@@ -415,7 +415,13 @@ function leaves_tables_to_all {
     expect "$1: they belong to nobody" test "$(owners)" == "flags none"
 }
 
+# These tests start it more often than systemd allows within 20 seconds.
+function allow_starts {
+    systemctl reset-failed krtek-daemon 2> /dev/null || true
+}
+
 function starts_again {
+    allow_starts
     systemctl start krtek-daemon
     expect "$1: it runs again" within 30 is_running
 }
@@ -441,6 +447,7 @@ function ordinary_ends {
     expect "stopped: the internet works" within 10 is_online
     starts_again "after a stop"
 
+    allow_starts
     expect "it can be updated in Lockdown mode" install_krtek
     expect "after an update: it runs" within 30 is_running
     expect_not "after an update: the internet is blocked" is_online
@@ -502,7 +509,7 @@ function unstartable {
 function repaired {
     rm -r /etc/systemd/system/krtek-daemon.service.d
     systemctl daemon-reload
-    systemctl reset-failed krtek-daemon 2> /dev/null || true
+    allow_starts
     systemctl enable --now krtek-daemon > /dev/null 2>&1
     expect "$1: it runs once that is repaired" within 30 is_running
     krtek lockdown-mode set off > /dev/null
@@ -533,6 +540,7 @@ function unblocked_again {
 
 function back_to_the_newer {
     local packets
+    allow_starts
     packets=$(packets_outside install_krtek)
     [[ $packets == 0 ]] || fail "nothing gets out during the update, but $packets packets did"
     pass "nothing gets out during the update"
@@ -543,7 +551,7 @@ function back_to_the_newer {
 
 # Only with an older package, which can't replace a table that belongs to somebody.
 function going_back {
-    local older
+    local older table
     older=(/older/*)
     start_home
     install_krtek "${older[0]}" > /dev/null 2>&1
@@ -573,8 +581,10 @@ function going_back {
     if can_own; then
         expect_not "it blocks instead of leaking" is_online
         # As docs/architecture.md says.
-        expect "that table can be deleted" nft delete table inet krtek
-        nft delete table inet krtek-private 2> /dev/null || true
+        for table in krtek krtek-private krtek-private-dns; do
+            nft delete table inet "$table" 2> /dev/null || true
+        done
+        expect "the tables can be deleted" test -z "$(nft list tables | grep -E 'krtek$')"
     fi
     expect "the internet works after that" within 10 is_online
     expect "it can be removed" remove_krtek

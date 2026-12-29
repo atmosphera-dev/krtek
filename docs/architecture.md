@@ -498,8 +498,11 @@ do that. So the block of the startup is written without flags, and the service w
 more without them as the last thing before it ends (`let_go`).
 
 If the network stays blocked after going back to an older version of Krtek, the service was killed
-before that. Restart the computer, or run `sudo nft delete table inet krtek` and `sudo nft delete
-table inet krtek-private`.
+before that. Restart the computer, or delete the tables. It is no error if one of them is not there:
+
+    sudo nft delete table inet krtek
+    sudo nft delete table inet krtek-private
+    sudo nft delete table inet krtek-private-dns
 
 **Older kernels** refuse the flags, which Krtek finds out once with a table that it removes in the same
 transaction. There the `Watcher` tells when another program has changed Mullvad's table, and it is
