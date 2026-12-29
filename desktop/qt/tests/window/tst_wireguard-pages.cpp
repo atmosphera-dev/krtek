@@ -172,6 +172,42 @@ private slots:
         waitForCall(app.service, u"CancelHomeImport"_s);
     }
 
+    // The service goes away while it reads, and is started again.
+    void readsAgainWhenTheServiceIsBack() {
+        SessionForTests app(u"logged-in"_s);
+        app.session.navigation.push(Route::WireGuardSettings);
+        app::WireGuardController page(app.session);
+        page.paste();
+        page.noteText(u"x"_s);
+        app.service.holdNext(u"PreviewHomeImport"_s);
+        page.reviewText(QString::fromUtf8(configuration));
+        waitForCall(app.service, u"PreviewHomeImport"_s);
+        app.service.kill();
+        QTRY_VERIFY(app.session.service.contact() != service::ServiceState::Contact::Connected);
+        QVERIFY(page.isReading());
+        QCOMPARE(page.step(), WireGuardStep::Paste);
+        QCOMPARE(app.route(), Route::WireGuardSettings);
+        app.service.start(u"logged-in"_s);
+        QTRY_COMPARE(page.step(), WireGuardStep::Review);
+        QCOMPARE(page.review().endpoint, u"home.example.net:51820"_s);
+        QCOMPARE(app.route(), Route::WireGuardSettings);
+        QCOMPARE(page.errorText(), QString());
+    }
+
+    void waitsForAServiceOnlyIfItIsAway() {
+        SessionForTests app(u"logged-in"_s);
+        app::NetworkCalls calls(app.session.client, app.session.service, {},
+                                std::chrono::milliseconds(200));
+        // It is there, so the refusal was its own.
+        QCOMPARE(calls.serviceIsBack().result(), false);
+        app.service.kill();
+        QTRY_VERIFY(!app.session.client.isConnected());
+        const auto staysAway = calls.serviceIsBack();
+        QVERIFY(!staysAway.isFinished());
+        QTRY_VERIFY(staysAway.isFinished());
+        QCOMPARE(staysAway.result(), false);
+    }
+
     void saysWhenTheReviewIsTooOld() {
         SessionForTests app(u"logged-in"_s);
         app::WireGuardController page(app.session);

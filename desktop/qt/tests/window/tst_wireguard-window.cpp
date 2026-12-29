@@ -178,6 +178,25 @@ private slots:
         QVERIFY(app.has(pasteRow));
     }
 
+    void closesThePageWithItsKeyWhenTheServiceStaysAway() {
+        NetworkApp app;
+        app.service.holdNext(u"PreviewHomeImport"_s);
+        app.open(toAdd);
+        paste(app, configuration());
+        const QPointer<QQuickItem> field = app.onPage(pasteField);
+        app.push(review);
+        app.waitForRequest(u"PreviewHomeImport"_s);
+        app.service.kill();
+        // It waits for the service to come back first.
+        QTRY_VERIFY(app.session.service.contact() != service::ServiceState::Contact::Connected);
+        QCOMPARE(app.route(), Route::WireGuardSettings);
+        QVERIFY(app.pageText().contains(u"Reading configuration..."_s));
+        QTRY_COMPARE_WITH_TIMEOUT(app.route(), Route::Launch, 30000);
+        QTRY_VERIFY(!field);
+        QCOMPARE(app.objectsWith(key), QStringList());
+        QVERIFY(!logged.contains(key));
+    }
+
     void addsATunnelThatIsTyped() {
         NetworkApp app;
         app.open(toAdd);

@@ -684,7 +684,8 @@ private slots:
         QCOMPARE(problem(Unavailable), ImportProblem::Unavailable);
         QCOMPARE(problem(DeadlineExceeded), ImportProblem::Unavailable);
         QCOMPARE(problem(Unimplemented), ImportProblem::Unsupported);
-        QCOMPARE(problem(NoConnection), ImportProblem::Unexpected);
+        QCOMPARE(problem(NoConnection), ImportProblem::Unavailable);
+        QCOMPARE(problem(Internal), ImportProblem::Unexpected);
         QCOMPARE(importError(refusedWith(InvalidArgument)).setting, QString());
         QCOMPARE(toolError(refusedWith(Unavailable)), ToolError::Failed);
         QCOMPARE(toolError(refusedWith(Unimplemented)), ToolError::Unsupported);

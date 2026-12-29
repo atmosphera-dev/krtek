@@ -12,9 +12,11 @@ class NetworkCalls : public QObject, public networks::ImportCalls, public tools:
     Q_OBJECT
 
 public:
-    // `pingProgram` sends one packet.
+    // `pingProgram` sends one packet. `patience`: how long to wait for a service that is away.
     NetworkCalls(service::DaemonClient &client, const service::ServiceState &service,
-                 const QString &pingProgram, QObject *parent = nullptr);
+                 const QString &pingProgram,
+                 std::chrono::milliseconds patience = std::chrono::seconds(10),
+                 QObject *parent = nullptr);
 
     bool canImport() const override;
     // In another thread, because a file can be on a slow network.
@@ -26,6 +28,7 @@ public:
     ImportCalls::Answer<Done>
     confirmImport(const networks::ImportConfirmation &confirmation) override;
     ImportCalls::Answer<Done> cancelImport(const QString &draftId) override;
+    QFuture<bool> serviceIsBack() override;
 
     ToolCalls::Answer<networks::Route> inspectPingRoute(const QString &address) override;
     ToolCalls::Answer<QList<networks::DnsAnswer>> runDnsCheck(const QString &domain) override;
@@ -38,6 +41,7 @@ private:
     service::DaemonClient &m_client;
     const service::ServiceState &m_service;
     tools::Pinger m_pinger;
+    const std::chrono::milliseconds m_patience;
     quint64 m_lastPing = 0;
 };
 

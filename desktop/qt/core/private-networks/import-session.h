@@ -7,6 +7,7 @@
 #include <QFuture>
 #include <QObject>
 
+#include <functional>
 #include <memory>
 
 namespace krtek::networks {
@@ -25,6 +26,9 @@ public:
     virtual Answer<ImportPreview> previewManualImport(const SecretTunnel &typed) = 0;
     virtual Answer<Done> confirmImport(const ImportConfirmation &confirmation) = 0;
     virtual Answer<Done> cancelImport(const QString &draftId) = 0;
+    // For a call that got no answer: true once the service is back. False if it stays away, or if it was there
+    // all the time and said itself that it can't.
+    virtual QFuture<bool> serviceIsBack() = 0;
 };
 
 struct ImportState {
@@ -43,8 +47,9 @@ MaybeProblem importProblem(const ImportState &state, const Policy &policy);
 bool canSaveImport(const ImportState &state, const Policy &policy);
 
 // One import, from reading the configuration to saving or cancelling. What the user pasted or typed
-// only passes through; it is never part of the state. The service holds the keys until the import is
-// confirmed or cancelled, so a draft is always released, whenever its preview arrives.
+// only passes through; it is never part of the state. While the service is away it waits here to be sent once
+// more, and is overwritten as soon as it was read or the user leaves. The service holds the keys until the
+// import is confirmed or cancelled, so a draft is always released, whenever its preview arrives.
 class ImportSession : public QObject {
     Q_OBJECT
 
@@ -85,7 +90,11 @@ private:
     bool begin();
     // Tells about a change. False if somebody who heard of it has cancelled the import.
     bool announce();
+    using Read = std::function<ImportCalls::Answer<ImportPreview>()>;
+
     void send(const ImportContents &contents);
+    void read(const Read &ask);
+    void readAgain();
     void await(const ImportCalls::Answer<ImportPreview> &answer);
     void takePreview(const Result<ImportPreview, ImportError> &result);
     void takeConfirmation(const Result<Done, ImportError> &result);
@@ -96,6 +105,8 @@ private:
     ImportCalls &m_calls;
     ImportState m_state;
     quint64 m_attempt = 0;
+    // Holds what the user pasted or typed, until it was read or can't be sent again.
+    Read m_sendAgain;
     std::shared_ptr<Confirmation> m_confirmation = std::make_shared<Confirmation>();
 };
 

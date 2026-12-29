@@ -106,6 +106,8 @@ private:
     static QString keyOf(const networks::Tunnel &tunnel);
 
     networks::ImportSession m_import;
+    // While something is read, so that it can be sent again when the service is back.
+    std::shared_ptr<void> m_keptPage;
     std::optional<networks::WireGuardStep> m_importStep;
     networks::ManualProgress m_progress;
     bool m_isSaved = false;

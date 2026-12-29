@@ -661,6 +661,7 @@ ImportError importError(const CallError &error) {
         return {ImportProblem::PolicyChanged, {}};
     case StatusCode::Unimplemented:
         return {ImportProblem::Unsupported, {}};
+    case StatusCode::NoConnection:
     case StatusCode::Unavailable:
     case StatusCode::DeadlineExceeded:
         return {ImportProblem::Unavailable, {}};
