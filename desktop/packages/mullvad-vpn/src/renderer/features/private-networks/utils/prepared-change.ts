@@ -7,6 +7,7 @@ import { ConditionsDraft, conditionsProblem } from './conditions';
 import {
   defaultSplitDns,
   hasSplitDnsSettings,
+  hasTwin,
   isSameTunnel,
   policyProblem,
   sameRule,
@@ -174,11 +175,19 @@ export function prepareRule(
   return changed ? change(changed, policy) : conflict;
 }
 
-/** The user confirmed to delete this rule, whatever has been changed in it since. */
-export function prepareRuleDeletion(policy: LocalNetworkAccess, rule: LocalRule): PreparedChange {
-  const changed = withoutRule(policy, rule);
-  // Of two with one ID, none looks like the one that was shown.
-  if (!changed && policy.rules.some(({ id }) => id === rule.id)) {
+/**
+ * The user confirmed to delete this rule, whatever has been changed in it since. `hadTwin`: another
+ * one had the same ID then.
+ */
+export function prepareRuleDeletion(
+  policy: LocalNetworkAccess,
+  rule: LocalRule,
+  hadTwin = false,
+): PreparedChange {
+  const changed = withoutRule(policy, rule, hadTwin);
+  // Of two with one ID, none looks like the one that was shown. If only one is left, that is the
+  // other one: this one is gone already.
+  if (!changed && hasTwin(policy.rules, rule)) {
     return conflict;
   }
   return prepareSwitch(policy, (policy) => changed ?? policy);

@@ -124,6 +124,29 @@ describe('Changes to settings that changed in the meantime', () => {
     }
   });
 
+  it('should not delete the other rule with the ID when the answer was lost', () => {
+    const [a, b] = ['A', 'B'].map((name) => ({ ...rule, name }));
+    for (const [shown, other] of [
+      [a, b],
+      [b, a],
+    ]) {
+      const before = { ...policy, rules: [a, b] };
+      const after = { ...policy, rules: [other] };
+      expect(prepareRuleDeletion(before, shown, true)).toEqual({ type: 'change', policy: after });
+      expect(prepareRuleDeletion(after, shown, true)).toEqual({ type: 'unchanged' });
+      // It was not deleted, but the other one was, by somebody else.
+      expect(prepareRuleDeletion({ ...policy, rules: [shown] }, shown, true)).toEqual({
+        type: 'change',
+        policy: { ...policy, rules: [] },
+      });
+      // Without a second one, it is the same rule after somebody has edited it.
+      expect(prepareRuleDeletion(after, shown)).toEqual({
+        type: 'change',
+        policy: { ...policy, rules: [] },
+      });
+    }
+  });
+
   it('should not change a tunnel that took the place of the one that was shown', () => {
     const notSaved = { type: 'problem', problem: 'save-failed' };
     for (const other of [otherTunnel, importedAgain]) {

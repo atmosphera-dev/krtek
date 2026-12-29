@@ -497,6 +497,7 @@ describe('Hooks', () => {
     expect(result.current.rules).toEqual([
       {
         rule,
+        hasTwin: false,
         canEdit: true,
         name: 'Home',
         rangesText: '192.168.1.0/24',
@@ -506,11 +507,11 @@ describe('Hooks', () => {
     ]);
     await act(() => result.current.setEnabled(true));
     expect(saved().enabled).toBe(true);
-    await act(() => result.current.deleteRule(rule));
+    await act(() => result.current.deleteRule(rule, false));
     expect(saved().rules).toEqual([]);
     // Still the same rule, whatever it was called in the question.
     app.privateNetworks.setPolicy.mockClear();
-    await act(() => result.current.deleteRule({ ...rule, name: 'Before' }));
+    await act(() => result.current.deleteRule({ ...rule, name: 'Before' }, false));
     expect(saved().rules).toEqual([]);
     expect(result.current.errorText).toBeUndefined();
   });

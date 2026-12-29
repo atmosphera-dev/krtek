@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 
 import { LocalRule } from '../../../../shared/private-networks/types';
 import { useSelector } from '../../../redux/store';
-import { canChangePolicy, canOnlyBeDeleted, storedRuleProblem } from '../utils/policy';
+import { canChangePolicy, canOnlyBeDeleted, hasTwin, storedRuleProblem } from '../utils/policy';
 import { prepareRuleDeletion, prepareSwitch } from '../utils/prepared-change';
 import {
   damagedRuleText,
@@ -41,12 +41,12 @@ export function useLocalRules() {
     [policy, save],
   );
   /**
-   * Call with the rule that the question to the user was about. If it resolves to false, keep the
-   * question open and show `errorText` in it.
+   * Call with the rule that the question to the user was about, and whether another one had its ID
+   * then. If it resolves to false, keep the question open and show `errorText` in it.
    */
   const deleteRule = useCallback(
-    async (rule: LocalRule) =>
-      policy ? save(policy, (policy) => prepareRuleDeletion(policy, rule)) : false,
+    async (rule: LocalRule, hadTwin: boolean) =>
+      policy ? save(policy, (policy) => prepareRuleDeletion(policy, rule, hadTwin)) : false,
     [policy, save],
   );
 
@@ -68,6 +68,7 @@ export function useLocalRules() {
       name: ruleName(rule),
       rangesText: rule.cidrs.join(', '),
       networkText: ruleNetworkText(rule),
+      hasTwin: hasTwin(rules, rule),
       canEdit: !canOnlyBeDeleted(rules, index),
       stateText: storedRuleProblem(rules, index)
         ? damagedRuleText(canOnlyBeDeleted(rules, index))

@@ -213,18 +213,25 @@ export function sameRule(a: LocalRule | undefined, b: LocalRule | undefined): bo
   return sameValue(content(a), content(b));
 }
 
+/** Only in a damaged file. */
+export function hasTwin(rules: LocalRule[], rule: LocalRule): boolean {
+  return rules.filter(({ id }) => id === rule.id).length > 1;
+}
+
 /**
  * Undefined when there is no such rule. If a damaged file has two with the same ID, only the one that
- * looks like `rule` goes.
+ * looks like `rule` goes. `hadTwin`: there were two when the user was asked. If one is left, it can
+ * be the other one.
  */
 export function withoutRule(
   policy: LocalNetworkAccess,
   rule: LocalRule,
+  hadTwin = false,
 ): LocalNetworkAccess | undefined {
   const withId = policy.rules.filter(({ id }) => id === rule.id);
   const same = withId.filter((stored) => sameValue(stored, rule));
   const similar = same.length > 0 ? same : withId.filter((stored) => sameRule(stored, rule));
-  const shown = withId.length > 1 ? similar : withId;
+  const shown = hadTwin || withId.length > 1 ? similar : withId;
   const gone = policy.rules.lastIndexOf(shown.at(-1)!);
   return gone < 0 ? undefined : { ...policy, rules: policy.rules.filter((_, i) => i !== gone) };
 }
