@@ -9,6 +9,7 @@
 
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QSignalSpy>
 
 using namespace Qt::StringLiterals;
 using namespace krtek;
@@ -116,6 +117,23 @@ private slots:
         app.waitFor(u"Unable to reach API"_s);
         QCOMPARE(app.focusName(), u"Account number"_s);
         QCOMPARE(typed(app), shownNumber);
+    }
+
+    // A page that slides away would get the keys that are meant for the next one.
+    void takesTheFocusOnlyWhileItIsOpen() {
+        AppForTests app(u"logged-out"_s);
+        app::LoginController page(app.session);
+        const QSignalSpy failures(&page, &app::LoginController::loginFailed);
+        const auto fail = [&app] {
+            app.service.failNext(u"LoginAccount"_s, u"UNAVAILABLE"_s);
+            app.session.account.logIn(number);
+            QTRY_COMPARE(app.session.account.login().phase, account::LoginPhase::Failed);
+        };
+        fail();
+        QCOMPARE(failures.size(), 0);
+        openLogin(app);
+        fail();
+        QCOMPARE(failures.size(), 1);
     }
 
     void logsInWithTheSavedAccount() {
