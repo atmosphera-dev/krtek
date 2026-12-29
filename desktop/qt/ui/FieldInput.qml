@@ -22,8 +22,12 @@ T.TextField {
     // Text that is cut is shown with "..." while nobody types in it.
     readonly property bool shortened: !activeFocus && !secret && contentWidth > textWidth
 
+    // What the field keeps free. The line of text is in the middle of the rest.
+    property real spaceAbove: 0
+    property real spaceBelow: 0
+
     readonly property real textWidth: width - leftPadding - rightPadding
-    readonly property real textHeight: height - topPadding - bottomPadding
+    readonly property real lineTop: spaceAbove + Math.floor((height - spaceAbove - spaceBelow - look.lineHeight) / 2)
 
     signal edited(value: string)
     signal linesPasted(text: string, start: int, end: int)
@@ -54,11 +58,13 @@ T.TextField {
 
     implicitWidth: 100
     padding: 0
+    // Where a `UiText` has its letters. By itself Qt puts the letters into the middle, and not their line.
+    topPadding: lineTop + look.leading
+    verticalAlignment: TextInput.AlignTop
     font: look.font
     color: shortened ? "transparent" : Theme.ink
     selectionColor: Theme.hatYellow
     selectedTextColor: Theme.background
-    verticalAlignment: TextInput.AlignVCenter
     echoMode: secret ? TextInput.Password : TextInput.Normal
     passwordCharacter: "\u2022"
     inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | (secret ? Qt.ImhSensitiveData : Qt.ImhNone)
@@ -94,12 +100,11 @@ T.TextField {
     // Where the text is, for what is shown instead of it.
     Item {
         x: root.leftPadding
-        y: root.topPadding
+        y: root.lineTop
         width: root.textWidth
-        height: root.textHeight
+        height: root.look.lineHeight
 
         LineText {
-            anchors.verticalCenter: parent.verticalCenter
             width: parent.width
             visible: root.length === 0 && root.preeditText === ""
             look: root.look
@@ -109,7 +114,6 @@ T.TextField {
         }
 
         LineText {
-            anchors.verticalCenter: parent.verticalCenter
             width: parent.width
             visible: root.shortened
             look: root.look

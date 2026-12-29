@@ -56,8 +56,8 @@ FocusScope {
         focus: true
         leftPadding: 16
         rightPadding: 16
-        topPadding: 20
-        bottomPadding: 5
+        spaceAbove: 20
+        spaceBelow: 5
         label: root.invalid ? root.problemText : root.label
         value: root.value
         secret: root.secret

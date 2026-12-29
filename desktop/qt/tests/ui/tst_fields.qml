@@ -50,6 +50,43 @@ ControlCase {
         }
     }
 
+    Component {
+        id: valueInField
+
+        FieldInput { label: "Name"; width: 120 }
+    }
+
+    Component {
+        id: sameText
+
+        Item {
+            property alias look: line.look
+            property alias text: line.text
+            property alias lineTop: line.y
+
+            width: 120
+
+            LineText { id: line; width: parent.width }
+        }
+    }
+
+    // While nobody types, a long value is a `LineText`. It must not jump when the field gets the focus.
+    function test_aValueStandsWhereAnyOtherTextWould_data() {
+        return [
+            { tag: "in the middle", height: 56, spaceAbove: 0, spaceBelow: 0, look: Theme.body, lineTop: 17 },
+            { tag: "below a label", height: 56, spaceAbove: 20, spaceBelow: 5, look: Theme.body, lineTop: 24 },
+            { tag: "in a small font", height: 40, spaceAbove: 0, spaceBelow: 0, look: Theme.text, lineTop: 10 }
+        ];
+    }
+
+    function test_aValueStandsWhereAnyOtherTextWould(data) {
+        const { height, look } = data;
+        const field = createTemporaryObject(valueInField, this, { height, look, spaceAbove: data.spaceAbove, spaceBelow: data.spaceBelow, value: "10.8 Hxg" });
+        const text = createTemporaryObject(sameText, this, { height, look, lineTop: data.lineTop, text: "10.8 Hxg" });
+        verify(!field.shortened);
+        verify(grabImage(field).equals(grabImage(text)));
+    }
+
     function inputOf(field) {
         return shownParts(field, "FieldInput")[0] ?? shownParts(field, "GroupedInput")[0] ?? field;
     }
