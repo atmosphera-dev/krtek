@@ -45,7 +45,7 @@ target_compile_definitions(service-network-conversions
 krtek_add_cpp_tests(ui krtek-ui krtek-uiplugin)
 add_library(krtek-window-test-support STATIC window/app-for-tests.cpp window/app-for-tests.h
     window/session-for-tests.cpp window/session-for-tests.h window/panel-for-tests.cpp
-    window/panel-for-tests.h window/bus-peer.h
+    window/panel-for-tests.h window/bus-peer.h window/installed-app.h
     window/network-app.cpp window/network-app.h window/file-portal.h)
 target_include_directories(krtek-window-test-support INTERFACE window)
 target_link_libraries(krtek-window-test-support PUBLIC krtek-test-support krtek-app Qt6::Test

@@ -3,6 +3,7 @@
 
 #include "account-navigation.h"
 #include "app-info.h"
+#include "autostart-file.h"
 #include "file-chooser.h"
 #include "home.h"
 #include "links.h"
@@ -53,7 +54,7 @@ struct Session {
     NetworkCalls networkCalls;
     Home home;
     Quit quit;
-    AutostartStandIn autostart;
+    AutostartFile autostart;
     StartUp startUp;
     Versions versions;
     Links links;

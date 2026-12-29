@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // "Mullvad settings", DAITA and multihop. The cases of inherited-screens.spec.ts and feature-indicators.spec.ts
 // that are about them.
+#include "installed-app.h"
 #include "page-steps.h"
 
 using namespace Qt::StringLiterals;
@@ -33,10 +34,12 @@ class VpnSettingsTest : public QObject {
 
 private slots:
     void switchesEachSetting() {
+        const InstalledApp installed;
         AppForTests app;
         openVpnSettings(app);
         pressRow(app, u"Launch app on start-up"_s);
         QTRY_VERIFY(app.isChecked(u"Launch app on start-up"_s));
+        QVERIFY(installed.startsWithTheSystem());
         for (const auto &name : {u"In-tunnel IPv6"_s, u"Quantum-resistant tunnel"_s}) {
             const bool before = app.isChecked(name);
             pressRow(app, name);
@@ -52,6 +55,14 @@ private slots:
         openRow(app, u"Anti-censorship"_s, Route::AntiCensorship);
         goBack(app, Route::VpnSettings);
         openRow(app, u"Server IP override"_s, Route::SettingsImport);
+    }
+
+    void staysOffWhenTheAppCannotStartWithTheSystem() {
+        AppForTests app;
+        openVpnSettings(app);
+        pressRow(app, u"Launch app on start-up"_s);
+        QTest::qWait(50);
+        QVERIFY(!app.isChecked(u"Launch app on start-up"_s));
     }
 
     void blocksOrUsesOtherServers() {

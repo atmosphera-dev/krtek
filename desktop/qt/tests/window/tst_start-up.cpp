@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // When the service connects by itself (main/settings.ts).
+#include "installed-app.h"
 #include "session-for-tests.h"
 
 #include <QTest>
@@ -11,6 +12,7 @@ class StartUpTest : public QObject {
 
 private slots:
     void connectsByItselfOnlyWithBoth() {
+        const InstalledApp installed;
         SessionForTests app(u"logged-in"_s);
         auto &startUp = app.session.startUp;
         const auto told = [&app] { return app.service.takeRequest(u"SetAutoConnect"_s); };
