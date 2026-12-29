@@ -99,25 +99,28 @@ const LOCKDOWN_REFUSED: &str = "Lockdown mode is on, but the system refused the 
                                 nothing is blocked. Krtek keeps trying";
 
 /// The daemon only says "locked down" if there is a block.
-async fn is_lockdown_refused(rpc: &mut MullvadProxyClient, state: &TunnelState) -> bool {
-    let is_open = |state: &TunnelState| {
-        matches!(
-            state,
-            TunnelState::Disconnected {
-                locked_down: false,
-                ..
-            }
-        )
-    };
-    let settings = rpc.get_settings().await;
-    if !is_open(state) || !settings.is_ok_and(|settings| settings.lockdown_mode) {
-        return false;
+async fn is_lockdown_refused(rpc: &mut MullvadProxyClient) -> bool {
+    // It may have been turned on or off just now.
+    is_lockdown_missing(rpc).await && {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        is_lockdown_missing(rpc).await
     }
-    // It may have been turned on just now.
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    rpc.get_tunnel_state()
-        .await
-        .is_ok_and(|state| is_open(&state))
+}
+
+async fn is_lockdown_missing(rpc: &mut MullvadProxyClient) -> bool {
+    let state = rpc.get_tunnel_state().await;
+    let is_open = matches!(
+        state,
+        Ok(TunnelState::Disconnected {
+            locked_down: false,
+            ..
+        })
+    );
+    is_open
+        && rpc
+            .get_settings()
+            .await
+            .is_ok_and(|settings| settings.lockdown_mode)
 }
 
 pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
@@ -127,11 +130,9 @@ pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
 
     print_account_logged_out(&state, &device);
 
-    if !print_debug_or_json(&args, "New tunnel state", &state)? {
+    let is_text = !print_debug_or_json(&args, "New tunnel state", &state)?;
+    if is_text {
         format::print_state(&state, None, args.verbose);
-        if is_lockdown_refused(&mut rpc, &state).await {
-            println!("{LOCKDOWN_REFUSED}");
-        }
     }
 
     let explicit_local = cmd == Some(Status::Local);
@@ -156,6 +157,10 @@ pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
         },
     )
     .await?;
+    // `listen` must not miss that it is in place meanwhile.
+    if is_text && is_lockdown_refused(&mut rpc).await {
+        println!("{LOCKDOWN_REFUSED}");
+    }
     if let Some(status) = local_network_snapshot(
         &args,
         local_configured,
