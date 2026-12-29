@@ -82,6 +82,13 @@ app.click(u"WireGuard"_s, QAccessible::CheckBox);
 QTRY_COMPARE(app.description(u"WireGuard"_s), u"Connected"_s);
 ```
 
+Pictures: a line in `tests/pictures/main.cpp`. This takes all of them, in both sizes, or those that start with
+a name:
+
+```sh
+build-dev/tests/krtek-pictures <folder> --only main
+```
+
 ## Texts
 
 The texts and translations are those of `desktop/packages/mullvad-vpn/locales`. C++ writes

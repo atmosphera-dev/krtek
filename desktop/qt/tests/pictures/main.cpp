@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Pictures of the real window for the eye, each of a scene of the fake service. See DEVELOPMENT.md.
+#include "app-for-tests.h"
+
+#include <QCommandLineParser>
+#include <QDir>
+
+using namespace Qt::StringLiterals;
+
+namespace {
+
+// A page is reached the way a user gets there: by pressing what these names belong to.
+struct Picture {
+    QString name;
+    QString scene;
+    QStringList presses{};
+};
+
+const QList<Picture> pictures{
+    {u"main-first-start"_s, u"first-start"_s},
+    {u"main-logged-out-tunnel-off"_s, u"logged-out-with-tunnel"_s},
+    {u"main-logged-out-tunnel-connected"_s, u"logged-out-tunnel-connected"_s},
+    {u"main-logged-in"_s, u"tunnel-saved"_s},
+    {u"main-connecting"_s, u"connecting"_s},
+    {u"main-both-connecting"_s, u"both-connecting"_s},
+    {u"main-connected"_s, u"connected"_s},
+    {u"main-both-connected"_s, u"both-connected"_s},
+    {u"main-tunnel-connected"_s, u"tunnel-connected"_s},
+    {u"main-paused"_s, u"tunnel-paused"_s},
+    {u"main-waiting-for-network"_s, u"tunnel-without-network"_s},
+    {u"main-waiting-for-mullvad"_s, u"tunnel-waits-for-mullvad"_s},
+    {u"main-blocked"_s, u"blocked-with-tunnel"_s},
+    {u"main-blocked-no-tunnel"_s, u"blocked"_s},
+    {u"main-blocked-firewall"_s, u"blocked-by-firewall"_s},
+    {u"main-offline"_s, u"offline"_s},
+    {u"main-not-blocked"_s, u"not-blocked"_s},
+    {u"main-disconnecting"_s, u"disconnecting"_s},
+    {u"main-tunnel-failed"_s, u"tunnel-failed"_s},
+    {u"main-out-of-time"_s, u"out-of-time-with-tunnel"_s},
+    {u"main-out-of-time-blocked"_s, u"out-of-time-blocked"_s},
+    {u"main-device-removed"_s, u"removed-device-with-tunnel"_s},
+    {u"main-device-removed-blocked"_s, u"removed-device-blocked"_s},
+    {u"main-locked-down"_s, u"locked-down"_s},
+    {u"main-logged-out-locked-down"_s, u"logged-out-locked-down"_s},
+    {u"main-logged-out-locked-down-tunnel"_s, u"logged-out-locked-down-with-tunnel"_s},
+    {u"main-logged-out-blocked"_s, u"logged-out-blocked"_s},
+    {u"main-unprotected"_s, u"unprotected"_s},
+    {u"main-logged-out-unprotected"_s, u"logged-out-locked-down-unprotected"_s},
+    {u"main-close-to-expiry"_s, u"close-to-expiry"_s},
+    {u"main-update"_s, u"upgrade-available"_s},
+    {u"main-beta"_s, u"beta-available"_s},
+    {u"main-unsupported"_s, u"unsupported-version"_s},
+    {u"main-long-names"_s, u"long-names"_s},
+    {u"dialog-unblock"_s, u"removed-device-blocked"_s, {u"Log in"_s}},
+    {u"dialog-troubleshoot"_s, u"not-blocked"_s, {u"Troubleshoot"_s}},
+    {u"dialog-troubleshoot-firewall"_s, u"blocked-by-firewall"_s, {u"Troubleshoot"_s}},
+    {u"features"_s, u"connected-with-all-features"_s, {u"Active features"_s}},
+    {u"features-none"_s, u"connected-without-features"_s, {u"Active features"_s}},
+    {u"details"_s, u"connected-with-features"_s, {u"Connection details"_s}},
+    {u"details-connecting"_s, u"connecting"_s, {u"Connection details"_s}},
+    {u"page-placeholder"_s, u"logged-in"_s, {u"Settings"_s}},
+};
+
+const QList<QSize> sizes{{800, 640}, {640, 480}};
+
+QString fileName(const QString &name, const QSize &size) {
+    return u"%1_%2x%3.png"_s.arg(name).arg(size.width()).arg(size.height());
+}
+
+void save(AppForTests &app, const QDir &folder, const QString &name, const QSize &size) {
+    app.resize(size);
+    // The mouse of the desktop may be somewhere on the page.
+    QEvent leave(QEvent::Leave);
+    QCoreApplication::sendEvent(&app.window, &leave);
+    QTest::qWait(50);
+    if (!app.window.grabWindow().save(folder.filePath(fileName(name, size))))
+        qFatal("%ls can't be saved", qUtf16Printable(name));
+}
+
+// The state while the service is away has no scene.
+void takeLaunchPictures(const QDir &folder) {
+    for (const auto &answer : {u"active"_s, u"inactive"_s}) {
+        AppForTests app({.startService = false, .serviceCommand = {u"echo"_s, answer}});
+        QTest::qWait(300);
+        const QString name = answer == u"active" ? u"launch"_s : u"launch-service-off"_s;
+        for (const auto &size : sizes)
+            save(app, folder, name, size);
+        if (answer == u"active") {
+            app.click(u"Learn more"_s);
+            for (const auto &size : sizes)
+                save(app, folder, u"dialog-launch"_s, size);
+        }
+    }
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+    const QGuiApplication application(argc, argv);
+    QCommandLineParser options;
+    options.addPositionalArgument(u"folder"_s, u"Where to save them"_s);
+    options.addOption({u"only"_s, u"Only those that start with this"_s, u"name"_s});
+    options.process(application);
+    const QDir folder(options.positionalArguments().value(0));
+    const QString only = options.value(u"only"_s);
+
+    for (const auto &picture : pictures) {
+        if (!picture.name.startsWith(only))
+            continue;
+        AppForTests app(picture.scene);
+        for (const auto &name : picture.presses) {
+            app.click(name);
+            QTest::qWait(300);
+        }
+        for (const auto &size : sizes)
+            save(app, folder, picture.name, size);
+        QTextStream(stdout) << picture.name << Qt::endl;
+    }
+    if (u"launch"_s.startsWith(only))
+        takeLaunchPictures(folder);
+    return 0;
+}
