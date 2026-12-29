@@ -29,8 +29,9 @@ public:
     bool isOpen() const { return m_isOpen; }
     int highlighted() const;
 
-    // Whether the key was about the dropdown.
-    Q_INVOKABLE bool press(int key);
+    // Whether the key was about the dropdown. One that is held down goes through the options, but it
+    // doesn't open the menu and choose again and again.
+    Q_INVOKABLE bool press(int key, bool isRepeated);
     Q_INVOKABLE void show();
     Q_INVOKABLE void close();
     Q_INVOKABLE void highlight(int index);

@@ -65,6 +65,7 @@ MenuCard {
     }
 
     readonly property FocusReturn focusReturn: FocusReturn {}
+    readonly property FocusFollower follower: FocusFollower { view: root.contentItem }
 
     readonly property RovingFocus roving: RovingFocus {
         container: column

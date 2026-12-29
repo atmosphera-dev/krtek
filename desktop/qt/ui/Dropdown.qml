@@ -41,11 +41,11 @@ BaseButton {
 
     // Enter chooses while the menu is open.
     function pressEnter(event: KeyEvent) {
-        event.accepted = choice.press(event.key);
+        event.accepted = choice.press(event.key, event.isAutoRepeat);
     }
 
     Keys.priority: Keys.BeforeItem
-    Keys.onPressed: event => event.accepted = choice.press(event.key)
+    Keys.onPressed: event => event.accepted = choice.press(event.key, event.isAutoRepeat)
     // The menu has done what it has to when the key goes down.
     Keys.onReleased: event => event.accepted = event.key === Qt.Key_Space
 
