@@ -27,6 +27,28 @@ QSize sizeFrom(const QString &text) {
     return {text.section(u'x', 0, 0).toInt(), text.section(u'x', 1, 1).toInt()};
 }
 
+// Shows a page until the window is closed, or until its picture is saved.
+int show(const QCommandLineParser &options, const krtek::Catalog &catalog) {
+    QQmlApplicationEngine engine;
+    engine.singletonInstance<krtek::ui::Tr *>("Krtek.Ui", "Tr")->setCatalog(&catalog);
+    engine.singletonInstance<QObject *>("Krtek.Ui", "Theme")
+        ->setProperty("reducedMotion", options.isSet(u"reduced-motion"_s));
+    const QSize size = sizeFrom(options.value(u"size"_s));
+    engine.setInitialProperties({{u"page"_s, options.value(u"page"_s) + "Page.qml"_L1},
+                                 {u"width"_s, size.width()},
+                                 {u"height"_s, size.height()}});
+    engine.load(QUrl::fromLocalFile(QStringLiteral(KRTEK_GALLERY "/Gallery.qml")));
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+    if (!window)
+        return 1;
+    if (options.isSet(u"save"_s)) {
+        QTimer::singleShot(options.value(u"after"_s).toInt(), window, [&] {
+            QCoreApplication::exit(window->grabWindow().save(options.value(u"save"_s)) ? 0 : 1);
+        });
+    }
+    return QGuiApplication::exec();
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -51,22 +73,9 @@ int main(int argc, char **argv) {
     krtek::ui::installFonts();
     krtek::Catalog catalog;
     catalog.setLanguage(options.value(u"language"_s));
-    QQmlApplicationEngine engine;
-    engine.singletonInstance<krtek::ui::Tr *>("Krtek.Ui", "Tr")->setCatalog(&catalog);
-    engine.singletonInstance<QObject *>("Krtek.Ui", "Theme")
-        ->setProperty("reducedMotion", options.isSet(u"reduced-motion"_s));
-    const QSize size = sizeFrom(options.value(u"size"_s));
-    engine.setInitialProperties({{u"page"_s, options.value(u"page"_s) + "Page.qml"_L1},
-                                 {u"width"_s, size.width()},
-                                 {u"height"_s, size.height()}});
-    engine.load(QUrl::fromLocalFile(QStringLiteral(KRTEK_GALLERY "/Gallery.qml")));
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
-    if (!window)
-        return 1;
-    if (options.isSet(u"save"_s)) {
-        QTimer::singleShot(options.value(u"after"_s).toInt(), window, [&] {
-            QCoreApplication::exit(window->grabWindow().save(options.value(u"save"_s)) ? 0 : 1);
-        });
-    }
-    return QGuiApplication::exec();
+    const int status = show(options, catalog);
+    // A dialog that is still open gives what dims the window to deleteLater() when it goes, and by then no
+    // event loop runs any more that would do it.
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    return status;
 }
