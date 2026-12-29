@@ -23,7 +23,7 @@ FormRow {
         Layout.fillWidth: true
         implicitHeight: 40
         // A browser keeps this much free around the text of a field.
-        topPadding: 2
+        spaceAbove: 2
         rightPadding: 2
         label: root.title
         value: root.value

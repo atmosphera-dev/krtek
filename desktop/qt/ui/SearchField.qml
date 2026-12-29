@@ -18,7 +18,7 @@ FieldInput {
     leftPadding: isPale ? 43 : 42
     rightPadding: leftPadding
     // The letters stand where a browser puts them.
-    topPadding: 2
+    spaceAbove: 2
     // Only what is in the box is dimmed.
     placeholderTextColor: enabled ? Theme.value : Qt.alpha(Theme.ink, 0.2)
     Accessible.searchEdit: true
