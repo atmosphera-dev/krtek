@@ -23,6 +23,9 @@ public:
     Saved setDaita(bool on);
     Saved setMtu(uint mtu); // 0: the default
     Saved setShowBetaReleases(bool on);
+    // Other addresses for the servers, as JSON.
+    Saved importOverrides(const QString &json);
+    Saved clearOverrides();
 
     Saved changeDns(const settings::DnsChange &change);
     Saved changeObfuscation(

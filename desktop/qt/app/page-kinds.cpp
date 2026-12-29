@@ -12,6 +12,7 @@
 #include "main-controller.h"
 #include "manage-devices-controller.h"
 #include "obfuscation-controllers.h"
+#include "overrides-controllers.h"
 #include "placeholder-controller.h"
 #include "relay-choice-controller.h"
 #include "settings-controller.h"
@@ -88,6 +89,10 @@ PageKind pageKind(Route route) {
     case Route::Shadowsocks:
     case Route::UdpOverTcp:
         return pageAbout<PortController>(u"PortPage.qml"_s);
+    case Route::SettingsImport:
+        return page<OverridesController>(u"OverridesPage.qml"_s);
+    case Route::SettingsTextImport:
+        return page<OverridesTextController>(u"OverridesTextPage.qml"_s);
     default:
         // Not made yet. The last one of them takes the placeholder away.
         return pageAbout<PlaceholderController>(u"PlaceholderPage.qml"_s);

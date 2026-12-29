@@ -9,6 +9,7 @@ IconButton {
     id: root
 
     required property list<string> texts
+    property string heading: ""
     // They are from `Tr.now.styled`.
     property bool marked: false
     property bool explains: false
@@ -19,8 +20,8 @@ IconButton {
 
     Dialog {
         shown: root.explains
-        title: ""
-        name: root.texts.length > 0 ? root.texts[0] : ""
+        title: root.heading
+        name: root.heading !== "" ? root.heading : root.texts.length > 0 ? root.texts[0] : ""
         iconName: "icon-info-circle"
         onCancelRequested: root.explains = false
 

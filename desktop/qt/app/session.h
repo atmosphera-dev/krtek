@@ -8,6 +8,7 @@
 #include "links.h"
 #include "mullvad-settings.h"
 #include "network-calls.h"
+#include "overrides-import.h"
 #include "quit.h"
 #include "service-switch.h"
 #include "start-up.h"
@@ -29,6 +30,8 @@ struct SessionOptions {
     std::chrono::milliseconds loginResultTime = std::chrono::seconds(1);
     // So long "Verifying voucher..." can be read at least.
     std::chrono::milliseconds leastVoucherTime = std::chrono::milliseconds(500);
+    // How long the result of an import of server addresses stays on the screen.
+    std::chrono::milliseconds importResultTime = std::chrono::seconds(10);
     // Then the app never connects by itself.
     bool isDevelopment = versions::isDevelopment(productVersion());
 };
@@ -48,6 +51,7 @@ struct Session {
     AccountNavigation accountNavigation;
     Connection connection;
     MullvadSettings mullvadSettings;
+    OverridesImport overridesImport;
     PolicySaver policySaver;
     WireGuard wireGuard;
     NetworkCalls networkCalls;

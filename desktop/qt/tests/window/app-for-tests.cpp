@@ -31,6 +31,7 @@ app::SessionOptions sessionOptions(const FakeService &service, const AppForTests
             .resetDelay = options.resetDelay,
             .loginResultTime = options.loginResultTime,
             .leastVoucherTime = std::chrono::milliseconds(0),
+            .importResultTime = options.importResultTime,
             .isDevelopment = false};
 }
 

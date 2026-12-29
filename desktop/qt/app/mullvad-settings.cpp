@@ -70,6 +70,14 @@ MullvadSettings::Saved MullvadSettings::setShowBetaReleases(bool on) {
     return add("the beta program", [this, on] { return m_client.setShowBetaReleases(on); });
 }
 
+MullvadSettings::Saved MullvadSettings::importOverrides(const QString &json) {
+    return add("the server addresses", [this, json] { return m_client.applyJsonSettings(json); });
+}
+
+MullvadSettings::Saved MullvadSettings::clearOverrides() {
+    return add("the server addresses", [this] { return m_client.clearRelayOverrides(); });
+}
+
 MullvadSettings::Saved MullvadSettings::changeDns(const settings::DnsChange &change) {
     return addChange("DNS", [this, change](const settings::Settings &newest) {
         return m_client.setDnsOptions(change(newest.tunnelOptions.dns));

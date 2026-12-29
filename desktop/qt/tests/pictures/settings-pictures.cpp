@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "settings-pictures.h"
 
+#include "file-portal.h"
+
+#include <QTemporaryDir>
+
 using namespace Qt::StringLiterals;
 using namespace krtek;
 
@@ -10,6 +14,7 @@ using App = AppForTests;
 
 const auto blockers = u"DNS content blockers"_s;
 const auto customDns = u"Use custom DNS server"_s;
+const auto noAddresses = u"{ \"relay_overrides\": [] }"_s;
 
 // Also what is below the part that is shown.
 void press(App &app, const QString &name, QAccessible::Role role = QAccessible::NoRole) {
@@ -61,6 +66,44 @@ std::function<void(App &)> vpnSettings(const QStringList &pressed, const QString
         app.type(typed);
         app.press(Qt::Key_Return);
         QTest::qWait(400);
+    };
+}
+
+void openOverrides(App &app) {
+    openVpnSettings(app);
+    press(app, u"Server IP override"_s);
+    app.waitFor(u"Import file"_s);
+}
+
+// Types a text to import, and saves it.
+std::function<void(App &)> importText(const QString &text, bool saves) {
+    return [text, saves](App &app) {
+        openOverrides(app);
+        app.click(u"Import via text"_s);
+        app.waitFor(u"Save"_s);
+        QTest::qWait(300);
+        if (!text.isEmpty())
+            app.fill(u"Import via text"_s, text);
+        if (!saves)
+            return;
+        app.click(u"Save"_s);
+        app.waitFor(u"Import file"_s);
+        QTest::qWait(500);
+    };
+}
+
+std::function<void(App &)> importFile(const QString &name, const QByteArray &content) {
+    return [name, content](App &app) {
+        const QTemporaryDir folder;
+        QFile file(folder.filePath(name));
+        if (!file.open(QFile::WriteOnly) || file.write(content) != content.size())
+            qFatal("The file can't be written");
+        file.close();
+        const PortalOnBus portal;
+        portal.portal->file = file.fileName();
+        openOverrides(app);
+        app.click(u"Import file"_s);
+        QTest::qWait(500);
     };
 }
 
@@ -212,6 +255,21 @@ const QList<PagePicture> &settingsPictures() {
         {u"S37_automatic"_s, u"logged-in"_s, port(u"UDP-over-TCP settings"_s)},
         {u"S37_port-443"_s, u"logged-in"_s, port(u"UDP-over-TCP settings"_s, u"443"_s)},
         {u"S37_info"_s, u"logged-in"_s, explained(port(u"UDP-over-TCP settings"_s), 1)},
+        {u"S40_none"_s, u"logged-in"_s, openOverrides},
+        {u"S40_active"_s, u"overrides"_s, openOverrides},
+        {u"S40_info"_s, u"logged-in"_s, explained(openOverrides, 1)},
+        {u"S40_question-clear"_s, u"overrides"_s,
+         [](App &app) {
+             openOverrides(app);
+             app.click(u"Clear all overrides"_s);
+         }},
+        {u"S40_text-imported"_s, u"logged-in"_s, importText(noAddresses, true)},
+        {u"S40_text-failed"_s, u"logged-in"_s, importText(u"nonsense"_s, true)},
+        {u"S40_file-imported"_s, u"logged-in"_s,
+         importFile(u"overrides.json"_s, noAddresses.toUtf8())},
+        {u"S40_file-failed"_s, u"logged-in"_s, importFile(u"broken.json"_s, "nonsense")},
+        {u"S41_empty"_s, u"logged-in"_s, importText({}, false)},
+        {u"S41_filled"_s, u"logged-in"_s, importText(noAddresses, false)},
     };
     return all;
 }

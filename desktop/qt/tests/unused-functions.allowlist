@@ -16,8 +16,6 @@ service/daemon-client-settings.cpp:updateAccessMethod        # for the pages abo
 service/daemon-client-settings.cpp:useAccessMethod           # for the pages about API access
 service/service-state.h:currentAccessMethod                  # for the pages about API access
 service/service-state.h:shadowsocksCiphers                   # for the pages about API access
-service/daemon-client-settings.cpp:applyJsonSettings         # for the settings pages
-service/daemon-client-settings.cpp:clearRelayOverrides       # for the settings pages
 service/daemon-client-settings.cpp:clearMigrations           # nothing shows them yet, as in the old app
 service/service-state.h:migrations                           # nothing shows them yet, as in the old app
 service/daemon-client-settings.cpp:createCustomList          # for the page with the servers
