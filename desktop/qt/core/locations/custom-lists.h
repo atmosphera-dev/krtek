@@ -19,14 +19,16 @@ class ListName {
 public:
     void start(const QString &stored);
     void type(const QString &text);
-    // The service has refused it.
+    // The service has refused it, and would do so again.
     void refuse() { m_isRefused = true; }
+    // It could not be saved now. The same one can be tried again.
+    void fail() { m_hasFailed = true; }
 
     const QString &text() const { return m_text; }
     // As it is saved.
     QString name() const { return m_text.trimmed(); }
     bool isNew() const { return m_stored.isEmpty(); }
-    bool isChanged() const { return m_isTyped && (isNew() || m_text != m_stored); }
+    bool isChanged() const { return m_isTyped && (isNew() || name() != m_stored); }
     bool isWrong(const QList<relays::CustomList> &lists) const;
     bool canSave(const QList<relays::CustomList> &lists) const;
     // What to enter, or what is wrong with it.
@@ -34,11 +36,13 @@ public:
 
 private:
     bool isTaken(const QList<relays::CustomList> &lists) const;
+    bool isPossible(const QList<relays::CustomList> &lists) const;
 
     QString m_stored;
     QString m_text;
     bool m_isTyped = false;
     bool m_isRefused = false;
+    bool m_hasFailed = false;
 };
 
 } // namespace krtek::locations

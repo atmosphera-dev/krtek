@@ -60,6 +60,11 @@ private slots:
         QVERIFY(name.isWrong(lists) && !name.canSave(lists));
         name.type(u"nordic 2"_s);
         QVERIFY(name.canSave(lists));
+        // Marked, but it can be tried again.
+        name.fail();
+        QVERIFY(name.isWrong(lists) && name.canSave(lists));
+        name.type(u"nordic 3"_s);
+        QVERIFY(!name.isWrong(lists));
     }
 
     void checksAnotherNameForAList() {
@@ -70,9 +75,11 @@ private slots:
         name.type(u"South"_s);
         QVERIFY(name.isWrong(lists));
         // Its own name is no change.
-        name.type(u"Nordic"_s);
-        QVERIFY(!name.isWrong(lists) && !name.canSave(lists));
-        QCOMPARE(name.hint(lists, catalog), u"Enter a new name for the list"_s);
+        for (const auto &same : {u"Nordic"_s, u" Nordic "_s}) {
+            name.type(same);
+            QVERIFY(!name.isWrong(lists) && !name.canSave(lists));
+            QCOMPARE(name.hint(lists, catalog), u"Enter a new name for the list"_s);
+        }
         name.type(u"North"_s);
         QVERIFY(name.canSave(lists));
         name.start(u"South"_s);

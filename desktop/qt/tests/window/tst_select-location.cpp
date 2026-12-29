@@ -284,6 +284,12 @@ private slots:
         app.click(u"Create list"_s, QAccessible::EditableText);
         app.press(Qt::Key_End);
         app.type(u"3"_s);
+        // Any other failure can be over the next time.
+        app.service.failNext(u"CreateCustomList"_s, u"INTERNAL"_s);
+        app.click(u"Create"_s);
+        QTRY_VERIFY(
+            app.control(u"Create list"_s, QAccessible::EditableText)->property("invalid").toBool());
+        QTRY_VERIFY(app.isEnabled(u"Create"_s));
         app.click(u"Create"_s);
         QTRY_VERIFY(rows(app).contains(u"Meadow23"_s));
         QCOMPARE(app.session.service.settings().customLists.last().locations,

@@ -347,8 +347,10 @@ void SelectLocationController::saveName() {
             if (dialog != m_dialog)
                 return;
             m_isSavingName = false;
-            if (problem)
+            if (problem == settings::NameError::AlreadyExists)
                 m_name.refuse();
+            else if (problem)
+                m_name.fail();
             else
                 m_namesList = false;
             emit dialogChanged();

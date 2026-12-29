@@ -31,18 +31,23 @@ void ListName::type(const QString &text) {
     m_text = text;
     m_isTyped = true;
     m_isRefused = false;
+    m_hasFailed = false;
 }
 
 bool ListName::isTaken(const QList<relays::CustomList> &lists) const {
     return std::ranges::any_of(lists, [&](const auto &list) { return list.name == name(); });
 }
 
+bool ListName::isPossible(const QList<relays::CustomList> &lists) const {
+    return !m_isRefused && !name().isEmpty() && !isTaken(lists);
+}
+
 bool ListName::isWrong(const QList<relays::CustomList> &lists) const {
-    return isChanged() && (m_isRefused || name().isEmpty() || isTaken(lists));
+    return isChanged() && (m_hasFailed || !isPossible(lists));
 }
 
 bool ListName::canSave(const QList<relays::CustomList> &lists) const {
-    return isChanged() && !isWrong(lists);
+    return isChanged() && isPossible(lists);
 }
 
 QString ListName::hint(const QList<relays::CustomList> &lists, const Catalog &catalog) const {
