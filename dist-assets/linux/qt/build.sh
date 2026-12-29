@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes the package with the Qt app for the distribution that this runs on: Debian or Fedora. The
+# Makes the package with the Qt app for the distribution that this runs on: Debian, Fedora or Arch. The
 # app gets built here, everything else comes from `build.sh --service-files` of the same commit.
 # docs/linux-packages.md has the packages that this needs.
 #
@@ -101,6 +101,18 @@ function build_fedora {
         --define "krtek_license $REPO_DIR/LICENSE.md" \
         "$SCRIPT_DIR/fedora/krtek.spec"
     mv "$work/krtek.rpm" "$result/Krtek-${product_version}_$(uname -m).rpm"
+}
+
+function build_arch {
+    mkdir "$work/makepkg"
+    cp "$SCRIPT_DIR/../arch/krtek.install" "$work/makepkg/"
+    sed -e "s/@PKGVER@/$("$SCRIPT_DIR/../arch/build.sh" --arch-version "$linux_version")/" \
+        -e "s/@PRODUCT_VERSION@/$product_version/" \
+        -e "s|@SCRIPTS@|$SCRIPT_DIR|" -e "s|@APP_BUILD@|$app_build|" \
+        -e "s|@SERVICE_FILES@|$service_files|" \
+        "$SCRIPT_DIR/arch/PKGBUILD" > "$work/makepkg/PKGBUILD"
+    # The dependencies are checked by the build of the app.
+    (cd "$work/makepkg" && PKGDEST="$result" makepkg --nodeps)
 }
 
 check_version
