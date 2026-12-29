@@ -319,10 +319,26 @@ private slots:
         QTRY_COMPARE(lists().last().name, u"Empty now"_s);
         QCOMPARE(lists().last().locations, QList<LocationId>{germany});
 
-        // The whole list, and a place in it without the list.
-        app.click(u"Expand Empty now"_s);
+        // Nothing can be typed that would be lost when the dialog closes.
+        chooseInMenu(app, u"Open menu for Empty now"_s, u"Edit name"_s);
+        app.waitFor(u"Enter a new name for the list"_s);
+        app.service.takeCalls();
+        app.service.holdNext(u"UpdateCustomList"_s);
+        app.press(Qt::Key_Backspace);
+        app.press(Qt::Key_Return);
+        waitForCall(app.service, u"UpdateCustomList"_s);
+        app.type(u"adays"_s);
+        QCOMPARE(app.control(u"Edit list name"_s, QAccessible::EditableText)
+                     ->property("text")
+                     .toString(),
+                 u"Empty no"_s);
+        app.service.release(u"UpdateCustomList"_s);
+        QTRY_COMPARE(lists().last().name, u"Empty no"_s);
+        QTRY_VERIFY(!app.has(u"Save"_s));
+        app.click(u"Expand Empty no"_s);
         QTRY_VERIFY(rows(app).contains(u">Germany"_s));
-        app.click(u"Connect to Empty now"_s);
+        // The whole list, and a place in it without the list.
+        app.click(u"Connect to Empty no"_s);
         QTRY_COMPARE(choice(app).location, LocationId{.customList = lists().last().id});
         waitForPage(app, Route::Main);
         open(app);

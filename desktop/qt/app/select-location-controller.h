@@ -61,6 +61,7 @@ class SelectLocationController : public QObject {
     Q_PROPERTY(bool isNameWrong READ isNameWrong NOTIFY dialogChanged)
     Q_PROPERTY(QString nameHint READ nameHint NOTIFY dialogChanged)
     Q_PROPERTY(bool canSaveName READ canSaveName NOTIFY dialogChanged)
+    Q_PROPERTY(bool isSavingName READ isSavingName NOTIFY dialogChanged)
     Q_PROPERTY(int longestName READ longestName CONSTANT)
 
 public:
@@ -95,6 +96,7 @@ public:
     bool canSaveName() const {
         return m_namesList && !m_isSavingName && m_name.canSave(stored().customLists);
     }
+    bool isSavingName() const { return m_isSavingName; }
     int longestName() const { return locations::longestListName; }
 
     // Scrolls to where the page has to start.
