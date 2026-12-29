@@ -34,6 +34,8 @@ public:
         std::chrono::milliseconds loginResultTime{0};
         std::function<void(krtek::PreferenceValues &)> preferences{};
         QString pingProgram = QStringLiteral("false");
+        // From the start, and not chosen later.
+        QString language{};
     };
     explicit AppForTests(const Options &options);
     explicit AppForTests(const QString &scene = QStringLiteral("logged-in"));
@@ -48,7 +50,8 @@ public:
     // How often the app wanted to end.
     int timesEnded = 0;
     const struct Prepared {
-        Prepared(const Options &options, FakeService &service, krtek::Preferences &preferences);
+        Prepared(const Options &options, FakeService &service, krtek::Preferences &preferences,
+                 krtek::Catalog &catalog);
     } prepared;
     krtek::app::Session session;
     krtek::app::MainWindow mainWindow;

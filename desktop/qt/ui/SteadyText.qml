@@ -13,18 +13,19 @@ Item {
     property color color: Theme.value
     // They are from `Tr.now.styled`.
     property bool marked: false
-    // The one that is shown, without tags.
-    readonly property string spokenText: repeater.count > shown ? (repeater.itemAt(shown) as MarkedText).spokenText : ""
+    // The one that is shown, without tags. That text writes it itself: all of them are made again when the
+    // language changes, and there is a moment without any.
+    property string spokenText: ""
 
     Layout.fillWidth: true
     implicitHeight: childrenRect.height
 
     Repeater {
-        id: repeater
-
         model: root.texts
 
         MarkedText {
+            id: line
+
             required property int index
             required property string modelData
 
@@ -34,6 +35,14 @@ Item {
             textFormat: root.marked ? Text.StyledText : Text.PlainText
             opacity: index === root.shown ? 1 : 0
             Accessible.ignored: index !== root.shown
+
+            Binding {
+                target: root
+                property: "spokenText"
+                value: line.spokenText
+                when: line.index === root.shown
+                restoreMode: Binding.RestoreNone
+            }
         }
     }
 }

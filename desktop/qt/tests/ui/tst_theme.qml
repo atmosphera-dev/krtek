@@ -85,6 +85,9 @@ TestCase {
         text.shown = 1;
         compare([text.children[0].opacity, text.children[1].opacity], [0, 1]);
         compare(text.implicitHeight, height);
+        compare(text.spokenText, text.texts[1]);
+        text.texts = ["Kurz", "Etwas anderes"];
+        compare(text.spokenText, "Etwas anderes");
     }
 
     function test_nothingMovesWithReducedMotion() {

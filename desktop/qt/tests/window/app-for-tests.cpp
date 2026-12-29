@@ -70,7 +70,9 @@ FoldersForTests::FoldersForTests() {
 
 // Everything that has to be there before the session starts.
 AppForTests::Prepared::Prepared(const Options &options, FakeService &service,
-                                Preferences &preferences) {
+                                Preferences &preferences, Catalog &catalog) {
+    if (!options.language.isEmpty())
+        catalog.setLanguage(options.language);
     ui::installFonts();
     QAccessible::setActive(true);
     if (options.startService)
@@ -86,7 +88,7 @@ AppForTests::Prepared::Prepared(const Options &options, FakeService &service,
 }
 
 AppForTests::AppForTests(const Options &options)
-    : prepared(options, service, preferences),
+    : prepared(options, service, preferences, catalog),
       session(catalog, preferences, sessionOptions(service, options, openedLinks, timesEnded)),
       mainWindow(session), window(*mainWindow.window()) {
     QAccessible::installUpdateHandler(listen);
