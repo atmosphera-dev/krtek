@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What holds for every page, whoever made it.
+#include "account/account-routes.h"
 #include "app-for-tests.h"
 #include "page-kinds.h"
 
@@ -52,9 +53,25 @@ QStringList textsOf(AppForTests &app) {
     return texts;
 }
 
-// Opens it from the main page. False if there is nothing to see on it in this state, so the app has left it.
+// Answers of the service are still on their way when a page opens.
+QStringList settledTexts(AppForTests &app) {
+    auto texts = textsOf(app);
+    for (int same = 0; same < 3; ++same) {
+        QTest::qWait(10);
+        if (const auto next = textsOf(app); next != texts) {
+            texts = next;
+            same = 0;
+        }
+    }
+    return texts;
+}
+
+// Opens it from the main page. False if there is nothing to see on it in this state, so the app leaves it.
 bool openPage(AppForTests &app, Route route) {
     auto &navigation = app.session.navigation;
+    // Not always at once, but with the next news about the account.
+    if (!app.session.account.isLoggedIn() && account::isForgottenWithAccount(route))
+        return false;
     navigation.reset(Route::Main);
     if (route != Route::Main)
         navigation.push(route);
@@ -95,11 +112,12 @@ private slots:
         for (const auto route : allPages()) {
             if (!openPage(app, route) || !openPage(german, route))
                 continue;
-            const auto before = textsOf(app);
+            const auto expected = settledTexts(german);
+            const auto before = settledTexts(app);
             app.catalog.setLanguage(u"de"_s);
-            if (!QTest::qWaitFor([&] { return textsOf(app) == textsOf(german); }, 1000)) {
-                const auto actual = textsOf(app);
-                const auto expected = textsOf(german);
+            // Nothing is waited for: a later event could hide that a page missed the change.
+            QCoreApplication::processEvents();
+            if (const auto actual = textsOf(app); actual != expected) {
                 for (const auto &text : actual) {
                     if (!expected.contains(text))
                         qWarning().noquote() << nameOf(route) << "still has" << text;
@@ -110,7 +128,7 @@ private slots:
                 }
                 QTest::qFail("Texts stay as they were", __FILE__, __LINE__);
             }
-            QVERIFY2(before != textsOf(app), qPrintable(nameOf(route)));
+            QVERIFY2(before != expected, qPrintable(nameOf(route)));
             app.catalog.setLanguage(u"en"_s);
             ++compared;
         }
