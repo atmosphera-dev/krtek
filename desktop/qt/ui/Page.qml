@@ -24,8 +24,25 @@ FocusScope {
     property bool isOpen: false
     Component.onCompleted: isOpen = true
 
+    // The rows that another page can lead to, by name. Each has `reveal()`.
+    property var places: ({})
+    // Where the user has been taken to, once.
+    property var shownPlace: null
+
+    // Scrolls there before the page is seen.
+    function goTo(name: string) {
+        shownPlace = places[name] ?? null;
+        if (shownPlace && scrollArea)
+            scrollArea.show(shownPlace);
+    }
+
     // For screen readers and the keyboard, when the page opens.
     function takeFocus() {
+        if (shownPlace) {
+            shownPlace.reveal();
+            shownPlace = null;
+            return;
+        }
         (initialFocus ?? titleItem ?? root).forceActiveFocus(Qt.OtherFocusReason);
     }
 

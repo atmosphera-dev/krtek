@@ -43,6 +43,7 @@ BaseRow {
         RowTexts {
             Layout.fillWidth: true
             title: root.title
+            titleLook: root.level === 0 ? Theme.title : Theme.text
             subtitle: root.subtitle
             subtitleColor: root.subtitleColor
             wraps: root.wraps

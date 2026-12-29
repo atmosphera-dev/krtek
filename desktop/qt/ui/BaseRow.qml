@@ -11,7 +11,8 @@ BaseButton {
     property int verticalSpace: 0
 
     // Shows where the user has been taken to.
-    function flash() {
+    function reveal() {
+        forceActiveFocus(Qt.OtherFocusReason);
         frame.flash();
     }
 

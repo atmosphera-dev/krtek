@@ -3,17 +3,26 @@ import QtQuick
 import QtQuick.Layouts
 
 // Rows under a title that opens and closes them. The page decides, so that it can remember it.
-ColumnLayout {
+Item {
     id: root
 
     required property string title
     required property bool expanded
-    default property alias rows: content.data
+    // Off limits, and closed. What explains it can still be pressed.
+    property bool usable: true
+    default property alias rows: folding.rows
+    property alias actions: actions.data
 
     signal expandRequested(expanded: bool)
 
+    // Shows where the user has been taken to.
+    function reveal() {
+        header.reveal();
+    }
+
     Layout.fillWidth: true
-    spacing: 0
+    implicitWidth: outer.implicitWidth
+    implicitHeight: outer.implicitHeight
 
     RowPlaces {
         container: outer
@@ -23,6 +32,7 @@ ColumnLayout {
     ColumnLayout {
         id: outer
 
+        width: parent.width
         spacing: 1
 
         BaseRow {
@@ -32,52 +42,54 @@ ColumnLayout {
             leftPadding: 17
             rightPadding: 9
             implicitHeight: Math.max(Theme.rowHeight, implicitContentHeight + 10)
+            enabled: root.usable
             holdsState: true
-            checked: root.expanded
+            checked: folding.expanded
             Accessible.role: Accessible.Button
             onClicked: root.expandRequested(!root.expanded)
 
             contentItem: RowLayout {
+                id: line
+
                 spacing: 8
-                opacity: root.enabled ? 1 : 0.4
 
                 UiText {
                     Layout.fillWidth: true
+                    // Room for the actions, which are over the row.
+                    Layout.rightMargin: actions.visible ? actions.width + line.spacing : 0
                     look: Theme.title
                     text: root.title
                     wrapMode: Text.Wrap
+                    opacity: header.enabled ? 1 : 0.4
                     Accessible.ignored: true
                 }
 
                 Icon {
-                    glyph: root.expanded ? "icon-chevron-up" : "icon-chevron-down"
+                    id: chevron
+
+                    glyph: folding.expanded ? "icon-chevron-up" : "icon-chevron-down"
                     color: Theme.ink
+                    opacity: header.enabled ? 1 : 0.4
                 }
             }
         }
 
-        Item {
-            Layout.fillWidth: true
-            implicitWidth: content.implicitWidth
-            implicitHeight: root.expanded ? content.implicitHeight : 0
-            visible: root.expanded || height > 0
-            clip: height < content.implicitHeight
+        FoldingRows {
+            id: folding
 
-            Behavior on implicitHeight { NumberAnimation { duration: Theme.dialogMotion; easing.type: Easing.OutQuad } }
-
-            ColumnLayout {
-                id: content
-
-                width: parent.width
-                enabled: root.expanded
-                spacing: 1
-            }
-
-            RowPlaces {
-                container: content
-                outlined: true
-                continued: true
-            }
+            expanded: root.expanded && root.usable
         }
+    }
+
+    // Beside the row and not in it, where they would be off limits as well.
+    RowLayout {
+        id: actions
+
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.rightMargin: header.rightPadding + chevron.width + line.spacing
+        height: header.height
+        spacing: 8
+        visible: children.length > 0
     }
 }

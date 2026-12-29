@@ -26,6 +26,11 @@ FocusScope {
         return text !== "";
     }
 
+    // What is left of a text that was typed, for example only its digits.
+    function cleaned(text: string): string {
+        return text;
+    }
+
     function focusInput() {
         field.forceActiveFocus(Qt.TabFocusReason);
     }
@@ -106,7 +111,7 @@ FocusScope {
             placeholderText: root.placeholder
             maximumLength: root.maximumLength
             invalid: !root.valid && root.draft !== root.value
-            onEdited: text => root.draft = text
+            onEdited: text => root.draft = root.cleaned(text)
             onAccepted: root.choose()
         }
     }
