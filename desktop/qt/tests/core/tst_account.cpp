@@ -274,13 +274,23 @@ private slots:
                                  Route::Expired, Route::RedeemVoucher, Route::VoucherSuccess,
                                  Route::TimeAdded, Route::SetupFinished}) {
             QCOMPARE(next(route, loggedOut), Route::Main);
-            QCOMPARE(accountRedirect(route, loggedOut), Route::Main);
-            QVERIFY(!accountRedirect(route, loggedIn));
-            QVERIFY(!accountRedirect(route, newAccount));
+            QCOMPARE(accountRedirect(route, loggedOut, TimeState::Over), Route::Main);
+            QVERIFY(!accountRedirect(route, loggedIn, TimeState::Over));
+            QVERIFY(!accountRedirect(route, newAccount, TimeState::Over));
         }
-        QVERIFY(!accountRedirect(Route::Login, loggedOut));
-        QCOMPARE(accountRedirect(Route::Login, loggedIn), Route::Main);
-        QCOMPARE(accountRedirect(Route::Login, newAccount), Route::Expired);
+        for (const auto route : addTimeRoutes) {
+            for (const auto time : {TimeState::Normal, TimeState::Added}) {
+                QCOMPARE(accountRedirect(route, newAccount, time), Route::TimeAdded);
+                // Anybody else may want to add more.
+                QVERIFY(!accountRedirect(route, loggedIn, time));
+            }
+        }
+        QVERIFY(isForgottenWithAccount(Route::Account));
+        QVERIFY(isForgottenWithAccount(Route::DeleteAccountConfirmation));
+        QVERIFY(!isForgottenWithAccount(Route::Settings));
+        QVERIFY(!accountRedirect(Route::Login, loggedOut, TimeState::Over));
+        QCOMPARE(accountRedirect(Route::Login, loggedIn, TimeState::Over), Route::Main);
+        QCOMPARE(accountRedirect(Route::Login, newAccount, TimeState::Over), Route::Expired);
     }
 
     void saysHowTheLoginGoes_data() {

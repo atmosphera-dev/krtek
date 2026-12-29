@@ -373,6 +373,29 @@ private slots:
         QCOMPARE(app.session.navigation.length(), 2);
         app.session.navigation.pop();
         QTRY_COMPARE(app.route(), Route::Main);
+
+        // Nor is there anything to delete.
+        app.showScene(u"logged-in"_s);
+        app.session.navigation.push(Route::DeleteAccountConfirmation);
+        app.session.navigation.push(Route::Settings);
+        app.showScene(u"logged-out"_s);
+        QTRY_COMPARE(app.session.navigation.length(), 2);
+    }
+
+    // It was paid while the user was somewhere else.
+    void goesOnWithANewAccountThatWasPaidMeanwhile() {
+        AppForTests app(u"first-start"_s);
+        app.session.account.createAccount();
+        QTRY_COMPARE(app.route(), Route::Expired);
+        waitFor(app.session.client.getExpiry(otherNumber));
+        app.session.navigation.push(Route::Settings);
+        QTRY_COMPARE(app.route(), Route::Settings);
+        setExpiry(app, 30);
+        app.session.account.readTimeAgain();
+        QTRY_COMPARE(app.session.account.timeState(), TimeState::Added);
+        QCOMPARE(app.route(), Route::Settings);
+        app.session.navigation.pop();
+        QTRY_COMPARE(app.route(), Route::TimeAdded);
     }
 };
 

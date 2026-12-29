@@ -25,7 +25,11 @@ bool isAccountRoute(Route route) {
     }
 }
 
-std::optional<Route> accountRedirect(Route current, const LoginState &login) {
+bool isForgottenWithAccount(Route route) {
+    return isAccountRoute(route) || route == Route::DeleteAccountConfirmation;
+}
+
+std::optional<Route> accountRedirect(Route current, const LoginState &login, TimeState time) {
     const bool isLoggedIn = login.phase == LoginPhase::LoggedIn;
     std::optional<Route> next;
     if (loginRoutes.contains(current)) {
@@ -35,6 +39,9 @@ std::optional<Route> accountRedirect(Route current, const LoginState &login) {
             next = login.phase == LoginPhase::TooManyDevices ? Route::TooManyDevices : Route::Login;
     } else if (!isLoggedIn && isAccountRoute(current)) {
         next = Route::Main;
+    } else if (login.isNewAccount() && time != TimeState::Over && addTimeRoutes.contains(current)) {
+        // It was paid while another page was open.
+        next = Route::TimeAdded;
     }
     return next == current ? std::nullopt : next;
 }
@@ -47,7 +54,7 @@ std::optional<Route> nextAccountRoute(Route current, const LoginState &login, Ti
     // The user went back while the account was being created, and still has to save its number.
     if (current == Route::Main && login.isNewAccount() && before.phase == LoginPhase::Working)
         return routeAfterLogin(login);
-    return accountRedirect(current, login);
+    return accountRedirect(current, login, time);
 }
 
 } // namespace krtek::account
