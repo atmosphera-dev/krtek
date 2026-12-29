@@ -21,7 +21,8 @@ export function useSettingsGroups(): SettingsGroup[] {
   const { multihop } = useMultihop();
   const { allowLan } = useAllowLan();
   const { condition, policy } = useLocalNetworkAccess();
-  const splitDnsState = useSelector((state) => state.privateNetworks.localNetworkStatus?.splitDns);
+  const localNetworkStatus = useSelector((state) => state.privateNetworks.localNetworkStatus);
+  const { splitDns: splitDnsState, blockedDns } = localNetworkStatus ?? {};
 
   return getSettingsGroups({
     hasAccount: status.type === 'ok' && connectedToDaemon,
@@ -29,7 +30,7 @@ export function useSettingsGroups(): SettingsGroup[] {
     daita: daitaEnabled && 'normal' in relaySettings,
     multihop,
     wireGuard: policy && tunnelOf(policy)?.enabled,
-    splitDns: splitDnsNeedsAttention(condition, splitDnsState)
+    splitDns: splitDnsNeedsAttention(condition, splitDnsState, blockedDns)
       ? 'needs-attention'
       : policy?.splitDns.enabled,
     localNetworkSharing: allowLan,

@@ -34,6 +34,11 @@ trait ResolveManager {
     /// GetLink(in i ifindex, out o path);
     /// ```
     fn get_link(&self, ifindex: i32) -> Result<OwnedObjectPath, zbus::Error>;
+
+    /// ```dbus
+    /// ResetServerFeatures();
+    /// ```
+    fn reset_server_features(&self) -> Result<(), zbus::Error>;
 }
 
 /// <https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.resolve1.html#Link%20Object>
@@ -70,6 +75,11 @@ trait ResolveLink {
     /// SetDomains(in a(sb) domains);
     /// ```
     fn set_domains(&self, domains: &[(&str, bool)]) -> Result<(), zbus::Error>;
+
+    /// ```dbus
+    /// SetDefaultRoute(in b enable);
+    /// ```
+    fn set_default_route(&self, enable: bool) -> Result<(), zbus::Error>;
 
     /// ```dbus
     /// Revert();
@@ -300,6 +310,21 @@ impl SystemdResolved {
             .map_err(Error::SetDomainsError)
     }
 
+    /// Whether the servers of an interface are asked for a name that nobody has a claim to.
+    pub fn set_default_route(&self, interface_index: u32, is_default: bool) -> Result<(), Error> {
+        let link_object_path = self.fetch_link(interface_index)?;
+        self.as_link_object(&link_object_path)?
+            .set_default_route(is_default)
+            .map_err(Error::DBusRpcError)
+    }
+
+    /// Forget what was learned about every server, such as that one only answers over TCP.
+    pub fn reset_server_features(&self) -> Result<(), Error> {
+        self.as_manager_object()?
+            .reset_server_features()
+            .map_err(Error::DBusRpcError)
+    }
+
     /// Returns the object path to the `org.freedesktop.resolve1.Link` object corresponding to the
     /// network interface index.
     fn fetch_link(&self, interface_index: u32) -> Result<OwnedObjectPath, Error> {
@@ -392,18 +417,6 @@ pub fn servers_in_use() -> Result<Vec<(u32, IpAddr)>, Error> {
     Ok(servers.collect())
 }
 
-/// The names that each interface's servers are asked for before all others, by the number of the
-/// interface. `.` is every name. Zero belongs to the whole system.
-pub fn domains_in_use() -> Result<Vec<(u32, String)>, Error> {
-    let resolved = SystemdResolved::new()?;
-    let domains = resolved.as_manager_object()?.domains();
-    let domains = domains.map_err(Error::NoSystemdResolved)?.into_iter();
-    let domains = domains.filter_map(|(interface, domain, _only_for_routing)| {
-        Some((u32::try_from(interface).ok()?, domain))
-    });
-    Ok(domains.collect())
-}
-
 // TODO: nuke when the whole module is converted to async-first.
 impl AsyncHandle {
     fn new(dbus_interface: SystemdResolved) -> Self {
@@ -446,11 +459,39 @@ impl AsyncHandle {
     pub async fn set_domains(
         &self,
         interface_index: u32,
-        domains: &[(&'static str, bool)],
+        domains: &[(&str, bool)],
     ) -> Result<(), Error> {
         let interface = self.dbus_interface.clone();
-        let domains = domains.to_vec();
-        tokio::task::spawn_blocking(move || interface.set_domains(interface_index, &domains))
+        let domains = domains.iter();
+        let domains =
+            domains.map(|(domain, only_for_routing)| ((*domain).to_owned(), *only_for_routing));
+        let domains: Vec<_> = domains.collect();
+        tokio::task::spawn_blocking(move || {
+            let domains = domains.iter();
+            let domains: Vec<_> = domains
+                .map(|(domain, only)| (domain.as_str(), *only))
+                .collect();
+            interface.set_domains(interface_index, &domains)
+        })
+        .await
+        .map_err(Error::AsyncTaskError)?
+    }
+
+    pub async fn set_default_route(
+        &self,
+        interface_index: u32,
+        is_default: bool,
+    ) -> Result<(), Error> {
+        let interface = self.dbus_interface.clone();
+        let set = move || interface.set_default_route(interface_index, is_default);
+        tokio::task::spawn_blocking(set)
+            .await
+            .map_err(Error::AsyncTaskError)?
+    }
+
+    pub async fn reset_server_features(&self) -> Result<(), Error> {
+        let interface = self.dbus_interface.clone();
+        tokio::task::spawn_blocking(move || interface.reset_server_features())
             .await
             .map_err(Error::AsyncTaskError)?
     }
@@ -472,6 +513,14 @@ pub struct DnsState {
     pub interface_path: OwnedObjectPath,
     pub interface_index: u32,
     pub set_servers: Vec<LinkIpAddr>,
+}
+
+impl DnsState {
+    /// Whether it has exactly these servers.
+    pub fn has_servers(&self, servers: &[IpAddr]) -> bool {
+        let servers = servers.iter().copied().map(LinkIpAddr::from);
+        self.set_servers.iter().cloned().eq(servers)
+    }
 }
 
 /// The IP address representation that systemd-resolved communicates back and forth over DBUS.

@@ -1,6 +1,7 @@
 //! The DNS forwarder: a link of its own, the sockets that apps ask, and those that ask servers.
 
 mod link;
+mod origin;
 mod server;
 mod upstream;
 
@@ -12,20 +13,38 @@ use crate::{
 use hickory_proto::op::{DnsResponse, Message};
 use krtek_dns::transport::ExchangeError;
 use link::Link;
-use server::Server;
+use server::{Server, Serves};
 use std::net::SocketAddr;
 use tokio::sync::watch;
 
-/// Give the system its own DNS servers back, after a forwarder that was killed. Private ranges stay
-/// blocked.
+/// Whether an earlier process has left its link, and perhaps names that are attached to it.
+pub fn has_left_dns() -> bool {
+    link::exists()
+}
+
+/// After a forwarder that was killed: give the system its own DNS servers back, except for what must
+/// not get out. Private ranges stay blocked.
+///
+/// With systemd-resolved only the listed names belong to the forwarder's link, and that is all that has
+/// no answer until there is another forwarder. The firewall goes on refusing questions that programs
+/// send past systemd-resolved to a server that somebody hands out: nobody can tell what they ask for.
 ///
 /// Not while there is a [`DnsForwarder`]. Without anything left behind it changes nothing.
 pub fn restore_dns() -> Result<()> {
-    // Or the system's own servers would still be redirected to nobody.
-    let redirect = nft::delete_dns_table().map_err(Error::Firewall);
+    if link::exists() && talpid_dns::is_managed_by_resolved() {
+        return Ok(());
+    }
+    forget_dns()
+}
+
+/// Take back all that an earlier forwarder has left.
+pub fn forget_dns() -> Result<()> {
+    // Or the system's own servers would still be refused.
+    let refusals = nft::delete_dns_table().map_err(Error::Firewall);
     let system = talpid_dns::restore_after(DNS_ADDRESS.into()).map_err(Error::SystemDns);
-    let addresses = link::remove_addresses().map_err(Error::DnsLink);
-    redirect.and(system).and(addresses)
+    // What is attached to it goes with it.
+    let link = link::remove().map_err(Error::DnsLink);
+    refusals.and(system).and(link)
 }
 
 /// Send one question to a server on its way, past the forwarder and its plan. An answer that is too
@@ -43,14 +62,14 @@ pub async fn ask(
 
 /// Answers the queries that are redirected to it, and on [`DNS_ADDRESS`] once that was asked for.
 ///
-/// Dropping it ends it at once. The link also disappears when the process is killed, and DNS
-/// managers that attach servers to a link then forget this one by themselves.
+/// Dropping it ends it at once, and removes its link. When the process is killed the link stays, and
+/// what DNS managers have attached to it: then nobody answers, but nobody else is asked either.
 pub struct DnsForwarder {
     plan: watch::Sender<DnsPlan>,
     _redirected: Server,
     /// What the system itself asks.
     system: Option<Server>,
-    _link: Link,
+    link: Link,
 }
 
 impl DnsForwarder {
@@ -58,21 +77,28 @@ impl DnsForwarder {
     ///
     /// Has to be called inside a Tokio runtime.
     pub async fn start() -> Result<Self> {
-        let link = Link::create().map_err(Error::DnsLink)?;
         let plan = watch::Sender::default();
-        let addresses = link.addresses().iter().copied();
+        let addresses = link::redirect_addresses().into_iter();
         let addresses: Vec<_> = addresses
             .map(|address| SocketAddr::new(address, DNS_REDIRECT_PORT))
             .collect();
-        let redirected = Server::start(&addresses, &plan).await;
+        // First, because it fails beside another forwarder, whose link this must not touch.
+        let redirected = Server::start(&addresses, Serves::Redirected, &plan).await;
         let redirected = redirected.map_err(Error::DnsServer)?;
+        let mut link = Link::create().map_err(Error::DnsLink)?;
         link.add_addresses().map_err(Error::DnsLink)?;
         Ok(DnsForwarder {
             plan,
             _redirected: redirected,
             system: None,
-            _link: link,
+            link,
         })
+    }
+
+    /// End it like a kill does: what is attached to its link has no answer until there is another one,
+    /// and nobody else is asked.
+    pub fn leave(self) {
+        self.link.leave();
     }
 
     /// Answer on [`DNS_ADDRESS`] too, which can then become the system's DNS server.
@@ -81,7 +107,7 @@ impl DnsForwarder {
     pub async fn serve_system(&mut self) -> Result<()> {
         if self.system.is_none() {
             let address = (DNS_ADDRESS, DNS_PORT).into();
-            let server = Server::start(&[address], &self.plan).await;
+            let server = Server::start(&[address], Serves::Everybody, &self.plan).await;
             self.system = Some(server.map_err(Error::DnsServer)?);
         }
         Ok(())

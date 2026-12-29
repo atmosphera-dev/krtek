@@ -1,11 +1,14 @@
 //! The link that system DNS is attached to, which carries no packets, and the addresses of the
 //! forwarder.
+//!
+//! It does not belong to the process. Whoever attaches names to a link forgets them with it, and
+//! then those names would go to others when the process is killed.
 
 use super::super::{netlink::Connection, routing::has_ipv6};
 use crate::names::{
     DNS_INTERFACE, DNS_INTERFACE_ADDRESS, DNS_REDIRECT_ADDRESS4, DNS_REDIRECT_ADDRESS6,
 };
-use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_REPLACE};
+use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE};
 use netlink_packet_route::{
     AddressFamily, RouteNetlinkMessage,
     address::{AddressAttribute, AddressHeaderFlags, AddressMessage, AddressScope, CacheInfo},
@@ -13,69 +16,101 @@ use netlink_packet_route::{
 };
 use netlink_sys::protocols::NETLINK_ROUTE;
 use nix::net::if_::if_nametoindex;
-use rtnetlink::LinkUnspec;
-use std::{
-    fs::{self, File, OpenOptions},
-    io,
-    net::IpAddr,
-    os::fd::AsRawFd,
-};
+use rtnetlink::{LinkDummy, LinkUnspec};
+use std::{fs, io, net::IpAddr};
 
 const LOOPBACK: &str = "lo";
 
-/// A TUN device that nobody reads. Unlike other links, the kernel removes it when the process ends
-/// in any way.
+/// Where redirected queries are to arrive.
+pub fn redirect_addresses() -> Vec<IpAddr> {
+    let mut addresses = vec![DNS_REDIRECT_ADDRESS4.into()];
+    if has_ipv6() && !is_ipv6_disabled(LOOPBACK) {
+        addresses.push(DNS_REDIRECT_ADDRESS6.into());
+    }
+    addresses
+}
+
+/// Removed when it is dropped.
 pub struct Link {
-    _device: File,
     addresses: Vec<IpAddr>,
+    /// Another process has left it, and nobody answers there yet. Then it stays, or the names that are
+    /// attached to it would go to others.
+    is_left: bool,
 }
 
 impl Link {
-    /// Without the forwarder's addresses, also those that a process has left which was killed.
+    /// Without the forwarder's addresses, also those that a process has left which was killed. The
+    /// link of that one is used again, with what is attached to it.
     pub fn create() -> io::Result<Self> {
-        let device = open_device()?;
-        let mut addresses = vec![DNS_REDIRECT_ADDRESS4.into()];
-        if has_ipv6() && !is_ipv6_disabled(LOOPBACK) {
-            addresses.push(DNS_REDIRECT_ADDRESS6.into());
-        }
-        // From here on it cleans up after itself, also after an error.
-        let link = Link {
-            _device: device,
-            addresses,
-        };
-        remove_addresses()?;
+        let addresses = redirect_addresses();
         let mut kernel = Connection::new(NETLINK_ROUTE)?;
+        let link = LinkDummy::new(DNS_INTERFACE).build();
+        let link = RouteNetlinkMessage::NewLink(link);
+        let is_left = match kernel.request(link, NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL) {
+            Err(error) if error.raw_os_error() == Some(libc::EEXIST) => true,
+            result => result.map(|_| false)?,
+        };
+        // From here on it cleans up after itself, also after an error.
+        let link = Link { addresses, is_left };
+        remove_addresses()?;
         bring_up(&mut kernel, if_nametoindex(DNS_INTERFACE)?)?;
         Ok(link)
     }
 
+    /// Leave it as after a kill: names that are attached to it stay with it.
+    pub fn leave(self) {
+        std::mem::forget(self);
+    }
+
     /// Only after the forwarder has its port there. Whoever else has that would get the queries.
-    pub fn add_addresses(&self) -> io::Result<()> {
+    pub fn add_addresses(&mut self) -> io::Result<()> {
         let mut kernel = Connection::new(NETLINK_ROUTE)?;
         let loopback = if_nametoindex(LOOPBACK)?;
         for address in &self.addresses {
             let address = for_this_machine_only(address_message(loopback, *address));
             add_address(&mut kernel, address)?;
         }
+        self.is_left = false;
         Ok(())
-    }
-
-    /// Where redirected queries are to arrive.
-    pub fn addresses(&self) -> &[IpAddr] {
-        &self.addresses
     }
 }
 
 impl Drop for Link {
     fn drop(&mut self) {
-        if let Err(error) = remove_addresses() {
-            log::error!("Failed to remove the addresses of the DNS forwarder: {error}");
+        if !self.is_left
+            && let Err(error) = remove()
+        {
+            log::error!("Failed to remove the link of the DNS forwarder: {error}");
         }
     }
 }
 
-/// Not an error if they are not there. The link removes itself.
-pub fn remove_addresses() -> io::Result<()> {
+/// The link and all addresses. Not an error if there are none.
+pub fn remove() -> io::Result<()> {
+    let addresses = remove_addresses();
+    let link = match if_nametoindex(DNS_INTERFACE) {
+        Ok(index) => remove_link(index),
+        Err(nix::Error::ENODEV) => Ok(()),
+        Err(error) => Err(error.into()),
+    };
+    addresses.and(link)
+}
+
+fn remove_link(index: u32) -> io::Result<()> {
+    let link = LinkUnspec::new_with_index(index).build();
+    let link = RouteNetlinkMessage::DelLink(link);
+    match Connection::new(NETLINK_ROUTE)?.request(link, NLM_F_ACK) {
+        Err(error) if error.raw_os_error() == Some(libc::ENODEV) => Ok(()),
+        result => result.map(drop),
+    }
+}
+
+pub fn exists() -> bool {
+    if_nametoindex(DNS_INTERFACE).is_ok()
+}
+
+/// Not an error if they are not there.
+fn remove_addresses() -> io::Result<()> {
     let mut kernel = Connection::new(NETLINK_ROUTE)?;
     let loopback = if_nametoindex(LOOPBACK)?;
     for address in [
@@ -97,29 +132,6 @@ fn is_missing(error: &io::Error) -> bool {
     error
         .raw_os_error()
         .is_some_and(|code| missing.contains(&code))
-}
-
-fn open_device() -> io::Result<File> {
-    let device = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open("/dev/net/tun")?;
-    let mut request = libc::ifreq {
-        ifr_name: [0; libc::IFNAMSIZ],
-        ifr_ifru: libc::__c_anonymous_ifr_ifru {
-            ifru_flags: (libc::IFF_TUN | libc::IFF_NO_PI | libc::IFF_TUN_EXCL) as libc::c_short,
-        },
-    };
-    for (letter, byte) in request.ifr_name.iter_mut().zip(DNS_INTERFACE.bytes()) {
-        *letter = byte as libc::c_char;
-    }
-    // SAFETY: The descriptor is open, and the kernel reads and writes one `ifreq`, whose name ends
-    // with a zero because it is shorter than the field.
-    let result = unsafe { libc::ioctl(device.as_raw_fd(), libc::TUNSETIFF, &raw mut request) };
-    match result {
-        -1 => Err(io::Error::last_os_error()),
-        _ => Ok(device),
-    }
 }
 
 fn is_ipv6_disabled(interface: &str) -> bool {

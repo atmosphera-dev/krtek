@@ -180,7 +180,7 @@ carrier, and the kernel's own count of such changes.
   can guard.
 - **A crash closes them.** The permission is a mark that a table of its own
   (`krtek-private-local`) sets, and the kernel removes that table with the process,
-  before it removes the guard (see `Socket` in `local_table.rs`).
+  before it removes the guard (see `Socket` in `owned_table.rs`).
 - **DNS stays Mullvad's.** Its firewall opens a local range for everything but
   port 53. Only the DNS forwarder's mark may ask a server there.
 - **Decision and connection come from one look.** The daemon hands on each new plan
@@ -210,13 +210,22 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   to the interface of its way: the WireGuard tunnel, a local network, or Mullvad's
   tunnel. Only the question to a network's own server is not bound. It goes where the
   system sends that of any app, so into another VPN that has the default route.
-- **Another VPN's DNS servers are asked as without Krtek**, but only by the forwarder, and
-  never for listed names: apps' questions to these servers are redirected, and none leaves
-  into a new VPN until its servers have been read. The forwarder asks them for the names
-  that systemd-resolved would send there, such as a company's, and for all names if the VPN
-  wants that or has the default route. Links with the same claim to a name are asked at once,
-  as systemd-resolved does it: the first positive answer counts, and a "no" only when all have
-  one or have run out of time. The servers of one link are asked in their order.
+- **With systemd-resolved, Krtek claims only the listed names** (`ClaimedNames` in
+  `talpid-dns`). Its link `krtek-names` is no default route for DNS, so systemd-resolved
+  decides about all other names as without Krtek, also with another VPN or servers in
+  `resolved.conf`. While Mullvad is on, the link claims every name, and the listed ones
+  besides. Where something else manages DNS, the forwarder gets every name.
+- **A redirected question goes on to the server it was sent to**, which the kernel remembers
+  (`dns/origin.rs`). Only listed names go elsewhere. The forwarder sends it the way of any app.
+- **systemd-resolved may only ask where no listed name can go** (`resolved_gate.rs`). It asks
+  everybody who has the closest claim to a name. On port 53 the forwarder gets all of its
+  questions, whatever the server. Nobody can look into the others, so there the firewall
+  refuses each server with the same or a closer claim than Krtek's. The claims can change at
+  any time, so nothing is open by default: only servers that are known, and only for the run
+  of systemd-resolved (its control group) that was seen with Krtek's claims. A lookup stays
+  with the server that it began with, for up to two minutes. So a server stays closed that
+  long after its claim has ended, or until systemd-resolved runs anew. Other programs may
+  use the same servers. `docs/split-dns.md` says what the user sees of this.
 - **The tunnel state machine owns system DNS**, as in upstream. `set_forwarder` in
   `talpid_core::private_paths` makes the forwarder the system's server in every
   state, and Mullvad's firewall then lets only Krtek's marks ask Mullvad's DNS
@@ -225,8 +234,11 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   a network or Mullvad hands out (`DnsRedirect` in the `SystemPlan`). What still
   points at it from before is refused. Containers are redirected too, others on
   the network are not. A public server is left alone while Mullvad is off.
-- **The redirection has a table of its own** (`krtek-private-dns`), so that it can
-  go while the blocks stay. It leads to a port of its own too, so it also works while
+- **Two tables**: `krtek-private-redirect` sends questions to the forwarder. It belongs to the
+  process (`owned_table.rs`), so the kernel removes it when that ends. `krtek-private-dns`
+  refuses what was not redirected, and stays after a kill. The kernel can't redirect a
+  connection that is older than the table, but marks it all the same, so the mark only counts
+  together with the forwarder's address. The redirection leads to a port of its own too, so it also works while
   another program has port 53 on every address. System DNS is then left alone, and what
   that program asks a server of Mullvad or of a network is redirected. That depends on
   knowing the servers of every network, and those of a new one are known a moment later. So
@@ -249,9 +261,13 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   sent into another network by a Local rule: home and a cafe can have the same range. Apps
   can't reach the cafe's router then, and get no opening for it. The forwarder asks it for
   them, with no listed names. A server with any other private address is asked as always.
-- **After a crash** the kernel removes the forwarder's link, and the service runs
-  `krtek-daemon --restore-dns`, which removes the redirection and gives the system
-  its own DNS servers back.
+- **After a crash**, and while an update replaces the service, `krtek-names` and its claims stay
+  with systemd-resolved: listed names have no answer, and it goes on with all others. While Mullvad
+  is on, the link claims every name, so none has an answer then. The link
+  is a dummy one, because a tunnel's link loses its carrier and its claims with the process.
+  Apps that ask a network's DNS server directly are refused until the service is back, since
+  nobody can tell what they ask for. Where something else manages DNS, the service runs
+  `krtek-daemon --restore-dns`, which gives the system its own servers back.
 
 Listed names over Local need the rule that split DNS names, and the same way in the system.
 With "local at home, WireGuard when away", only a rule that does not permit it here moves on

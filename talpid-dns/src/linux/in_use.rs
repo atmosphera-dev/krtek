@@ -1,6 +1,10 @@
 //! Which DNS servers the system uses now. Only reads, whatever a [`crate::DnsMonitor`] does.
 
-use super::{resolvconf::Resolvconf, static_resolv_conf};
+use super::{
+    resolvconf::Resolvconf,
+    resolved::{self, Resolved},
+    static_resolv_conf,
+};
 use nix::net::if_::if_indextoname;
 use resolv_conf::Config;
 use std::{
@@ -60,9 +64,9 @@ pub struct DnsServersInUse {
     pub of_interfaces: Vec<(u32, IpAddr)>,
     /// Those that are not known to belong to an interface.
     pub of_system: Vec<IpAddr>,
-    /// The number of an interface, and a name whose subdomains are looked up at its servers before
-    /// all others. `.` is every name. Only systemd-resolved has something like that.
-    pub domains: Vec<(u32, String)>,
+    /// systemd-resolved decides whom to ask, and whom it can ask. Those of `resolved.conf` are only
+    /// there.
+    pub resolved: Option<Resolved>,
 }
 
 /// The servers that `interfaces` have, and those of the whole system. Asks the same program that
@@ -75,8 +79,7 @@ pub fn dns_servers_in_use(interfaces: &[u32]) -> Result<DnsServersInUse, NoAnswe
         return Err(NoAnswer::because(&error));
     }
     let module = env::var("TALPID_DNS_MODULE").unwrap_or_default();
-    let is_chosen = MODULES.contains(&module.as_str());
-    let may_use = |name: &str| !is_chosen || module == name;
+    let may_use = |name: &str| may_use(&module, name);
     let interfaces: Vec<_> = interfaces
         .iter()
         .filter_map(|index| Some((*index, if_indextoname(*index).ok()?.into_string().ok()?)))
@@ -97,6 +100,23 @@ pub fn dns_servers_in_use(interfaces: &[u32]) -> Result<DnsServersInUse, NoAnswe
     of_file()
 }
 
+/// Whether `name` is what `TALPID_DNS_MODULE` says, if that chooses anything.
+fn may_use(module: &str, name: &str) -> bool {
+    !MODULES.contains(&module) || module == name
+}
+
+/// Whether systemd-resolved manages DNS here, and Mullvad's code uses it for that.
+pub fn is_managed_by_resolved() -> bool {
+    let module = env::var("TALPID_DNS_MODULE").unwrap_or_default();
+    may_use(&module, "systemd") && systemd_resolved::servers_in_use().is_ok()
+}
+
+/// Whom apps ask that don't use a DNS server of their own.
+pub fn dns_server_of_apps() -> Option<IpAddr> {
+    let contents = fs::read(static_resolv_conf::RESOLV_CONF_PATH).ok()?;
+    servers_of(contents).first().copied()
+}
+
 /// `None`: the system does not use this program.
 type Reader = fn(&[(u32, String)]) -> Result<Option<DnsServersInUse>, NoAnswer>;
 
@@ -108,19 +128,16 @@ fn of_systemd_resolved(interfaces: &[(u32, String)]) -> Result<Option<DnsServers
         }
         Err(_) => return Ok(None),
     };
-    let mut found = DnsServersInUse::default();
+    let resolved = resolved::read().map_err(|error| NoAnswer::because(&error))?;
+    let mut found = DnsServersInUse {
+        resolved: Some(resolved),
+        ..DnsServersInUse::default()
+    };
     for (index, server) in servers {
-        if index == 0 {
-            found.of_system.push(server);
-        } else if interfaces.iter().any(|(wanted, _)| *wanted == index) {
+        if interfaces.iter().any(|(wanted, _)| *wanted == index) {
             found.of_interfaces.push((index, server));
         }
     }
-    let is_wanted = |index: u32| interfaces.iter().any(|(wanted, _)| *wanted == index);
-    let domains = systemd_resolved::domains_in_use();
-    let domains = domains.map_err(|error| NoAnswer::because(&error))?;
-    let domains = domains.into_iter().filter(|(index, _)| is_wanted(*index));
-    found.domains = domains.collect();
     Ok(Some(found))
 }
 
@@ -232,7 +249,7 @@ fn of_file() -> Result<DnsServersInUse, NoAnswer> {
     Ok(DnsServersInUse {
         of_interfaces: vec![],
         of_system: contents.map(servers_of).unwrap_or_default(),
-        domains: vec![],
+        resolved: None,
     })
 }
 
@@ -259,6 +276,14 @@ fn servers_of(contents: Vec<u8>) -> Vec<IpAddr> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_variable_chooses_one_module_or_none() {
+        assert!(may_use("systemd", "systemd") && !may_use("static-file", "systemd"));
+        for nothing in ["", "something-else"] {
+            assert!(may_use(nothing, "systemd") && may_use(nothing, "resolvconf"));
+        }
+    }
 
     #[test]
     fn a_record_belongs_to_the_interface_with_the_longest_fitting_name() {

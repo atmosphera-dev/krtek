@@ -4139,6 +4139,10 @@ export class LocalNetworkStatus extends jspb.Message {
     setSplitDns(value: LocalNetworkStatus.SplitDnsState): LocalNetworkStatus;
     getLocalGuard(): LocalNetworkStatus.LocalGuard;
     setLocalGuard(value: LocalNetworkStatus.LocalGuard): LocalNetworkStatus;
+    clearBlockedDnsList(): void;
+    getBlockedDnsList(): Array<BlockedDnsServer>;
+    setBlockedDnsList(value: Array<BlockedDnsServer>): LocalNetworkStatus;
+    addBlockedDns(value?: BlockedDnsServer, index?: number): BlockedDnsServer;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): LocalNetworkStatus.AsObject;
@@ -4161,6 +4165,7 @@ export namespace LocalNetworkStatus {
         unprotected?: LocalNetworkStatus.UnprotectedReason,
         splitDns: LocalNetworkStatus.SplitDnsState,
         localGuard: LocalNetworkStatus.LocalGuard,
+        blockedDnsList: Array<BlockedDnsServer.AsObject>,
     }
 
     export enum ForwardingAvailability {
@@ -4192,6 +4197,45 @@ export namespace LocalNetworkStatus {
     LOCAL_GUARD_SYSTEM = 2,
     LOCAL_GUARD_BEST_EFFORT = 3,
     LOCAL_GUARD_SEVERAL_CABLES = 4,
+    }
+
+}
+
+export class BlockedDnsServer extends jspb.Message { 
+    getAddress(): string;
+    setAddress(value: string): BlockedDnsServer;
+
+    hasConnection(): boolean;
+    clearConnection(): void;
+    getConnection(): string | undefined;
+    setConnection(value: string): BlockedDnsServer;
+    getReason(): BlockedDnsServer.Reason;
+    setReason(value: BlockedDnsServer.Reason): BlockedDnsServer;
+    getDomain(): string;
+    setDomain(value: string): BlockedDnsServer;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): BlockedDnsServer.AsObject;
+    static toObject(includeInstance: boolean, msg: BlockedDnsServer): BlockedDnsServer.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: BlockedDnsServer, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): BlockedDnsServer;
+    static deserializeBinaryFromReader(message: BlockedDnsServer, reader: jspb.BinaryReader): BlockedDnsServer;
+}
+
+export namespace BlockedDnsServer {
+    export type AsObject = {
+        address: string,
+        connection?: string,
+        reason: BlockedDnsServer.Reason,
+        domain: string,
+    }
+
+    export enum Reason {
+    SAME_DOMAIN = 0,
+    ONE_LABEL = 1,
+    EARLIER_LOOKUPS = 2,
     }
 
 }

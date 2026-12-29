@@ -42,6 +42,7 @@ impl From<&LocalNetworkStatus> for proto::LocalNetworkStatus {
                 .map(|reason| proto::local_network_status::UnprotectedReason::from(reason) as i32),
             split_dns: proto::local_network_status::SplitDnsState::from(status.split_dns) as i32,
             local_guard: proto::local_network_status::LocalGuard::from(status.local_guard) as i32,
+            blocked_dns: status.blocked_dns.iter().map(From::from).collect(),
         }
     }
 }
@@ -119,6 +120,46 @@ impl TryFrom<proto::LocalNetworkStatus> for LocalNetworkStatus {
             unprotected,
             split_dns,
             local_guard,
+            blocked_dns: status
+                .blocked_dns
+                .into_iter()
+                .map(BlockedDnsServer::try_from)
+                .collect::<Result<_, _>>()?,
+        })
+    }
+}
+
+impl From<&BlockedDnsServer> for proto::BlockedDnsServer {
+    fn from(server: &BlockedDnsServer) -> Self {
+        use proto::blocked_dns_server::Reason;
+        let (reason, domain) = match &server.reason {
+            BlockedDnsReason::SameDomain(domain) => (Reason::SameDomain, domain.clone()),
+            BlockedDnsReason::OneLabel(entry) => (Reason::OneLabel, entry.clone()),
+            BlockedDnsReason::EarlierLookups => (Reason::EarlierLookups, String::new()),
+        };
+        Self {
+            address: server.address.to_string(),
+            connection: server.connection.clone(),
+            reason: reason as i32,
+            domain,
+        }
+    }
+}
+
+impl TryFrom<proto::BlockedDnsServer> for BlockedDnsServer {
+    type Error = FromProtobufTypeError;
+
+    fn try_from(server: proto::BlockedDnsServer) -> Result<Self, Self::Error> {
+        use proto::blocked_dns_server::Reason;
+        let invalid = || FromProtobufTypeError::invalid_argument("invalid blocked DNS server");
+        Ok(Self {
+            address: super::arg_from_str(&server.address, "invalid address of a DNS server")?,
+            connection: server.connection,
+            reason: match Reason::try_from(server.reason).map_err(|_| invalid())? {
+                Reason::SameDomain => BlockedDnsReason::SameDomain(server.domain),
+                Reason::OneLabel => BlockedDnsReason::OneLabel(server.domain),
+                Reason::EarlierLookups => BlockedDnsReason::EarlierLookups,
+            },
         })
     }
 }
@@ -274,6 +315,7 @@ mod tests {
                 unprotected: None,
                 split_dns: SplitDnsState::NotReported,
                 local_guard: LocalGuard::NotReported,
+                blocked_dns: vec![],
             })
             .collect()
     }
@@ -373,6 +415,37 @@ mod tests {
             };
             assert_eq!(decode(encoded.as_slice()), sample);
             assert_eq!(decode(rest).split_dns, SplitDnsState::NotReported);
+        }
+    }
+
+    #[test]
+    fn blocked_dns_servers_round_trip_and_invalid_ones_are_refused() {
+        let reasons = [
+            BlockedDnsReason::SameDomain("lab.home.example".to_owned()),
+            BlockedDnsReason::OneLabel("nas".to_owned()),
+            BlockedDnsReason::EarlierLookups,
+        ];
+        let servers = reasons.into_iter().zip([None, Some("corp"), None]);
+        let servers = servers.map(|(reason, connection)| BlockedDnsServer {
+            address: "[2001:db8::1]:853".parse().unwrap(),
+            connection: connection.map(str::to_owned),
+            reason,
+        });
+        let sample = LocalNetworkStatus {
+            blocked_dns: servers.collect(),
+            ..samples().remove(0)
+        };
+        assert!(!format!("{sample:?}").contains("example"));
+        let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+        let wire = proto::LocalNetworkStatus::decode(encoded.as_slice()).unwrap();
+        assert_eq!(LocalNetworkStatus::try_from(wire.clone()).unwrap(), sample);
+        for change in [
+            |server: &mut proto::BlockedDnsServer| server.reason = 99,
+            |server: &mut proto::BlockedDnsServer| server.address = "192.0.2.1".to_owned(),
+        ] {
+            let mut wire = wire.clone();
+            change(&mut wire.blocked_dns[0]);
+            assert!(LocalNetworkStatus::try_from(wire).is_err());
         }
     }
 

@@ -2959,6 +2959,22 @@ msgid "On"
 msgstr ""
 
 msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked for two minutes: earlier lookups could still reach it"
+msgstr ""
+
+#. Available placeholders:
+#. %(domain)s - a domain, for example "home.example"
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: it is also set for %(domain)s"
+msgstr ""
+
+#. Available placeholders:
+#. %(name)s - a name without a dot, for example "nas"
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would send it \"%(name)s\""
+msgstr ""
+
+msgctxt "split-dns-feature"
 msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
 msgstr ""
 

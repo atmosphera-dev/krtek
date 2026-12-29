@@ -3,12 +3,12 @@
 mod dns;
 mod firewall;
 mod guard;
-mod local_table;
 mod lookup;
 mod neighbours;
 mod netlink;
 mod networks;
 mod nft;
+mod owned_table;
 mod permissions;
 mod reverse_path;
 mod routing;
@@ -16,7 +16,7 @@ mod wifi;
 mod worker;
 
 use crate::{Openings, PlanError, SystemPlan, plan::canonical};
-pub use dns::{DnsForwarder, ask, restore_dns};
+pub use dns::{DnsForwarder, ask, forget_dns, has_left_dns, restore_dns};
 use firewall::Firewall;
 use futures::FutureExt;
 pub use guard::Guard;
@@ -216,7 +216,7 @@ pub fn boot_block(ranges: &[IpNetwork]) -> Result<()> {
     }
     let ranges: Vec<_> = ranges.iter().copied().map(canonical).collect();
     let rules = Permissions::block(&ranges).rules();
-    nft::replace_table(&rules, &[])
+    nft::replace_table(&rules, Some(&[]))
         .map(drop)
         .map_err(Error::Firewall)
 }
@@ -235,7 +235,8 @@ pub async fn clear() -> Result<()> {
     })
     .await;
     connection.abort();
-    result
+    let dns = dns::forget_dns();
+    result.and(dns)
 }
 
 /// The table goes last. Until then the ranges stay blocked, and then they are free at once.

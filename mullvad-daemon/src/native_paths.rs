@@ -31,6 +31,7 @@ mod auto_switch_tests;
 mod fixtures;
 mod observation;
 mod policy;
+mod resolved_gate;
 mod split_dns;
 mod system;
 mod system_plan;
@@ -208,6 +209,7 @@ impl LocalNetworkRuntime {
         let system = self.paths.shared().current_status();
         let mut sample = with_delivery(self.policy.local_status(), policy, &system);
         sample.split_dns = self.paths.split_dns_state();
+        sample.blocked_dns = self.paths.blocked_dns_servers();
         self.local.publish_sample(sample)
     }
 
@@ -251,6 +253,9 @@ impl LocalNetworkRuntime {
 
     pub fn begin_shutdown(&mut self) {
         self.local.begin_shutdown();
+        if self.keeps_blocks {
+            self.paths.keep_names();
+        }
         let paths = &self.paths;
         self.policy.stop(|plan| paths.restrict(plan));
     }
