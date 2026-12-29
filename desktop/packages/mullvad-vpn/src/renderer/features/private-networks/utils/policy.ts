@@ -66,9 +66,16 @@ export function isSplitDnsDamaged({ splitDns, rules, tunnels }: LocalNetworkAcce
   return splitDnsPolicyProblem(splitDns, rules, tunnels) !== undefined;
 }
 
-/** Only in a damaged file. The ID means the first rule with it, so this one can only be deleted. */
-export function hasEarlierId(rules: LocalRule[], index: number): boolean {
+function hasEarlierId(rules: LocalRule[], index: number): boolean {
   return rules.findIndex(({ id }) => id === rules[index].id) < index;
+}
+
+/**
+ * Only in a damaged file: nothing in this rule is wrong, but there are too many, or its ID already
+ * means an earlier one.
+ */
+export function canOnlyBeDeleted(rules: LocalRule[], index: number): boolean {
+  return index >= maxRules || hasEarlierId(rules, index);
 }
 
 /** What is wrong with a saved rule. The daemon keeps it off, and blocks its ranges if it is on. */
