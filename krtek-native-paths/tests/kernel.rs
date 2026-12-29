@@ -56,6 +56,24 @@ fn system() -> String {
         ip -6 route show table all; nft list ruleset")
 }
 
+/// Without the flag that is left when the owner of a table has gone, and without the name of the
+/// owner, which `nft` adds. Neither makes a difference to packets.
+fn without_flags(tables: &str) -> String {
+    let lines = tables.lines();
+    let lines = lines.map(|line| line.split("# progname").next().unwrap().trim_end());
+    let lines: Vec<_> = lines
+        .filter(|line| !line.trim_start().starts_with("flags "))
+        .collect();
+    lines.join("\n").replace("{\n\n", "{\n")
+}
+
+/// As on a kernel that can't keep others from changing a table: before Linux 6.9.
+fn changeable_native_paths() -> NativePaths {
+    let (paths, _) = native_paths();
+    paths.let_go().unwrap();
+    paths
+}
+
 /// Rules that stand in front of Mullvad's, as it adds them on every connect.
 fn mullvad_connects() {
     for family in ["-4", "-6"] {
@@ -384,7 +402,7 @@ fn rules_come_before_mullvads_again() {
 #[ignore = "needs root in a disposable machine"]
 fn what_others_remove_is_put_back() {
     in_namespace(async || {
-        let (paths, _) = native_paths();
+        let paths = changeable_native_paths();
         create_tunnel();
         paths.apply(plan(1)).await.unwrap();
         let right = sh(&format!("nft list {TABLE}"));
@@ -486,6 +504,7 @@ fn an_older_plan_opens_nothing() {
 fn a_plan_that_can_not_be_carried_out_blocks() {
     in_namespace(async || {
         let (paths, opened) = native_paths();
+        paths.let_go().unwrap();
         let mut overlapping = plan(1);
         overlapping
             .paths
@@ -553,7 +572,7 @@ fn blocks_outlive_the_process_until_cleared() {
         let running = system();
         drop(paths);
         tokio::time::sleep(Duration::from_millis(300)).await;
-        assert_eq!(system(), running);
+        assert_eq!(without_flags(&system()), without_flags(&running));
         clear().await.unwrap();
         assert_eq!(system(), before);
     });
@@ -946,6 +965,108 @@ fn a_failed_restriction_is_tried_again_without_a_plan() {
     });
 }
 
+/// The commands are what an administrator or another firewall does.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn nobody_else_can_change_the_tables_and_they_outlive_their_owner() {
+    const OUTSIDE: [&str; 2] = ["192.0.2.80", "2001:db8:ffff::80"];
+    let refused = |table: &str| {
+        for change in [
+            format!("nft delete {table}"),
+            format!("nft flush {table}"),
+            format!("nft add chain {} more", table.trim_start_matches("table ")),
+            format!("nft add {table} '{{ flags dormant; }}'"),
+        ] {
+            let done = Command::new("sh").args(["-c", &change]).status().unwrap();
+            assert!(!done.success(), "{change}");
+        }
+    };
+    let flags = |table: &str| {
+        let text = sh(&format!("nft list {table}"));
+        let flags = text.lines().find(|line| line.contains("flags "));
+        flags.unwrap_or_default().trim().to_owned()
+    };
+    const TABLES: [&str; 2] = ["table inet krtek", TABLE];
+    in_namespace(async || {
+        let blocked = || mullvads_policies("lo").into_iter().next_back().unwrap().1;
+        for _ in 0..2 {
+            // The second time it takes over what the first one has left.
+            let (paths, _routes, mut firewall) = with_mullvads_code().await;
+            firewall.apply_policy(blocked()).unwrap();
+            paths.apply(plan(1).blocked()).await.unwrap();
+            let right = TABLES.map(|table| sh(&format!("nft list {table}")));
+            sh("nft flush ruleset");
+            for (table, right) in TABLES.iter().zip(&right) {
+                assert_eq!(flags(table), "flags owner,persist");
+                refused(table);
+                assert_eq!(sh(&format!("nft list {table}")), *right);
+            }
+            for address in OUTSIDE {
+                assert_eq!(sent(address, 7), 0, "{address}");
+            }
+            // As if the process was killed: nobody says goodbye.
+            drop((paths, firewall));
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            for (table, right) in TABLES.iter().zip(&right) {
+                assert_eq!(flags(table), "flags persist");
+                let left = sh(&format!("nft list {table}"));
+                assert_eq!(without_flags(&left), without_flags(right));
+            }
+            for address in OUTSIDE {
+                assert_eq!(sent(address, 7), 0, "{address}");
+            }
+        }
+        // An orderly end leaves tables without flags, as every version of Krtek knows them.
+        let (paths, _routes, mut firewall) = with_mullvads_code().await;
+        firewall.apply_policy(blocked()).unwrap();
+        paths.apply(plan(1).blocked()).await.unwrap();
+        paths.let_go().unwrap();
+        firewall.openings().let_go().unwrap();
+        for table in TABLES {
+            assert_eq!(flags(table), "");
+        }
+        for address in OUTSIDE {
+            assert_eq!(sent(address, 7), 0, "{address}");
+        }
+        drop(paths);
+        firewall.reset_policy().unwrap();
+        clear().await.unwrap();
+        assert!(!sh("nft list tables").contains("krtek"));
+    });
+}
+
+/// As on a kernel before Linux 6.9.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn mullvads_table_is_put_back_also_if_it_was_removed_before_anybody_watched() {
+    in_namespace(async || {
+        let (_paths, _routes, mut firewall) = with_mullvads_code().await;
+        let openings = firewall.openings();
+        openings.let_go().unwrap();
+        let blocked = mullvads_policies("lo").into_iter().next_back().unwrap().1;
+        firewall.apply_policy(blocked).unwrap();
+        let right = sh("nft list table inet krtek");
+        let is_there = || {
+            let tables = sh("nft list ruleset");
+            tables.contains("table inet krtek {") && sh("nft list table inet krtek") == right
+        };
+        sh("nft delete table inet krtek");
+        let keeper = tokio::spawn(openings.keep().unwrap());
+        wait_for("the table", is_there).await;
+        for command in ["nft flush ruleset", "nft flush table inet krtek"] {
+            sh(command);
+            wait_for(command, is_there).await;
+        }
+        assert_eq!(sent("192.0.2.80", 7), 0);
+        // Not when there should be none.
+        firewall.reset_policy().unwrap();
+        sh("nft add table inet krtek");
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(sh("nft list table inet krtek").lines().count(), 2);
+        keeper.abort();
+    });
+}
+
 /// Another program that has the table for itself, until this is dropped. The kernel then refuses
 /// every change, and removes the table with its owner.
 struct TableOwner(std::process::Child);
@@ -979,7 +1100,7 @@ impl Drop for TableOwner {
 #[ignore = "needs root in a disposable machine"]
 fn the_status_says_when_the_ranges_can_not_be_blocked() {
     in_namespace(async || {
-        let (paths, _) = native_paths();
+        let paths = changeable_native_paths();
         let is_open = || {
             let status = paths.status().borrow().clone();
             matches!(
@@ -1024,7 +1145,7 @@ fn the_status_says_when_the_ranges_can_not_be_blocked() {
 #[ignore = "needs root in a disposable machine"]
 fn routes_do_not_stop_a_socket_that_is_bound_to_an_interface() {
     in_namespace(async || {
-        let (paths, _) = native_paths();
+        let paths = changeable_native_paths();
         paths.apply(plan(1).blocked()).await.unwrap();
         sh(&format!("nft delete {TABLE}"));
         // The runtime has only this thread, so nobody puts the table back meanwhile.
@@ -1117,7 +1238,7 @@ fn a_plan_that_fails_on_the_way_permits_nothing() {
 #[ignore = "needs root in a disposable machine"]
 fn a_restriction_is_put_back_without_a_plan() {
     in_namespace(async || {
-        let (paths, _) = native_paths();
+        let paths = changeable_native_paths();
         paths.restrict(&plan(1).blocked()).unwrap();
         let right = sh("nft list ruleset");
         for command in ["nft flush ruleset", "nft delete table inet krtek-private"] {
@@ -1134,6 +1255,7 @@ fn a_restriction_is_put_back_without_a_plan() {
 fn a_plan_after_a_flush_opens_mullvads_firewall_again() {
     in_namespace(async || {
         let (paths, opened) = native_paths();
+        paths.let_go().unwrap();
         paths.apply(plan(1)).await.unwrap();
         let mut status = paths.status();
         // The next repair has to wait a little after this one, so the plan is first.
@@ -1689,7 +1811,8 @@ fn a_local_range_is_closed_when_its_owner_is_gone() {
         for device in LOCAL_DEVICES {
             assert_eq!(sent(device, 7), 0, "{device}");
         }
-        assert_eq!(sh(&format!("nft list {TABLE}")), table);
+        let left = sh(&format!("nft list {TABLE}"));
+        assert_eq!(without_flags(&left), without_flags(&table));
         clear().await.unwrap();
         assert_eq!(sent("192.168.1.20", 7), 3);
     });
@@ -2007,7 +2130,9 @@ fn a_refused_change_leaves_mullvads_block_and_is_known() {
         assert!(status.borrow().is_there && status.borrow().is_behind);
         assert_only_ranges_are_open(64, "refused");
 
-        // Another program has replaced the table, and only that is there now.
+        // Another program has replaced the table, and only that is there now. That takes an older
+        // kernel.
+        openings.let_go().unwrap_err();
         let [(_, startup), .., (_, lockdown)] = mullvads_policies("krtek-mullvad");
         openings.set(Openings::default()).unwrap_err();
         firewall.apply_policy(startup).unwrap();

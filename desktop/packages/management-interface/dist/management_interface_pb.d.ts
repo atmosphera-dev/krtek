@@ -4169,6 +4169,11 @@ export class LocalNetworkStatus extends jspb.Message {
     setBlockedDnsList(value: Array<BlockedDnsServer>): LocalNetworkStatus;
     addBlockedDns(value?: BlockedDnsServer, index?: number): BlockedDnsServer;
 
+    hasMullvadTable(): boolean;
+    clearMullvadTable(): void;
+    getMullvadTable(): LocalNetworkStatus.MullvadTableProblem | undefined;
+    setMullvadTable(value: LocalNetworkStatus.MullvadTableProblem): LocalNetworkStatus;
+
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): LocalNetworkStatus.AsObject;
     static toObject(includeInstance: boolean, msg: LocalNetworkStatus): LocalNetworkStatus.AsObject;
@@ -4192,6 +4197,7 @@ export namespace LocalNetworkStatus {
         localGuard: LocalNetworkStatus.LocalGuard,
         settingsSource: LocalNetworkStatus.SettingsSource,
         blockedDnsList: Array<BlockedDnsServer.AsObject>,
+        mullvadTable?: LocalNetworkStatus.MullvadTableProblem,
     }
 
     export enum ForwardingAvailability {
@@ -4229,6 +4235,11 @@ export namespace LocalNetworkStatus {
     SETTINGS_SOURCE_FILE = 0,
     SETTINGS_SOURCE_COPY = 1,
     SETTINGS_SOURCE_DEFAULTS = 2,
+    }
+
+    export enum MullvadTableProblem {
+    MULLVAD_TABLE_PROBLEM_REFUSED = 0,
+    MULLVAD_TABLE_PROBLEM_OWNED_BY_ANOTHER = 1,
     }
 
 }

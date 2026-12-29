@@ -3,10 +3,20 @@
 //! The kernel only takes a change as a whole if it comes in one datagram, and it confirms every rule
 //! before the first confirmation can be read. A socket has room for neither by itself, once there
 //! are a few hundred rules.
+//!
+//! Also whose a table is, and noticing when somebody else changes it.
 #![cfg(target_os = "linux")]
 
+mod table;
+mod watcher;
+
+pub use table::{Life, Owner, remove_table, replace_table};
+pub use watcher::{REPAIR_PAUSE, Watcher};
+
 use nftnl::{FinalizedBatch, nftnl_sys as sys};
-use nix::sys::socket::{setsockopt, sockopt};
+use nix::sys::socket::{
+    AddressFamily, SockFlag, SockProtocol, SockType, setsockopt, socket, sockopt,
+};
 use std::{
     ffi::CStr,
     io,
@@ -22,9 +32,31 @@ const LEAST_ROOM: usize = 1 << 17;
 
 /// Send one transaction and wait until the kernel has confirmed every part of it. After an error the
 /// firewall is as it was before. The exception is an error while the confirmations are read: then the
-/// whole transaction can be in place, and [`table_handle`] tells whether there is another table.
+/// whole transaction can be in place, and [`table_in_kernel`] tells whether there is another table.
 pub fn send(batch: &FinalizedBatch) -> io::Result<u32> {
-    send_over(&mnl::Socket::new(mnl::Bus::Netfilter)?, batch)
+    send_over(&open_socket()?, batch)
+}
+
+/// A socket for changes that no program inherits which this process starts. Otherwise a table that
+/// belongs to it would do so for as long as that program runs.
+pub fn open_socket() -> io::Result<mnl::Socket> {
+    let own = socket(
+        AddressFamily::Netlink,
+        SockType::Raw,
+        SockFlag::SOCK_CLOEXEC,
+        SockProtocol::NetlinkNetFilter,
+    )?;
+    // `mnl` can't open one that is not inherited. So it opens another one, and the number of that
+    // becomes one of this socket, before it is bound.
+    let socket = mnl::Socket::open(mnl::Bus::Netfilter)?;
+    // SAFETY: Both are open, and only `socket` uses the number that changes its meaning.
+    let replaced = unsafe { libc::dup3(own.as_raw_fd(), socket.as_raw_fd(), libc::O_CLOEXEC) };
+    if replaced == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    const ANY_PORT: libc::pid_t = 0;
+    socket.bind(0, ANY_PORT)?;
+    Ok(socket)
 }
 
 /// [`send`] over a socket that is there already. Returns its port. After an error, answers may be
@@ -56,21 +88,30 @@ pub fn send_over(socket: &mnl::Socket, batch: &FinalizedBatch) -> io::Result<u32
     Ok(port)
 }
 
+/// A table as the kernel has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TableInKernel {
+    /// Another one for every table that was ever there.
+    pub number: u64,
+    /// Only the socket that wrote it can change it.
+    pub has_owner: bool,
+}
+
 /// Which table of this name the kernel has in the family `inet`. Every table has another number, also
 /// if it replaces one with the same name. `None`: there is none.
-pub fn table_handle(name: &CStr) -> io::Result<Option<u64>> {
+pub fn table_in_kernel(name: &CStr) -> io::Result<Option<TableInKernel>> {
     const SEQUENCE: u32 = 1;
     let socket = mnl::Socket::new(mnl::Bus::Netfilter)?;
     let port = socket.portid();
     socket.send(&table_question(name, SEQUENCE)?)?;
     let mut buffer = vec![0; nftnl::nft_nlmsg_maxsize() as usize];
-    let mut handle = None;
+    let mut table = None;
     // First the table, then the confirmation.
     loop {
         for message in socket.recv(&mut buffer[..])? {
-            match mnl::cb_run2(message?, SEQUENCE, port, read_handle, &mut handle) {
+            match mnl::cb_run2(message?, SEQUENCE, port, read_table, &mut table) {
                 Ok(mnl::CbResult::Ok) => (),
-                Ok(mnl::CbResult::Stop) => return Ok(handle),
+                Ok(mnl::CbResult::Stop) => return Ok(table),
                 Err(error) if error.raw_os_error() == Some(libc::ENOENT) => return Ok(None),
                 Err(error) => return Err(error),
             }
@@ -102,7 +143,7 @@ fn table_question(name: &CStr, sequence: u32) -> io::Result<Vec<u8>> {
     Ok(buffer)
 }
 
-fn read_handle(header: &libc::nlmsghdr, handle: &mut Option<u64>) -> libc::c_int {
+fn read_table(header: &libc::nlmsghdr, found: &mut Option<TableInKernel>) -> libc::c_int {
     let Ok(table) = OwnedTable::new() else {
         return -1;
     };
@@ -112,10 +153,11 @@ fn read_handle(header: &libc::nlmsghdr, handle: &mut Option<u64>) -> libc::c_int
         if result < 0 {
             return result;
         }
-        *handle = Some(sys::nftnl_table_get_u64(
-            table.0.as_ptr(),
-            sys::NFTNL_TABLE_HANDLE as u16,
-        ));
+        let table = table.0.as_ptr();
+        *found = Some(TableInKernel {
+            number: sys::nftnl_table_get_u64(table, sys::NFTNL_TABLE_HANDLE as u16),
+            has_owner: sys::nftnl_table_is_set(table, sys::NFTNL_TABLE_OWNER as u16),
+        });
     }
     1
 }

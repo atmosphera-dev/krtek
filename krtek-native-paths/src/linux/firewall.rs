@@ -10,6 +10,7 @@ use super::{
 };
 use crate::{Confirmed, InterfaceIndex, Openings, SystemPlan};
 use ipnetwork::IpNetwork;
+use krtek_netfilter::Owner;
 use std::{
     collections::HashSet,
     io,
@@ -44,6 +45,8 @@ struct State {
     decision: Decision,
     /// What the table has to say. `None`: there should be no table.
     permissions: Option<Permissions>,
+    /// The table belongs to it.
+    owner: Owner,
     /// Lets packets into the local networks that `permissions` permits. It ends with this process.
     local: OwnedTable,
     /// Sends questions to the DNS forwarder. It ends with this process.
@@ -72,6 +75,7 @@ impl Firewall {
                 revision: 0,
                 decision: Decision::default(),
                 permissions: None,
+                owner: Owner::default(),
                 local: OwnedTable::for_local_networks(),
                 redirect: OwnedTable::for_dns(),
                 local_guard: LocalGuard::default(),
@@ -295,6 +299,15 @@ impl Firewall {
         self.open_in_mullvad(&mut state, openings)
     }
 
+    /// This process is ending. What it leaves can be changed by everybody, like the table of the
+    /// startup.
+    pub fn let_go(&self) -> Result<()> {
+        let mut state = self.lock();
+        state.owner.let_go();
+        let permissions = state.permissions.clone();
+        permissions.map_or(Ok(()), |permissions| state.write(permissions))
+    }
+
     pub fn local_guard(&self) -> LocalGuard {
         self.lock().local_guard
     }
@@ -373,7 +386,7 @@ impl Firewall {
         self.guard.close_all_but(&[]);
         state.write_local(&Permissions::default())?;
         state.answer_arp(&[]);
-        let port = nft::delete_table().map_err(Error::Firewall)?;
+        let port = nft::delete_table(&mut state.owner).map_err(Error::Firewall)?;
         state.ports.insert(port);
         state.redirect.set(&[]).map_err(Error::Firewall)?;
         state.permissions = None;
@@ -533,7 +546,7 @@ impl State {
         if !redirect_rules.is_empty() {
             self.redirect.set(redirect_rules)?;
         }
-        let port = nft::replace_table(rules, dns_rules)?;
+        let port = nft::replace_table(&mut self.owner, rules, dns_rules)?;
         if redirect_rules.is_empty() {
             self.redirect.set(&[])?;
         }

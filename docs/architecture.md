@@ -158,9 +158,10 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
 - **A crash leaves the blocks.** Only `clear` removes them.
 - **When another program removes or changes the table**, for example with
   `nft flush ruleset`, the kernel's message about it wakes the worker (`Watcher` in
-  `nft.rs`). It writes the whole table again at once, or 100 ms after its last repair if two
-  programs keep undoing each other. If the kernel had to drop messages, the worker is told
-  that too, and writes the table as well. Until it is back, only the routes stand in the way.
+  `krtek-netfilter`). Since Linux 6.9 nobody else can: see "Firewall integration". The worker
+  writes the whole table again at once, or 100 ms after its last repair if two programs keep
+  undoing each other. If the kernel had to drop messages, the worker is told that too, and
+  writes the table as well. Until it is back, only the routes stand in the way.
   Meanwhile `Status` is `NotApplied` without a reason, and the log has a warning. The app and
   the command line don't call this "not protected": they do so once writing it has failed.
   Then it is tried again every second.
@@ -411,8 +412,7 @@ tries once, and again every ten minutes (`logging::repeats`).
 In the disconnected state, the state machine says that Lockdown mode blocks because of the setting,
 also if the system has refused the firewall. On Linux the daemon therefore asks the one who writes
 the table (`SharedOpenings::status`) and only says "locked down" if the table is there. While the
-system refuses it, the daemon (`lockdown`) tries again after the same pauses, and `krtek status` says
-so.
+system refuses it, the daemon (`lockdown`) tries again after the same pauses.
 
 #### State machine inputs
 
@@ -486,6 +486,33 @@ their ranges are closed then, and everything else is blocked as Mullvad wants it
 too, the table from before stays, or none if there was none. Each of Mullvad's tables blocks the
 internet outside the tunnel, also the one of a connection that has ended. Whether it is still the same
 table is told by its number, since another program may have replaced it.
+
+**Whose table it is.** Since Linux 6.9 a table can belong to a socket and still outlive it
+(`Life::Owned`, the flags `owner` and `persist`). Then nobody else can change or remove it while the
+service runs: `nft flush ruleset` skips it, and `nft delete table inet krtek` is "not permitted".
+Mullvad's table and `krtek-private` with its DNS table are written that way (`Owner`). When the
+service is killed, only the owner is gone. The table blocks as before, and the next service takes it
+over in one transaction. The kernel refuses to replace such a table with messages that have the flags
+field, even if it is empty, so `remove_table` sends one without. Versions of Krtek before this can't
+do that. So the block of the startup is written without flags, and the service writes its tables once
+more without them as the last thing before it ends (`let_go`).
+
+If the network stays blocked after going back to an older version of Krtek, the service was killed
+before that. Restart the computer, or delete the tables. It is no error if one of them is not there:
+
+    sudo nft delete table inet krtek
+    sudo nft delete table inet krtek-private
+    sudo nft delete table inet krtek-private-dns
+
+**Older kernels** refuse the flags, which Krtek finds out once with a table that it removes in the same
+transaction. There the `Watcher` tells when another program has changed Mullvad's table, and it is
+written again at once (`kept.rs`), at most ten times a second if two programs undo each other. For a
+moment nothing is blocked: 12 to 45 ms in a VM.
+
+**If the table can't be written,** the tunnel state doesn't say so, since Mullvad's state machine
+knows nothing of it. `LocalNetworkStatus.mullvad_table` does, in every state: `REFUSED`, or
+`OWNED_BY_ANOTHER` if another program has taken the name for itself. Krtek doesn't fight over that one.
+It tries its own change every five seconds, and the kernel accepts it as soon as the other one is gone.
 
 ### Connection logic
 

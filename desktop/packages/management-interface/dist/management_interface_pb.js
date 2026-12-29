@@ -139,6 +139,7 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkPolicyU
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.ForwardingAvailability', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.LocalGuard', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.MullvadTableProblem', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.SplitDnsState', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.UnprotectedReason', null, global);
@@ -32023,7 +32024,8 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.toObject = function
     localGuard: jspb.Message.getFieldWithDefault(msg, 9, 0),
     settingsSource: jspb.Message.getFieldWithDefault(msg, 10, 0),
     blockedDnsList: jspb.Message.toObjectList(msg.getBlockedDnsList(),
-    proto.mullvad_daemon.management_interface.BlockedDnsServer.toObject, includeInstance)
+    proto.mullvad_daemon.management_interface.BlockedDnsServer.toObject, includeInstance),
+    mullvadTable: jspb.Message.getFieldWithDefault(msg, 12, 0)
   };
 
   if (includeInstance) {
@@ -32106,6 +32108,10 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.deserializeBinaryFr
       var value = new proto.mullvad_daemon.management_interface.BlockedDnsServer;
       reader.readMessage(value,proto.mullvad_daemon.management_interface.BlockedDnsServer.deserializeBinaryFromReader);
       msg.addBlockedDns(value);
+      break;
+    case 12:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.MullvadTableProblem} */ (reader.readEnum());
+      msg.setMullvadTable(value);
       break;
     default:
       reader.skipField();
@@ -32216,6 +32222,13 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.serializeBinaryToWr
       proto.mullvad_daemon.management_interface.BlockedDnsServer.serializeBinaryToWriter
     );
   }
+  f = /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.MullvadTableProblem} */ (jspb.Message.getField(message, 12));
+  if (f != null) {
+    writer.writeEnum(
+      12,
+      f
+    );
+  }
 };
 
 
@@ -32269,6 +32282,14 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource = {
   SETTINGS_SOURCE_FILE: 0,
   SETTINGS_SOURCE_COPY: 1,
   SETTINGS_SOURCE_DEFAULTS: 2
+};
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.MullvadTableProblem = {
+  MULLVAD_TABLE_PROBLEM_REFUSED: 0,
+  MULLVAD_TABLE_PROBLEM_OWNED_BY_ANOTHER: 1
 };
 
 /**
@@ -32543,6 +32564,42 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.addBlocke
  */
 proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.clearBlockedDnsList = function() {
   return this.setBlockedDnsList([]);
+};
+
+
+/**
+ * optional MullvadTableProblem mullvad_table = 12;
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.MullvadTableProblem}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getMullvadTable = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.MullvadTableProblem} */ (jspb.Message.getFieldWithDefault(this, 12, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.MullvadTableProblem} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setMullvadTable = function(value) {
+  return jspb.Message.setField(this, 12, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.clearMullvadTable = function() {
+  return jspb.Message.setField(this, 12, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.hasMullvadTable = function() {
+  return jspb.Message.getField(this, 12) != null;
 };
 
 

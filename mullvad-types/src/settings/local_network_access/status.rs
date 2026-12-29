@@ -128,6 +128,17 @@ pub struct LocalNetworkStatus {
     pub settings_source: SettingsSource,
     /// Only on Linux, where systemd-resolved asks several servers by itself.
     pub blocked_dns: Vec<BlockedDnsServer>,
+    /// Concerns everything, not only these settings, in every state of Mullvad's tunnel. Only on Linux.
+    pub mullvad_table: Option<MullvadTableProblem>,
+}
+
+/// Why Mullvad's firewall table is not in place although it should be. So nothing is blocked.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MullvadTableProblem {
+    /// The system refuses it.
+    Refused,
+    /// Another program has a table with the same name, and nobody else can change that.
+    OwnedByAnother,
 }
 
 /// A DNS server that systemd-resolved may not ask, because it would get listed names there without
@@ -286,6 +297,7 @@ impl LocalNetworkStatus {
             local_guard: LocalGuard::default(),
             settings_source: SettingsSource::default(),
             blocked_dns: vec![],
+            mullvad_table: None,
         }
     }
 }

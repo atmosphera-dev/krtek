@@ -421,6 +421,9 @@ impl LinuxPaths {
         self.shared.settle_and_report().await;
         self.shared.lock().closed = true;
         self.shared.guard().set_needed(false);
+        if let Err(error) = self.shared.system.let_go() {
+            log::error!("The private ranges stay blocked by a table that is not let go: {error}");
+        }
     }
 }
 
