@@ -11,9 +11,12 @@
 #include "login-controller.h"
 #include "main-controller.h"
 #include "manage-devices-controller.h"
+#include "obfuscation-controllers.h"
 #include "placeholder-controller.h"
+#include "relay-choice-controller.h"
 #include "settings-controller.h"
 #include "too-many-devices-controller.h"
+#include "vpn-settings-controller.h"
 
 using namespace Qt::StringLiterals;
 
@@ -72,6 +75,19 @@ PageKind pageKind(Route route) {
         return page<SettingsController>(u"SettingsPage.qml"_s);
     case Route::AutoConnect:
         return page<AutoConnectController>(u"AutoConnectPage.qml"_s);
+    case Route::VpnSettings:
+        return pageAbout<VpnSettingsController>(u"VpnSettingsPage.qml"_s);
+    case Route::DaitaSettings:
+        return page<RelayChoiceController>(u"DaitaPage.qml"_s);
+    case Route::MultihopSettings:
+        return page<RelayChoiceController>(u"MultihopPage.qml"_s);
+    case Route::AntiCensorship:
+        return page<AntiCensorshipController>(u"AntiCensorshipPage.qml"_s);
+    case Route::WireguardPort:
+    case Route::Lwo:
+    case Route::Shadowsocks:
+    case Route::UdpOverTcp:
+        return pageAbout<PortController>(u"PortPage.qml"_s);
     default:
         // Not made yet. The last one of them takes the placeholder away.
         return pageAbout<PlaceholderController>(u"PlaceholderPage.qml"_s);

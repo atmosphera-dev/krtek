@@ -65,6 +65,11 @@ void Navigation::rememberScrollPosition(quint64 id, qreal position) {
         entry->scrollPosition = position;
 }
 
+QString Navigation::takePlace(quint64 id) {
+    auto *entry = find(id);
+    return entry ? entry->arguments.take(QStringLiteral("row")).toString() : QString();
+}
+
 void Navigation::rememberSection(quint64 id, const QString &section, bool open) {
     if (auto *entry = find(id))
         entry->openSections.insert(section, open);

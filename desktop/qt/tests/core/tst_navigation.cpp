@@ -139,6 +139,16 @@ private slots:
         compare(Route::Account, 6);
     }
 
+    void leadsToARowOnce() {
+        m_navigation->push(Route::VpnSettings,
+                           {{u"row"_s, u"mtu-setting"_s}, {u"section"_s, u"dns"_s}});
+        const quint64 id = m_navigation->current().id;
+        QCOMPARE(m_navigation->takePlace(id), u"mtu-setting"_s);
+        QCOMPARE(m_navigation->takePlace(id), QString());
+        QCOMPARE(m_navigation->current().arguments, (QVariantMap{{u"section"_s, u"dns"_s}}));
+        QCOMPARE(m_navigation->takePlace(id + 1), QString());
+    }
+
     void remembersHowAPageWasLeft() {
         const quint64 id = m_navigation->current().id;
         m_navigation->rememberScrollPosition(id, 120);

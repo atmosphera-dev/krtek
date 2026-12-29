@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The overview of the settings, and auto-connect and lockdown mode. The cases of settings-overview.spec.ts.
-#include "app-for-tests.h"
+#include "page-steps.h"
 
 using namespace Qt::StringLiterals;
 using namespace krtek;
@@ -9,30 +9,11 @@ namespace {
 
 const QList<QSize> sizes{{800, 640}, {640, 480}};
 
-void openSettings(AppForTests &app) {
-    app.click(u"Settings"_s, QAccessible::Button);
-    QTRY_COMPARE(app.route(), Route::Settings);
-    QTRY_COMPARE(app.items(u"Page"_s).size(), 1);
-}
-
-// Also a row that is below what the window shows.
-void pressRow(AppForTests &app, const QString &name) {
-    app.control(name)->forceActiveFocus(Qt::TabFocusReason);
-    app.press(Qt::Key_Space);
-}
-
 void openAutoConnect(AppForTests &app) {
     openSettings(app);
     pressRow(app, u"Auto-connect & Lockdown mode"_s);
     QTRY_COMPARE(app.route(), Route::AutoConnect);
     QTRY_COMPARE(app.items(u"Page"_s).size(), 1);
-}
-
-QList<QRectF> placesOf(AppForTests &app, const QString &type) {
-    QList<QRectF> places;
-    for (const auto *item : app.items(type))
-        places << item->mapRectToScene(item->boundingRect());
-    return places;
 }
 
 QQuickItem *quitButton(AppForTests &app) {

@@ -62,6 +62,9 @@ public:
 
     // What a page has to look like again. A page that is gone already is ignored.
     void rememberScrollPosition(quint64 id, qreal position);
+    // The row that the page was opened for. Only the first time: when the user comes back, the page is where
+    // they have left it.
+    QString takePlace(quint64 id);
     void rememberSection(quint64 id, const QString &section, bool open);
 
     // Keeps the page while the service is away, for as long as somebody has the result.

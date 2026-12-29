@@ -18,13 +18,6 @@ service/service-state.h:currentAccessMethod                  # for the pages abo
 service/service-state.h:shadowsocksCiphers                   # for the pages about API access
 service/daemon-client-settings.cpp:applyJsonSettings         # for the settings pages
 service/daemon-client-settings.cpp:clearRelayOverrides       # for the settings pages
-service/daemon-client-settings.cpp:setDaita                  # for the settings pages
-service/daemon-client-settings.cpp:setDnsOptions             # for the settings pages
-service/daemon-client-settings.cpp:setEnableIpv6             # for the settings pages
-service/daemon-client-settings.cpp:setObfuscation            # for the settings pages
-service/daemon-client-settings.cpp:setQuantumResistant       # for the settings pages
-service/daemon-client-settings.cpp:setRelayChoice            # for the settings pages
-service/daemon-client-settings.cpp:setShowBetaReleases       # for the settings pages
 service/daemon-client-settings.cpp:clearMigrations           # nothing shows them yet, as in the old app
 service/service-state.h:migrations                           # nothing shows them yet, as in the old app
 service/daemon-client-settings.cpp:createCustomList          # for the page with the servers
@@ -37,7 +30,6 @@ core/catalog-language.cpp:languages  # for the page with the languages
 core/navigation-guard.cpp:discard  # for the editors
 core/navigation-guard.cpp:keepEditing  # for the editors
 core/navigation.cpp:pop  # for the editors
-core/navigation.cpp:rememberSection  # for the pages with sections that open
 core/navigation.h:length  # for the tests
 core/field-rows.cpp:paste  # called by QML
 core/field-rows.h:canAdd  # called by QML

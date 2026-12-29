@@ -8,6 +8,9 @@ namespace {
 
 using App = AppForTests;
 
+const auto blockers = u"DNS content blockers"_s;
+const auto customDns = u"Use custom DNS server"_s;
+
 // Also what is below the part that is shown.
 void press(App &app, const QString &name, QAccessible::Role role = QAccessible::NoRole) {
     app.waitFor(name);
@@ -36,6 +39,81 @@ void openAutoConnect(App &app) {
     openSettings(app);
     press(app, u"Auto-connect & Lockdown mode"_s);
     app.waitFor(u"Lockdown mode"_s);
+}
+
+void openVpnSettings(App &app) {
+    openSettings(app);
+    press(app, u"Mullvad settings"_s);
+    app.waitFor(u"Use custom DNS server"_s);
+}
+
+// The same, and then something is pressed.
+std::function<void(App &)> vpnSettings(const QStringList &pressed, const QString &typed = {}) {
+    return [pressed, typed](App &app) {
+        openVpnSettings(app);
+        for (const auto &name : pressed) {
+            app.waitFor(name);
+            app.click(name);
+            QTest::qWait(400);
+        }
+        if (typed.isEmpty())
+            return;
+        app.type(typed);
+        app.press(Qt::Key_Return);
+        QTest::qWait(400);
+    };
+}
+
+std::function<void(App &)> explained(const std::function<void(App &)> &steps, int number) {
+    return [steps, number](App &app) {
+        steps(app);
+        auto *button = app.items(u"InfoButton"_s).at(number - 1);
+        button->forceActiveFocus(Qt::TabFocusReason);
+        app.press(Qt::Key_Space);
+        app.waitFor(u"Got it!"_s);
+    };
+}
+
+std::function<void(App &)> part(int number) {
+    return [number](App &app) { scrollTo(app, number); };
+}
+
+std::function<void(App &)> openRow(const QString &row, const QString &pressed = {}) {
+    return [row, pressed](App &app) {
+        openSettings(app);
+        press(app, row);
+        QTest::qWait(600);
+        if (!pressed.isEmpty())
+            press(app, pressed);
+    };
+}
+
+std::function<void(App &)> antiCensorship(const QString &pressed = {}) {
+    return [pressed](App &app) {
+        openVpnSettings(app);
+        press(app, u"Anti-censorship"_s);
+        app.waitFor(u"Method"_s);
+        if (!pressed.isEmpty())
+            press(app, pressed);
+    };
+}
+
+// `typed` goes into "Custom".
+std::function<void(App &)> port(const QString &page, const QString &pressed = {},
+                                const QString &typed = {}) {
+    return [=](App &app) {
+        antiCensorship(page)(app);
+        app.waitFor(u"Port"_s);
+        QTest::qWait(600);
+        if (!pressed.isEmpty())
+            press(app, pressed);
+        if (typed.isEmpty())
+            return;
+        app.control(u"Custom"_s, QAccessible::EditableText)->forceActiveFocus(Qt::TabFocusReason);
+        app.type(typed);
+        app.press(Qt::Key_Return);
+        QTest::qWait(300);
+    };
 }
 
 } // namespace
@@ -82,6 +160,58 @@ const QList<PagePicture> &settingsPictures() {
              openAutoConnect(app);
              app.click(u"Lockdown mode"_s, QAccessible::CheckBox);
          }},
+        {u"S30_default"_s, u"logged-in"_s, openVpnSettings},
+        {u"S30_default-part2"_s, u"logged-in"_s, openVpnSettings, part(2)},
+        {u"S30_blockers-open"_s, u"logged-in"_s, vpnSettings({blockers})},
+        {u"S30_blockers-open-part2"_s, u"logged-in"_s, vpnSettings({blockers}), part(2)},
+        {u"S30_blockers-on"_s, u"dns-blockers"_s, vpnSettings({blockers})},
+        {u"S30_custom-dns"_s, u"custom-dns"_s, openVpnSettings},
+        {u"S30_custom-dns-part2"_s, u"custom-dns"_s, openVpnSettings, part(2)},
+        {u"S30_custom-dns-add"_s, u"custom-dns"_s, vpnSettings({u"Add a server"_s})},
+        {u"S30_custom-dns-double"_s, u"custom-dns"_s,
+         vpnSettings({u"Add a server"_s}, u"9.9.9.9"_s)},
+        {u"S30_custom-dns-edit"_s, u"custom-dns"_s, vpnSettings({u"192.0.2.53"_s})},
+        {u"S30_custom-dns-first"_s, u"logged-in"_s, vpnSettings({customDns})},
+        {u"S30_custom-dns-invalid"_s, u"logged-in"_s, vpnSettings({customDns}, u"nonsense"_s)},
+        {u"S30_custom-dns-private"_s, u"logged-in"_s, vpnSettings({customDns}, u"192.168.1.1"_s)},
+        {u"S30_info-dns-blockers"_s, u"logged-in"_s, explained(openVpnSettings, 1)},
+        {u"S30_info-ipv6"_s, u"logged-in"_s, explained(openVpnSettings, 2)},
+        {u"S30_info-kill-switch"_s, u"logged-in"_s, explained(openVpnSettings, 3)},
+        {u"S30_info-quantum"_s, u"logged-in"_s, explained(openVpnSettings, 4)},
+        {u"S30_info-ip-version"_s, u"logged-in"_s, explained(openVpnSettings, 5)},
+        {u"S30_info-malware"_s, u"logged-in"_s, explained(vpnSettings({blockers}), 1)},
+        {u"S30_mtu-invalid"_s, u"logged-in"_s,
+         [](App &app) {
+             openVpnSettings(app);
+             app.control(u"MTU"_s, QAccessible::EditableText)->forceActiveFocus(Qt::TabFocusReason);
+             app.type(u"99"_s);
+         },
+         scrollToEnd},
+        {u"S30_mtu-set"_s, u"connected-with-features"_s, openVpnSettings, scrollToEnd},
+        {u"S31_off"_s, u"logged-in"_s, openRow(u"DAITA"_s)},
+        {u"S31_on"_s, u"connected-with-features"_s, openRow(u"DAITA"_s)},
+        {u"S31_second-slide"_s, u"logged-in"_s, openRow(u"DAITA"_s, u"Next slide"_s)},
+        {u"S32_when-needed"_s, u"logged-in"_s, openRow(u"Multihop"_s)},
+        {u"S32_always"_s, u"multihop"_s, openRow(u"Multihop"_s)},
+        {u"S32_never"_s, u"logged-in"_s, openRow(u"Multihop"_s, u"Never"_s)},
+        {u"S33_automatic"_s, u"logged-in"_s, antiCensorship()},
+        {u"S33_automatic-part2"_s, u"logged-in"_s, antiCensorship(), part(2)},
+        {u"S33_none"_s, u"logged-in"_s, antiCensorship(u"None"_s), part(1)},
+        {u"S33_quic"_s, u"connected-with-features"_s, antiCensorship()},
+        {u"S34_automatic"_s, u"logged-in"_s, port(u"WireGuard port settings"_s)},
+        {u"S34_port-51820"_s, u"logged-in"_s, port(u"WireGuard port settings"_s, u"51820"_s)},
+        {u"S34_custom"_s, u"logged-in"_s, port(u"WireGuard port settings"_s, {}, u"5000"_s)},
+        {u"S34_custom-invalid"_s, u"logged-in"_s, port(u"WireGuard port settings"_s, {}, u"1"_s)},
+        {u"S34_info"_s, u"logged-in"_s, explained(port(u"WireGuard port settings"_s), 1)},
+        {u"S35_automatic"_s, u"logged-in"_s, port(u"LWO settings"_s)},
+        {u"S35_custom"_s, u"logged-in"_s, port(u"LWO settings"_s, {}, u"5000"_s)},
+        {u"S35_info"_s, u"logged-in"_s, explained(port(u"LWO settings"_s), 1)},
+        {u"S36_automatic"_s, u"logged-in"_s, port(u"Shadowsocks settings"_s)},
+        {u"S36_custom"_s, u"logged-in"_s, port(u"Shadowsocks settings"_s, {}, u"5000"_s)},
+        {u"S36_custom-invalid"_s, u"logged-in"_s, port(u"Shadowsocks settings"_s, {}, u"99999"_s)},
+        {u"S37_automatic"_s, u"logged-in"_s, port(u"UDP-over-TCP settings"_s)},
+        {u"S37_port-443"_s, u"logged-in"_s, port(u"UDP-over-TCP settings"_s, u"443"_s)},
+        {u"S37_info"_s, u"logged-in"_s, explained(port(u"UDP-over-TCP settings"_s), 1)},
     };
     return all;
 }

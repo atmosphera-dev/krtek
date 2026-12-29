@@ -6,6 +6,7 @@
 #include "file-chooser.h"
 #include "home.h"
 #include "links.h"
+#include "mullvad-settings.h"
 #include "network-calls.h"
 #include "quit.h"
 #include "service-switch.h"
@@ -46,6 +47,7 @@ struct Session {
     Account account;
     AccountNavigation accountNavigation;
     Connection connection;
+    MullvadSettings mullvadSettings;
     PolicySaver policySaver;
     WireGuard wireGuard;
     NetworkCalls networkCalls;
