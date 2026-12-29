@@ -120,6 +120,8 @@ private slots:
         app.type(u"192.168.1.1"_s);
         app.press(Qt::Key_Return);
         app.waitFor(u"Add anyway"_s);
+        QTRY_COMPARE(app.focusName(), u"Back"_s);
+        QVERIFY(app.window.activeFocusItem()->property("visualFocus").toBool());
         app.press(Qt::Key_Escape);
         QTRY_COMPARE(app.focusName(), u"Enter IP"_s);
         QCOMPARE(options(app).dns.addresses.size(), 1);
