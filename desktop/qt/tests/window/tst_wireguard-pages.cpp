@@ -10,6 +10,7 @@
 #include <QDBusObjectPath>
 #include <QFile>
 #include <QJsonArray>
+#include <QMetaProperty>
 #include <QPainter>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -291,6 +292,17 @@ private slots:
         QTRY_COMPARE(page.step(), WireGuardStep::Review);
     }
 
+    void opensNoDialogForAnImportThatWasCancelled() {
+        SessionForTests app(u"logged-in"_s);
+        app::WireGuardController page(app.session);
+        QSignalSpy needed(&page, &app::WireGuardController::fileDialogNeeded);
+        page.chooseFile();
+        QVERIFY(!page.canImport());
+        page.cancel();
+        QTRY_VERIFY(page.canImport());
+        QCOMPARE(needed.size(), 0);
+    }
+
     void overwritesWhatWasSent() {
         SessionForTests app(u"logged-in"_s);
         auto secret = std::make_unique<networks::SecretBytes>(configuration);
@@ -402,6 +414,32 @@ private slots:
         QTRY_COMPARE(app.route(), Route::Main);
         QTRY_COMPARE(app.policy().tunnels.first().routedRanges, QStringList{u"10.8.0.0/25"_s});
         QVERIFY(app.policy().enabled);
+    }
+
+    void showsTheDefaultRoutesOfTheTunnelThatTookThePlace() {
+        SessionForTests app(u"tunnel-saved"_s);
+        app::RangesController page(app.session);
+        const auto routes =
+            page.metaObject()->property(page.metaObject()->indexOfProperty("defaultRoutes"));
+        QVERIFY(routes.hasNotifySignal());
+        const QSignalSpy changed(&page, routes.notifySignal());
+        QCOMPARE(page.defaultRoutes(), QStringList());
+        page.ranges()->edit(0, u"10.8.0.0/25"_s);
+        app.changePolicy(
+            {{u"home_tunnels"_s,
+              QJsonArray{QJsonObject{{u"id"_s, u"b0b28095-1f34-48e9-b432-7844a81d7ca9"_s},
+                                     {u"secret_ref"_s, app.policy().tunnels.first().id},
+                                     {u"addresses"_s, QJsonArray{u"10.8.0.2/32"_s}},
+                                     {u"routed_prefixes"_s, QJsonArray{u"10.8.0.0/24"_s}},
+                                     {u"peer_allowed_ips"_s, QJsonArray{u"0.0.0.0/0"_s}},
+                                     {u"endpoint_host"_s, u"other.example.net"_s},
+                                     {u"endpoint_port"_s, 51820},
+                                     {u"peer_public_key"_s, QString::fromLatin1(key)}}}}});
+        QCOMPARE(page.defaultRoutes(), QStringList());
+        const auto before = changed.size();
+        page.save();
+        QTRY_COMPARE(page.defaultRoutes(), QStringList{u"0.0.0.0/0"_s});
+        QVERIFY(changed.size() > before);
     }
 
     void leavesAnEditorWithoutATunnel() {

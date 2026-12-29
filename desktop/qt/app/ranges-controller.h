@@ -11,8 +11,8 @@ class RangesController : public EditorController {
     QML_ELEMENT
     QML_UNCREATABLE("C++ makes it")
     Q_PROPERTY(krtek::FieldRows *ranges READ ranges CONSTANT)
-    // From the profile. They can't be selected.
-    Q_PROPERTY(QStringList defaultRoutes READ defaultRoutes CONSTANT)
+    // From the profile. They can't be selected. After a conflict it can be another tunnel.
+    Q_PROPERTY(QStringList defaultRoutes READ defaultRoutes NOTIFY editorChanged)
 
 public:
     explicit RangesController(Session &session);

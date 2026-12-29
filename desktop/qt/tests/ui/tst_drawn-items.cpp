@@ -150,11 +150,18 @@ private slots:
         QTRY_VERIFY(item.progress() < 1);
     }
 
+    void theMoleRestsWhileNobodySeesIt_data() {
+        QTest::addColumn<bool>("isLater");
+        QTest::newRow("parent in the constructor") << false;
+        QTest::newRow("parent later, as in QML") << true;
+    }
+
     void theMoleRestsWhileNobodySeesIt() {
+        QFETCH(bool, isLater);
         QQuickWindow window;
-        ui::Mascot item;
-        // As in QML. A constructor doesn't tell the item about its window.
-        item.setParentItem(window.contentItem());
+        ui::Mascot item(isLater ? nullptr : window.contentItem());
+        if (isLater)
+            item.setParentItem(window.contentItem());
         item.setSize(mascotSize);
         item.setDestination(Picture::Mullvad);
         TimerEvents timer(item);

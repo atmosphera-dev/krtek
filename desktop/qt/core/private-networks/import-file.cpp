@@ -37,23 +37,24 @@ int openRegularFile(const QString &path) {
     return file;
 }
 
-// Reads to the end instead of trusting the reported size, which some file systems leave at zero.
-// Gives how much it was, or nothing for an error.
-std::optional<qsizetype> readInto(QByteArray &buffer, int file) {
+} // namespace
+
+// Doesn't trust the reported size, which some file systems leave at zero.
+std::optional<qsizetype> readSecret(int file, QByteArray &buffer) {
     qsizetype length = 0;
     while (length < buffer.size()) {
         const auto count = ::read(file, buffer.data() + length, size_t(buffer.size() - length));
         if (count == 0)
             break;
-        if (count > 0)
+        if (count > 0) {
             length += count;
-        else if (errno != EINTR)
+        } else if (errno != EINTR) {
+            wipe(buffer);
             return {};
+        }
     }
     return length;
 }
-
-} // namespace
 
 ImportContents readImportText(const QString &text) {
     if (text.size() > maxImportBytes)
@@ -72,7 +73,7 @@ ImportContents readImportFile(const QString &path, const ReadQrCode &readQrCode)
         return unreadable;
     // One buffer of the largest size, because one that grows leaves copies behind.
     QByteArray buffer(maxPictureBytes + 1, Qt::Uninitialized);
-    const auto length = readInto(buffer, file);
+    const auto length = readSecret(file, buffer);
     ::close(file);
     buffer.truncate(length.value_or(0));
     const auto cleaner = qScopeGuard([&buffer] { wipe(buffer); });

@@ -52,7 +52,10 @@ QRgb mixed(QRgb from, QRgb to, int part) {
 
 } // namespace
 
-Mascot::Mascot(QQuickItem *parent) : DrawnItem(parent) {}
+// A parent that is given here brings its window without itemChange().
+Mascot::Mascot(QQuickItem *parent) : DrawnItem(parent) {
+    watchWindow(window());
+}
 
 void Mascot::setEstablished(Picture picture) {
     changeState({picture, m_state.destination});
@@ -108,16 +111,18 @@ void Mascot::timerEvent(QTimerEvent *event) {
 
 void Mascot::itemChange(ItemChange change, const ItemChangeData &data) {
     DrawnItem::itemChange(change, data);
-    if (change == ItemSceneChange) {
-        disconnect(m_windowVisible);
-        if (data.window) {
-            m_windowVisible =
-                connect(data.window, &QWindow::visibleChanged, this, &Mascot::runTimer);
-            polish();
-        }
-    }
+    if (change == ItemSceneChange)
+        watchWindow(data.window);
     if (change == ItemSceneChange || change == ItemVisibleHasChanged)
         runTimer();
+}
+
+void Mascot::watchWindow(QQuickWindow *window) {
+    disconnect(m_windowVisible);
+    if (!window)
+        return;
+    m_windowVisible = connect(window, &QWindow::visibleChanged, this, &Mascot::runTimer);
+    polish();
 }
 
 void Mascot::showProgress() {

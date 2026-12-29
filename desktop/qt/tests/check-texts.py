@@ -26,6 +26,7 @@ COMMENT = r"//[^\n]*|/\*.*?\*/"
 SHOWN = re.compile(r"\b(?:text|title|subtitle|label|placeholder\w*|name|description)\s*:")
 TRANSLATED = re.compile(r"\bTr\s*\.\s*now\s*\.\s*\w+\s*\((?:\s*[,+]?\s*" + QML_STRING.pattern + ")*")
 COMPARED = re.compile(r"[=!]==?\s*$")
+COMPARES = re.compile(r"\s*[=!]==?")
 # At the end of a line or at the start of the next one: the value isn't complete yet.
 GOES_ON = tuple("?:+&|=<>(,.")
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r"}
@@ -131,7 +132,8 @@ def untranslated(source):
         end = end_of_value(code, shown_value.end())
         for match in QML_STRING.finditer(code, shown_value.end(), end):
             text = content(match)
-            is_compared = COMPARED.search(code, 0, match.start())
+            is_compared = (COMPARED.search(code, 0, match.start())
+                           or COMPARES.match(code, match.end()))
             if re.search(r"[A-Za-z]{2}", text) and text not in NOT_TRANSLATED and not is_compared:
                 found[match.start()] = text
     for position, text in sorted(found.items()):
@@ -208,6 +210,8 @@ def self_test():
     assert shown_as_they_are('text: on\n    ? "Hello"\n    : "Bye"\nstate: "on"') == ["Hello", "Bye"]
     assert shown_as_they_are('text: { return "Hello" }') == ["Hello"]
     assert not shown_as_they_are('text: state === "on" ? page.text : ""\nstate: "off"')
+    assert not shown_as_they_are('text: ("on" === state) ? page.text : ""')
+    assert shown_as_they_are('text: "on" != state ? "Hello" : ""') == ["Hello"]
 
 
 if __name__ == "__main__":

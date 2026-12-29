@@ -31,9 +31,10 @@ bool DeletionQuestion::confirm() {
 // The user can have cancelled meanwhile, and asked about something else or about the same again.
 void DeletionQuestion::finish(bool isDeleted) {
     const QString key = std::exchange(m_confirmed, {});
+    const bool wasGone = std::exchange(m_isGone, false);
     const bool isShown = m_isOpen && m_key == key;
-    if (isDeleted)
-        m_deleted = key;
+    if (isDeleted && !wasGone)
+        m_deleted << key;
     if (isShown && isDeleted)
         close();
     else if (isShown)
@@ -44,8 +45,9 @@ void DeletionQuestion::finish(bool isDeleted) {
 }
 
 void DeletionQuestion::setExisting(const QStringList &keys) {
-    if (!keys.contains(m_deleted))
-        m_deleted.clear();
+    m_deleted.removeIf([&keys](const QString &key) { return !keys.contains(key); });
+    if (!m_confirmed.isEmpty() && !keys.contains(m_confirmed))
+        m_isGone = true;
 }
 
 void DeletionQuestion::close() {

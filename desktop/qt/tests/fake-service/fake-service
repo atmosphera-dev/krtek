@@ -127,9 +127,9 @@ class Front:
         self.faults.plan(call, times, answer=new(type, value))
 
     def do_capture(self, call, seconds=None):
-        method = getattr(self.service, call)
-        given = type(method(None))()
-        given.CopyFrom(method(None))
+        # Asked only once, because a call can change something.
+        given = next(answer for _, name, _, answer in calls() if name == call)()
+        given.MergeFrom(getattr(self.service, call)(None) or type(given)())
         wait = {"hold": True} if seconds is None else {"seconds": seconds}
         self.faults.plan(call, 1, answer=given, **wait)
 

@@ -148,6 +148,10 @@ private slots:
         page.save();
         QTRY_COMPARE(app.policy().rules.first().name, u"Mine"_s);
         QTRY_COMPARE(app.route(), Route::Main);
+        // The page still slides away, and has nothing left to ask.
+        app.session.navigation.push(Route::Settings);
+        QVERIFY(!page.question()->asking());
+        QCOMPARE(app.route(), Route::Settings);
     }
 
     void savesAfterTheServiceCameBack() {

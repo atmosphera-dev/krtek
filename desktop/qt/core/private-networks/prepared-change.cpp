@@ -154,7 +154,7 @@ PreparedChange prepareSplitDns(const Policy &policy, const SplitDnsEdit &edit) {
     if (!problem && changed == policy)
         return {.kind = Kind::Unchanged};
     const auto expected = edit.isFresh ? splitDnsDraft(SplitDns()) : edit.baseline;
-    if (!sameSplitDnsDraft(splitDnsDraft(policy.splitDns), expected))
+    if (!sameSplitDnsMeaning(splitDnsDraft(policy.splitDns), expected))
         return {.kind = Kind::Conflict};
     if (problem || !changed)
         return refused(problem.value_or(EditorProblem::SplitDnsIncomplete));

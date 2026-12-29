@@ -51,8 +51,11 @@ PingSummary summarizeProbes(const QList<PingProbe> &probes) {
 PingSession::PingSession(ToolCalls &calls, QObject *parent) : QObject(parent), m_calls(calls) {}
 
 PingSession::~PingSession() {
-    if (m_state.isRunning)
-        m_calls.stopPing();
+    if (!m_state.isRunning)
+        return;
+    // The packet on its way is answered at once, and nothing may follow it.
+    ++m_run;
+    m_calls.stopPing();
 }
 
 void PingSession::edit(const QString &text) {
@@ -68,8 +71,7 @@ void PingSession::start() {
     const auto target = readPingTarget(m_state.text);
     m_state = {.text = m_state.text, .isRunning = target.has_value(), .isInvalid = !target};
     ++m_run;
-    emit changed();
-    if (!target)
+    if (!announce() || !target)
         return;
     if (target->address)
         pingAddress(*target->address);
@@ -84,6 +86,12 @@ void PingSession::stop() {
     m_state.isRunning = false;
     m_calls.stopPing();
     emit changed();
+}
+
+bool PingSession::announce() {
+    const quint64 run = m_run;
+    emit changed();
+    return run == m_run;
 }
 
 template <typename Value, typename Next>
@@ -125,8 +133,8 @@ void PingSession::pingAddress(const QString &address) {
         m_state.route = route;
         if (route.kind == networks::RouteKind::Blocked)
             return finish();
-        emit changed();
-        sendNext();
+        if (announce())
+            sendNext();
     });
 }
 
@@ -142,8 +150,8 @@ void PingSession::sendNext() {
                 if (after != m_state.route)
                     return finish(PingMessage::NetworkChanged);
                 m_state.probes << probe;
-                emit changed();
-                sendNext();
+                if (announce())
+                    sendNext();
             });
         });
     });

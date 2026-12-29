@@ -66,6 +66,26 @@ private slots:
         QTRY_VERIFY(isOn());
     }
 
+    // The service goes away while one change is saved and another one waits.
+    void keepsThePageBetweenTwoChanges() {
+        auto &navigation = m_parts->navigation;
+        navigation.setConnectedToDaemon(true);
+        navigation.push(Route::LocalNetworkSharing);
+        fake().holdNext(u"SetLocalNetworkAccess"_s);
+        switchOn();
+        std::optional<Route> routeAtTheEnd;
+        saver().save(
+            policy(), [](const networks::Policy &) { return networks::PreparedChange(); },
+            [&](const networks::PolicyChange &) { routeAtTheEnd = navigation.current().route; });
+        fake().kill();
+        QTRY_VERIFY(m_parts->state.contact() != Contact::Connected);
+        navigation.setConnectedToDaemon(false);
+        QTRY_VERIFY(!saver().isSaving());
+        QCOMPARE(m_result, Step::Error);
+        QCOMPARE(routeAtTheEnd, Route::LocalNetworkSharing);
+        QCOMPARE(navigation.current().route, Route::Launch);
+    }
+
 private:
     static constexpr std::chrono::milliseconds patience{1000};
 
