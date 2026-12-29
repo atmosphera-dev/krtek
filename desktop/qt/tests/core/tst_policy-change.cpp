@@ -174,9 +174,11 @@ private slots:
         service.change([](Policy &policy) { policy.rules = {{.id = u"rule"_s}}; });
         const auto change = service.make([](const Policy &policy) {
             return policy.rules.isEmpty() ? editRanges(policy)
-                                          : PreparedChange{.kind = Kind::Refused};
+                                          : PreparedChange{.kind = Kind::Refused,
+                                                           .problem = EditorProblem::RangeIsLocal};
         });
         QCOMPARE(change.next(), Step::Refused);
+        QCOMPARE(change.problem(), EditorProblem::RangeIsLocal);
         QCOMPARE(service.saves.size(), 1);
     }
 
