@@ -1393,16 +1393,17 @@ mod test {
         let result = deletion(&service).report_unanswered().await;
         assert!(matches!(result, Err(Error::ApiError(..))), "{result:?}");
 
-        // Nothing listens there anymore.
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-        let address = listener.local_addr().unwrap();
-        drop(listener);
+        // Nothing listens there. The port stays taken, or another test could get it and listen.
+        let silent = TcpSocket::new_v4().unwrap();
+        silent.bind((Ipv4Addr::LOCALHOST, 0).into()).unwrap();
+        let address = silent.local_addr().unwrap();
         let result = deletion(&spawn_service(address)).report_unanswered().await;
         // Windows takes its time to refuse a connection.
         assert!(
             matches!(result, Err(Error::Connect(_) | Error::TimeoutError)),
             "{result:?}"
         );
+        drop(silent);
 
         let service = serve_once(None).await;
         let result = deletion(&service)
