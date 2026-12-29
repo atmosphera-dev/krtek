@@ -7,6 +7,9 @@
 #include "account/delete-account.h"
 #include "account/login-page.h"
 #include "account/voucher-page.h"
+#include "desktop/problem-report-page.h"
+#include "desktop/split-tunneling-page.h"
+#include "desktop/update-page.h"
 #include "home/connection-details.h"
 #include "home/frame.h"
 #include "home/main-page.h"
@@ -221,6 +224,30 @@ struct AppInfoPageForQml {
 struct ProxyFieldsForQml {
     Q_GADGET
     QML_FOREIGN(krtek::proxies::ProxyFields)
+    QML_ANONYMOUS
+};
+
+struct SplitTunnelingPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::desktop::SplitTunnelingPage)
+    QML_ANONYMOUS
+};
+
+struct AppDialogForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::desktop::AppDialog)
+    QML_ANONYMOUS
+};
+
+struct ProblemReportPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::desktop::ProblemReportPage)
+    QML_ANONYMOUS
+};
+
+struct UpdatePageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::desktop::UpdatePage)
     QML_ANONYMOUS
 };
 

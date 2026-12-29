@@ -5,11 +5,15 @@ import QtQuick
 import QtQuick.Layouts
 
 // A box for a long text, which scrolls in it. It shows `value`, and asks for another one while the user types.
+// One that is `readOnly` can still be selected and copied.
 FocusScope {
     id: root
 
     required property string label
     property string value: ""
+    property string placeholderText: ""
+    property bool readOnly: false
+    property TextStyle look: Theme.body
 
     signal edited(value: string)
 
@@ -48,19 +52,21 @@ FocusScope {
         TextEdit {
             id: input
 
-            readonly property real above: Theme.body.leading + Theme.body.metrics.ascent - lines.baseline
+            readonly property string placeholderText: root.placeholderText
+            readonly property real above: root.look.leading + root.look.metrics.ascent - lines.baseline
 
             width: area.viewWidth
             // Below the text it is a field too.
             height: Math.max(implicitHeight, area.height)
             focus: true
             activeFocusOnTab: true
-            font: Theme.body.font
+            font: root.look.font
             color: Theme.ink
             selectionColor: Theme.hatYellow
             selectedTextColor: Theme.background
             textFormat: TextEdit.PlainText
             wrapMode: TextEdit.Wrap
+            readOnly: root.readOnly
             selectByMouse: true
             persistentSelection: menu.opened
             inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
@@ -75,6 +81,7 @@ FocusScope {
             Accessible.role: Accessible.EditableText
             Accessible.name: root.label
             Accessible.multiLine: true
+            Accessible.readOnly: root.readOnly
             // Tab goes on to the next control, as everywhere.
             Keys.priority: Keys.BeforeItem
             Keys.onTabPressed: nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
@@ -85,6 +92,17 @@ FocusScope {
             }
             // The height of the text follows a little later.
             onCursorRectangleChanged: Qt.callLater(area.show, typedLine)
+
+            LineText {
+                x: input.leftPadding
+                y: 13
+                width: input.width - input.leftPadding - input.rightPadding
+                visible: input.length === 0 && input.preeditText === ""
+                look: root.look
+                text: input.placeholderText
+                color: Theme.value
+                Accessible.ignored: true
+            }
 
             Item {
                 id: typedLine
@@ -98,7 +116,7 @@ FocusScope {
                 id: lines
 
                 document: input.textDocument
-                height: Theme.body.lineHeight
+                height: root.look.lineHeight
             }
 
             TextMenu {

@@ -23,13 +23,16 @@
 #include "overrides-controllers.h"
 #include "placeholder-controller.h"
 #include "privacy-policy-controller.h"
+#include "problem-report-controller.h"
 #include "ranges-controller.h"
 #include "relay-choice-controller.h"
 #include "rule-controller.h"
 #include "settings-controller.h"
 #include "split-dns-controller.h"
 #include "split-dns-editor-controller.h"
+#include "split-tunneling-controller.h"
 #include "too-many-devices-controller.h"
+#include "update-controller.h"
 #include "vpn-settings-controller.h"
 #include "wireguard-controller.h"
 
@@ -139,6 +142,12 @@ PageKind pageKind(Route route) {
         return page<OverridesController>(u"OverridesPage.qml"_s);
     case Route::SettingsTextImport:
         return page<OverridesTextController>(u"OverridesTextPage.qml"_s);
+    case Route::SplitTunneling:
+        return page<SplitTunnelingController>(u"SplitTunnelingPage.qml"_s);
+    case Route::ProblemReport:
+        return pageAbout<ProblemReportController>(u"ProblemReportPage.qml"_s);
+    case Route::AppUpgrade:
+        return page<UpdateController>(u"UpdatePage.qml"_s);
     default:
         // Not made yet. The last one of them takes the placeholder away.
         return pageAbout<PlaceholderController>(u"PlaceholderPage.qml"_s);

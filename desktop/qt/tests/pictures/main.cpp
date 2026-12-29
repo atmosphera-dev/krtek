@@ -3,6 +3,7 @@
 // the place and look of everything in it. See DEVELOPMENT.md.
 #include "account-pictures.h"
 #include "app-for-tests.h"
+#include "desktop-pictures.h"
 #include "measure.h"
 #include "network-pictures.h"
 #include "settings-pictures.h"
@@ -193,7 +194,8 @@ int main(int argc, char **argv) {
         if (isWanted(picture.name, only))
             take(picture, folder, scrolls);
     }
-    for (const auto &picture : accountPictures() + settingsPictures()) {
+    const AppsForTests apps;
+    for (const auto &picture : accountPictures() + settingsPictures() + desktopPictures(apps)) {
         if (!isWanted(picture.name, only))
             continue;
         AppForTests app({.scene = picture.scene,

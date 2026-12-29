@@ -13,9 +13,10 @@ FieldInput {
     Layout.fillWidth: true
     implicitWidth: 200
     implicitHeight: 48
-    leftPadding: 42
-    rightPadding: 42
-    opacity: enabled ? 1 : Theme.dimmed
+    leftPadding: 43
+    rightPadding: 43
+    // Only what is in the box is dimmed.
+    placeholderTextColor: enabled ? Theme.value : Qt.alpha(Theme.ink, 0.2)
     Accessible.searchEdit: true
     // What is typed is only the text of a search, so it stays without an owner.
     onEdited: text => {
@@ -47,23 +48,22 @@ FieldInput {
 
         Icon {
             anchors.left: parent.left
-            anchors.leftMargin: 16
+            anchors.leftMargin: 14
             anchors.verticalCenter: parent.verticalCenter
             glyph: "icon-search"
-            size: 18
-            color: Theme.ink
+            color: root.placeholderTextColor
         }
     }
 
     IconButton {
         anchors.right: parent.right
-        anchors.rightMargin: 16
+        anchors.rightMargin: 14
         anchors.verticalCenter: parent.verticalCenter
         visible: root.length > 0
-        iconName: "icon-cross"
-        iconSize: 18
+        iconName: "icon-cross-circle"
         text: root.clearText
-        color: Theme.ink
+        color: Theme.value
+        hoverColor: Theme.chevron
         onClicked: {
             root.forceActiveFocus(Qt.TabFocusReason);
             root.edited("");

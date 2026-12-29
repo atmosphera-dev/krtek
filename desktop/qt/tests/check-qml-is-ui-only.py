@@ -9,7 +9,8 @@ IMPORTS = {"QtQuick", "QtQuick.Effects", "QtQuick.Layouts", "QtQuick.Shapes", "Q
            "QtQuick.Window", "QtQml", "QtQml.Models"}
 MODULE_IMPORTS = {"ui": IMPORTS, "app": IMPORTS | {"Krtek.Ui"}}
 # The dialogs for a desktop without a portal for files.
-FILE_IMPORTS = {name: {"QtQuick.Dialogs"} for name in ("OverridesFileDialog.qml", "OwnFileDialog.qml")}
+FILE_IMPORTS = {name: {"QtQuick.Dialogs"}
+                for name in ("AppFileDialog.qml", "OverridesFileDialog.qml", "OwnFileDialog.qml")}
 
 FORBIDDEN = {
     "a loop or a decision with several steps": r"\b(for|while|do|switch|try|throw)\b\s*[({]",

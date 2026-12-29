@@ -44,6 +44,10 @@ QFuture<void> Links::openWithLogin(const QUrl &url) {
         });
 }
 
+void Links::openFile(const QString &path) {
+    m_fallback(QUrl::fromLocalFile(path));
+}
+
 void Links::xdgOpen(const QUrl &url) {
     if (!QProcess::startDetached(u"xdg-open"_s, {url.toString(QUrl::FullyEncoded)}))
         qCWarning(log) << "There is no program to open links";

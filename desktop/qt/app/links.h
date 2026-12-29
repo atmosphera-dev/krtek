@@ -23,6 +23,9 @@ public:
     // Mullvad's page then knows the account. Finished once the browser was asked to open it.
     QFuture<void> openWithLogin(const QUrl &url);
 
+    // In the program that the user has for such files. The portal doesn't take them as links.
+    void openFile(const QString &path);
+
     static void xdgOpen(const QUrl &url);
 
 private:

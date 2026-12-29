@@ -29,6 +29,7 @@ app::SessionOptions sessionOptions(const FakeService &service, const AppForTests
             .openLink = [&openedLinks](const QUrl &url) { openedLinks << url; },
             .endApp = [&timesEnded] { ++timesEnded; },
             .pingProgram = options.pingProgram,
+            .apps = options.apps,
             .clock = options.now.isValid() ? [now = options.now] { return now; } : options.clock,
             .resetDelay = options.resetDelay,
             .loginResultTime = options.loginResultTime,
@@ -82,6 +83,8 @@ AppForTests::Prepared::Prepared(const Options &options, FakeService &service,
     QAccessible::setActive(true);
     if (options.startService)
         service.start(options.scene, options.now);
+    if (options.prepareService)
+        options.prepareService(service);
     // Tests in the same program have the same file.
     preferences.change([&](auto &values) {
         values = {};

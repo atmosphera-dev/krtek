@@ -3,6 +3,7 @@
 
 #include "account-navigation.h"
 #include "app-info.h"
+#include "apps.h"
 #include "autostart-file.h"
 #include "file-chooser.h"
 #include "home.h"
@@ -10,6 +11,7 @@
 #include "mullvad-settings.h"
 #include "network-calls.h"
 #include "overrides-import.h"
+#include "problem-report.h"
 #include "quit.h"
 #include "service-switch.h"
 #include "start-up.h"
@@ -24,6 +26,10 @@ struct SessionOptions {
     Links::Fallback openLink = Links::xdgOpen;
     Quit::EndApp endApp = &QCoreApplication::quit;
     QString pingProgram = QStringLiteral("ping");
+    // Outside of the tunnel.
+    Apps::Options apps{};
+    // Collects the logs.
+    QString reportProgram = QStringLiteral("krtek-problem-report");
     Account::Clock clock = &QDateTime::currentDateTimeUtc;
     // Hidden for so long, the window goes back to its first page.
     std::chrono::milliseconds resetDelay = std::chrono::minutes(2);
@@ -70,6 +76,8 @@ struct Session {
     Versions versions;
     Links links;
     FileChooser fileChooser;
+    Apps apps;
+    ProblemReport problemReport;
     ServiceSwitch serviceSwitch;
 
     // The user has come back to the window.

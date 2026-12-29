@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "placeholder-controller.h"
 
-#include "home/home-texts.h"
-
 #include <QMetaEnum>
 
 namespace krtek::app {
@@ -17,12 +15,6 @@ QString PlaceholderController::title() const {
     switch (m_route) {
     case Route::SelectLocation:
         return m_catalog.text(translatable("select-location-nav", "Select location"));
-    case Route::ProblemReport:
-        return m_catalog.text(translatable("support-view", "Report a problem"));
-    case Route::Changelog:
-        return m_catalog.text(translatable("changelog-view", "What’s new"));
-    case Route::SplitTunneling:
-        return home::splitTunnelingName;
     default:
         return QString::fromLatin1(QMetaEnum::fromType<Route>().valueToKey(int(m_route)));
     }

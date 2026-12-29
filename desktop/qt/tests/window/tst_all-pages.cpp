@@ -83,7 +83,21 @@ bool openPage(AppForTests &app, Route route) {
     QTest::qWait(20);
     if (!QTest::qWaitFor(isStill))
         qFatal("%ls does not open", qUtf16Printable(nameOf(route)));
-    return app.route() == route;
+    if (app.route() != route)
+        return false;
+    // Its list is read in the background.
+    if (route == Route::SplitTunneling &&
+        !QTest::qWaitFor([&app] { return !app.items(u"AppRow"_s).isEmpty(); }))
+        qFatal("The apps are not shown");
+    return true;
+}
+
+// Instead of what this computer has.
+app::Apps::Options oneApp() {
+    return {.read = [](const QString &) {
+        return QList<desktop::App>{
+            {.path = u"/usr/share/applications/shovel.desktop"_s, .name = u"Shovel"_s}};
+    }};
 }
 
 // As the user does it, on the page with the languages.
@@ -111,8 +125,8 @@ private slots:
     void changesEveryTextWithTheLanguage() {
         QFETCH(const QString, scene);
         const QDateTime now(QDate(2026, 12, 28), QTime(12, 0), QTimeZone::UTC);
-        AppForTests app({.scene = scene, .now = now});
-        AppForTests german({.scene = scene, .now = now, .language = u"de"_s});
+        AppForTests app({.scene = scene, .now = now, .apps = oneApp()});
+        AppForTests german({.scene = scene, .now = now, .language = u"de"_s, .apps = oneApp()});
         int compared = 0;
         for (const auto route : allPages()) {
             if (!openPage(app, route) || !openPage(german, route))
@@ -141,7 +155,7 @@ private slots:
     }
 
     void givesTheFocusToTheTitle() {
-        AppForTests app({.scene = u"both-connected"_s});
+        AppForTests app({.scene = u"both-connected"_s, .apps = oneApp()});
         for (const auto route : allPages()) {
             // These two are where the app starts, and have none.
             if (route == Route::Main || route == Route::Launch || !openPage(app, route))

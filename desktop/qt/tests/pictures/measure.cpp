@@ -151,8 +151,11 @@ QJsonObject describe(QQuickItem &item) {
             entry.insert("bold"_L1, boldParts(plain.marked()));
         if (!entry.contains("kind"_L1))
             entry.insert("kind"_L1, u"text"_s);
-    } else if (item.inherits("QQuickTextEdit") && entry.contains("role"_L1)) {
-        entry.insert("value"_L1, item.property("text").toString());
+    } else if (item.inherits("QQuickTextEdit") && entry.contains("kind"_L1)) {
+        const QString shown = item.property("text").toString();
+        addText(entry, item, shown, item.property("lineCount").toInt());
+        entry.insert("value"_L1, shown);
+        entry.insert("placeholder"_L1, item.property("placeholderText").toString());
     } else if (item.inherits("QQuickTextEdit") && !item.property("text").toString().isEmpty()) {
         addText(entry, item, item.property("text").toString(), item.property("lineCount").toInt());
         entry.insert("kind"_L1, u"text"_s);
@@ -166,7 +169,8 @@ QJsonObject describe(QQuickItem &item) {
         entry.insert("kind"_L1, u"picture"_s);
         entry.insert("source"_L1, item.property("glyph").toString());
         entry.insert("color"_L1, color(item.property("color").value<QColor>()));
-    } else if (item.inherits("krtek::ui::DrawnItem")) {
+    } else if (item.inherits("krtek::ui::DrawnItem") ||
+               (item.inherits("QQuickImage") && !item.property("source").toUrl().isEmpty())) {
         entry.insert("kind"_L1, u"picture"_s);
     }
     return entry;
