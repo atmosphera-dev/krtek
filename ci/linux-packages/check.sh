@@ -301,6 +301,8 @@ function alone {
     expect "the settings are the same" cmp /etc/krtek/settings.json "$state/settings.json"
     expect "it connects again" within 20 is_connected
 
+    start_while_running
+
     systemctl kill --signal=SIGSTOP krtek-daemon
     packets=$(packets_outside install_krtek)
     [[ $packets == 0 ]] || fail "nothing gets out when the daemon hangs, but $packets packets did"
@@ -341,9 +343,28 @@ function has_no_files {
     [[ ! -e /etc/krtek && ! -e /var/cache/krtek && ! -e /var/log/krtek ]]
 }
 
+# The block for the startup of the system is a unit of its own, which these commands start as well.
+function start_while_running {
+    local pid
+    pid=$(daemon_pid)
+    systemctl start krtek-daemon
+    systemctl enable --now krtek-daemon > /dev/null 2>&1
+    systemctl disable krtek-daemon > /dev/null 2>&1
+    systemctl enable --now krtek-daemon > /dev/null 2>&1
+    expect "starting and enabling it again doesn't block the internet" \
+        curl --fail --silent --output /dev/null --max-time 5 https://github.com
+    expect "nor home" within 10 reaches_home
+    expect "and it is still the same daemon" test "$(daemon_pid)" == "$pid"
+}
+
+function blocked_the_startup {
+    journalctl --boot --no-pager --unit krtek-early-boot-blocking | grep 'Applying firewall policy: Blocked'
+}
+
 function alone_after_reboot {
     local packets
     expect "the daemon runs after a reboot" within 30 is_running
+    expect "the network was blocked until then" blocked_the_startup
     start_home
     expect "the tunnel connects by itself" within 60 is_connected
     expect "home answers" within 10 reaches_home
