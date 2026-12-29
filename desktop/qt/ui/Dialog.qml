@@ -105,7 +105,7 @@ T.Popup {
 
             Spinner {
                 Layout.alignment: Qt.AlignHCenter
-                Layout.topMargin: 8
+                Layout.topMargin: root.iconMargin
                 visible: root.busy
                 size: 48
             }

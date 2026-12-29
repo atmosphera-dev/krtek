@@ -29,6 +29,17 @@ ControlCase {
         }
     }
 
+    Component { id: areas; ScrollArea { width: 100; height: 100 } }
+
+    function test_aPixelTooMuchIsNotScrolled_data() {
+        return [{ tag: "fits", height: 100, scrolls: false }, { tag: "a pixel", height: 101, scrolls: false }, { tag: "more", height: 102, scrolls: true }];
+    }
+
+    function test_aPixelTooMuchIsNotScrolled(data) {
+        const area = make(areas, { contentHeight: data.height });
+        compare(shownParts(area, "ScrollBar").length, data.scrolls ? 1 : 0);
+    }
+
     Component {
         id: carousels
 

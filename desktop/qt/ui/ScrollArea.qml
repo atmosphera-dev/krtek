@@ -11,6 +11,8 @@ Item {
     property alias contentY: flick.contentY
     property real contentHeight: flick.contentItem.childrenRect.height
     readonly property real viewWidth: flick.width
+    // A single pixel is only space under the last line.
+    readonly property bool overflows: contentHeight > height + 1
     // The space on the right that belongs to the bar alone.
     property real gutter: 0
 
@@ -27,7 +29,7 @@ Item {
         anchors.rightMargin: root.gutter
         contentWidth: width
         contentHeight: root.contentHeight
-        interactive: contentHeight > height
+        interactive: root.overflows
         clip: interactive
         boundsBehavior: Flickable.StopAtBounds
         T.ScrollBar.vertical: bar
@@ -39,6 +41,7 @@ Item {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.right: parent.right
+        visible: root.overflows
     }
 
     FocusFollower {
