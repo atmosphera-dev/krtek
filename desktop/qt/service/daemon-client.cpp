@@ -37,7 +37,7 @@ std::optional<DaemonEvent> readEvent(const rpc::DaemonEvent &event, PolicyStore 
     if (event.hasDevice())
         return toEvent(readDeviceEvent(event.device()));
     if (event.hasRemoveDevice())
-        return toEvent(readDevices(event.removeDevice().newDeviceList()));
+        return toEvent(readDeviceList(event.removeDevice()));
     if (event.hasNewAccessMethod())
         return toEvent(readAccessMethod(event.newAccessMethod()));
     if (event.hasHomeTunnelStatus())

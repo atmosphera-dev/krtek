@@ -17,6 +17,9 @@ DeviceList::DeviceList(Session &session, QObject *parent)
 
 void DeviceList::update() {
     const auto &account = m_session.account;
+    // Nobody is logged in any more. The page keeps what it says until it is gone.
+    if (account.number().isEmpty())
+        return;
     auto rows =
         account::deviceRows(account.devices(), account.deviceName(), m_removing, m_session.catalog);
     m_current = {};

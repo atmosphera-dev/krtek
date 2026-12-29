@@ -4,6 +4,9 @@
 
 #include "account/account-routes.h"
 
+#include <QJsonArray>
+#include <QSignalSpy>
+
 using namespace Qt::StringLiterals;
 using namespace krtek;
 using account::LoginMethod;
@@ -18,6 +21,22 @@ const QString number = u"1234123412341234"_s;
 void setExpiry(AppForTests &app, int days) {
     const auto expiry = QDateTime::currentDateTimeUtc().addDays(days).toString(Qt::ISODate);
     app.service.control(u"set"_s, {{u"name"_s, u"expiry"_s}, {u"value"_s, expiry}});
+}
+
+const QString otherNumber = u"4321432143214321"_s;
+
+QJsonObject deviceNamed(const QString &name) {
+    return {{u"id"_s, name}, {u"name"_s, name}, {u"created"_s, u"2026-02-10T12:00:00Z"_s}};
+}
+
+// As after "krtek account login" with another account. The service doesn't log out in between.
+void switchAccount(AppForTests &app) {
+    const QJsonObject device{{u"account_number"_s, otherNumber},
+                             {u"device"_s, deviceNamed(u"loud owl"_s)}};
+    const QJsonObject state{{u"state"_s, u"LOGGED_IN"_s}, {u"device"_s, device}};
+    const QJsonObject event{{u"cause"_s, u"LOGGED_IN"_s}, {u"new_state"_s, state}};
+    app.service.control(u"event"_s, {{u"value"_s, QJsonObject{{u"device"_s, event}}}});
+    QTRY_COMPARE(app.session.account.number(), otherNumber);
 }
 
 } // namespace
@@ -112,6 +131,88 @@ private slots:
 
         account.logIn(account.number());
         QTRY_VERIFY(account.isLoggedIn());
+    }
+
+    // Another program has logged in while this one still finds out why it can't.
+    void aLoginThatIsDoneStaysDone() {
+        AppForTests app(u"too-many-devices"_s);
+        auto &account = app.session.account;
+        app.service.holdNext(u"ListDevices"_s);
+        account.logIn(number);
+        waitForCall(app.service, u"ListDevices"_s);
+        app.service.showScene(u"logged-in"_s);
+        QTRY_VERIFY(account.isLoggedIn());
+        app.service.release(u"ListDevices"_s);
+        // An answer to a later question has come, so the first one has too.
+        waitFor(app.session.client.listDevices(number));
+        QVERIFY(account.isLoggedIn());
+    }
+
+    void theDevicesBelongToTheNumber() {
+        AppForTests app(u"too-many-devices"_s);
+        auto &account = app.session.account;
+        account.logIn(number);
+        QTRY_COMPARE(account.login().phase, LoginPhase::TooManyDevices);
+        account.cancelLogin();
+        QVERIFY(account.devices().isEmpty());
+
+        app.showScene(u"logged-in"_s);
+        QVERIFY(waitFor(account.readDevices()));
+        QCOMPARE(account.devices().size(), 2);
+        switchAccount(app);
+        QVERIFY(account.devices().isEmpty());
+    }
+
+    void devicesOfTheAccountBeforeDoNotCount() {
+        AppForTests app;
+        auto &account = app.session.account;
+        app.service.holdNext(u"ListDevices"_s);
+        const auto read = account.readDevices();
+        waitForCall(app.service, u"ListDevices"_s);
+        switchAccount(app);
+        app.service.release(u"ListDevices"_s);
+        // Nobody waits for ever.
+        QTRY_VERIFY(read.isFinished());
+        QVERIFY(account.devices().isEmpty());
+
+        // Neither do those that the service tells by itself.
+        const QSignalSpy told(&app.session.service, &service::ServiceState::devicesChanged);
+        waitFor(app.session.client.removeDevice(number, u"aaaaaaaa-0000-4000-8000-000000000002"_s));
+        QTRY_COMPARE(told.size(), 1);
+        QVERIFY(account.devices().isEmpty());
+    }
+
+    void looksForTheDeviceInTheAccountItWasRemovedFrom() {
+        AppForTests app;
+        auto &account = app.session.account;
+        app.service.holdNext(u"RemoveDevice"_s);
+        // The service doesn't know it, and Mullvad does.
+        const auto removed = account.removeDevice(u"lost"_s);
+        waitForCall(app.service, u"RemoveDevice"_s);
+        switchAccount(app);
+        app.service.control(
+            u"answer"_s,
+            {{u"call"_s, u"ListDevices"_s},
+             {u"type"_s, u"DeviceList"_s},
+             {u"value"_s, QJsonObject{{u"devices"_s, QJsonArray{deviceNamed(u"lost"_s)}}}}});
+        app.service.release(u"RemoveDevice"_s);
+        QCOMPARE(app.waitForRequest(u"ListDevices"_s), number);
+        QVERIFY(!waitFor(removed));
+        QVERIFY(account.devices().isEmpty());
+    }
+
+    void aVoucherCountsOnlyForItsAccount() {
+        AppForTests app;
+        auto &account = app.session.account;
+        app.service.holdNext(u"SubmitVoucher"_s);
+        bool isTold = false;
+        const auto answer =
+            account.redeem(u"AAAABBBBCCCCDDDD"_s).then([&isTold](const auto &) { isTold = true; });
+        waitForCall(app.service, u"SubmitVoucher"_s);
+        switchAccount(app);
+        app.service.release(u"SubmitVoucher"_s);
+        QTRY_VERIFY(answer.isFinished());
+        QVERIFY(!isTold);
     }
 
     void createsAnAccountWithoutTime() {
