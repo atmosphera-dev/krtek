@@ -409,6 +409,21 @@ private slots:
                              .preferences = [](auto &values) { values.autoConnect = true; }});
         QCOMPARE(expired.item(u"headline"_s)->property("text").toString(), u"Disconnected"_s);
     }
+    // The page that leaves can't be used any more, and the next one not yet.
+    void keysDoNothingWhilePagesSlide() {
+        AppForTests app(u"connected"_s);
+        app.mainWindow.setReducedMotion(false);
+        auto *row = app.control(u"Connection details"_s);
+        row->forceActiveFocus(Qt::TabFocusReason);
+        app.press(Qt::Key_Return);
+        auto *host = app.item(u"page-host"_s);
+        QTRY_VERIFY(host->property("sliding").toBool());
+        app.press(Qt::Key_Return);
+        QTRY_VERIFY(!host->property("sliding").toBool());
+        QTRY_COMPARE(app.route(), Route::ConnectionDetails);
+        app.session.navigation.pop();
+        QCOMPARE(app.route(), Route::Main);
+    }
 };
 
 QTEST_MAIN(FrameTest)
