@@ -302,8 +302,13 @@ private slots:
         app.service.holdNext(u"AddApiAccessMethod"_s);
         app.click(u"Add"_s);
         app.waitForRequest(u"AddApiAccessMethod"_s);
+        // The dialog about the test is gone, so the keys reach the page.
+        QTRY_VERIFY(!app.has(u"Save"_s));
+        // Not even a question, because it is being saved.
         app.press(Qt::Key_Escape);
+        QVERIFY(!app.has(u"Discard changes?"_s));
         app.click(u"Settings"_s, QAccessible::Button);
+        QVERIFY(!app.has(u"Discard changes?"_s));
         QCOMPARE(app.route(), Route::EditApiAccessMethods);
         app.service.release(u"AddApiAccessMethod"_s);
         waitForPage(app, Route::ApiAccessMethods);
@@ -391,12 +396,14 @@ private slots:
             openNewMethod(app);
             const auto footer = placesOf(app, u"ActionButton"_s);
             const auto rows = placesOf(app, u"FormRow"_s);
+            const auto page = placesOf(app, u"ScrollArea"_s);
             app.fill(u"Name"_s, u"Mine"_s);
             app.click(u"Server"_s, QAccessible::EditableText);
             app.type(u"nonsense"_s);
             QCOMPARE(errorText(app), u"Please enter a valid IPv4 or IPv6 address."_s);
             QVERIFY(app.has(errorText(app)));
             QCOMPARE(placesOf(app, u"FormRow"_s), rows);
+            QCOMPARE(placesOf(app, u"ScrollArea"_s), page);
             QCOMPARE(placesOf(app, u"ActionButton"_s), footer);
         }
     }

@@ -184,6 +184,7 @@ private slots:
         app.waitFor(none);
         QVERIFY(!hasOverrides(app));
         QTRY_VERIFY(!app.isEnabled(clearAll));
+        QTRY_VERIFY(!app.has(u"Cancel"_s));
     }
 
     void explainsItself() {
