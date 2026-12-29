@@ -12,6 +12,7 @@
 #include "single-instance.h"
 
 #include <QGuiApplication>
+#include <QIcon>
 #include <QLoggingCategory>
 #include <QScopeGuard>
 
@@ -37,6 +38,8 @@ int runApp(int &argc, char **argv, const CommandLine &commandLine) {
     QGuiApplication::setDesktopFileName(QString::fromLatin1(appId));
     QCoreApplication::setApplicationName(productName());
     const QGuiApplication application(argc, argv);
+    // For X11. A Wayland desktop finds it by the name.
+    QGuiApplication::setWindowIcon(QIcon::fromTheme(QString::fromLatin1(appId)));
     const EndSignals endSignals;
     QObject::connect(&endSignals, &EndSignals::received, qApp, &QCoreApplication::quit);
     // Before anything is read or written that belongs to the one that runs.

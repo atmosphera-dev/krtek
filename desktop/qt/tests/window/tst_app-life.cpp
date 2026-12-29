@@ -3,6 +3,7 @@
 #include "app-for-tests.h"
 #include "app-info.h"
 #include "app-life.h"
+#include "file-portal.h"
 #include "panel-for-tests.h"
 
 #include <QSignalSpy>
@@ -115,6 +116,15 @@ private slots:
         QCOMPARE(test.app.session.navigation.current().id, page);
         test.app.press(Qt::Key_Escape);
         QTRY_COMPARE(test.app.route(), Route::Main);
+    }
+
+    void comesBackWhenTheFileDialogOfTheDesktopIsDone() {
+        const PortalOnBus portal;
+        LifeForTests test;
+        test.start();
+        test.closeWindow();
+        test.app.session.fileChooser.open([](app::FileChooser::Outcome, const QString &) {});
+        QTRY_VERIFY(test.app.window.isVisible());
     }
 
     void forgetsThePageWhenHiddenForLong() {

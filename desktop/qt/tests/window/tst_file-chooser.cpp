@@ -4,6 +4,8 @@
 
 #include <QDBusArgument>
 #include <QDBusObjectPath>
+#include <QDir>
+#include <QFile>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -51,7 +53,9 @@ private slots:
                 [&outcome](FileChooser::Outcome how, const QString &) { outcome = how; }));
             QTRY_COMPARE(portal.questions, times);
             QVERIFY(!outcome);
-            QCOMPARE(portal.options.keys(), QStringList{u"handle_token"_s});
+            QCOMPARE(portal.options.keys(), (QStringList{u"current_folder"_s, u"handle_token"_s}));
+            QCOMPARE(portal.options[u"current_folder"_s].toByteArray(),
+                     QFile::encodeName(QDir::homePath()).append('\0'));
             QVERIFY(bus.unregisterService(portalName));
             QTRY_COMPARE(outcome, FileChooser::Outcome::Cancelled);
             QVERIFY(!chooser.isOpen());

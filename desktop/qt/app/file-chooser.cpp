@@ -6,6 +6,8 @@
 #include <QDBusMetaType>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDir>
+#include <QFile>
 #include <QUrl>
 
 #include <utility>
@@ -58,7 +60,8 @@ const QDBusArgument &operator>>(const QDBusArgument &in, FileType &to) {
 }
 
 QVariantMap portalOptions(const FileQuestion &question) {
-    QVariantMap options;
+    // The portal wants the bytes of the path, with a zero at the end.
+    QVariantMap options{{u"current_folder"_s, QFile::encodeName(QDir::homePath()).append('\0')}};
     if (!question.acceptText.isEmpty())
         options.insert(u"accept_label"_s, question.acceptText);
     if (!question.pattern.isEmpty())
@@ -136,6 +139,8 @@ void FileChooser::finish(Outcome outcome, const QString &path) {
     listenTo({});
     m_isAccepted = false;
     std::exchange(m_finished, nullptr)(outcome, path);
+    if (outcome != Outcome::NoPortal)
+        emit closed();
 }
 
 } // namespace krtek::app

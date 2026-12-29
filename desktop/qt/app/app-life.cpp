@@ -26,6 +26,8 @@ AppLife::AppLife(Session &session, MainWindow &mainWindow, const AppLifeOptions 
     connect(&m_tray, &Tray::quitRequested, &session.quit, &Quit::startFromTray);
     connect(&m_notifier, &Notifier::dotChanged, &m_tray, &Tray::setDot);
     connect(&m_notifier, &Notifier::openRequested, &m_window, &WindowController::show);
+    // The user may have hidden it meanwhile.
+    connect(&session.fileChooser, &FileChooser::closed, &m_window, [this] { m_window.show(); });
     connect(&m_quitKey, &QShortcut::activated, &session.quit, &Quit::endApp);
     connect(&session.service, &service::ServiceState::connected, this, &AppLife::onConnected);
     followWindow(*mainWindow.window());

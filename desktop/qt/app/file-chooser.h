@@ -18,7 +18,7 @@ struct FileQuestion {
     QString pattern{}; // such as "*.json"
 };
 
-// The desktop's own file dialog, through its portal. One at a time.
+// The desktop's own file dialog, through its portal. It opens in the home folder. One at a time.
 class FileChooser : public QObject {
     Q_OBJECT
 
@@ -31,6 +31,10 @@ public:
     bool isOpen() const { return m_finished != nullptr; }
     // Asks for one file. False while another question is open.
     bool open(const Finished &finished, const FileQuestion &question = {});
+
+signals:
+    // The desktop's dialog has gone, with or without a file.
+    void closed();
 
 private slots:
     void onResponse(uint code, const QVariantMap &results, const QDBusMessage &message);
