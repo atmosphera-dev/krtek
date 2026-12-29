@@ -39,7 +39,10 @@ struct Rules {
         state.error.cause = tunnel::ErrorCause::IsOffline;
         if (leaks)
             state.error.blockingError = tunnel::FirewallError();
-        return rules.notifyTunnel(phase, tunnelNotification(state, false, catalog));
+        return tunnel(state);
+    }
+    bool tunnel(const tunnel::State &state) {
+        return rules.notifyTunnel(state, tunnelNotification(state, false, catalog));
     }
 
     NotificationRules::Situation situation;
@@ -68,6 +71,36 @@ private slots:
                 QVERIFY(test.rules.notify(notification));
             }
         }
+    }
+
+    // "should show an error once while the daemon goes on trying"
+    void showsAnErrorOnceWhileTheServiceGoesOnTrying() {
+        using enum tunnel::Phase;
+        Rules test;
+        QVERIFY(test.tunnel(Error));
+        QTRY_COMPARE(test.shown, 1);
+        for (const auto phase : {Connecting, Disconnecting, Error, Disconnecting, Error})
+            QVERIFY(!test.tunnel(phase));
+        // The error is still there, so what was said about it is too.
+        QCOMPARE(test.visible.size(), 1);
+        // Now nothing is blocked any more.
+        QVERIFY(test.tunnel(Error, true));
+        QVERIFY(test.tunnel(Disconnected));
+        QVERIFY(test.tunnel(Error));
+        // As when the computer sleeps.
+        test.rules.forgetTunnel();
+        QVERIFY(test.visible.isEmpty());
+        QVERIFY(test.tunnel(Error));
+        // The same cause can need something else from the user.
+        const auto refused = [&test](tunnel::AuthFailure failure) {
+            tunnel::State state{.phase = Error};
+            state.error.cause = tunnel::ErrorCause::AuthFailed;
+            state.error.authFailure = failure;
+            return test.tunnel(state);
+        };
+        QVERIFY(refused(tunnel::AuthFailure::TooManyConnections));
+        QVERIFY(!refused(tunnel::AuthFailure::TooManyConnections));
+        QVERIFY(refused(tunnel::AuthFailure::ExpiredAccount));
     }
 
     void showsSomeOnlyOnce() {

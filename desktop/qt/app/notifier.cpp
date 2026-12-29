@@ -61,7 +61,7 @@ Notifier::~Notifier() {
 // What was said about the tunnel is old as soon as the service goes or answers again.
 void Notifier::onContactChanged() {
     if (m_service.contact() != Contact::Connected)
-        m_rules.withdraw(Subject::Tunnel);
+        m_rules.forgetTunnel();
 }
 
 // Nothing was lost while Mullvad was off, or when the app itself has left because the computer sleeps.
@@ -75,8 +75,7 @@ void Notifier::onTunnelChanged() {
     const auto &excluded = m_service.settings().splitTunnel;
     const bool hasExcludedApps =
         excluded.enabled && !excluded.apps.isEmpty() && m_service.isSplitTunnelSupported();
-    m_rules.notifyTunnel(state.phase,
-                         desktop::tunnelNotification(state, hasExcludedApps, m_catalog));
+    m_rules.notifyTunnel(state, desktop::tunnelNotification(state, hasExcludedApps, m_catalog));
 }
 
 void Notifier::onNetworksChanged() {

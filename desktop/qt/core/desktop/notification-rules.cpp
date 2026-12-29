@@ -46,16 +46,38 @@ bool NotificationRules::notify(const Notification &notification) {
     return true;
 }
 
-bool NotificationRules::notifyTunnel(tunnel::Phase phase,
+bool NotificationRules::notifyTunnel(const tunnel::State &state,
                                      const std::optional<Notification> &notification) {
-    const bool isRepeated =
-        std::exchange(m_lastPhase, phase) == phase &&
-        (phase == tunnel::Phase::Connected || phase == tunnel::Phase::Disconnected);
-    if (!notification) {
-        withdraw(Subject::Tunnel);
+    using enum tunnel::Phase;
+    const bool isRepeated = std::exchange(m_lastPhase, state.phase) == state.phase &&
+                            (state.phase == Connected || state.phase == Disconnected);
+    if (isAnotherTry(state) || isRepeated)
+        return false;
+    if (notification)
+        return notify(*notification);
+    withdraw(Subject::Tunnel);
+    return false;
+}
+
+bool NotificationRules::isAnotherTry(const tunnel::State &state) {
+    switch (state.phase) {
+    case tunnel::Phase::Connecting:
+    case tunnel::Phase::Disconnecting:
+        return m_lastError.has_value();
+    case tunnel::Phase::Error:
+        return std::exchange(m_lastError, state.error) == state.error;
+    case tunnel::Phase::Connected:
+    case tunnel::Phase::Disconnected:
+    case tunnel::Phase::Unknown:
+        m_lastError.reset();
         return false;
     }
-    return !isRepeated && notify(*notification);
+    Q_UNREACHABLE_RETURN(false);
+}
+
+void NotificationRules::forgetTunnel() {
+    m_lastError.reset();
+    withdraw(Subject::Tunnel);
 }
 
 bool NotificationRules::notifyRanges(std::optional<bool> isUnprotected,
