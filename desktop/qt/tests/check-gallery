@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Every page of the gallery loads, and one that doesn't is an error instead of an empty picture.
+set -euo pipefail
+gallery=$1
+
+for page in $("$gallery" --list); do
+    timeout 30 "$gallery" --page "$page" --after 0 --save "$TMPDIR/$page.png"
+done
+# Its warnings are expected, and test-env must not see them.
+if timeout 30 "$gallery" --page Missing --save "$TMPDIR/missing.png" 2>/dev/null; then
+    echo "A page that isn't there was saved" >&2
+    exit 1
+fi

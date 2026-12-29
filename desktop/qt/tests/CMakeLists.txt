@@ -70,6 +70,7 @@ krtek_add_executable(krtek-gallery ui/gallery/main.cpp)
 target_link_libraries(krtek-gallery PRIVATE krtek-ui krtek-uiplugin)
 target_compile_definitions(krtek-gallery PRIVATE
     KRTEK_GALLERY="${CMAKE_CURRENT_SOURCE_DIR}/ui/gallery")
+krtek_add_test(gallery "${CMAKE_CURRENT_SOURCE_DIR}/check-gallery" $<TARGET_FILE:krtek-gallery>)
 
 # The pages of the app, each in a scene of the fake service. See DEVELOPMENT.md.
 krtek_add_executable(krtek-pictures pictures/main.cpp)
