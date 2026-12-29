@@ -90,7 +90,7 @@ void TrayMenu::Event(int id, const QString &event, const QDBusVariant &, uint) {
         return;
     // The panel gets its answer first, because an item can end the app.
     QMetaObject::invokeMethod(
-        this, [this, item] { emit chosen(item.action); }, Qt::QueuedConnection);
+        this, [this, item] { emit chosen(int(item.action)); }, Qt::QueuedConnection);
 }
 
 QList<int> TrayMenu::EventGroup(const MenuEvents &events) {

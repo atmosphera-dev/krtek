@@ -18,7 +18,8 @@ Tray::Tray(const Catalog &catalog, const Preferences &preferences,
     m_item.setImages(TrayPictures::placeholder());
     m_item.setTooltip(productName());
     connect(&m_item, &TrayItem::clicked, this, &Tray::clicked);
-    connect(&m_item.menu(), &TrayMenu::chosen, this, &Tray::onChosen);
+    connect(&m_item.menu(), &TrayMenu::chosen, this,
+            [this](int action) { onChosen(desktop::TrayAction(action)); });
     connect(&m_lock, &desktop::FrameAnimation::frameShown, this, &Tray::showPicture);
     m_steps.setInterval(pace);
     connect(&m_steps, &QTimer::timeout, this, &Tray::step);

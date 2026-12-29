@@ -45,7 +45,9 @@ signals:
                                              const krtek::app::MenuRemovedList &removed);
     Q_SCRIPTABLE void LayoutUpdated(uint revision, int parent);
 
-    void chosen(krtek::desktop::TrayAction action);
+    // A `TrayAction`. As a number, because QtDBus looks at each signal of an object on the bus, and warns
+    // about types that it does not know.
+    void chosen(int action);
 
 private:
     bool exists(int id) const { return id >= 0 && id <= m_items.size(); }
