@@ -56,9 +56,9 @@ void openFilter(AppForTests &app) {
     waitForPage(app, Route::Filter);
 }
 
-// Entry or Exit.
-bool isShown(AppForTests &app, const QString &hop) {
-    return QAccessible::queryAccessibleInterface(app.control(hop, QAccessible::Button))
+// The hop that is shown, or the location that is chosen.
+bool isMarked(AppForTests &app, const QString &name) {
+    return QAccessible::queryAccessibleInterface(app.control(name, QAccessible::Button))
         ->state()
         .checked;
 }
@@ -125,7 +125,7 @@ private slots:
         QTRY_COMPARE(choice(app).ipVersion, relays::IpVersion::V4);
         const auto before = choice(app);
         open(app);
-        QVERIFY(isShown(app, u"Exit"_s) && !isShown(app, u"Entry"_s));
+        QVERIFY(isMarked(app, u"Exit"_s) && !isMarked(app, u"Entry"_s));
         app.click(u"Entry"_s);
         QTRY_VERIFY(rows(app).contains(u">>de-ber-wg-001"_s));
         app.service.takeCalls();
@@ -559,13 +559,13 @@ private slots:
             QCOMPARE(app.session.locationChoice.hop(), Hop::Exit);
             chooseInMenu(app, u"Open select location menu"_s, u"Always"_s);
             app.waitFor(u"Entry"_s);
-            QVERIFY(isShown(app, u"Exit"_s));
+            QVERIFY(isMarked(app, u"Exit"_s));
         }
         // It is remembered while the app runs, and the settings have the same effect.
         app.click(u"Entry"_s);
         goBack(app, Route::Main);
         openLocations(app);
-        QVERIFY(isShown(app, u"Entry"_s));
+        QVERIFY(isMarked(app, u"Entry"_s));
         openSettings(app);
         openRow(app, u"Multihop"_s, Route::MultihopSettings);
         pressRow(app, u"Always"_s);
@@ -588,6 +588,9 @@ private slots:
         AppForTests app(u"many-servers"_s);
         open(app);
         checkThatTheChosenServerIsInTheMiddle(app);
+        // A screen reader hears which one it is.
+        QVERIFY(isMarked(app, u"Connect to c30-t2-wg-003"_s));
+        QVERIFY(!isMarked(app, u"Connect to c30-t2-wg-002"_s));
         QCOMPARE(app.focusName(), u"Search locations or servers"_s);
         // Only what can be seen, and a bit more.
         QVERIFY2(rows(app).size() < 30, qPrintable(QString::number(rows(app).size())));
