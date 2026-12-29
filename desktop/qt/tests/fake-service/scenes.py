@@ -249,6 +249,13 @@ def locked_down(service):
 
 
 @scene
+def lockdown_without_block(service):
+    """Disconnected with Lockdown mode on, but the system has refused the firewall"""
+    locked_down(service)
+    service.tunnel.disconnected.locked_down = False
+
+
+@scene
 def logged_out_locked_down(service):
     """Nobody is logged in, and lockdown mode blocks the internet"""
     logged_out(service)

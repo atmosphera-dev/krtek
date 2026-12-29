@@ -145,6 +145,12 @@ private slots:
         state.mullvad = Disconnected;
         state.note = TrafficNote::Lockdown;
         QCOMPARE(noticeKind(state, {.notification = true}), NoticeKind::Traffic);
+        state.note = TrafficNote::LockdownMissing;
+        QCOMPARE(noticeKind(state, {.notification = true}), NoticeKind::Traffic);
+        QCOMPARE(
+            noticeContent({.state = state}, catalog).text,
+            u"Lockdown mode is on, but the system refused the firewall, so nothing is blocked. "
+            "Krtek keeps trying."_s);
         state.note = TrafficNote::Direct;
         QCOMPARE(noticeKind(state, {.notification = true}), NoticeKind::Notification);
         QCOMPARE(noticeKind(state, {}), NoticeKind::Traffic);

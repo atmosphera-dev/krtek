@@ -26,7 +26,7 @@ enum class Status {
 enum class Names { Nothing, Mullvad, WireGuard, Both };
 
 // What happens to all other traffic while only WireGuard is connected.
-enum class TrafficNote { Nothing, Direct, Lockdown };
+enum class TrafficNote { Nothing, Direct, Lockdown, LockdownMissing };
 
 // How a status is colored. Theme.toneColors has the colors in this order.
 enum class Tone { Positive, Neutral, Muted, Paused, Negative };

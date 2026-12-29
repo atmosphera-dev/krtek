@@ -198,6 +198,19 @@ private slots:
         QVERIFY(app.isChecked(u"Mullvad"_s));
     }
 
+    void saysThatLockdownModeBlocksNothing() {
+        AppForTests app(u"lockdown-without-block"_s);
+        const auto text = [&app] {
+            return app.item(u"notice-slot"_s)
+                ->findChild<QObject *>(u"notice"_s)
+                ->property("text")
+                .toString();
+        };
+        QTRY_VERIFY2(text().contains(u"so nothing is blocked"_s), qPrintable(text()));
+        app.showScene(u"locked-down"_s);
+        QTRY_VERIFY(!text().contains(u"so nothing is blocked"_s));
+    }
+
     void repeatsAClickWhileTheServiceIsAwayForAMoment() {
         AppForTests app(u"logged-in"_s);
         app.service.failNext(u"ConnectTunnel"_s, u"UNAVAILABLE"_s);

@@ -111,7 +111,7 @@ NoticeKind noticeKind(const HomeState &state, const NoticeReasons &reasons) {
         return NoticeKind::Connecting;
     if (state.mullvad == Status::Blocked)
         return NoticeKind::Blocked;
-    if (state.note == TrafficNote::Lockdown)
+    if (state.note == TrafficNote::Lockdown || state.note == TrafficNote::LockdownMissing)
         return NoticeKind::Traffic;
     if (reasons.notification)
         return NoticeKind::Notification;

@@ -56,6 +56,10 @@ QString noteText(TrafficNote note, const Catalog &catalog) {
     case TrafficNote::Lockdown:
         return catalog.text(
             translatable("home-view", "Other traffic is blocked: Lockdown mode is on."));
+    case TrafficNote::LockdownMissing:
+        return catalog.text(translatable(
+            "home-view", "Lockdown mode is on, but the system refused the firewall, so "
+                         "nothing is blocked. Krtek keeps trying."));
     }
     Q_UNREACHABLE_RETURN({});
 }
