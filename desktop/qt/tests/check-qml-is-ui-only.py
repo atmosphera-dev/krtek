@@ -37,9 +37,10 @@ def problems(source, allowed_imports):
         words = line.split()
         if words[:1] == ["import"] and (len(words) < 2 or words[1] not in allowed_imports):
             yield number, "an import that is not in the list of this check"
-        for what, pattern in FORBIDDEN.items():
-            if re.search(pattern, line):
-                yield number, what
+    # Over the whole file, because a bracket can be on the next line.
+    for what, pattern in FORBIDDEN.items():
+        for match in re.finditer(pattern, code):
+            yield code.count("\n", 0, match.start()) + 1, what
 
 
 def check(root):
@@ -74,8 +75,9 @@ Item {
     for code in ("import Krtek.Service", 'import "rules.js" as Rules', "for (const a of b) {}",
                  "text: names.map(name)", "text: name.split(x)", "text: new Date()",
                  "text: qsTr(name)", "text: `${a}`", "onClicked: Qt.openUrlExternally(url)",
-                 "x: { switch (a) {} }"):
+                 "x: { switch (a) {} }", "for\n  (const a of b) {}", "text: names.map\n(name)"):
         assert list(problems(code, IMPORTS)), code
+    assert [line for line, _ in problems("Item {\n    x: names\n        .map\n(y)\n}", IMPORTS)] == [3]
 
 
 if __name__ == "__main__":
