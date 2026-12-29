@@ -1,5 +1,6 @@
 import { daemonReturnTimeout } from '../shared/private-networks/types';
 import { growingPauses, tryAgain } from '../shared/try-again';
+import TunnelStateHandler from './tunnel-state';
 
 const FIRST_PAUSE = 500;
 const LONGEST_PAUSE = 2000;
@@ -42,4 +43,14 @@ export class LatestRequest {
     this.latest += 1;
     return this.latest;
   }
+}
+
+/** Assumes the next state once for all attempts, or it would go back and forth. */
+export function sendExpecting(
+  requests: LatestRequest,
+  tunnelState: TunnelStateHandler,
+  state: 'connecting' | 'disconnecting',
+  request: () => Promise<void>,
+): Promise<void> {
+  return tunnelState.expectAfter(state, () => requests.send(request));
 }

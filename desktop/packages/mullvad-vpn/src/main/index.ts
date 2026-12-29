@@ -48,7 +48,7 @@ import Expectation from './expectation';
 import { ConnectionObserver } from './grpc-client';
 import { IpcMainEventChannel } from './ipc-event-channel';
 import { isServiceTurnedOff } from './krtek-service';
-import { LatestRequest } from './latest-request';
+import { LatestRequest, sendExpecting } from './latest-request';
 import { findIconPath } from './linux-desktop-entry';
 import { loadTranslations } from './load-translations';
 import {
@@ -729,32 +729,36 @@ class ApplicationMain
   };
 
   private requestConnect(): Promise<void> {
-    return this.mullvadRequest.send(async () => {
-      this.checkDaemon();
-      if (this.tunnelState.allowConnect(true, this.account.isLoggedIn())) {
-        await this.tunnelState.expectAfter('connecting', () => this.daemonRpc.connectTunnel());
-      }
-    });
+    const isAllowed = this.tunnelState.allowConnect(true, this.account.isLoggedIn());
+    return this.requestMullvad('connecting', isAllowed, () => this.daemonRpc.connectTunnel());
   }
 
   private requestReconnect(): Promise<void> {
-    return this.mullvadRequest.send(async () => {
-      this.checkDaemon();
-      if (this.tunnelState.allowReconnect(true, this.account.isLoggedIn())) {
-        await this.tunnelState.expectAfter('connecting', () => this.daemonRpc.reconnectTunnel());
-      }
-    });
+    const isAllowed = this.tunnelState.allowReconnect(true, this.account.isLoggedIn());
+    return this.requestMullvad('connecting', isAllowed, () => this.daemonRpc.reconnectTunnel());
   }
 
   private requestDisconnect(source: DisconnectSource): Promise<void> {
-    return this.mullvadRequest.send(async () => {
+    const isAllowed = this.tunnelState.allowDisconnect(true);
+    return this.requestMullvad('disconnecting', isAllowed, () =>
+      this.daemonRpc.disconnectTunnel(source),
+    );
+  }
+
+  private async requestMullvad(
+    state: 'connecting' | 'disconnecting',
+    isAllowed: boolean,
+    request: () => Promise<void>,
+  ): Promise<void> {
+    if (!isAllowed) {
+      this.mullvadRequest.replace();
+      return;
+    }
+    const send = async () => {
       this.checkDaemon();
-      if (this.tunnelState.allowDisconnect(true)) {
-        await this.tunnelState.expectAfter('disconnecting', () =>
-          this.daemonRpc.disconnectTunnel(source),
-        );
-      }
-    });
+      await request();
+    };
+    await sendExpecting(this.mullvadRequest, this.tunnelState, state, send);
   }
 
   private checkDaemon() {

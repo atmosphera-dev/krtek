@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { LatestRequest } from '../../src/main/latest-request';
+import { LatestRequest, sendExpecting } from '../../src/main/latest-request';
+import TunnelStateHandler from '../../src/main/tunnel-state';
+import { TunnelState } from '../../src/shared/daemon-rpc-types';
 
 describe('What the user wanted last', () => {
   beforeEach(() => void vi.useFakeTimers());
@@ -36,6 +38,18 @@ describe('What the user wanted last', () => {
     const send = vi.fn(() => new Promise<void>(() => {}));
     expect(await settle(new LatestRequest().send(send))).toBe('failed');
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('should assume a state once for all attempts', async () => {
+    const states: string[] = [];
+    const update = ({ state }: TunnelState) => void states.push(state);
+    const handler = new TunnelStateHandler({ handleTunnelStateUpdate: update });
+    const requests = new LatestRequest();
+    const send = vi.fn(refuse);
+    const result = sendExpecting(requests, handler, 'connecting', send);
+    expect(await settle(result)).toBe('failed');
+    expect(send).toHaveBeenCalledTimes(7);
+    expect(states).toEqual(['connecting', 'disconnected']);
   });
 
   // Otherwise "connect" could come after a "disconnect" from the tray.
