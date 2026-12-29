@@ -149,7 +149,8 @@ describe('System notifications', () => {
     expect(notify(error({ type: FirewallPolicyErrorType.generic }))).toBe(true);
     expect(notify({ state: 'disconnected', lockedDown: false })).toBe(true);
     expect(notify(error())).toBe(true);
-    controller.notifyDaemonDisconnected(false, true);
+    // As when the computer sleeps, which closes the notification.
+    controller.forgetTunnelState();
     expect(notify(error())).toBe(true);
     // The same cause can need something else from the user.
     const refused = (authFailedError: AuthFailedError): TunnelState => ({

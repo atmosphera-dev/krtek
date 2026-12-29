@@ -549,9 +549,7 @@ class ApplicationMain
     log.info('Connected to the daemon');
     void this.checkService();
 
-    this.notificationController.closeNotificationsInCategory(
-      SystemNotificationCategory.tunnelState,
-    );
+    this.notificationController.forgetTunnelState();
 
     // subscribe to events
     try {
@@ -785,9 +783,7 @@ class ApplicationMain
     this.daemonEventListener = undefined;
     this.daemonAppUpgradeEventListener = undefined;
 
-    this.notificationController.closeNotificationsInCategory(
-      SystemNotificationCategory.tunnelState,
-    );
+    this.notificationController.forgetTunnelState();
 
     if (this.tunnelState.tunnelState.state !== 'disconnected' && !planned) {
       this.notificationController.notifyDaemonDisconnected(

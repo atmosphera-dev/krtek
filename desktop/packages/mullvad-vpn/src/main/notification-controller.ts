@@ -172,9 +172,13 @@ export default class NotificationController {
     );
   }
 
-  public notifyDaemonDisconnected(windowVisible: boolean, infoNotificationsEnabled: boolean) {
-    // The next error has to take the place of this notification.
+  /** For a new connection to the daemon, or none: the next error is told again, even the same one. */
+  public forgetTunnelState() {
     this.lastError = undefined;
+    this.closeNotificationsInCategory(SystemNotificationCategory.tunnelState);
+  }
+
+  public notifyDaemonDisconnected(windowVisible: boolean, infoNotificationsEnabled: boolean) {
     this.notify(
       new DaemonDisconnectedNotificationProvider().getSystemNotification(),
       windowVisible,
