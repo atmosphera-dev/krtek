@@ -82,6 +82,20 @@ private slots:
         QVERIFY(!app.service.takeCalls().contains(u"ApplyJsonSettings"_s));
     }
 
+    void emptiesThePageWhenALateImportEnds() {
+        AppForTests app;
+        openOverrides(app);
+        openText(app);
+        app.fill(viaText, addresses);
+        app.service.holdNext(u"ApplyJsonSettings"_s);
+        app.click(u"Save"_s);
+        waitForPage(app, Route::SettingsImport);
+        openText(app);
+        QCOMPARE(writtenText(app), addresses);
+        app.release(u"ApplyJsonSettings"_s);
+        QTRY_COMPARE(writtenText(app), QString());
+    }
+
     void keepsATextThatIsNotImported() {
         AppForTests app;
         openOverrides(app);
