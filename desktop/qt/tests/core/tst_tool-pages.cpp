@@ -42,6 +42,19 @@ private slots:
         QCOMPARE(probeRows(state, catalog),
                  (QList<ProbeRow>{{u"1"_s, u"seq=1"_s, u"14.2 ms"_s, false},
                                   {u"2"_s, u"seq=2"_s, u"Timeout"_s, true}}));
+        // Where the network changed, in its place between the packets.
+        PingState changed = state;
+        changed.changes = {{.route = {.kind = RouteKind::WireGuard}, .after = 1}};
+        changed.leftOut = 1;
+        const auto rows = probeRows(changed, catalog);
+        QCOMPARE(rows.size(), 3);
+        QCOMPARE(rows[1],
+                 (ProbeRow{u"change 0"_s, {}, u"The network changed: WireGuard tunnel"_s, false}));
+        QCOMPARE(rows[2].number, u"seq=2"_s);
+        changed.isRunning = false;
+        QCOMPARE(pingPage(changed, Supported::Yes, catalog).leftOut,
+                 u"1 more sent while the network changed, not counted"_s);
+
         const auto route = pingRouteRows(state, catalog).first();
         QCOMPARE(route.iconName, u"language"_s);
         QCOMPARE(route.details, QVariantList{QVariant::fromValue(Detail{u"eth0"_s, false})});

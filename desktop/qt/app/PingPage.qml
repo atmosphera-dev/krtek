@@ -74,6 +74,7 @@ ToolPage {
                         spacing: 16
 
                         UiText {
+                            visible: text !== ""
                             text: probe.number
                         }
 
@@ -100,6 +101,11 @@ ToolPage {
                     Note {
                         visible: text !== ""
                         text: root.controller.state.average
+                    }
+
+                    Note {
+                        visible: text !== ""
+                        text: root.controller.state.leftOut
                     }
 
                     Note {

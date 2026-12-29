@@ -60,7 +60,19 @@ private slots:
         Pinger pinger(m_folder.filePath(u"missing"_s));
         const auto answer = pinger.send(u"10.0.0.1"_s);
         QTRY_VERIFY(answer.isFinished());
-        QCOMPARE(answer.result(), PingProbe());
+        QCOMPARE(answer.result(), PingProbe{.outcome = ProbeOutcome::NotInstalled});
+    }
+
+    void saysWhyTheProgramCanNotBeStarted() {
+        const QString program = script("exit 0");
+        QFile file(program);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("#!/nowhere/sh\n") > 0);
+        file.close();
+        Pinger pinger(program);
+        const auto answer = pinger.send(u"10.0.0.1"_s);
+        QTRY_VERIFY(answer.isFinished());
+        QCOMPARE(answer.result().outcome, ProbeOutcome::NotStarted);
+        QVERIFY(!answer.result().reason.isEmpty());
     }
 
     void killsTheProgramWhenItIsStopped() {

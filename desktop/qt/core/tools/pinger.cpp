@@ -4,6 +4,7 @@
 #include "tools/ping-command.h"
 
 #include <QProcess>
+#include <QStandardPaths>
 
 using namespace Qt::StringLiterals;
 
@@ -40,9 +41,13 @@ QFuture<PingProbe> Pinger::send(const QString &target) {
                 const bool succeeded = status == QProcess::NormalExit && code == 0;
                 finish(readPingOutput(succeeded, QString::fromUtf8(process->readAll())));
             });
-    connect(process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-        if (error == QProcess::FailedToStart)
-            finish({});
+    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
+        const bool isInstalled = !QStandardPaths::findExecutable(m_program).isEmpty();
+        finish(isInstalled ? PingProbe{.outcome = ProbeOutcome::NotStarted,
+                                       .reason = process->errorString()}
+                           : PingProbe{.outcome = ProbeOutcome::NotInstalled});
     });
     m_limit.start();
     process->start(m_program, *arguments, QProcess::ReadOnly);

@@ -4,10 +4,18 @@
 #include "private-networks/domain-name.h"
 #include "private-networks/ip-range.h"
 
+#include <QTimer>
+
 #include <algorithm>
 #include <cmath>
 
 namespace krtek::tools {
+namespace {
+
+// How often it looks again before it gives up.
+constexpr int longestWait = 60;
+
+} // namespace
 
 using networks::DnsAnswer;
 using networks::Route;
@@ -48,7 +56,35 @@ PingSummary summarizeProbes(const QList<PingProbe> &probes) {
     return summary;
 }
 
-PingSession::PingSession(ToolCalls &calls, QObject *parent) : QObject(parent), m_calls(calls) {}
+PingMessage unresolvedMessage(const QList<DnsAnswer> &answers) {
+    using networks::DnsOutcome;
+    const auto is = [&answers](DnsOutcome outcome) {
+        return std::ranges::any_of(
+            answers, [outcome](const DnsAnswer &answer) { return answer.outcome == outcome; });
+    };
+    const auto hasCode = [&answers](uint code) {
+        return std::ranges::any_of(answers, [code](const DnsAnswer &answer) {
+            return answer.outcome == DnsOutcome::Response && answer.responseCode == code;
+        });
+    };
+    constexpr uint noError = 0;
+    constexpr uint serverFailure = 2;
+    constexpr uint noSuchDomain = 3;
+    if (std::ranges::any_of(answers, [](const DnsAnswer &answer) {
+            return answer.route.blockReason == networks::BlockReason::PrivateDns;
+        }))
+        return PingMessage::EncryptedDns;
+    // Without records of one kind, the other one can still have some.
+    if (hasCode(noSuchDomain))
+        return PingMessage::UnknownName;
+    if (is(DnsOutcome::Timeout))
+        return PingMessage::NoAnswer;
+    return hasCode(noError) && !hasCode(serverFailure) ? PingMessage::NoAddress
+                                                       : PingMessage::LookupFailed;
+}
+
+PingSession::PingSession(ToolCalls &calls, std::chrono::milliseconds pause, QObject *parent)
+    : QObject(parent), m_calls(calls), m_pause(pause) {}
 
 PingSession::~PingSession() {
     if (!m_state.isRunning)
@@ -71,6 +107,7 @@ void PingSession::start() {
     const auto target = readPingTarget(m_state.text);
     m_state = {.text = m_state.text, .isRunning = target.has_value(), .isInvalid = !target};
     ++m_run;
+    m_waited = 0;
     if (!announce() || !target)
         return;
     if (target->address)
@@ -109,7 +146,7 @@ template <typename Next> void PingSession::readRoute(Next next) {
                   m_state.destination.reset();
                   return finish(PingMessage::Unsupported);
               }
-              next(result ? result.value() : Route());
+              next(result ? std::optional(result.value()) : std::nullopt);
           });
 }
 
@@ -120,18 +157,15 @@ void PingSession::lookUp(const QString &domain) {
                                                                    : PingMessage::LookupFailed);
         if (const auto address = addressToPing(result.value()))
             return pingAddress(*address);
-        const bool isBlocked = std::ranges::any_of(result.value(), [](const DnsAnswer &answer) {
-            return answer.route.blockReason == networks::BlockReason::PrivateDns;
-        });
-        finish(isBlocked ? PingMessage::EncryptedDns : PingMessage::LookupFailed);
+        finish(unresolvedMessage(result.value()));
     });
 }
 
 void PingSession::pingAddress(const QString &address) {
     m_state.destination = address;
-    readRoute([this](const Route &route) {
-        m_state.route = route;
-        if (route.kind == networks::RouteKind::Blocked)
+    readRoute([this](const std::optional<Route> &route) {
+        m_state.route = route.value_or(Route());
+        if (m_state.route->kind == networks::RouteKind::Blocked)
             return finish();
         if (announce())
             sendNext();
@@ -142,18 +176,53 @@ void PingSession::sendNext() {
     constexpr qsizetype packets = 4;
     if (m_state.probes.size() == packets)
         return finish();
-    readRoute([this](const Route &before) {
-        if (before != m_state.route)
-            return finish(PingMessage::NetworkChanged);
+    readRoute([this](const std::optional<Route> &before) {
+        if (before && follow(*before) && !announce())
+            return;
+        if (!before || before->kind == networks::RouteKind::Blocked)
+            return lookAgainLater();
         await(m_calls.ping(*m_state.destination), [this](const PingProbe &probe) {
-            readRoute([this, probe](const Route &after) {
-                if (after != m_state.route)
-                    return finish(PingMessage::NetworkChanged);
-                m_state.probes << probe;
-                if (announce())
-                    sendNext();
-            });
+            readRoute(
+                [this, probe](const std::optional<Route> &after) { takeProbe(probe, after); });
         });
+    });
+}
+
+void PingSession::takeProbe(const PingProbe &probe, const std::optional<Route> &after) {
+    if (probe.outcome == ProbeOutcome::NotInstalled)
+        return finish(PingMessage::NotInstalled);
+    if (probe.outcome == ProbeOutcome::NotStarted) {
+        m_state.reason = probe.reason;
+        return finish(PingMessage::NotStarted);
+    }
+    if (after && !follow(*after)) {
+        m_waited = 0;
+        m_state.probes << probe;
+    } else {
+        m_state.leftOut += probe.wasSent ? 1 : 0;
+        if (++m_waited > longestWait)
+            return finish(PingMessage::AlwaysChanging);
+    }
+    if (announce())
+        sendNext();
+}
+
+bool PingSession::follow(const Route &route) {
+    if (route == m_state.route)
+        return false;
+    m_state.route = route;
+    m_state.changes << RouteChange{.route = route, .after = m_state.probes.size()};
+    return true;
+}
+
+// For example until the tunnel has connected again. The route says why nothing is sent meanwhile.
+void PingSession::lookAgainLater() {
+    if (m_waited == longestWait)
+        return finish();
+    ++m_waited;
+    QTimer::singleShot(m_pause, this, [this, run = m_run] {
+        if (run == m_run)
+            sendNext();
     });
 }
 

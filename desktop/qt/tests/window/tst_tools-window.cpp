@@ -142,7 +142,7 @@ private slots:
         app.open(Route::Ping);
         app.enter(target, u"nowhere.home.arpa"_s);
         app.push(u"Ping"_s);
-        QTRY_VERIFY(app.pageText().contains(u"Could not resolve the hostname."_s));
+        QTRY_VERIFY(app.pageText().contains(u"The DNS server doesn’t know this name."_s));
         QVERIFY(app.pageText().contains(u"No ping sent"_s));
     }
 

@@ -65,12 +65,13 @@ PingPage pingPage(const PingState &state, networks::Supported support, const Cat
                   .destination = state.destination.value_or(QString())};
     page.routeNote = routeNote(page.isAvailable, page.isRunning, catalog);
     if (state.message)
-        page.message = pingMessageText(*state.message, catalog);
+        page.message = pingMessageText(*state.message, state.reason, catalog);
     page.hasResults = page.isAvailable && ((state.destination && state.route) || state.message);
     if (state.destination && !state.isRunning) {
         const PingSummary summary = summarizeProbes(state.probes);
         page.counts = pingCountsText(summary, catalog);
         page.average = pingAverageText(summary, catalog);
+        page.leftOut = pingLeftOutText(state.leftOut, catalog);
     }
     const QStringList route = routeLines(pingRouteRows(state, catalog), catalog);
     if (!page.isAvailable || (page.isRunning && !state.route))
@@ -79,8 +80,9 @@ PingPage pingPage(const PingState &state, networks::Supported support, const Cat
         page.spoken = spokenLines(route);
     else
         // A route that lets nothing out ends the run at once, so it was not read out before.
-        page.spoken = spokenLines((isBlocked(state) ? route : QStringList()) +
-                                  QStringList{page.counts, page.average, page.message});
+        page.spoken =
+            spokenLines((isBlocked(state) ? route : QStringList()) +
+                        QStringList{page.counts, page.average, page.leftOut, page.message});
     return page;
 }
 
@@ -90,15 +92,22 @@ QList<RouteRow> pingRouteRows(const PingState &state, const Catalog &catalog) {
 
 QList<ProbeRow> probeRows(const PingState &state, const Catalog &catalog) {
     QList<ProbeRow> rows;
-    for (const PingProbe &probe : state.probes) {
-        const auto number = rows.size() + 1;
-        const Detail result = pingProbeText(probe, catalog);
-        rows << ProbeRow{.key = QString::number(number),
+    qsizetype told = 0;
+    const auto tellChanges = [&](qsizetype before) {
+        for (; told < state.changes.size() && state.changes[told].after <= before; ++told)
+            rows << ProbeRow{.key = u"change %1"_s.arg(told),
+                             .text = routeChangeText(state.changes[told], catalog)};
+    };
+    for (qsizetype i = 0; i < state.probes.size(); ++i) {
+        tellChanges(i);
+        const Detail result = pingProbeText(state.probes[i], catalog);
+        rows << ProbeRow{.key = QString::number(i + 1),
                          .number = catalog.text(translatable("tools-feature", "seq=%(number)d"),
-                                                {{u"number"_s, number}}),
+                                                {{u"number"_s, i + 1}}),
                          .text = result.text,
                          .isError = result.isError};
     }
+    tellChanges(state.probes.size());
     return rows;
 }
 

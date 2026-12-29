@@ -554,7 +554,7 @@ QList<NetworkPicture> pingPictures() {
         {u"S25_network-changed"_s, u"logged-in"_s,
          answerWith(inspect, u"ToolRouteInfo"_s,
                     {{u"kind"_s, u"DIRECT_NO_VPN"_s}, {u"interface_name"_s, u"wlan0"_s}}, 2) +
-             ping(u"192.0.2.10"_s) + sees(u"Network changed"_s)},
+             ping(u"192.0.2.10"_s) + sees(u" sent /"_s)},
         {u"S25_old-service"_s, u"old-service"_s, open(Route::Ping)},
     };
     for (const auto *reason : {"KILL_SWITCH", "WAITING_FOR_MULLVAD", "WIREGUARD_OFF",

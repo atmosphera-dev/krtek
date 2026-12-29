@@ -8,13 +8,15 @@
 
 namespace krtek::tools {
 
-enum class ProbeOutcome { Reply, Timeout, Unreachable };
+// The last two are about the program `ping` itself.
+enum class ProbeOutcome { Reply, Timeout, Unreachable, NotInstalled, NotStarted };
 
 struct PingProbe {
     ProbeOutcome outcome = ProbeOutcome::Unreachable;
     // Whether a packet is known to have left.
     bool wasSent = false;
     std::optional<double> latencyMs{}; // with Reply
+    QString reason{};                  // with NotStarted, in the words of the system
 
     bool operator==(const PingProbe &) const = default;
 };
