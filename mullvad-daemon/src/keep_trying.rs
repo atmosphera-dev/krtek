@@ -64,6 +64,7 @@ impl KeepTrying {
 
     /// For something else that is refused while it should block. Reports of more failures don't put
     /// the next try off.
+    #[cfg(any(target_os = "linux", test))]
     pub fn while_unblocked(&mut self, is_needed: bool, now: Instant) {
         if !is_needed {
             self.stop();
@@ -106,6 +107,7 @@ impl KeepTrying {
 
 /// Whether the firewall was refused, so that traffic goes out directly. A try that is refused, too,
 /// goes from this state to the same one. In any other the firewall has been set again.
+#[cfg(any(target_os = "linux", test))]
 pub fn is_unblocked(state: &TunnelState) -> bool {
     matches!(state, TunnelState::Error(error) if !error.is_blocking())
 }
