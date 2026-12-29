@@ -130,6 +130,19 @@ private slots:
         QTRY_COMPARE(app.focusName(), u"Add a server"_s);
     }
 
+    void leavesTheFocusWhereTheUserGoes() {
+        AppForTests app;
+        openVpnSettings(app);
+        app.click(customDns);
+        app.waitFor(u"Enter IP"_s);
+        app.type(u"nonsense"_s);
+        app.press(Qt::Key_Return);
+        app.control(u"In-tunnel IPv6"_s)->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(!app.has(u"Enter IP"_s));
+        QTest::qWait(0);
+        QCOMPARE(app.focusName(), u"In-tunnel IPv6"_s);
+    }
+
     void changesAndRemovesDnsServers() {
         AppForTests app(u"custom-dns"_s);
         openVpnSettings(app);

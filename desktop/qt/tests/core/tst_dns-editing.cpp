@@ -15,18 +15,30 @@ struct Editing : DnsEditing {
         setOptions(options);
         connect(this, &DnsEditing::changeRequested, this,
                 [this](const DnsChange &change) { changes << change; });
+        connect(this, &DnsEditing::saveRequested, this,
+                [this](int number, const DnsChange &change) {
+                    changes << change;
+                    saves << number;
+                });
     }
 
     void save(bool worked = true) {
         QCOMPARE(changes.size(), 1);
+        finishNext(worked);
+    }
+
+    // The changes are made in their order.
+    void finishNext(bool worked = true) {
+        const auto change = changes.takeFirst();
         if (worked)
-            stored = changes.first()(stored);
-        changes.clear();
-        onSaved(worked);
+            stored = change(stored);
+        if (!saves.isEmpty())
+            onSaved(saves.takeFirst(), worked);
     }
 
     DnsOptions stored;
     QList<DnsChange> changes;
+    QList<int> saves;
 };
 
 const DnsOptions two{.state = DnsState::Custom, .addresses = {u"9.9.9.9"_s, u"1.1.1.1"_s}};
@@ -141,6 +153,61 @@ private slots:
         dns.remove(0);
         dns.save();
         QCOMPARE(dns.stored, DnsOptions());
+    }
+
+    void aRemovalDoesNotCloseTheField() {
+        Editing dns{two};
+        dns.remove(0);
+        dns.add();
+        dns.submit(u"8.8.8.8"_s);
+        const auto removal = dns.changes.takeFirst();
+        dns.stored = removal(dns.stored);
+        dns.setOptions(dns.stored);
+        QVERIFY(dns.isAdding());
+        dns.save(false);
+        QVERIFY(!dns.isAdding());
+        QCOMPARE(dns.stored.addresses, QStringList{u"1.1.1.1"_s});
+    }
+
+    void anOlderSaveDoesNotCloseTheField() {
+        Editing dns{two};
+        dns.edit(0);
+        dns.submit(u"8.8.8.8"_s);
+        dns.edit(1);
+        dns.save();
+        dns.setOptions(dns.stored);
+        QVERIFY(dns.rows().at(1).isEdited);
+        dns.submit(u"8.8.4.4"_s);
+        dns.save();
+        QVERIFY(!dns.rows().at(1).isEdited);
+        QCOMPARE(dns.stored.addresses, (QStringList{u"8.8.8.8"_s, u"8.8.4.4"_s}));
+    }
+
+    void turnsOffWhileTheFirstAddressIsSaved() {
+        for (const bool isAnswered : {false, true}) {
+            Editing dns{DnsOptions()};
+            dns.setOn(true);
+            dns.submit(u"9.9.9.9"_s);
+            if (isAnswered)
+                dns.finishNext();
+            dns.setOn(false);
+            QVERIFY(!dns.isOn() && !dns.isOpen());
+            while (!dns.changes.isEmpty())
+                dns.finishNext();
+            QCOMPARE(dns.stored, (DnsOptions{.addresses = {u"9.9.9.9"_s}}));
+            dns.setOptions(dns.stored);
+            QVERIFY(!dns.isOn() && !dns.isOpen());
+        }
+    }
+
+    void savesAddressesAsTheServiceReadsThem() {
+        Editing dns{two};
+        dns.add();
+        dns.submit(u"001.1.01.1"_s);
+        QVERIFY(dns.isInvalid()); // the same as 1.1.1.1
+        dns.submit(u"008.008.4.000"_s);
+        dns.save();
+        QCOMPARE(dns.stored.addresses.last(), u"8.8.4.0"_s);
     }
 
     void turnsOffAndOnWithAddresses() {

@@ -9,7 +9,7 @@ void DnsEditing::setOptions(const DnsOptions &options) {
     if (options.addresses != m_options.addresses) {
         m_isAwaited = false;
         // The field belongs to an address, and another app has changed the list.
-        if (m_field >= 0 && !m_isSaving &&
+        if (m_field >= 0 && !isSaving() &&
             options.addresses.value(m_field) != m_options.addresses.value(m_field)) {
             m_field = noField;
             m_question.clear();
@@ -37,17 +37,21 @@ bool DnsEditing::isAvailable() const {
 
 void DnsEditing::openField(qsizetype field) {
     m_field = field;
+    m_openSave = 0;
     m_isInvalid = false;
     m_question.clear();
     emit changed();
 }
 
 void DnsEditing::setOn(bool on) {
-    if (!m_options.addresses.isEmpty())
+    // The first address may be on its way.
+    const bool hasAddresses = !m_options.addresses.isEmpty() || isSaving() || m_isAwaited;
+    if (hasAddresses)
         emit changeRequested([on](const DnsOptions &newest) { return withCustomDns(newest, on); });
-    if (!on)
+    if (!on) {
+        m_isAwaited = false;
         openField(noField);
-    else if (m_options.addresses.isEmpty())
+    } else if (!hasAddresses)
         openField(newAddress);
 }
 
@@ -72,9 +76,10 @@ void DnsEditing::onTyped() {
     emit changed();
 }
 
-void DnsEditing::submit(const QString &address) {
-    if (m_isSaving || m_field == noField)
+void DnsEditing::submit(const QString &text) {
+    if (isSaving() || m_field == noField)
         return;
+    const auto address = withoutLeadingZeros(text);
     if (m_field >= 0 && address == m_options.addresses.value(m_field)) {
         openField(noField);
         return;
@@ -91,7 +96,7 @@ void DnsEditing::submit(const QString &address) {
 }
 
 void DnsEditing::leave() {
-    if (m_field != noField && !asks() && !m_isSaving)
+    if (m_field != noField && !asks() && !isSaving())
         openField(noField);
 }
 
@@ -107,20 +112,21 @@ void DnsEditing::refuse() {
 }
 
 void DnsEditing::save(const QString &address) {
-    m_isSaving = true;
+    m_openSave = ++m_lastSave;
     emit changed();
     if (isAdding())
-        emit changeRequested(
-            [address](const DnsOptions &newest) { return withAddress(newest, address); });
+        emit saveRequested(m_openSave, [address](const DnsOptions &newest) {
+            return withAddress(newest, address);
+        });
     else
-        emit changeRequested(
-            [old = m_options.addresses.value(m_field), address](const DnsOptions &newest) {
-                return withOtherAddress(newest, old, address);
-            });
+        emit saveRequested(m_openSave, [old = m_options.addresses.value(m_field),
+                                        address](const DnsOptions &newest) {
+            return withOtherAddress(newest, old, address);
+        });
 }
 
-void DnsEditing::onSaved(bool worked) {
-    if (!std::exchange(m_isSaving, false))
+void DnsEditing::onSaved(int save, bool worked) {
+    if (save != m_openSave)
         return;
     m_isAwaited = worked && isAdding() && m_options.state != DnsState::Custom;
     openField(noField);
