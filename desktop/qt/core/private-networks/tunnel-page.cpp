@@ -38,6 +38,14 @@ WireGuardStep wireGuardStep(const WireGuardStepInput &input) {
                                                                         : WireGuardStep::Choices;
 }
 
+bool isImportStep(WireGuardStep step) {
+    return hasKeys(step) || step == WireGuardStep::File || step == WireGuardStep::Review;
+}
+
+bool hasKeys(WireGuardStep step) {
+    return step == WireGuardStep::Paste || step == WireGuardStep::Manual;
+}
+
 QString wireGuardTitle(WireGuardStep step, const Catalog &catalog) {
     if (step == WireGuardStep::Review)
         return catalog.text(translatable("wireguard-tunnel-feature", "Import WireGuard"));

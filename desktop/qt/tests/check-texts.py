@@ -17,7 +17,7 @@ QML = {r"\bTr\s*\.\s*now\s*\.\s*(?:text|styled)": 2, r"\bTr\s*\.\s*now\s*\.\s*pl
 # The functions themselves.
 DEFINITIONS = {"core/catalog-message.h"}
 # Names are the same in every language.
-NOT_TRANSLATED = {"Krtek", "Mullvad", "WireGuard", "XXXX-XXXX-XXXX-XXXX"}
+NOT_TRANSLATED = {"Krtek", "Mullvad", "WireGuard", "XXXX-XXXX-XXXX-XXXX", "home.arpa"}
 
 STRING = re.compile(r'"((?:\\.|[^"\\\n])*)"')
 COMMENT_OR_STRING = re.compile(r'"(?:\\.|[^"\\\n])*"|//[^\n]*|/\*.*?\*/', re.DOTALL)

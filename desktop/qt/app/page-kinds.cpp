@@ -6,6 +6,8 @@
 #include "launch-controller.h"
 #include "main-controller.h"
 #include "placeholder-controller.h"
+#include "ranges-controller.h"
+#include "wireguard-controller.h"
 
 using namespace Qt::StringLiterals;
 
@@ -37,6 +39,10 @@ PageKind pageKind(Route route) {
         return page<ActiveFeaturesController>(u"ActiveFeaturesPage.qml"_s);
     case Route::ConnectionDetails:
         return page<ConnectionDetailsController>(u"ConnectionDetailsPage.qml"_s);
+    case Route::WireGuardSettings:
+        return page<WireGuardController>(u"WireGuardPage.qml"_s);
+    case Route::WireGuardRanges:
+        return page<RangesController>(u"RangesPage.qml"_s);
     default:
         // Not made yet. The last one of them takes the placeholder away.
         return pageAbout<PlaceholderController>(u"PlaceholderPage.qml"_s);

@@ -22,6 +22,10 @@ struct WireGuardStepInput {
     bool isSaved = false;
 };
 WireGuardStep wireGuardStep(const WireGuardStepInput &input);
+// The steps of an import, which Back leaves one by one.
+bool isImportStep(WireGuardStep step);
+// The user types or pastes keys in these.
+bool hasKeys(WireGuardStep step);
 QString wireGuardTitle(WireGuardStep step, const Catalog &catalog);
 
 struct TunnelPage {

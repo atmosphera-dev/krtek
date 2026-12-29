@@ -49,6 +49,7 @@ question: `{"do": "fail", "call": "GetSettings", "code": "UNAVAILABLE"}`. The an
 | `calls` | | The calls and requests since the last question |
 | `event`, `upgrade_event` | `value` | Sends an event |
 | `change_settings` | `value` | Merges into the settings, with an event |
+| `settings` | | The stored settings, as they are written here |
 | `set` | `name` `value` | Sets an attribute of `Service`, without an event |
 | `policy`, `store_policy` | `value` | The stored private networks as bytes (base64) |
 | `expire_draft` | | Forgets the import that waits |

@@ -161,6 +161,9 @@ class Front:
         update(self.service.settings, value)
         self.service.publish([{"settings": self.service.settings}])
 
+    def do_settings(self):
+        return to_json(self.service.settings)
+
     def do_set(self, name, value):
         if not hasattr(self.service, name):
             raise KeyError(name)

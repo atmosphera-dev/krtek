@@ -113,7 +113,7 @@ void AppForTests::showScene(const QString &name) {
         qFatal("The scene %ls does not arrive", qUtf16Printable(name));
     // Mullvad's answer about the time is on its way.
     if (session.account.isLoggedIn())
-        waitFor(session.client.getExpiry(session.service.device().accountNumber));
+        ::waitFor(session.client.getExpiry(session.service.device().accountNumber));
     QTest::qWait(0);
     // Layouts are done before the next frame.
     window.grabWindow();
@@ -136,8 +136,11 @@ QList<QAccessibleInterface *> AppForTests::everything() {
 
 QAccessibleInterface *AppForTests::find(const QString &name, QAccessible::Role role) {
     for (auto *control : everything()) {
+        // Qt has no name for a field that hides what is typed, so there it is in the description.
+        const auto kind =
+            control->state().passwordEdit ? QAccessible::Description : QAccessible::Name;
         // A group can have the name of what is in it.
-        if (control->text(QAccessible::Name) == name &&
+        if (control->text(kind) == name &&
             (role == QAccessible::NoRole ? control->role() != QAccessible::Grouping
                                          : control->role() == role))
             return control;
@@ -157,6 +160,11 @@ QQuickItem *AppForTests::control(const QString &name, QAccessible::Role role) {
 
 bool AppForTests::has(const QString &name, QAccessible::Role role) {
     return find(name, role) != nullptr;
+}
+
+void AppForTests::waitFor(const QString &name) {
+    if (!QTest::qWaitFor([&] { return has(name); }, patience))
+        control(name);
 }
 
 bool AppForTests::isEnabled(const QString &name) {
@@ -204,6 +212,16 @@ void AppForTests::click(const QString &name, QAccessible::Role role) {
 void AppForTests::click(QQuickItem *item) {
     const QPointF middle(item->width() / 2, item->height() / 2);
     QTest::mouseClick(&window, Qt::LeftButton, {}, item->mapToScene(middle).toPoint());
+}
+
+void AppForTests::type(const QString &text) {
+    for (const QChar character : text)
+        QTest::keyClick(&window, character.toLatin1());
+}
+
+void AppForTests::fill(const QString &field, const QString &text) {
+    click(field, QAccessible::EditableText);
+    type(text);
 }
 
 void AppForTests::press(Qt::Key key, Qt::KeyboardModifiers modifiers) {

@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The classes behind the pages of the WireGuard tunnel, against the fake service.
 #include "auto-switch-controller.h"
+#include "file-portal.h"
 #include "ranges-controller.h"
 #include "session-for-tests.h"
 #include "wireguard-controller.h"
 
-#include <QDBusConnection>
-#include <QDBusMessage>
-#include <QDBusObjectPath>
 #include <QFile>
 #include <QJsonArray>
 #include <QPainter>
@@ -56,31 +54,6 @@ QImage qrCode(const QByteArray &contents) {
     }
     return image;
 }
-
-// Answers a question for a file with this one, or as if the user had cancelled.
-class FilePortal : public QObject {
-    Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.portal.FileChooser")
-
-public:
-    std::optional<QString> file;
-
-public slots:
-    Q_SCRIPTABLE QDBusObjectPath OpenFile(const QString &, const QString &,
-                                          const QVariantMap &options, const QDBusMessage &message) {
-        const QString sender = message.service().mid(1).replace(u'.', u'_');
-        const QString path = u"/org/freedesktop/portal/desktop/request/%1/%2"_s.arg(
-            sender, options[u"handle_token"_s].toString());
-        auto answer =
-            QDBusMessage::createSignal(path, u"org.freedesktop.portal.Request"_s, u"Response"_s);
-        QVariantMap results;
-        if (file)
-            results[u"uris"_s] = QStringList{QUrl::fromLocalFile(*file).toString()};
-        answer << (file ? 0u : 1u) << results;
-        QDBusConnection::sessionBus().send(answer);
-        return QDBusObjectPath(path);
-    }
-};
 
 QVariantMap filledForm() {
     return {{u"privateKey"_s, QString::fromLatin1(key)},
@@ -453,22 +426,6 @@ private slots:
     }
 
 private:
-    struct PortalOnBus {
-        PortalOnBus() {
-            auto bus = QDBusConnection::sessionBus();
-            if (!bus.registerObject(u"/org/freedesktop/portal/desktop"_s, portal.get(),
-                                    QDBusConnection::ExportScriptableSlots) ||
-                !bus.registerService(u"org.freedesktop.portal.Desktop"_s))
-                qFatal("The portal can't be on the bus");
-        }
-        ~PortalOnBus() {
-            auto bus = QDBusConnection::sessionBus();
-            bus.unregisterService(u"org.freedesktop.portal.Desktop"_s);
-            bus.unregisterObject(u"/org/freedesktop/portal/desktop"_s);
-        }
-        std::unique_ptr<FilePortal> portal = std::make_unique<FilePortal>();
-    };
-
     QTemporaryDir m_folder;
 };
 

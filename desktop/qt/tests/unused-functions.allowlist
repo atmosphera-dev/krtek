@@ -52,4 +52,3 @@ core/field-rows.h:canAdd  # called by QML
 core/private-networks/policy-rules.cpp:policyCondition  # used in a header
 core/private-networks/prepared-change.cpp:isChanged  # used in a header
 core/private-networks/rule-draft.cpp:sameRuleDraft  # used in a header
-core/navigation.h:backSteps  # for the pages that come later
