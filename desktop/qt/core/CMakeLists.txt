@@ -12,6 +12,7 @@ if(version STREQUAL "")
     krtek_watch_product_version("${KRTEK_REPOSITORY}")
 endif()
 message(STATUS "Krtek ${version}")
+set(KRTEK_VERSION "${version}" PARENT_SCOPE)
 set_property(SOURCE app-info.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     "KRTEK_PRODUCT_VERSION=\"${version}\"")
 

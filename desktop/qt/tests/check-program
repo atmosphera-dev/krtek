@@ -3,11 +3,11 @@
 # Starts the real program: its answers without a window, and a cold start until the first picture.
 set -euo pipefail
 program=$1
-version=$(cat "$2")
+version=$2
 
 # No display is needed for these.
 answer=$(QT_QPA_PLATFORM=none "$program" --version)
-[[ $answer == "$version" || $answer =~ ^"$version"-dev-[0-9a-f]{6}$ ]] || {
+[[ $answer == "$version" ]] || {
     echo "Version is '$answer', not '$version'" >&2
     exit 1
 }

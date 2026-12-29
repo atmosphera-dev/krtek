@@ -76,7 +76,7 @@ krtek_add_executable(krtek-pictures pictures/main.cpp)
 target_link_libraries(krtek-pictures PRIVATE krtek-window-test-support krtek-app krtek-appplugin)
 
 krtek_add_test(program "${CMAKE_CURRENT_SOURCE_DIR}/check-program" $<TARGET_FILE:krtek-gui>
-    "${KRTEK_REPOSITORY}/dist-assets/desktop-product-version.txt")
+    "${KRTEK_VERSION}")
 
 # Checks of the sources, and of the checks themselves.
 krtek_add_test(sources-product-version
