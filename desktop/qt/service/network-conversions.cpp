@@ -385,7 +385,8 @@ ImportError readRefusal(const rpc::HomeImportRefusal &refusal) {
         return {ImportProblem::NoClientConfiguration, {}};
     case From::INVALID_FIELD:
         if (!refusal.field().isEmpty())
-            return {ImportProblem::InvalidSetting, refusal.field()};
+            return {ImportProblem::InvalidSetting, refusal.field(),
+                    sameValue(refusal.fault(), SettingFault::Twice).value_or(SettingFault::Wrong)};
         break;
     case From::UNRECOGNIZED:
         break;

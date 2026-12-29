@@ -324,8 +324,12 @@ private slots:
         // Only the last two share one.
         checkTexts<ImportProblem>(
             [](auto problem) { return importErrorText({.problem = problem}, catalog); }, 1);
-        QCOMPARE(importErrorText({ImportProblem::InvalidSetting, u"MTU"_s}, catalog),
-                 u"Check MTU in your configuration."_s);
+        const auto mtu = [](SettingFault fault) {
+            return importErrorText({ImportProblem::InvalidSetting, u"MTU"_s, fault}, catalog);
+        };
+        QCOMPARE(mtu(SettingFault::Wrong), u"MTU has a wrong value."_s);
+        QCOMPARE(mtu(SettingFault::Missing), u"MTU is missing."_s);
+        QCOMPARE(mtu(SettingFault::Twice), u"MTU is there twice."_s);
         using enum PolicyCondition;
         QCOMPARE(policyConditionText(Loading, catalog), QString());
         QCOMPARE(policyConditionText(Ready, catalog), QString());

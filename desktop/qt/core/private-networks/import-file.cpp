@@ -82,9 +82,10 @@ ImportContents readImportFile(const QString &path, const ReadQrCode &readQrCode)
     if (!isPicture(buffer))
         return checkContents(buffer);
     if (buffer.size() > maxPictureBytes)
-        return unreadable;
+        return ImportError{ImportProblem::PictureTooLarge};
     const auto code = readQrCode(buffer);
-    return code ? checkContents(code->bytes()) : ImportContents(unreadable);
+    return code ? checkContents(code->bytes())
+                : ImportContents(ImportError{ImportProblem::NoQrCode});
 }
 
 } // namespace krtek::networks

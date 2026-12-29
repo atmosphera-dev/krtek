@@ -423,6 +423,8 @@ enum class ImportProblem {
     NoClientConfiguration,
     InvalidSetting,
     FileUnreadable,
+    NoQrCode,
+    PictureTooLarge,
     DiskFull,
     DiskNotWritable,
     RangeUsedTwice,
@@ -434,6 +436,9 @@ enum class ImportProblem {
 };
 Q_ENUM_NS(ImportProblem)
 
+enum class SettingFault { Wrong, Missing, Twice };
+Q_ENUM_NS(SettingFault)
+
 struct ImportError {
     Q_GADGET
     Q_PROPERTY(krtek::networks::ImportProblem problem MEMBER problem)
@@ -443,6 +448,7 @@ public:
     ImportProblem problem = ImportProblem::Unexpected;
     // With InvalidSetting: a fixed name of the service, never something from the configuration.
     QString setting{};
+    SettingFault fault = SettingFault::Wrong; // of that setting
 
     bool operator==(const ImportError &) const = default;
 };

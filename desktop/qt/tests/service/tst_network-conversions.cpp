@@ -575,6 +575,19 @@ private slots:
         QCOMPARE(problems.size(), 10);
         QCOMPARE(refuse(Reason::INVALID_FIELD, u"Jmin/Jmax"_s),
                  (ImportError{ImportProblem::InvalidSetting, u"Jmin/Jmax"_s}));
+        const auto fault = [](int number) {
+            rpc::HomeImportRefusal refusal;
+            refusal.setReason(Reason::INVALID_FIELD);
+            refusal.setField(u"MTU"_s);
+            refusal.setFault(rpc::HomeImportRefusal::Fault(number));
+            rpc::HomeImportResult result;
+            result.setRefusal(refusal);
+            return readImportResult(result).error().fault;
+        };
+        QCOMPARE(fault(0), SettingFault::Wrong);
+        QCOMPARE(fault(1), SettingFault::Missing);
+        QCOMPARE(fault(2), SettingFault::Twice);
+        QCOMPARE(fault(99), SettingFault::Wrong);
         // No promise of a name or a reason that isn't there.
         QCOMPARE(refuse(Reason::INVALID_FIELD, {}).problem, ImportProblem::InvalidInput);
         QCOMPARE(refuse(Reason(99), {}).problem, ImportProblem::InvalidInput);

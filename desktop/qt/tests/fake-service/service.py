@@ -668,7 +668,8 @@ class Service:
                 else wireguard.parse_manual(request.manual)
         except wireguard.Refused as refused:
             return new("HomeImportResult",
-                       {"refusal": {"reason": refused.reason, "field": refused.field}})
+                       {"refusal": {"reason": refused.reason, "field": refused.field,
+                                    "fault": refused.fault}})
         draft_id = str(uuid.uuid4())
         self.draft = draft_id, comparable(self.policy), tunnel
         shown = {key: value for key, value in tunnel.items()

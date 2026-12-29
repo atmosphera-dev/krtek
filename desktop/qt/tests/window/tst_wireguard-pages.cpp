@@ -146,7 +146,7 @@ private slots:
         page.enterManually();
         page.noteForm(form);
         page.reviewForm(form);
-        QTRY_COMPARE(page.errorText(), u"Check Endpoint in your configuration."_s);
+        QTRY_COMPARE(page.errorText(), u"Endpoint has a wrong value."_s);
         QCOMPARE(page.step(), WireGuardStep::Manual);
     }
 
@@ -235,15 +235,16 @@ private slots:
         app::WireGuardController page(app.session);
         page.chooseFile();
         QTRY_COMPARE(page.step(), WireGuardStep::File);
-        QVERIFY(page.errorText().startsWith(u"Couldn’t read the file."_s));
+        QCOMPARE(page.errorText(), u"This file can’t be opened."_s);
         const QString path = m_folder.filePath(u"empty.png"_s);
         QImage picture(50, 50, QImage::Format_RGB32);
         picture.fill(Qt::white);
         QVERIFY(picture.save(path));
         portal.portal->file = path;
         QVERIFY(page.canSave());
-        page.save(); // "Try again"
+        page.save(); // "Choose another file"
         QTRY_VERIFY(!page.isReading() && page.canImport());
+        QTRY_COMPARE(page.errorText(), u"There is no QR code in this picture."_s);
         QCOMPARE(page.step(), WireGuardStep::File);
         page.cancel();
         QCOMPARE(page.step(), WireGuardStep::Choices);

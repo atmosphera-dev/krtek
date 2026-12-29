@@ -115,7 +115,7 @@ private slots:
                 return seen == picture ? std::optional(SecretBytes(canary)) : std::nullopt;
             });
             QCOMPARE(contents.value().bytes(), canary);
-            QCOMPARE(problemOf(readImportFile(path, noCode)), ImportProblem::FileUnreadable);
+            QCOMPARE(problemOf(readImportFile(path, noCode)), ImportProblem::NoQrCode);
         }
     }
 
@@ -126,7 +126,7 @@ private slots:
             return {};
         };
         const QString path = write("\x89PNG" + QByteArray(maxPictureBytes, 1));
-        QCOMPARE(problemOf(readImportFile(path, decode)), ImportProblem::FileUnreadable);
+        QCOMPARE(problemOf(readImportFile(path, decode)), ImportProblem::PictureTooLarge);
         QVERIFY(!wasDecoded);
     }
 

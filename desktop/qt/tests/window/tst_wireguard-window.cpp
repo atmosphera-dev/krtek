@@ -154,7 +154,7 @@ private slots:
         app.open(toAdd);
         paste(app, u"[Interface]"_s);
         app.push(review);
-        QTRY_COMPARE(app.errorText(), u"Check your WireGuard configuration and try again."_s);
+        QTRY_COMPARE(app.errorText(), u"This is not a WireGuard or AmneziaWG configuration."_s);
         QCOMPARE(app.valueOf(pasteField), u"[Interface]"_s);
         app.enter(pasteField, configuration());
         app.push(review);
