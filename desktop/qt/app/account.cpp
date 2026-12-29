@@ -14,6 +14,17 @@ using account::LoginProblem;
 using account::TimeState;
 using service::CallError;
 
+// The answer, if this is still true when it comes. If not, it never comes.
+template <typename Value, typename Condition>
+QFuture<Value> whileTrue(QObject *context, const QFuture<Value> &answer, Condition condition) {
+    return QFuture(answer)
+        .then(context,
+              [condition](const Value &value) {
+                  return condition() ? QtFuture::makeReadyValueFuture(value) : QFuture<Value>();
+              })
+        .unwrap();
+}
+
 } // namespace
 
 Account::Account(service::DaemonClient &client, service::ServiceState &service, Clock clock,
@@ -46,23 +57,26 @@ QString Account::deviceName() const {
 }
 
 template <typename Value> QFuture<Value> Account::forThisLogin(const QFuture<Value> &answer) {
-    return QFuture(answer)
-        .then(this,
-              [this, era = m_era](const Value &value) {
-                  return era == m_era ? QtFuture::makeReadyValueFuture(value) : QFuture<Value>();
-              })
-        .unwrap();
+    return whileTrue(this, answer, [this, era = m_era] { return era == m_era; });
+}
+
+template <typename Value>
+QFuture<Value> Account::forAccount(const QString &number, const QFuture<Value> &answer) {
+    return whileTrue(this, answer,
+                     [this, number] { return m_number.isEmpty() || m_number == number; });
 }
 
 void Account::onDeviceChanged() {
     const auto &device = m_service.device();
     const auto before = m_login;
-    m_login = account::loginAfterDevice(before, device.login);
+    // The service also tells when only the key or the name of the device is new.
+    const bool isSameAccount = m_number == device.accountNumber;
+    const bool hadNumber = !m_number.isEmpty();
+    m_login = account::loginAfterDevice(before, device.login, isSameAccount);
     if (isLoggedIn()) {
-        // The service also tells when only the key or the name of the device is new.
-        if (before.phase != LoginPhase::LoggedIn || m_number != device.accountNumber)
+        if (before.phase != LoginPhase::LoggedIn || !isSameAccount)
             ++m_era;
-        m_isNewDevice = m_isNewDevice || before.phase == LoginPhase::Working;
+        m_isNewDevice = (m_isNewDevice && isSameAccount) || before.phase == LoginPhase::Working;
         setNumber(device.accountNumber);
         // Mullvad will say the same in a moment.
         if (m_login.isNewAccount() && before != m_login)
@@ -79,6 +93,8 @@ void Account::onDeviceChanged() {
             setNumber({});
         m_expiryReader.forget();
     }
+    if (isLoggedIn() && hadNumber && !isSameAccount)
+        emit replaced();
     emit changed();
 }
 
@@ -235,9 +251,9 @@ QFuture<bool> Account::readDevices() {
         });
 }
 
-// After a failure the device can be gone nevertheless. Its account knows, whoever is logged in by then.
+// After a failure the device can be gone nevertheless.
 QFuture<bool> Account::removeDevice(const QString &id) {
-    return m_client.removeDevice(m_number, id)
+    return forAccount(m_number, m_client.removeDevice(m_number, id))
         .then(this,
               [this, id, number = m_number](const Result<Done, CallError> &result) {
                   if (result)
@@ -248,10 +264,11 @@ QFuture<bool> Account::removeDevice(const QString &id) {
         .unwrap();
 }
 
-// Shows what it finds, if that account is still the one here.
+// Shows what it finds, if that account is still logged in.
 QFuture<bool> Account::isGone(const QString &deviceId, const QString &number) {
-    return m_client.listDevices(number).then(
-        this, [this, deviceId, number](const Result<QList<account::Device>, CallError> &result) {
+    return forAccount(number, m_client.listDevices(number))
+        .then(this, [this, deviceId,
+                     number](const Result<QList<account::Device>, CallError> &result) {
             if (!result) {
                 qCWarning(log) << "The devices could not be read";
                 return false;
@@ -265,15 +282,17 @@ QFuture<bool> Account::isGone(const QString &deviceId, const QString &number) {
 
 QFuture<Result<Done, account::DeletionError>>
 Account::deleteAccount(const QString &confirmedNumber) {
-    return m_client.deleteAccount(confirmedNumber)
-        .then(this, [this](const Result<Done, account::DeletionError> &result) {
-            // The service forgets the number after it has logged out.
-            if (result)
-                m_service.readAccountHistory();
-            else
-                qCWarning(log) << "The account was not deleted:" << result.error();
-            return result;
-        });
+    const auto answer = m_client.deleteAccount(confirmedNumber)
+                            .then(this, [this](const Result<Done, account::DeletionError> &result) {
+                                // The service forgets the number after it has logged out.
+                                if (result)
+                                    m_service.readAccountHistory();
+                                else
+                                    qCWarning(log)
+                                        << "The account was not deleted:" << result.error();
+                                return result;
+                            });
+    return forAccount(confirmedNumber, answer);
 }
 
 QFuture<Result<account::Voucher, account::VoucherError>> Account::redeem(const QString &code) {

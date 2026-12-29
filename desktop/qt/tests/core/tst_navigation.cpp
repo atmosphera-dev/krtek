@@ -88,6 +88,23 @@ private slots:
         QCOMPARE(m_transitions, QList{PageTransition::None});
     }
 
+    void opensThePageAgain() {
+        m_navigation->push(Route::SplitDns, {{u"a"_s, 1}});
+        finishTransitions();
+        const auto before = m_navigation->current();
+        m_navigation->rememberScrollPosition(before.id, 20);
+        m_transitions.clear();
+        m_navigation->renew();
+        compare(Route::SplitDns, 6);
+        const auto &entry = m_navigation->shown();
+        QVERIFY(entry.id != before.id);
+        QCOMPARE(entry.arguments, before.arguments);
+        QCOMPARE(entry.scrollPosition, 0);
+        // Nothing slides, and Back goes the same way as before.
+        QCOMPARE(m_transitions, QList{PageTransition::None});
+        QCOMPARE(entry.transition, before.transition);
+    }
+
     void letsAnEditorAskBeforeItIsLeft() {
         LeaveQuestion question(m_navigation->leaveGuard());
         question.setState(true, false);

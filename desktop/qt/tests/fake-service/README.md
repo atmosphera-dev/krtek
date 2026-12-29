@@ -41,7 +41,7 @@ question: `{"do": "fail", "call": "GetSettings", "code": "UNAVAILABLE"}`. The an
 |---|---|---|
 | `scenes`, `scene` | `name` | Lists the scenes, starts over with one and gives its last revision |
 | `fail` | `call` `code` `message` `details` (base64) `times` | The next calls fail |
-| `answer` | `call` `type` `value` `times` | The next calls get this message |
+| `answer` | `call` `type` `value` `times` `hold` | The next calls get this message, with `hold` when they are released |
 | `hold`, `release` | `call` `times` | The next calls wait until they are released |
 | `delay` | `call` `seconds` `times` | The next calls take longer |
 | `capture` | `call` `seconds` | The next call gets the answer of now, but later or when it is released. Only for calls without content |

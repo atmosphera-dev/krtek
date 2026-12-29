@@ -70,12 +70,22 @@ public:
     void setNewDevice(bool isNew);
 
 signals:
+    // Somebody has logged in with another account, for example with `krtek`, and nobody has logged out
+    // before. Comes before `changed`.
+    void replaced();
     void changed();
     void devicesChanged();
 
 private:
-    // The answer, unless somebody else has logged in or nobody is logged in any more. Then it never comes.
+    // What the pages ask about an account goes through one of these two, so an answer that is too late never
+    // comes. Logging out is about whoever is logged in, and the reader of the time knows its account.
+    //
+    // For what is only of use while this login lasts: not once somebody else has logged in, and also not once
+    // nobody is logged in any more.
     template <typename Value> QFuture<Value> forThisLogin(const QFuture<Value> &answer);
+    // For what changes the account itself, and so can also end its login: not once another account is here.
+    template <typename Value>
+    QFuture<Value> forAccount(const QString &number, const QFuture<Value> &answer);
     void onDeviceChanged();
     void onExpiry(const std::optional<QDateTime> &expiry);
     void lookAtTime();

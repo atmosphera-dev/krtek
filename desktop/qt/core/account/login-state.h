@@ -31,7 +31,7 @@ struct LoginState {
     bool operator==(const LoginState &) const = default;
 };
 
-// After the service has told about the device. A device that is logged in already keeps its state.
-LoginState loginAfterDevice(const LoginState &before, Login login);
+// After the service has told about the device. An account that is logged in already keeps its state.
+LoginState loginAfterDevice(const LoginState &before, Login login, bool isSameAccount);
 
 } // namespace krtek::account

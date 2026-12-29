@@ -123,8 +123,8 @@ class Front:
         self.faults.plan(call, times, code=code, message=message,
                          details=base64.b64decode(details))
 
-    def do_answer(self, call, type, value, times=1):  # pylint: disable=redefined-builtin
-        self.faults.plan(call, times, answer=new(type, value))
+    def do_answer(self, call, type, value, times=1, hold=False):  # pylint: disable=redefined-builtin
+        self.faults.plan(call, times, answer=new(type, value), **({"hold": True} if hold else {}))
 
     def do_capture(self, call, seconds=None):
         # Asked only once, because a call can change something.
