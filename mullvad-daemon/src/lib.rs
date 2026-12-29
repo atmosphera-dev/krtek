@@ -32,6 +32,8 @@ mod local_network;
 mod local_network_common;
 #[cfg(target_os = "linux")]
 mod local_network_inert;
+#[cfg(target_os = "linux")]
+mod lockdown;
 pub mod logging;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -806,6 +808,8 @@ pub struct Daemon {
     tx: DaemonEventSender<InternalDaemonEvent>,
     reconnection_job: Option<AbortHandle>,
     keep_trying: keep_trying::KeepTrying,
+    #[cfg(target_os = "linux")]
+    firewall: lockdown::Firewall,
     management_interface: ManagementInterfaceServer,
     migration_complete: migrations::MigrationComplete,
     settings: SettingsPersister,
@@ -1269,12 +1273,17 @@ impl Daemon {
             leak_checker
         };
 
+        #[cfg(target_os = "linux")]
+        let firewall =
+            lockdown::Firewall::new(local_network.hooks().openings, settings.lockdown_mode);
         let daemon = Daemon {
             local_network,
             local_connect: ConnectContinuation::default(),
             tunnel_state: TunnelState::Disconnected {
                 location: None,
-                #[cfg(not(target_os = "android"))]
+                #[cfg(target_os = "linux")]
+                locked_down: firewall.is_locked_down(),
+                #[cfg(not(any(target_os = "android", target_os = "linux")))]
                 locked_down: settings.lockdown_mode,
             },
             target_state,
@@ -1288,6 +1297,8 @@ impl Daemon {
             tx: internal_event_tx,
             reconnection_job: None,
             keep_trying: keep_trying::KeepTrying::default(),
+            #[cfg(target_os = "linux")]
+            firewall,
             management_interface,
             migration_complete,
             settings,
@@ -1457,6 +1468,8 @@ impl Daemon {
             Home,
             Network,
             Try,
+            Firewall,
+            TryFirewall,
         }
         loop {
             let wake = {
@@ -1465,6 +1478,11 @@ impl Daemon {
                 let other_network = Some(self.local_network.other_network_notifier());
                 #[cfg(not(target_os = "linux"))]
                 let other_network: Option<Arc<tokio::sync::Notify>> = None;
+                #[cfg(target_os = "linux")]
+                let (firewall, firewall_try) = self.firewall.changed_or_due();
+                #[cfg(not(target_os = "linux"))]
+                let (firewall, firewall_try) =
+                    (std::future::pending::<()>(), std::future::pending::<()>());
                 let (feed, owner, broker) = self.local_network.notifications();
                 tokio::select! {
                     event = self.rx.next() => Wake::Event(event),
@@ -1484,6 +1502,8 @@ impl Daemon {
                         }
                     } => Wake::Network,
                     _ = self.keep_trying.is_due() => Wake::Try,
+                    _ = firewall => Wake::Firewall,
+                    _ = firewall_try => Wake::TryFirewall,
                 }
             };
             match wake {
@@ -1504,6 +1524,14 @@ impl Daemon {
                 }
                 Wake::Network => self.keep_trying.start_over(tokio::time::Instant::now()),
                 Wake::Try => self.try_mullvad_again(),
+                Wake::Firewall => {
+                    #[cfg(target_os = "linux")]
+                    self.firewall_changed();
+                }
+                Wake::TryFirewall => {
+                    #[cfg(target_os = "linux")]
+                    self.firewall.try_again();
+                }
                 Wake::Owner => {
                     let status = self.local_network.owner_changed(
                         &self.settings.local_network_access,
@@ -1662,7 +1690,15 @@ impl Daemon {
             .handle_state_transition(&tunnel_state_transition);
 
         let tunnel_state = match tunnel_state_transition {
-            #[cfg(not(target_os = "android"))]
+            #[cfg(target_os = "linux")]
+            TunnelStateTransition::Disconnected { locked_down } => {
+                self.firewall.set_lockdown(locked_down);
+                TunnelState::Disconnected {
+                    location: None,
+                    locked_down: self.firewall.is_locked_down(),
+                }
+            }
+            #[cfg(not(any(target_os = "android", target_os = "linux")))]
             TunnelStateTransition::Disconnected { locked_down } => TunnelState::Disconnected {
                 location: None,
                 locked_down,
@@ -1711,10 +1747,8 @@ impl Daemon {
             self.api_handle.availability.resume_background();
         }
 
-        // `keep_trying` tries again every few seconds then, for as long as it lasts.
-        if cfg!(target_os = "linux") {
-            logging::leave_out_repeats(keep_trying::is_unblocked(&tunnel_state));
-        }
+        #[cfg(target_os = "linux")]
+        self.leave_out_repeats(&tunnel_state);
 
         log::debug!("New tunnel state: {:?}", tunnel_state);
 
@@ -1901,6 +1935,31 @@ impl Daemon {
             }
             _ => (),
         };
+    }
+
+    /// Mullvad's state machine doesn't tell when the block of lockdown mode was refused. The status
+    /// has to, and also when it is in place later.
+    #[cfg(target_os = "linux")]
+    fn firewall_changed(&mut self) {
+        self.firewall.observe(tokio::time::Instant::now());
+        let is_locked_down = self.firewall.is_locked_down();
+        if let TunnelState::Disconnected { locked_down, .. } = &mut self.tunnel_state
+            && *locked_down != is_locked_down
+        {
+            *locked_down = is_locked_down;
+            self.management_interface
+                .notifier()
+                .notify_new_state(self.tunnel_state.clone());
+        }
+        self.leave_out_repeats(&self.tunnel_state);
+    }
+
+    /// `keep_trying` and `firewall` try again every few seconds while the system refuses the
+    /// firewall, for as long as it lasts.
+    #[cfg(target_os = "linux")]
+    fn leave_out_repeats(&self, state: &TunnelState) {
+        let is_unblocked = keep_trying::is_unblocked(state) || self.firewall.is_refused();
+        logging::leave_out_repeats(is_unblocked);
     }
 
     fn try_mullvad_again(&mut self) {
