@@ -38,6 +38,7 @@ PageFrame {
         }
 
         ActionButton {
+            slim: true
             iconName: "icon-external"
             text: Tr.now.text("connect-view", "Learn about privacy")
             description: Tr.now.text("accessibility", "Opens externally")
@@ -45,6 +46,7 @@ PageFrame {
         }
 
         ActionButton {
+            slim: true
             kind: ActionButton.Main
             text: Tr.now.text("connect-view", "Start using the app")
             onClicked: root.controller.start()

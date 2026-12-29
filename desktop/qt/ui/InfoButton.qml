@@ -39,6 +39,7 @@ IconButton {
         }
 
         buttons: ActionButton {
+            slim: true
             raised: true
             text: Tr.now.text("", "Got it!")
             onClicked: root.explains = false

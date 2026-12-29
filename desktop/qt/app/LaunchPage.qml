@@ -61,6 +61,7 @@ Page {
             }
 
             ActionButton {
+                slim: true
                 visible: !root.controller.isServiceOff
                 text: Tr.now.text("", "Learn more")
                 onClicked: root.explains = true

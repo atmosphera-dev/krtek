@@ -65,6 +65,13 @@ ControlCase {
         compare([buttons[0].width, buttons[0].height], [buttons[1].width, buttons[1].height]);
     }
 
+    // The old app has two of them, which differ only when a text needs two lines.
+    function test_aSlimButtonHasLessSpaceAroundTwoLines() {
+        const heights = text => [false, true].map(slim => make(actionButton, { width: 120, slim, text }).implicitHeight);
+        compare(heights("Save"), [44, 44]);
+        compare(heights("Create new account"), [56, 52]);
+    }
+
     function test_anIconButtonIsLargerThanItLooks() {
         const button = make(iconButton, { text: "Close", iconName: "close" });
         const clicked = spy(button, "clicked");

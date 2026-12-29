@@ -79,6 +79,7 @@ PageFrame {
         }
 
         ActionButton {
+            slim: true
             kind: ActionButton.Destructive
             visible: root.controller.state.hasDisconnect
             enabled: !root.controller.isDisconnecting
@@ -87,6 +88,7 @@ PageFrame {
         }
 
         ActionButton {
+            slim: true
             kind: ActionButton.Main
             iconName: "icon-external"
             enabled: root.controller.state.canBuy && !root.controller.isOpening
@@ -96,6 +98,7 @@ PageFrame {
         }
 
         ActionButton {
+            slim: true
             kind: ActionButton.Main
             text: Tr.now.text("connect-view", "Redeem voucher")
             onClicked: root.controller.openVoucher()
@@ -109,6 +112,7 @@ PageFrame {
         iconName: "icon-alert-circle"
         onCancelRequested: root.controller.closeQuestion()
         buttons: ActionButton {
+            slim: true
             raised: true
             text: Tr.now.text("", "Close")
             onClicked: root.controller.closeQuestion()
@@ -140,6 +144,7 @@ PageFrame {
         iconName: "icon-info-circle"
         onCancelRequested: root.explainsDevice = false
         buttons: ActionButton {
+            slim: true
             raised: true
             text: Tr.now.text("", "Got it!")
             onClicked: root.explainsDevice = false

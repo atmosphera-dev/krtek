@@ -139,6 +139,7 @@ ColumnLayout {
     }
 
     ConfirmDialog {
+        slim: true
         shown: root.controller.asksForPrivateAddress
         title: ""
         name: text

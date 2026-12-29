@@ -19,6 +19,9 @@ BaseButton {
     // On a dialog, which has the color that a button has elsewhere.
     property bool raised: false
 
+    // As on the pages that come from Mullvad's app: less space around a text of two lines.
+    property bool slim: false
+
     readonly property bool outlined: kind === ActionButton.Cancel || kind === ActionButton.OutlinedDanger
     readonly property bool usable: enabled && !waiting
     readonly property color ink: !usable ? Theme.value
@@ -30,7 +33,7 @@ BaseButton {
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     implicitHeight: Math.max(44, implicitContentHeight + topPadding + bottomPadding)
     horizontalPadding: 16
-    verticalPadding: 6
+    verticalPadding: slim ? 4 : 6
     Accessible.description: description
 
     contentItem: Item {

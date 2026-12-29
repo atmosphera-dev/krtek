@@ -12,6 +12,8 @@ Dialog {
     required property string confirmText
     property bool destructive: false
     property bool confirmEnabled: true
+    // See `ActionButton`.
+    property bool slim: false
 
     signal confirmed
 
@@ -28,6 +30,7 @@ Dialog {
         ActionButton {
             kind: ActionButton.Cancel
             raised: true
+            slim: root.slim
             text: root.cancelText
             onClicked: root.cancelRequested()
         }
@@ -35,6 +38,7 @@ Dialog {
         ActionButton {
             kind: root.destructive ? ActionButton.Destructive : ActionButton.Main
             raised: true
+            slim: root.slim
             text: root.confirmText
             enabled: root.confirmEnabled
             onClicked: root.confirmed()

@@ -32,6 +32,7 @@ PageFrame {
         }
 
         ActionButton {
+            slim: true
             kind: ActionButton.Main
             text: Tr.now.text("", "Next")
             onClicked: root.controller.goOn()

@@ -53,6 +53,7 @@ Window {
 
     // Asks before login is opened for a removed device, since that also unblocks the internet.
     ConfirmDialog {
+        slim: true
         shown: window.frame.asksToUnblock
         title: ""
         name: text

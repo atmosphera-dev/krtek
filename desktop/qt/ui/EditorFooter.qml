@@ -12,6 +12,8 @@ ColumnLayout {
     property bool canSave: true
     // Saving takes something away for good.
     property bool destructive: false
+    // See `ActionButton`.
+    property bool slim: false
 
     signal cancelRequested
     signal saveRequested
@@ -40,12 +42,14 @@ ColumnLayout {
 
         ActionButton {
             kind: ActionButton.Cancel
+            slim: root.slim
             text: root.cancelText
             onClicked: root.cancelRequested()
         }
 
         ActionButton {
             kind: root.destructive ? ActionButton.Destructive : ActionButton.Main
+            slim: root.slim
             text: root.saveText
             enabled: root.canSave
             onClicked: root.saveRequested()
