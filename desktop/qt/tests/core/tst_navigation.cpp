@@ -105,6 +105,37 @@ private slots:
         compare(Route::VpnSettings, 4);
     }
 
+    void backLeavesAStepInsideOfThePageFirst() {
+        const auto pageId = m_navigation->current().id;
+        int left = 0;
+        std::unique_ptr<BackStep> step;
+        step = std::make_unique<BackStep>(m_navigation->backSteps(), pageId, [&] {
+            ++left;
+            step.reset();
+        });
+        LeaveQuestion question(m_navigation->leaveGuard());
+        question.setState(true, false);
+        // What was typed there would be lost too.
+        m_navigation->goBack();
+        QVERIFY(question.asking());
+        QCOMPARE(left, 0);
+        question.discard();
+        QCOMPARE(left, 1);
+        compare(Route::UserInterfaceSettings, 5);
+        m_navigation->goBack();
+        compare(Route::VpnSettings, 4);
+    }
+
+    void otherWaysOutLeaveAPageWithItsStep() {
+        const BackStep step(m_navigation->backSteps(), m_navigation->current().id,
+                            [] { QFAIL("Only Back is about the step"); });
+        m_navigation->openFromFrame(Route::Account);
+        compare(Route::Account, 6);
+        // The page with the step is not open any more.
+        m_navigation->goBack();
+        compare(Route::UserInterfaceSettings, 5);
+    }
+
     void doesNotAskWhenThePageCantStay() {
         LeaveQuestion question(m_navigation->leaveGuard());
         question.setState(true, false);

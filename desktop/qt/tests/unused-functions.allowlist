@@ -49,3 +49,4 @@ core/desktop/desktop-entry.cpp:readDesktopEntry  # for the page with the apps
 core/desktop/desktop-entry.cpp:isInMenu  # for the page with the apps
 core/desktop/desktop-entry.cpp:currentDesktops  # for the page with the apps
 core/desktop/desktop-entry.cpp:splitExec  # for the page with the apps
+core/navigation.h:backSteps  # for the pages that come later

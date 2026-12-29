@@ -72,7 +72,7 @@ void FrameController::goBack() {
     if (current == Route::TooManyDevices)
         m_session.account.cancelLogin();
     else if (hasBackButton(current))
-        m_session.navigation.popOrMain();
+        m_session.navigation.goBack();
 }
 
 // Input methods and fields keep the keys that they use, and an open dialog gets all of them.
