@@ -253,5 +253,6 @@ private slots:
     }
 };
 
-QTEST_APPLESS_MAIN(AccessMethodFormTest)
+// Qt frees what it needs to sort the ciphers only with an application.
+QTEST_GUILESS_MAIN(AccessMethodFormTest)
 #include "tst_access-method-form.moc"
