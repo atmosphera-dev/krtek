@@ -12,7 +12,7 @@ log = { workspace = true }
 resolv-conf = "0.7.6"
 serde = { workspace = true, optional = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["rt", "sync"] }
 zbus = { version = "5.12", optional = true }
 zvariant = { version = "5.8.0", optional = true }
 

@@ -73,7 +73,8 @@ impl KeepTrying {
         }
     }
 
-    /// The settings or the network are not the same any more, so the next try may help. It never
+    /// The settings or the network are not the same any more, or the system has slept, so the next
+    /// try may help. It never
     /// comes later because of that.
     pub fn start_over(&mut self, now: Instant) {
         if let Some(pauses) = &mut self.pauses {
@@ -94,6 +95,12 @@ impl KeepTrying {
     /// The user has decided what happens now.
     pub fn stop(&mut self) {
         *self = Self::default();
+    }
+
+    /// A next try is planned.
+    #[cfg(target_os = "linux")]
+    pub fn is_waiting(&self) -> bool {
+        self.next.is_some()
     }
 
     /// Ends when it is time for the next try, and never if there is none.

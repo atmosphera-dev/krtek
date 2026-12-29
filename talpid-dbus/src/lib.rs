@@ -1,6 +1,8 @@
 //! DBus system connection
 #![cfg(target_os = "linux")]
 
+#[cfg(feature = "libdbus")]
+pub mod logind;
 #[cfg(feature = "libdbus")] // TODO: implement network_manager using zbus
 pub mod network_manager;
 #[cfg(feature = "libdbus")]

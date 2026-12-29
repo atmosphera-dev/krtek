@@ -809,6 +809,8 @@ pub struct Daemon {
     reconnection_job: Option<AbortHandle>,
     keep_trying: keep_trying::KeepTrying,
     #[cfg(target_os = "linux")]
+    sleep: talpid_wireguard::home_native::SleepWatch,
+    #[cfg(target_os = "linux")]
     firewall: lockdown::Firewall,
     management_interface: ManagementInterfaceServer,
     migration_complete: migrations::MigrationComplete,
@@ -1298,6 +1300,8 @@ impl Daemon {
             reconnection_job: None,
             keep_trying: keep_trying::KeepTrying::default(),
             #[cfg(target_os = "linux")]
+            sleep: talpid_wireguard::home_native::SleepWatch::start(),
+            #[cfg(target_os = "linux")]
             firewall,
             management_interface,
             migration_complete,
@@ -1471,6 +1475,7 @@ impl Daemon {
             Broker,
             Home,
             Network,
+            Slept,
             Try,
             ImportTooOld,
             Firewall,
@@ -1492,6 +1497,10 @@ impl Daemon {
                 #[cfg(not(target_os = "linux"))]
                 let (firewall, firewall_try) =
                     (std::future::pending::<()>(), std::future::pending::<()>());
+                #[cfg(target_os = "linux")]
+                let slept = self.sleep.woke(self.keep_trying.is_waiting());
+                #[cfg(not(target_os = "linux"))]
+                let slept = std::future::pending::<()>();
                 let (feed, owner, broker) = self.local_network.notifications();
                 tokio::select! {
                     event = self.rx.next() => Wake::Event(event),
@@ -1511,6 +1520,7 @@ impl Daemon {
                         }
                     } => Wake::Network,
                     _ = self.keep_trying.is_due() => Wake::Try,
+                    () = slept => Wake::Slept,
                     _ = import_too_old => Wake::ImportTooOld,
                     _ = firewall => Wake::Firewall,
                     _ = firewall_try => Wake::TryFirewall,
@@ -1532,7 +1542,9 @@ impl Daemon {
                 Wake::Home => {
                     self.home_tunnel_status();
                 }
-                Wake::Network => self.keep_trying.start_over(tokio::time::Instant::now()),
+                Wake::Network | Wake::Slept => {
+                    self.keep_trying.start_over(tokio::time::Instant::now());
+                }
                 Wake::Try => self.try_mullvad_again(),
                 Wake::ImportTooOld => {
                     #[cfg(any(target_os = "android", target_os = "linux"))]
