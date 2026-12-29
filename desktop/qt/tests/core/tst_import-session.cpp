@@ -262,9 +262,14 @@ private slots:
         m_calls->confirmation = ImportError{ImportProblem::PolicyChanged};
         m_session->confirm(policy);
         QTRY_COMPARE(state().failure, ImportError{ImportProblem::PolicyChanged});
+        // The second one replaces the other change.
+        QVERIFY(canSaveImport(state(), policy));
+        m_calls->confirmation = ImportError{ImportProblem::PreviewExpired};
+        m_session->confirm(policy);
+        QTRY_COMPARE(state().failure, ImportError{ImportProblem::PreviewExpired});
         QVERIFY(!canSaveImport(state(), policy));
         m_session->confirm(policy);
-        QCOMPARE(m_calls->confirmed.size(), 2);
+        QCOMPARE(m_calls->confirmed.size(), 3);
     }
 
     void saysWhyAConfigurationCouldNotBeRead() {

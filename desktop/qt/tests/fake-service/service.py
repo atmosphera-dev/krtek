@@ -658,6 +658,13 @@ class Service:
         policy.ClearField("home_tunnels")
         self._save_policy(policy)
 
+    def _replaced_by_import(self):
+        """The tunnels, whether they are on or off, and split DNS."""
+        policy = comparable(self.policy)
+        for tunnel in policy.home_tunnels:
+            tunnel.enabled = False
+        return list(policy.home_tunnels), policy.split_dns
+
     def PreviewHomeImport(self, request):
         source = request.WhichOneof("source")
         if source is None:
@@ -671,7 +678,7 @@ class Service:
                        {"refusal": {"reason": refused.reason, "field": refused.field,
                                     "fault": refused.fault}})
         draft_id = str(uuid.uuid4())
-        self.draft = draft_id, comparable(self.policy), tunnel
+        self.draft = draft_id, self._replaced_by_import(), tunnel
         shown = {key: value for key, value in tunnel.items()
                  if key not in ("peer_public_key", "conditions")}
         return new("HomeImportResult", {"draft": {
@@ -689,9 +696,13 @@ class Service:
         if any(ipaddress.ip_interface(each).network.prefixlen == 0
                for each in request.routes.prefixes):
             raise Refusal(Code.INVALID_ARGUMENT, "Invalid route")
+        # Only what the import replaces counts, and the second try replaces it.
+        sets_split_dns = request.HasField("split_dns")
+        now = self._replaced_by_import()
+        if expected[0] != now[0] or sets_split_dns and expected[1] != now[1]:
+            self.draft = draft_id, now, values
+            raise Refusal(Code.ABORTED, "The tunnel was changed meanwhile")
         self.draft = None
-        if expected != comparable(self.policy):
-            raise Refusal(Code.ABORTED, "Local or Home policy changed; preview again")
         policy = type(self.policy)()
         policy.CopyFrom(self.policy)
         # The tunnel keeps its id, and its keys get another name.

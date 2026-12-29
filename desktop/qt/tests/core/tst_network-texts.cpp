@@ -379,7 +379,7 @@ private slots:
         const QString expired =
             u"This review expired. Cancel and import the configuration again."_s;
         QCOMPARE(text(ImportProblem::PreviewExpired), expired);
-        QCOMPARE(text(ImportProblem::PolicyChanged), expired);
+        QCOMPARE(text(ImportProblem::PolicyChanged), problemText(EditorProblem::Conflict, catalog));
         QCOMPARE(text(ImportProblem::Unsupported), u"This is not available in this version yet."_s);
     }
 

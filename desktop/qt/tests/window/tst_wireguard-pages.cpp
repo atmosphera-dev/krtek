@@ -179,11 +179,41 @@ private slots:
         page.noteText(u"x"_s);
         page.reviewText(QString::fromUtf8(configuration));
         QTRY_COMPARE(page.step(), WireGuardStep::Review);
-        app.changePolicy({{u"enabled"_s, true}});
+        app.service.control(u"expire_draft"_s);
         page.save();
         QTRY_VERIFY(page.errorText().startsWith(u"This review expired."_s));
         QVERIFY(!page.canSave());
         QCOMPARE(page.step(), WireGuardStep::Review);
+    }
+
+    void savesAnImportAlthoughOtherSettingsHaveChanged() {
+        SessionForTests app(u"tunnel-saved"_s);
+        app::WireGuardController page(app.session);
+        page.paste();
+        page.noteText(u"x"_s);
+        page.reviewText(QString::fromUtf8(configuration));
+        QTRY_COMPARE(page.step(), WireGuardStep::Review);
+        // Turning the tunnel on during the review is no conflict either.
+        app.changePolicy({{u"enabled"_s, true}});
+        page.save();
+        QTRY_COMPARE(page.step(), WireGuardStep::Tunnel);
+        QCOMPARE(page.errorText(), QString());
+    }
+
+    void replacesATunnelThatChangedMeanwhileOnlyWithASecondSave() {
+        SessionForTests app(u"tunnel-saved"_s);
+        app::WireGuardController page(app.session);
+        page.paste();
+        page.noteText(u"x"_s);
+        page.reviewText(QString::fromUtf8(configuration));
+        QTRY_COMPARE(page.step(), WireGuardStep::Review);
+        app.changePolicy({{u"home_tunnels"_s, QJsonArray()}});
+        page.save();
+        QTRY_VERIFY(page.errorText().startsWith(u"This was also changed somewhere else."_s));
+        QCOMPARE(page.step(), WireGuardStep::Review);
+        QVERIFY(page.canSave());
+        page.save();
+        QTRY_COMPARE(page.step(), WireGuardStep::Tunnel);
     }
 
     void readsAFileOrAPictureOfACode_data() {

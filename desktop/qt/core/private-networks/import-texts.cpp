@@ -58,9 +58,6 @@ Message importMessage(ImportProblem problem) {
     case ImportProblem::PreviewExpired:
         return translatable("wireguard-tunnel-feature",
                             "This review expired. Cancel and import the configuration again.");
-    case ImportProblem::PolicyChanged:
-        return translatable("local-network-rules-feature",
-                            "This list changed. Review and save again.");
     case ImportProblem::Unsupported:
         return translatable("wireguard-tunnel-feature",
                             "This is not available in this version yet.");
@@ -68,6 +65,7 @@ Message importMessage(ImportProblem problem) {
     case ImportProblem::DiskFull:
     case ImportProblem::DiskNotWritable:
     case ImportProblem::RangeUsedTwice:
+    case ImportProblem::PolicyChanged:
     case ImportProblem::Unavailable:
     case ImportProblem::Unexpected:
         return translatable("wireguard-tunnel-feature",
@@ -82,6 +80,9 @@ QString importErrorText(const ImportError &error, const Catalog &catalog) {
     switch (error.problem) {
     case ImportProblem::InvalidSetting:
         return catalog.text(faultMessage(error.fault), {{u"setting"_s, error.setting}});
+    // The service saves it if that is asked for again.
+    case ImportProblem::PolicyChanged:
+        return problemText(EditorProblem::Conflict, catalog);
     case ImportProblem::DiskFull:
         return problemText(EditorProblem::DiskFull, catalog);
     case ImportProblem::DiskNotWritable:
@@ -94,13 +95,10 @@ QString importErrorText(const ImportError &error, const Catalog &catalog) {
 }
 
 bool isDraftGone(const ImportError &error) {
-    return error.problem == ImportProblem::PreviewExpired ||
-           error.problem == ImportProblem::PolicyChanged;
+    return error.problem == ImportProblem::PreviewExpired;
 }
 
 QString importSaveErrorText(const ImportError &error, const Catalog &catalog) {
-    if (isDraftGone(error))
-        return catalog.text(importMessage(ImportProblem::PreviewExpired));
     switch (error.problem) {
     case ImportProblem::Unavailable:
         return problemText(EditorProblem::ServiceAway, catalog);
