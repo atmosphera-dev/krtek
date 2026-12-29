@@ -212,7 +212,9 @@ fn describe(policy: &LocalNetworkAccess, status: &LocalNetworkStatus) -> String 
         text += &format!("\n{}\n", rule.name);
         let state = match policy.rule_fault(index) {
             None => describe_rule(state.map(|rule| &rule.state)),
-            Some(PolicyError::DuplicateRuleId) => "Damaged, so it is off. Remove it",
+            Some(PolicyError::DuplicateRuleId | PolicyError::TooManyRules) => {
+                "Damaged, so it is off. Remove it"
+            }
             Some(_) => "Damaged, so it is off. Change or remove it",
         };
         text += &line("  State", state);
@@ -358,6 +360,9 @@ mod tests {
         policy.rules.push(twin);
         let damaged = policy.clone();
 
+        let id = policy.rules[0].id;
+        assert!(run(&mut policy, &[&format!("remove {id}")]).is_err());
+        assert!(policy == damaged);
         // It keeps the ID, so changing it can't repair it.
         assert!(run(&mut policy, &["change Twin --name Other"]).is_err());
         policy = damaged.clone();

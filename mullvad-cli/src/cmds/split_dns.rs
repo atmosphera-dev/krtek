@@ -316,7 +316,12 @@ pub(super) fn find_rule<'a>(
     wanted: &str,
 ) -> Result<&'a LocalBypassRule> {
     let by_id = |rule: &&LocalBypassRule| rule.id.to_string() == wanted;
-    if let Some(rule) = policy.rules.iter().find(by_id) {
+    let mut same_id = policy.rules.iter().filter(by_id);
+    if let Some(rule) = same_id.next() {
+        // Only in a damaged file. If they also have one name, it is the first of them.
+        if same_id.any(|other| other.name != rule.name) {
+            bail!("There are several local rules with this ID. Use the name instead");
+        }
         return Ok(rule);
     }
     let mut named = policy.rules.iter().filter(|rule| rule.name == wanted);

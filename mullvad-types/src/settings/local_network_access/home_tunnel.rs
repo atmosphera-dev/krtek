@@ -412,7 +412,6 @@ pub(super) fn validate_replacement(
         if tunnel.amnezia_unusable() && !keeps(|old, new| old.amnezia == new.amnezia) {
             return Err(PolicyError::InvalidAmnezia);
         }
-        let old = old.filter(|old| old.routed_prefixes == tunnel.routed_prefixes);
         let old: Vec<_> = old.map_or(vec![], |old| route_faults(old, saved.1).collect());
         if let Some((_, fault)) = route_faults(tunnel, next.1).find(|fault| !old.contains(fault)) {
             return Err(fault);
@@ -503,6 +502,17 @@ mod tests {
         let mut next = saved.clone();
         next.rules.clear();
         assert_eq!(next.validate_replacement(&saved), Ok(()));
+        // Neither do other ranges have to wait for it.
+        let mut wider = saved.clone();
+        let other = "192.168.60.0/24".parse().unwrap();
+        wider.home_tunnels[0].routed_prefixes.push(other);
+        assert_eq!(wider.validate_replacement(&saved), Ok(()));
+        assert_eq!(saved.validate_replacement(&wider), Ok(()));
+        wider.home_tunnels[0].routed_prefixes[1] = "0.0.0.0/0".parse().unwrap();
+        assert_eq!(
+            wider.validate_replacement(&saved),
+            Err(PolicyError::InvalidRoute.into())
+        );
         // And the other way round it is new.
         assert_eq!(
             saved.validate_replacement(&next),
