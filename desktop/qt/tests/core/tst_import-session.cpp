@@ -188,6 +188,34 @@ private slots:
         QCOMPARE(m_calls->cancelled, QStringList{u"draft-1"_s});
     }
 
+    // Whoever hears of a change can cancel right away.
+    void sendsNothingWhenItIsCancelledAtTheStart() {
+        connect(m_session.get(), &ImportSession::changed, m_session.get(), [this] {
+            if (state().isReading)
+                m_session->cancel();
+        });
+        m_session->previewText(u"x"_s);
+        m_session->previewManual({.privateKey = u"canary"_s});
+        m_session->previewFile(u"/home/user/tunnel.conf"_s);
+        QCoreApplication::processEvents();
+        QVERIFY(m_calls->sent.isEmpty());
+        QCOMPARE(m_calls->files, QStringList());
+        QVERIFY(!state().preview);
+    }
+
+    void savesNothingWhenItIsCancelledAtTheStart() {
+        review();
+        connect(m_session.get(), &ImportSession::changed, m_session.get(), [this] {
+            if (state().isSaving)
+                m_session->cancel();
+        });
+        m_session->confirm(policyWith({}));
+        QCoreApplication::processEvents();
+        QVERIFY(m_calls->confirmed.isEmpty());
+        QCOMPARE(m_calls->cancelled, QStringList{u"draft-1"_s});
+        QVERIFY(!state().preview);
+    }
+
     void ignoresAFileThatIsReadAfterTheUserLeft() {
         m_calls->holdsFile = true;
         const auto before = m_session->attempt();

@@ -140,9 +140,9 @@ def partition(predicate, relays, custom_lists):
         elif context == "entry":
             why = _why_not_exit(relay, question.entry.general_constraints, custom_lists)
             why.update(_why_not_entry(relay, question.entry))
-            why["conflict_with_other_hop"] = relay.hostname == taken
         else:
             why = _why_not_exit(relay, question.exit, custom_lists)
+        if context in ("entry", "exit") and not any(why.values()):
             why["conflict_with_other_hop"] = relay.hostname == taken
         if any(why.values()):
             discard = answer.discards.add()

@@ -66,6 +66,8 @@ private:
     template <typename Value, typename Next> void await(const QFuture<Value> &answer, Next next);
     // Gives an unknown route for one that can't be told.
     template <typename Next> void readRoute(Next next);
+    // Tells about a change. False if somebody who heard of it has ended this run.
+    bool announce();
     void lookUp(const QString &domain);
     void pingAddress(const QString &address);
     void sendNext();

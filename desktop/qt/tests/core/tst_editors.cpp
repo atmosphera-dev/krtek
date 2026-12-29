@@ -62,6 +62,8 @@ private slots:
             editor.save();
             QCOMPARE(editor.problem(), MaybeProblem());
             QCOMPARE(saved.size(), 1);
+            // Nothing is left to lose, also before the page has the new settings.
+            QVERIFY(!editor.isDirty());
         };
         const auto expected = [](const auto &edit) {
             Policy policy = opened;
@@ -255,6 +257,27 @@ private slots:
         editor.fillConnectedWifi(pending);
         editor.onConnectedWifi(ConnectedWifi(WifiUnknown::MultipleWifi));
         QCOMPARE(editor.wifiProblem(), WifiRequestProblem::MultipleWifi);
+    }
+
+    void staysOpenForANameThatComesWhileItSaves() {
+        FakePolicyAccess access(opened);
+        RuleEditor editor(access, rule);
+        QSignalSpy saved(&editor, &Editor::saved);
+        editor.setName(u"Mine"_s);
+        editor.fillConnectedWifi({});
+        access.holds = true;
+        editor.save();
+        editor.onConnectedWifi(ConnectedWifi(shed));
+        access.letGo();
+        QCOMPARE(access.stored.rules.first().wifiNames, QStringList{burrow});
+        QCOMPARE(saved.size(), 0);
+        QVERIFY(editor.isDirty());
+        // What was saved first is no conflict.
+        access.show();
+        editor.save();
+        QCOMPARE(editor.problem(), MaybeProblem());
+        QCOMPARE(saved.size(), 1);
+        QCOMPARE(access.stored.rules.first().wifiNames, (QStringList{burrow, shed}));
     }
 
     void doesNotOverwriteANameThatWasTypedWhileWaiting() {

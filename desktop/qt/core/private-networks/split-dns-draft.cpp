@@ -18,6 +18,14 @@ SplitDnsDraft content(SplitDnsDraft draft) {
     return draft;
 }
 
+SplitDnsDraft meaning(const SplitDnsDraft &draft) {
+    SplitDnsDraft normal = content(draft);
+    for (QString &domain : normal.domains)
+        domain = normalizeDomain(domain).value_or(domain);
+    normal.domains.removeDuplicates();
+    return normal;
+}
+
 bool hasRule(const QList<LocalRule> &rules, const std::optional<QString> &id) {
     return std::ranges::any_of(rules,
                                [&id](const LocalRule &rule) { return id && rule.id == *id; });
@@ -113,6 +121,10 @@ SplitDnsDraft initialSplitDnsDraft(const Policy &policy, const std::optional<Dns
 
 bool sameSplitDnsDraft(const SplitDnsDraft &a, const SplitDnsDraft &b) {
     return content(a) == content(b);
+}
+
+bool sameSplitDnsMeaning(const SplitDnsDraft &a, const SplitDnsDraft &b) {
+    return meaning(a) == meaning(b);
 }
 
 QList<SplitDnsPath> splitDnsPaths(bool hasTunnel, bool hasLocalRule, bool importing) {

@@ -22,11 +22,21 @@ void Editor::save() {
         if (change.next() == PolicyChange::Step::Conflict)
             rebase(change.policy());
         else if (change.next() == PolicyChange::Step::Success)
-            emit saved();
+            finishSaving(change.policy());
     });
 }
 
+// The draft can have changed meanwhile, when the name of the Wi-Fi came late. Then the page stays open, and
+// the next save adds that.
+void Editor::finishSaving(const Policy &stored) {
+    rebase(stored);
+    m_isSaved = prepareChange()(stored).kind == PreparedChange::Kind::Unchanged;
+    if (m_isSaved)
+        emit saved();
+}
+
 void Editor::edited() {
+    m_isSaved = false;
     m_changes.clearProblem();
     emit changed();
 }
@@ -55,7 +65,7 @@ void ConditionsEditor::setDraft(const ConditionsDraft &draft) {
     edited();
 }
 
-bool ConditionsEditor::isDirty() const {
+bool ConditionsEditor::hasChanges() const {
     return hasPendingEntry(m_draft) || m_draft.conditions != m_shown.conditions;
 }
 
