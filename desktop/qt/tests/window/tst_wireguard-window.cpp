@@ -102,7 +102,13 @@ private slots:
         app.open(toAdd);
         paste(app, configuration());
         const QPointer<QQuickItem> field = app.onPage(pasteField);
-        QVERIFY(!app.objectsWith(key).isEmpty());
+        // It is in its field, and nowhere else.
+        const auto holders = app.objectsWith(key);
+        QVERIFY(!holders.isEmpty());
+        for (const auto &holder : holders)
+            QVERIFY2(holder.startsWith(u"QQuickTextEdit"_s) ||
+                         (holder.startsWith(u"MultilineField"_s) && holder.endsWith(u".typed"_s)),
+                     qPrintable(holder));
         // The page is still there then, and slides away.
         QString left = u"nothing"_s;
         connect(&app.session.navigation, &Navigation::shownChanged, field,
@@ -207,6 +213,24 @@ private slots:
         app.answer(u"Discard"_s);
         QTRY_VERIFY(app.has(pasteRow));
         QCOMPARE(app.route(), Route::WireGuardSettings);
+    }
+
+    void dropsTypedKeysWhenThePageIsLeft() {
+        NetworkApp app;
+        app.open(toAdd);
+        app.push(u"Enter manually"_s);
+        app.enter(u"Private key"_s, key);
+        const QPointer<QQuickItem> field = app.onPage(u"Private key"_s);
+        QCOMPARE(field->property("text").toString(), key);
+        QString left = u"nothing"_s;
+        connect(&app.session.navigation, &Navigation::shownChanged, field,
+                [&] { left = field->property("text").toString(); });
+        app.click(u"Settings"_s, QAccessible::Button);
+        app.answer(u"Discard"_s);
+        QTRY_COMPARE(app.route(), Route::Settings);
+        QCOMPARE(left, QString());
+        QTRY_VERIFY(!field);
+        QCOMPARE(app.objectsWith(key), QStringList());
     }
 
     void setsUpSplitDnsWithTheTunnel() {
