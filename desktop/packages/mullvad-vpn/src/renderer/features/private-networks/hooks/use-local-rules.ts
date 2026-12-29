@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 
 import { LocalRule } from '../../../../shared/private-networks/types';
 import { useSelector } from '../../../redux/store';
-import { canChangePolicy, storedRuleProblem } from '../utils/policy';
+import { canChangePolicy, hasEarlierId, storedRuleProblem } from '../utils/policy';
 import { prepareRuleDeletion, prepareSwitch } from '../utils/prepared-change';
 import {
   damagedRuleText,
@@ -68,9 +68,9 @@ export function useLocalRules() {
       name: ruleName(rule),
       rangesText: rule.cidrs.join(', '),
       networkText: ruleNetworkText(rule),
-      canEdit: storedRuleProblem(rules, index) !== 'duplicate-rule',
+      canEdit: !hasEarlierId(rules, index),
       stateText: storedRuleProblem(rules, index)
-        ? damagedRuleText(storedRuleProblem(rules, index))
+        ? damagedRuleText(hasEarlierId(rules, index))
         : ruleStateText(status?.rules.find(({ id }) => id === rule.id)?.state),
     })),
     setEnabled,

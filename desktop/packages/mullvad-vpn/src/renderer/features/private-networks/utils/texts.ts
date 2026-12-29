@@ -25,7 +25,6 @@ import {
 } from '../../../../shared/private-networks/types';
 import { wifiNameText } from '../../../../shared/private-networks/wifi-name';
 import { ConditionEntryProblem, ConditionsPreview, ConditionsProblem } from './conditions';
-import { PolicyProblem } from './policy';
 import { PolicyCondition, splitDnsNeedsAttention } from './policy';
 import { RangeProblem, rangesOutside } from './ranges';
 import { SplitDnsProblem } from './split-dns-draft';
@@ -727,8 +726,8 @@ export function enableRulesText(status?: LocalNetworkStatus): string {
 }
 
 /** In place of the state of a rule, on one line. */
-export function damagedRuleText(problem?: PolicyProblem): string {
-  return problem === 'duplicate-rule'
+export function damagedRuleText(hasEarlierId: boolean): string {
+  return hasEarlierId
     ? messages.pgettext('local-network-rules-feature', 'Damaged, so it is off. Delete it.')
     : messages.pgettext('local-network-rules-feature', 'Damaged, so it is off. Edit or delete it.');
 }
