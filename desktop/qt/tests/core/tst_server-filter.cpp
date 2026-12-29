@@ -134,6 +134,23 @@ private slots:
         QCOMPARE(filter.applied({}).providers, QStringList());
     }
 
+    void waitsForTheServers() {
+        ServerFilter filter;
+        filter.start({.providers = {rentedB}, .ownership = Ownership::Rented}, {});
+        QVERIFY(!filter.canApply());
+        filter.setRelays(servers());
+        QCOMPARE(shown(filter), (QStringList{u"-All providers"_s, u"-Rented A"_s, u"+Rented B"_s}));
+        // What the user has changed stays.
+        filter.toggle(rentedA);
+        filter.setRelays(servers());
+        QCOMPARE(filter.applied({}).providers, (QStringList{rentedA, rentedB}));
+        // All of them are also those that come later.
+        filter.start({}, {});
+        filter.setRelays(servers());
+        QCOMPARE(shown(filter).first(), u"+All providers"_s);
+        QCOMPARE(filter.applied({}).providers, QStringList());
+    }
+
     void showsTheFiltersInUse() {
         settings::Settings settings;
         settings.relay = RelayChoice{.multihop = Multihop::Never};

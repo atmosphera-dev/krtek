@@ -68,9 +68,16 @@ QStringList providersOf(const relays::RelayList &relays, relays::Ownership owner
 }
 
 void ServerFilter::start(const settings::RelayChoice &stored, const relays::RelayList &relays) {
-    m_relays = relays;
     m_ownership = stored.ownership;
-    m_chosen = chosenProviders(stored.providers, providerSet(relays, relays::Ownership::Any));
+    m_stored = stored.providers;
+    m_isChanged = false;
+    setRelays(relays);
+}
+
+void ServerFilter::setRelays(const relays::RelayList &relays) {
+    m_relays = relays;
+    if (!m_isChanged)
+        m_chosen = chosenProviders(m_stored, providerSet(relays, relays::Ownership::Any));
 }
 
 QSet<QString> ServerFilter::available() const {
@@ -86,6 +93,7 @@ QList<ProviderRow> ServerFilter::rows(const Catalog &catalog) const {
 }
 
 void ServerFilter::toggle(const QString &provider) {
+    m_isChanged = true;
     if (provider.isEmpty())
         m_chosen = m_chosen.contains(available()) ? QSet<QString>() : available();
     else if (!m_chosen.remove(provider))

@@ -29,7 +29,8 @@ public:
 class ServerFilter {
 public:
     void start(const settings::RelayChoice &stored, const relays::RelayList &relays);
-    void setRelays(const relays::RelayList &relays) { m_relays = relays; }
+    // The providers are those of the settings until the user changes them.
+    void setRelays(const relays::RelayList &relays);
 
     relays::Ownership ownership() const { return m_ownership; }
     void setOwnership(relays::Ownership ownership) { m_ownership = ownership; }
@@ -46,7 +47,9 @@ private:
 
     relays::RelayList m_relays;
     relays::Ownership m_ownership = relays::Ownership::Any;
+    QStringList m_stored; // the providers in the settings
     QSet<QString> m_chosen;
+    bool m_isChanged = false;
 };
 
 // A filter that is in use, above the servers.
