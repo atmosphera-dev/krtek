@@ -113,6 +113,9 @@ impl Vault for World {
     fn retire_profile(&self, _: Uuid) -> Result<(), Unavailable> {
         panic!("the policy never retires keys")
     }
+    fn delete_unused(&self, _: &dyn Fn(CredentialRef) -> bool) -> Result<(), Unavailable> {
+        panic!("the policy never deletes keys")
+    }
 }
 
 struct FakeCarrier {

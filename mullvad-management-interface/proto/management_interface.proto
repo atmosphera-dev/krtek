@@ -1180,9 +1180,20 @@ message LocalNetworkStatus {
     LOCAL_GUARD_SEVERAL_CABLES = 4;
   }
   LocalGuard local_guard = 9;
+  // Where the settings came from when the daemon started.
+  enum SettingsSource {
+    // Also for a new installation.
+    SETTINGS_SOURCE_FILE = 0;
+    // The file was damaged or gone, so its copy was used.
+    SETTINGS_SOURCE_COPY = 1;
+    // Both were damaged, so everything is as in a new installation.
+    SETTINGS_SOURCE_DEFAULTS = 2;
+  }
+  // 8 and 9 are used on Linux.
+  SettingsSource settings_source = 10;
   // DNS servers that systemd-resolved may not ask, because it would get listed
   // names there without Krtek seeing it. Only on Linux.
-  repeated BlockedDnsServer blocked_dns = 10;
+  repeated BlockedDnsServer blocked_dns = 11;
 }
 
 message BlockedDnsServer {

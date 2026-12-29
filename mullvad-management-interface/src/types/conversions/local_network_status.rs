@@ -42,6 +42,9 @@ impl From<&LocalNetworkStatus> for proto::LocalNetworkStatus {
                 .map(|reason| proto::local_network_status::UnprotectedReason::from(reason) as i32),
             split_dns: proto::local_network_status::SplitDnsState::from(status.split_dns) as i32,
             local_guard: proto::local_network_status::LocalGuard::from(status.local_guard) as i32,
+            settings_source: proto::local_network_status::SettingsSource::from(
+                status.settings_source,
+            ) as i32,
             blocked_dns: status.blocked_dns.iter().map(From::from).collect(),
         }
     }
@@ -110,6 +113,10 @@ impl TryFrom<proto::LocalNetworkStatus> for LocalNetworkStatus {
         let local_guard = proto::local_network_status::LocalGuard::try_from(status.local_guard)
             .map_err(|_| invalid())?
             .into();
+        let settings_source =
+            proto::local_network_status::SettingsSource::try_from(status.settings_source)
+                .map_err(|_| invalid())?
+                .into();
         Ok(Self {
             revision: status.revision,
             observation_sequence: status.observation_sequence,
@@ -120,6 +127,7 @@ impl TryFrom<proto::LocalNetworkStatus> for LocalNetworkStatus {
             unprotected,
             split_dns,
             local_guard,
+            settings_source,
             blocked_dns: status
                 .blocked_dns
                 .into_iter()
@@ -239,6 +247,13 @@ enum_conversion!(
     VpnPermissionMissing
 );
 enum_conversion!(
+    SettingsSource,
+    proto::local_network_status::SettingsSource,
+    File,
+    Copy,
+    Defaults
+);
+enum_conversion!(
     InactiveReason,
     proto::LocalRuleInactiveReason,
     PolicyOff,
@@ -315,6 +330,7 @@ mod tests {
                 unprotected: None,
                 split_dns: SplitDnsState::NotReported,
                 local_guard: LocalGuard::NotReported,
+                settings_source: SettingsSource::File,
                 blocked_dns: vec![],
             })
             .collect()
@@ -337,6 +353,24 @@ mod tests {
         }
         let mut wire = proto::LocalNetworkStatus::from(&samples()[0]);
         wire.unprotected = Some(99);
+        assert!(LocalNetworkStatus::try_from(wire).is_err());
+    }
+
+    #[test]
+    fn the_source_of_the_settings_round_trips_and_an_unknown_one_is_refused() {
+        for source in [
+            SettingsSource::File,
+            SettingsSource::Copy,
+            SettingsSource::Defaults,
+        ] {
+            let sample = samples().remove(0).with_settings_source(source);
+            assert_eq!(sample.settings_source, source);
+            let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+            let wire = proto::LocalNetworkStatus::decode(encoded.as_slice()).unwrap();
+            assert_eq!(LocalNetworkStatus::try_from(wire).unwrap(), sample);
+        }
+        let mut wire = proto::LocalNetworkStatus::from(&samples()[0]);
+        wire.settings_source = 99;
         assert!(LocalNetworkStatus::try_from(wire).is_err());
     }
 

@@ -4139,6 +4139,8 @@ export class LocalNetworkStatus extends jspb.Message {
     setSplitDns(value: LocalNetworkStatus.SplitDnsState): LocalNetworkStatus;
     getLocalGuard(): LocalNetworkStatus.LocalGuard;
     setLocalGuard(value: LocalNetworkStatus.LocalGuard): LocalNetworkStatus;
+    getSettingsSource(): LocalNetworkStatus.SettingsSource;
+    setSettingsSource(value: LocalNetworkStatus.SettingsSource): LocalNetworkStatus;
     clearBlockedDnsList(): void;
     getBlockedDnsList(): Array<BlockedDnsServer>;
     setBlockedDnsList(value: Array<BlockedDnsServer>): LocalNetworkStatus;
@@ -4165,6 +4167,7 @@ export namespace LocalNetworkStatus {
         unprotected?: LocalNetworkStatus.UnprotectedReason,
         splitDns: LocalNetworkStatus.SplitDnsState,
         localGuard: LocalNetworkStatus.LocalGuard,
+        settingsSource: LocalNetworkStatus.SettingsSource,
         blockedDnsList: Array<BlockedDnsServer.AsObject>,
     }
 
@@ -4197,6 +4200,12 @@ export namespace LocalNetworkStatus {
     LOCAL_GUARD_SYSTEM = 2,
     LOCAL_GUARD_BEST_EFFORT = 3,
     LOCAL_GUARD_SEVERAL_CABLES = 4,
+    }
+
+    export enum SettingsSource {
+    SETTINGS_SOURCE_FILE = 0,
+    SETTINGS_SOURCE_COPY = 1,
+    SETTINGS_SOURCE_DEFAULTS = 2,
     }
 
 }

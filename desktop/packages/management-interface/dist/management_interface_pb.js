@@ -137,6 +137,7 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkPolicyU
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.ForwardingAvailability', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.LocalGuard', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.SplitDnsState', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.UnprotectedReason', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalRuleInactiveReason', null, global);
@@ -31892,7 +31893,7 @@ proto.mullvad_daemon.management_interface.HomeConditionNetwork.prototype.clearAd
  * @private {!Array<number>}
  * @const
  */
-proto.mullvad_daemon.management_interface.LocalNetworkStatus.repeatedFields_ = [5,10];
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.repeatedFields_ = [5,11];
 
 
 
@@ -31935,6 +31936,7 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.toObject = function
     unprotected: jspb.Message.getFieldWithDefault(msg, 7, 0),
     splitDns: jspb.Message.getFieldWithDefault(msg, 8, 0),
     localGuard: jspb.Message.getFieldWithDefault(msg, 9, 0),
+    settingsSource: jspb.Message.getFieldWithDefault(msg, 10, 0),
     blockedDnsList: jspb.Message.toObjectList(msg.getBlockedDnsList(),
     proto.mullvad_daemon.management_interface.BlockedDnsServer.toObject, includeInstance)
   };
@@ -32012,6 +32014,10 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.deserializeBinaryFr
       msg.setLocalGuard(value);
       break;
     case 10:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource} */ (reader.readEnum());
+      msg.setSettingsSource(value);
+      break;
+    case 11:
       var value = new proto.mullvad_daemon.management_interface.BlockedDnsServer;
       reader.readMessage(value,proto.mullvad_daemon.management_interface.BlockedDnsServer.deserializeBinaryFromReader);
       msg.addBlockedDns(value);
@@ -32110,10 +32116,17 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.serializeBinaryToWr
       f
     );
   }
+  f = message.getSettingsSource();
+  if (f !== 0.0) {
+    writer.writeEnum(
+      10,
+      f
+    );
+  }
   f = message.getBlockedDnsList();
   if (f.length > 0) {
     writer.writeRepeatedMessage(
-      10,
+      11,
       f,
       proto.mullvad_daemon.management_interface.BlockedDnsServer.serializeBinaryToWriter
     );
@@ -32162,6 +32175,15 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.LocalGuard = {
   LOCAL_GUARD_SYSTEM: 2,
   LOCAL_GUARD_BEST_EFFORT: 3,
   LOCAL_GUARD_SEVERAL_CABLES: 4
+};
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource = {
+  SETTINGS_SOURCE_FILE: 0,
+  SETTINGS_SOURCE_COPY: 1,
+  SETTINGS_SOURCE_DEFAULTS: 2
 };
 
 /**
@@ -32384,12 +32406,30 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setLocalG
 
 
 /**
- * repeated BlockedDnsServer blocked_dns = 10;
+ * optional SettingsSource settings_source = 10;
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getSettingsSource = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource} */ (jspb.Message.getFieldWithDefault(this, 10, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setSettingsSource = function(value) {
+  return jspb.Message.setProto3EnumField(this, 10, value);
+};
+
+
+/**
+ * repeated BlockedDnsServer blocked_dns = 11;
  * @return {!Array<!proto.mullvad_daemon.management_interface.BlockedDnsServer>}
  */
 proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getBlockedDnsList = function() {
   return /** @type{!Array<!proto.mullvad_daemon.management_interface.BlockedDnsServer>} */ (
-    jspb.Message.getRepeatedWrapperField(this, proto.mullvad_daemon.management_interface.BlockedDnsServer, 10));
+    jspb.Message.getRepeatedWrapperField(this, proto.mullvad_daemon.management_interface.BlockedDnsServer, 11));
 };
 
 
@@ -32398,7 +32438,7 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getBlocke
  * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
 */
 proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setBlockedDnsList = function(value) {
-  return jspb.Message.setRepeatedWrapperField(this, 10, value);
+  return jspb.Message.setRepeatedWrapperField(this, 11, value);
 };
 
 
@@ -32408,7 +32448,7 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setBlocke
  * @return {!proto.mullvad_daemon.management_interface.BlockedDnsServer}
  */
 proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.addBlockedDns = function(opt_value, opt_index) {
-  return jspb.Message.addToRepeatedWrapperField(this, 10, opt_value, proto.mullvad_daemon.management_interface.BlockedDnsServer, opt_index);
+  return jspb.Message.addToRepeatedWrapperField(this, 11, opt_value, proto.mullvad_daemon.management_interface.BlockedDnsServer, opt_index);
 };
 
 

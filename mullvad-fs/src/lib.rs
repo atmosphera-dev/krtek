@@ -5,6 +5,8 @@ use std::{
 use talpid_error::ErrorExt;
 use tokio::{fs, io};
 
+pub mod full_disk;
+
 /// Stores content in a temporary file before moving it to the
 /// final destination, ensuring that consumers of the file never
 /// end up with partial content. Must be moved with `finalize`.

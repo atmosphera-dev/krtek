@@ -1924,7 +1924,7 @@ fn map_deletion_error(error: &device::Error) -> Status {
 /// Converts an instance of [`crate::account_history::Error`] into a tonic status.
 fn map_account_history_error(error: account_history::Error) -> Status {
     match error {
-        account_history::Error::Read(..) | account_history::Error::Write(..) => {
+        account_history::Error::Write(..) => {
             Status::new(Code::FailedPrecondition, error.to_string())
         }
         account_history::Error::Serialize(..) | account_history::Error::WriteCancelled(..) => {
