@@ -358,6 +358,21 @@ mod tests {
     }
 
     #[test]
+    fn a_damaged_rule_is_shown_as_off_and_the_other_as_it_is() {
+        let mut policy = policy(false);
+        let mut damaged = policy.rules[0].clone();
+        damaged.id = Uuid::from_u128(1);
+        damaged.name = "n".repeat(65);
+        policy.rules.push(damaged);
+        let state = |rule: &LocalRuleStatus| rule.state.clone();
+        let states: Vec<_> = rule_statuses(&policy, None).iter().map(state).collect();
+        assert_eq!(
+            states,
+            [InactiveReason::ObserverUnavailable, InactiveReason::RuleOff].map(RuleState::Inactive)
+        );
+    }
+
+    #[test]
     fn conditions_met_is_not_forwarding_and_does_not_require_a_route() {
         for conditioned in [false, true] {
             let status =

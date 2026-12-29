@@ -303,6 +303,25 @@ mod tests {
     }
 
     #[test]
+    fn a_damaged_rule_does_not_keep_a_tunnel_from_being_imported() {
+        use mullvad_types::settings::local_network_access::LocalBypassRule;
+        let current = LocalNetworkAccess {
+            rules: vec![LocalBypassRule {
+                id: Uuid::from_u128(7),
+                name: "n".repeat(65),
+                enabled: true,
+                cidrs: vec!["10.7.0.0/16".parse().unwrap()],
+                ssid_ids: vec![],
+            }],
+            ..Default::default()
+        };
+        assert!(current.validate().is_err());
+        let next = import_candidate(&current, &current, home_profile(false), None).unwrap();
+        assert_eq!(next.rules, current.rules);
+        assert_eq!(next.home_tunnels.len(), 1);
+    }
+
+    #[test]
     fn deletion_needs_the_shown_policy_and_no_dns_through_the_tunnel() {
         let current = with_tunnel();
         let empty = LocalNetworkAccess::default();
