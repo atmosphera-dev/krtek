@@ -35,6 +35,13 @@ const Socks5Local local{.remoteIp = u"2001:db8::1"_s,
                         .remoteProtocol = tunnel::Protocol::Udp,
                         .localPort = 1080};
 
+Socks5Local ofNewerService() {
+    auto proxy = local;
+    proxy.remoteProtocol = tunnel::Protocol::Unknown;
+    proxy.unknownProtocol = 7;
+    return proxy;
+}
+
 void typeAll(AccessMethodForm &form, const QList<std::pair<ProxyField, QString>> &texts) {
     for (const auto &[field, text] : texts)
         form.type(field, text);
@@ -54,6 +61,7 @@ private slots:
         QTest::newRow("without login")
             << Proxy(Socks5Remote{.ip = u"192.0.2.2"_s, .port = 1}) << ProxyType::Socks5Remote;
         QTest::newRow("local") << Proxy(local) << ProxyType::Socks5Local;
+        QTest::newRow("newer protocol") << Proxy(ofNewerService()) << ProxyType::Socks5Local;
     }
     void givesBackWhatItWasOpenedWith() {
         QFETCH(Proxy, proxy);
@@ -171,6 +179,32 @@ private slots:
         QVERIFY(!form.shownProblem());
     }
 
+    void keepsAProtocolThatItDoesNotKnow() {
+        AccessMethodForm form(methodWith(ofNewerService()), ciphers);
+        QVERIFY(!form.fields().knowsProtocol());
+        const auto proxy = [&form] {
+            return std::get<Socks5Local>(std::get<Proxy>(form.method().method));
+        };
+        form.type(ProxyField::Name, u"Other"_s);
+        QCOMPARE(proxy(), ofNewerService());
+        // Until the user chooses one.
+        form.setUsesUdp(false);
+        QVERIFY(form.fields().knowsProtocol());
+        QCOMPARE(proxy().remoteProtocol, tunnel::Protocol::Tcp);
+        QCOMPARE(proxy().unknownProtocol, 0);
+    }
+
+    void saysAgainWhatIsWrongWhenATypeComesBack() {
+        AccessMethodForm form(methodWith(shadowsocks), ciphers);
+        form.type(ProxyField::Address, u"nonsense"_s);
+        form.setType(ProxyType::Socks5Local);
+        QVERIFY(!form.shownProblem());
+        form.setType(ProxyType::Shadowsocks);
+        QCOMPARE(form.fields().address, u"nonsense"_s);
+        QVERIFY(!form.isComplete());
+        QCOMPARE(form.shownProblem(), ProxyField::Address);
+    }
+
     void aPortIsANumber() {
         auto form = newForm();
         form.type(ProxyField::Port, u"80x"_s);
@@ -190,8 +224,19 @@ private slots:
         AccessMethodForm form(methodWith(shadowsocks), ciphers);
         form.setUsedNames({u"Mine"_s});
         QVERIFY(!form.isComplete());
+        QCOMPARE(form.shownProblem(), ProxyField::Name);
+        // A change elsewhere is not the latest problem of the user.
+        form.type(ProxyField::Port, u"0"_s);
+        form.setUsedNames({u"Mine"_s, u"Other"_s});
+        QCOMPARE(form.shownProblem(), ProxyField::Port);
+        form.type(ProxyField::Port, u"1"_s);
         form.setUsedNames({});
         QVERIFY(form.isComplete());
+        QVERIFY(!form.shownProblem());
+        // Nobody has typed a name yet.
+        auto empty = newForm();
+        empty.setUsedNames({QString()});
+        QVERIFY(!empty.shownProblem());
     }
 
     void hasATextForEveryProblem() {

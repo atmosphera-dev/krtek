@@ -116,7 +116,7 @@ PageFrame {
             RadioFormRow {
                 visible: root.controller.fields.type === Proxies.Socks5Local
                 title: Tr.now.text("api-access-methods-view", "Transport protocol")
-                value: root.controller.fields.usesUdp
+                value: root.controller.fields.knowsProtocol ? root.controller.fields.usesUdp : null
                 options: root.controller.protocols
                 onChosen: value => root.controller.setUsesUdp(value)
             }
