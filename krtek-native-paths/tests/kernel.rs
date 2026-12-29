@@ -1953,6 +1953,30 @@ fn mullvad_blocks_in_every_state_with_any_number_of_local_ranges() {
     });
 }
 
+/// Whichever table is left when the next one is refused, for example the one of a connection when
+/// lockdown mode should block: what may go out of the tunnel is the same.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn every_table_that_is_left_after_a_refusal_blocks() {
+    const MULLVAD: &str = "krtek-mullvad";
+    in_namespace(async || {
+        sh(&format!(
+            "ip tuntap add {MULLVAD} mode tun && ip link set {MULLVAD} up"
+        ));
+        let (_paths, _routes, mut firewall) = with_mullvads_code().await;
+        let openings = firewall.openings();
+        openings.set(many_openings(64)).unwrap();
+        for (state, policy) in mullvads_policies(MULLVAD) {
+            firewall.apply_policy(policy).unwrap();
+            let [_, _, (_, refused), ..] = mullvads_policies("no-interface");
+            assert!(firewall.apply_policy(refused).is_err());
+            let status = *openings.status().borrow();
+            assert!(status.is_there && status.is_behind, "{state}");
+            assert_only_ranges_are_open(64, state);
+        }
+    });
+}
+
 /// With an interface that is gone, the kernel takes no part of the policy. What was there stays.
 #[test]
 #[ignore = "needs root in a disposable machine"]

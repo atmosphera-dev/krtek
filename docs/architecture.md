@@ -478,8 +478,9 @@ change that is too large for that is refused before anything is sent.
 
 If the kernel refuses a policy with the local ranges in it, the same policy is sent without them:
 their ranges are closed then, and everything else is blocked as Mullvad wants it. If it refuses that
-too, the table from before stays, or none if there was none. Whether it is still the same table is
-told by its number, since another program may have replaced it.
+too, the table from before stays, or none if there was none. Each of Mullvad's tables blocks the
+internet outside the tunnel, also the one of a connection that has ended. Whether it is still the same
+table is told by its number, since another program may have replaced it.
 
 ### Connection logic
 
