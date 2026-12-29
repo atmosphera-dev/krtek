@@ -130,6 +130,12 @@ private slots:
             app.sendStatus(u"home_tunnel_status"_s, {{u"waiting_for_network"_s, QJsonObject()}});
             QTRY_VERIFY(app.pageText().contains(u"Waiting for network"_s));
             QCOMPARE(places(), expected);
+            // Off, the box has only two lines.
+            for (int i = 0; i < 2; ++i) {
+                app.push(enable);
+                app.scroll(0);
+                QCOMPARE(places(), expected);
+            }
         }
     }
 
