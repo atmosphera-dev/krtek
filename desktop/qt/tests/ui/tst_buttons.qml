@@ -91,6 +91,19 @@ ControlCase {
         verify(button.height > height);
     }
 
+    function test_aButtonThatWaitsKeepsTheFocus() {
+        const button = make(actionButton, { text: "Check", kind: ActionButton.Main });
+        const color = button.background.color.toString();
+        button.forceActiveFocus(Qt.TabFocusReason);
+        button.waiting = true;
+        verify(button.activeFocus && button.enabled);
+        verify(button.background.color.toString() !== color);
+        const label = parts(button, "UiText")[0].color.toString();
+        button.waiting = false;
+        button.enabled = false;
+        compare(parts(button, "UiText")[0].color.toString(), label, "it looks like one that is off");
+    }
+
     function test_aPairHasTheSameWidth() {
         const buttons = make(pair).children;
         compare(buttons[0].width, 144);

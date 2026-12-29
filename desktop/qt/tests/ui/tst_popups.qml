@@ -75,6 +75,7 @@ ControlCase {
         }
     }
 
+    Component { id: buttons; ActionButton { width: 200; text: "Next" } }
     Component {
         id: scrollArea
 
@@ -256,6 +257,24 @@ ControlCase {
         mouseClick(opener);
         tryVerify(() => dialog.opened);
         verify(keep.activeFocus && !ringOf(keep).visible);
+    }
+
+    function test_theFocusGoesElsewhereWhenItsPlaceIsGone() {
+        const { opener, dialog } = make(dialogs);
+        const next = make(buttons, { y: 300 });
+        opener.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryVerify(() => dialog.opened);
+        dialog.focusReturn.giveTo(next);
+        verify(!next.activeFocus, "not while the dialog is open");
+        opener.visible = false;
+        dialog.shown = false;
+        tryVerify(() => !dialog.visible);
+        verify(next.activeFocus && ringOf(next).visible);
+        // After it has closed, right away.
+        opener.visible = true;
+        dialog.focusReturn.giveTo(opener);
+        verify(opener.activeFocus);
     }
 
     function test_escapeAndAClickOutsideCancel_data() {

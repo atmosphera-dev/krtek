@@ -56,6 +56,7 @@ QtObject {
     readonly property TextStyle pageTitle: TextStyle { display: true; weight: Font.DemiBold; size: 23; lineHeight: 30 }
     readonly property TextStyle heading: TextStyle { display: true; weight: Font.DemiBold; size: 17; lineHeight: 24 }
     readonly property TextStyle title: TextStyle { weight: Font.DemiBold; size: 16; lineHeight: 22 }
+    readonly property TextStyle boldTitle: TextStyle { weight: Font.Bold; size: 16; lineHeight: 22 }
     readonly property TextStyle body: TextStyle { size: 16; lineHeight: 22 }
     readonly property TextStyle text: TextStyle { size: 14; lineHeight: 20 }
     readonly property TextStyle strongText: TextStyle { weight: Font.DemiBold; size: 14; lineHeight: 20 }

@@ -14,11 +14,14 @@ BaseButton {
     // At the right end, where the spinner is while it is busy.
     property string iconName: ""
     property bool busy: false
+    // It has to wait. It looks as if it was not enabled, but keeps the focus for whoever uses the keyboard.
+    property bool waiting: false
     // On a dialog, which has the color that a button has elsewhere.
     property bool raised: false
 
     readonly property bool outlined: kind === ActionButton.Cancel || kind === ActionButton.OutlinedDanger
-    readonly property color ink: !enabled ? Theme.value
+    readonly property bool usable: enabled && !waiting
+    readonly property color ink: !usable ? Theme.value
         : kind === ActionButton.Main || kind === ActionButton.Destructive ? Theme.background
         : kind === ActionButton.OutlinedDanger ? Theme.nosePink
         : Theme.ink
@@ -77,7 +80,7 @@ BaseButton {
 
     background: Rectangle {
         radius: 24
-        color: !root.enabled ? (root.raised ? Theme.optionHover : Theme.edge)
+        color: !root.usable ? (root.raised ? Theme.optionHover : Theme.edge)
             : root.kind === ActionButton.Main ? (root.hovered ? Theme.hatYellowDark : Theme.hatYellow)
             : root.kind === ActionButton.Destructive ? (root.hovered ? Theme.nosePinkDark : Theme.nosePink)
             : root.kind === ActionButton.Secondary ? (root.hovered ? Theme.menuEdge : root.raised ? Theme.optionHover : Theme.edge)

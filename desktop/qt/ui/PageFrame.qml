@@ -10,6 +10,8 @@ Page {
     property alias actions: actions.data
     default property alias body: column.data
     property alias footer: footer.data
+    // Stays between the title and the body.
+    property alias header: header.data
     property alias contentY: scroll.contentY
     // What the body can have without scrolling, to put something in the middle of it.
     readonly property real bodyHeight: scroll.height - 20
@@ -61,6 +63,17 @@ Page {
                 spacing: 24
                 visible: children.length > 0
             }
+        }
+
+        ColumnLayout {
+            id: header
+
+            Layout.fillWidth: true
+            Layout.topMargin: 4
+            Layout.bottomMargin: 12
+            Layout.leftMargin: Theme.pageLeft
+            Layout.rightMargin: Theme.pageRight
+            visible: children.length > 0
         }
 
         FocusScope {

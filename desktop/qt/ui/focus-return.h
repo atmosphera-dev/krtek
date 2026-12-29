@@ -18,9 +18,14 @@ public:
     // `item` is any item of the window. Returns the reason to use for the first focus inside.
     Q_INVOKABLE Qt::FocusReason remember(QQuickItem *item);
     Q_INVOKABLE void giveBack();
+    // When it closes, the focus goes here instead: what had it is gone.
+    Q_INVOKABLE void giveTo(QQuickItem *item);
 
 private:
+    void focus(QQuickItem &item);
+
     QPointer<QQuickItem> m_item;
+    bool m_isOpen = false;
     bool m_isKeyboard = false;
 };
 
