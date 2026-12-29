@@ -335,9 +335,15 @@ impl LocalNetworkAccess {
         home_tunnel::validate(&self.home_tunnels, &self.rules).err()
     }
 
-    /// Remove repeated entries without changing rule order or exact identities.
+    /// Remove repeated entries without changing rule order or exact identities. A damaged rule stays
+    /// as it is: without its repeated ranges it could be under the limit, and permit something that
+    /// nobody has looked at.
     pub fn deduplicate(&mut self) {
-        for rule in &mut self.rules {
+        let is_valid: Vec<_> = (0..self.rules.len())
+            .map(|index| self.rule_fault(index).is_none())
+            .collect();
+        let rules = self.rules.iter_mut().zip(is_valid);
+        for (rule, _) in rules.filter(|(_, is_valid)| *is_valid) {
             let mut cidrs = HashSet::new();
             rule.cidrs.retain(|cidr| cidrs.insert(*cidr));
             let mut ssids = HashSet::new();
@@ -587,6 +593,28 @@ mod tests {
             assert_eq!(policy.rule_fault(0), None);
             let address = "192.168.240.10".parse().unwrap();
             assert_eq!(policy.permitting_rules(address).count(), 1, "{fault}");
+        }
+    }
+
+    #[test]
+    fn saving_something_else_does_not_repair_a_damaged_rule() {
+        let address = "10.7.1.1".parse().unwrap();
+        for split_dns_is_damaged in [false, true] {
+            let mut saved = policy();
+            let mut damaged = saved.rules[0].clone();
+            damaged.id = Uuid::from_u128(7);
+            damaged.cidrs = vec!["10.7.0.0/16".parse().unwrap(); MAX_CIDRS_PER_RULE + 1];
+            damaged.ssid_ids.clear();
+            saved.rules.push(damaged);
+            saved.split_dns.enabled = split_dns_is_damaged;
+            let mut next = saved.clone();
+            next.rules[0].name = "Other".into();
+            let range = next.rules[0].cidrs[0];
+            next.rules[0].cidrs.push(range);
+            next.normalize_replacement(&saved).unwrap();
+            assert_eq!(next.rules[0].cidrs, [range]);
+            assert_eq!(next.rules[1], saved.rules[1]);
+            assert_eq!(next.permitting_rules(address).count(), 0);
         }
     }
 

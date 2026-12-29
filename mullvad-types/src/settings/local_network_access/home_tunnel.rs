@@ -378,10 +378,12 @@ fn route_faults(
 ) -> impl Iterator<Item = (IpNetwork, PolicyError)> {
     tunnel.routed_prefixes.iter().filter_map(|route| {
         let mut local = rules.iter().flat_map(|rule| &rule.cidrs);
-        if route.ip() != route.network() || route.prefix() == 0 {
-            Some((*route, PolicyError::InvalidRoute))
-        } else if local.any(|local| local.network() == *route) {
+        // The range is reserved, also if it isn't written properly.
+        let range = super::canonical(*route);
+        if local.any(|local| local.network() == range) {
             Some((*route, PolicyError::LocalCollision))
+        } else if range != *route || route.prefix() == 0 {
+            Some((*route, PolicyError::InvalidRoute))
         } else {
             None
         }
@@ -470,12 +472,17 @@ mod tests {
             let mut next = saved.clone();
             next.rules.push(rule("192.168.60.0/24"));
             assert_eq!(next.validate_replacement(&saved), Ok(()), "{damaged}");
-            next.rules.push(rule("192.168.50.0/24"));
-            assert_eq!(
-                next.validate_replacement(&saved),
-                Err(PolicyError::LocalCollision.into()),
-                "{damaged}"
-            );
+            for new in ["192.168.50.0/24", "10.1.0.0/16"] {
+                let mut next = next.clone();
+                next.rules.push(rule(new));
+                let is_collision = new != "10.1.0.0/16" || damaged == "10.1.2.3/16";
+                let refused = Err(PolicyError::LocalCollision.into());
+                assert_eq!(
+                    next.validate_replacement(&saved),
+                    if is_collision { refused } else { Ok(()) },
+                    "{damaged} {new}"
+                );
+            }
         }
     }
 
