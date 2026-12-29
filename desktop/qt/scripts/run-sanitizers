@@ -9,7 +9,7 @@ if [[ $# -ne 1 || "$1" != address ]]; then
     exit 2
 fi
 cmake -S . -B build-address -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
-    -DKRTEK_SANITIZE=address
+    -DKRTEK_SANITIZE=address "${local_options[@]}"
 cmake --build build-address
 export ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
 export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1

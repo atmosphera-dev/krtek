@@ -26,7 +26,8 @@ scripts/run-sanitizers address     # all tests with AddressSanitizer and UBSan
 The scripts run only in a virtual machine or a container. `KRTEK_QT_ALLOW_HOST=1` switches that off.
 
 The code that Qt generates from the protos is the slow part: one file takes a minute or two and
-up to 2.6 GB. With ccache it is compiled only when the protos change.
+up to 2.6 GB. The scripts use ccache if it is installed, and then it is compiled only when the protos
+change.
 
 ## Parts
 
