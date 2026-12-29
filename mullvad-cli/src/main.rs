@@ -5,6 +5,8 @@ use clap::ValueEnum;
 
 mod cmds;
 mod format;
+#[cfg(target_os = "linux")]
+mod service;
 use cmds::*;
 
 use crate::cmds::{reset::SettingsKey, split_tunnel::shared::SplitTunnel};
@@ -251,7 +253,14 @@ async fn main() -> Result<()> {
     #[cfg(unix)]
     handle_sigpipe().unwrap();
 
-    match Cli::parse() {
+    let result = run(Cli::parse()).await;
+    #[cfg(target_os = "linux")]
+    let result = result.map_err(service::explain);
+    result
+}
+
+async fn run(command: Cli) -> Result<()> {
+    match command {
         Cli::Account(cmd) => cmd.handle().await,
         Cli::Connect { wait } => tunnel_state::connect(wait).await,
         Cli::Reconnect { wait } => tunnel_state::reconnect(wait).await,
