@@ -2,8 +2,10 @@
 #pragma once
 
 #include "app-info.h"
+#include "file-chooser.h"
 #include "home.h"
 #include "links.h"
+#include "network-calls.h"
 #include "service-switch.h"
 #include "versions.h"
 
@@ -14,6 +16,7 @@ struct SessionOptions {
     // Asks whether the service is turned off.
     QStringList serviceCommand = ServiceSwitch::systemctl;
     Links::Fallback openLink = Links::xdgOpen;
+    QString pingProgram = QStringLiteral("ping");
     Account::Clock clock = &QDateTime::currentDateTimeUtc;
     // Hidden for so long, the window goes back to its first page.
     std::chrono::milliseconds resetDelay = std::chrono::minutes(2);
@@ -36,9 +39,11 @@ struct Session {
     Connection connection;
     PolicySaver policySaver;
     WireGuard wireGuard;
+    NetworkCalls networkCalls;
     Home home;
     Versions versions;
     Links links;
+    FileChooser fileChooser;
     ServiceSwitch serviceSwitch;
 
     // The user has come back to the window.

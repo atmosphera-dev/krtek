@@ -15,7 +15,7 @@ qt_add_qml_module(krtek-app URI Krtek.App
 krtek_run_moc_for_new_files(krtek-app)
 target_include_directories(krtek-app INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(krtek-app PUBLIC krtek-core krtek-service krtek-ui krtek-uiplugin Qt6::DBus
-    Qt6::Quick PRIVATE krtek-options)
+    Qt6::Quick PRIVATE krtek-options ZXing::ZXing)
 
 # What is new in this version, from where it is written for every release.
 qt_add_resources(krtek-app "krtek-changes" PREFIX "/krtek"

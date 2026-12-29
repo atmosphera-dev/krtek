@@ -64,7 +64,9 @@ navigation, and the parts that act on them (`Connection`, `WireGuard`, `Account`
    makes it from the state and the `Catalog`. All decisions and texts are here. See `core/home/main-page.h`.
 2. **A controller** in `app/`, `MainController`: gets the `Session`, calls that function when something has
    changed and emits `changed()`. It has one `Q_INVOKABLE` for each thing the user can do, which it hands on.
-   A list is a model with rows that stay, see `ActiveFeaturesController`.
+   A list is a `RowsOf<Row>` of `core/row-list.h`: its rows stay the same while others come and go, and a
+   delegate gets the properties of `Row`. A page with Cancel and Save is an `EditorController`, which asks
+   before changes are lost.
 3. **The file** in `app/`, `MainPage.qml`: a `PageFrame` with `required property MainController controller`.
    It binds to `controller.state` and calls the controller. It asks nothing else, and nobody reaches into it.
 4. **A line in `pageKind()`** in `app/page-kinds.cpp`, which connects the route with both.
@@ -81,6 +83,8 @@ AppForTests app(u"tunnel-saved"_s);
 app.click(u"WireGuard"_s, QAccessible::CheckBox);
 QTRY_COMPARE(app.description(u"WireGuard"_s), u"Connected"_s);
 ```
+
+Classes behind a page can be tested without a window, with `SessionForTests`.
 
 Pictures: a line in `tests/pictures/main.cpp`. This takes all of them, in both sizes, or those that start with
 a name:

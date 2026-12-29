@@ -15,9 +15,11 @@ Session::Session(const Catalog &catalog, Preferences &preferences, SessionOption
       service(client, wantsVersionInfo()), navigation(nullptr, options.resetDelay),
       account(client, service, options.clock), connection(client, service, account),
       policySaver(client, service, navigation), wireGuard(service, policySaver),
+      networkCalls(client, service, options.pingProgram),
       home(service, account, connection, wireGuard), versions(service, preferences),
       links(client, QDBusConnection::sessionBus(), options.openLink),
-      serviceSwitch(options.serviceCommand), options(std::move(options)) {
+      fileChooser(QDBusConnection::sessionBus()), serviceSwitch(options.serviceCommand),
+      options(std::move(options)) {
     using Service = service::ServiceState;
     QObject::connect(&service, &Service::contactChanged, &navigation, [this] {
         navigation.setConnectedToDaemon(service.contact() == Service::Contact::Connected);

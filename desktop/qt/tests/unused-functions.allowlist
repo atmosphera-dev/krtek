@@ -23,7 +23,6 @@ service/service-state.h:currentAccessMethod                  # for the pages abo
 service/service-state.h:shadowsocksCiphers                   # for the pages about API access
 service/daemon-client-settings.cpp:applyJsonSettings         # for the settings pages
 service/daemon-client-settings.cpp:clearRelayOverrides       # for the settings pages
-service/daemon-client-settings.cpp:setAllowLan               # for the settings pages
 service/daemon-client-settings.cpp:setAutoConnect            # for the settings pages
 service/daemon-client-settings.cpp:setDaita                  # for the settings pages
 service/daemon-client-settings.cpp:setDnsOptions             # for the settings pages
@@ -45,61 +44,14 @@ core/catalog-language.cpp:languages  # for the page with the languages
 core/catalog.h:language  # for the page with the languages
 core/navigation-guard.cpp:discard  # for the editors
 core/navigation-guard.cpp:keepEditing  # for the editors
-core/navigation-guard.cpp:leaveSaved  # for the editors
 core/navigation.cpp:pop  # for the editors
 core/navigation.cpp:rememberSection  # for the pages with sections that open
-core/navigation.h:leaveGuard  # for the editors
 core/navigation.h:length  # for the tests
 core/field-rows.cpp:paste  # called by QML
-core/field-rows.cpp:setDescribe  # for the pages of private networks
 core/field-rows.h:canAdd  # called by QML
 core/field-rows.cpp:splitRanges  # for the pages of private networks
 core/private-networks/conditions.cpp:addTypedRange  # for the pages of private networks and tools
 core/private-networks/conditions.cpp:addTypedWifiName  # for the pages of private networks and tools
-core/private-networks/conditions.cpp:removeRange  # for the pages of private networks and tools
-core/private-networks/conditions.cpp:removeWifiName  # for the pages of private networks and tools
-core/private-networks/conditions.cpp:withTypedRange  # for the pages of private networks and tools
-core/private-networks/conditions.cpp:withTypedWifiName  # for the pages of private networks and tools
-core/private-networks/import-texts.cpp:importErrorText  # for the pages of private networks and tools
-core/private-networks/import-texts.cpp:importSaveErrorText  # for the pages of private networks and tools
 core/private-networks/policy-rules.cpp:policyCondition  # for the pages of private networks and tools
 core/private-networks/prepared-change.cpp:isChanged  # for the pages of private networks and tools
-core/private-networks/prepared-change.cpp:openSplitDnsEdit  # for the pages of private networks and tools
-core/private-networks/prepared-change.cpp:prepareExcludedAppsSwitch  # for the pages of private networks and tools
-core/private-networks/prepared-change.cpp:prepareRuleDeletion  # for the pages of private networks and tools
-core/private-networks/prepared-change.cpp:prepareRulesSwitch  # for the pages of private networks and tools
-core/private-networks/prepared-change.cpp:prepareSplitDnsSwitch  # for the pages of private networks and tools
-core/private-networks/prepared-change.cpp:prepareTunnelDeletion  # for the pages of private networks and tools
 core/private-networks/rule-draft.cpp:sameRuleDraft  # for the pages of private networks and tools
-core/private-networks/split-dns-draft.cpp:withResolver  # for the pages of private networks and tools
-core/private-networks/tunnel-texts.cpp:deleteTunnelErrorText  # for the pages of private networks and tools
-core/private-networks/import-file.cpp:readImportFile  # for the pages of private networks and tools
-core/private-networks/manual-tunnel.cpp:manualFieldLabel  # for the pages of private networks and tools
-core/private-networks/manual-tunnel.cpp:manualProgress  # for the pages of private networks and tools
-core/private-networks/manual-tunnel.cpp:readManualTunnel  # for the pages of private networks and tools
-core/row-list.h:setRows  # for the pages of private networks and tools
-core/private-networks/rules-page.cpp:deleteRuleText  # for the pages of private networks and tools
-core/private-networks/rules-page.cpp:describeRuleRange  # for the pages of private networks and tools
-core/private-networks/rules-page.cpp:ruleErrorText  # for the pages of private networks and tools
-core/private-networks/rules-page.cpp:rulePage  # for the pages of private networks and tools
-core/private-networks/rules-page.cpp:ruleRows  # for the pages of private networks and tools
-core/private-networks/rules-page.cpp:rulesPage  # for the pages of private networks and tools
-core/private-networks/split-dns-page.cpp:describeDomain  # for the pages of private networks and tools
-core/private-networks/split-dns-page.cpp:splitDnsFields  # for the pages of private networks and tools
-core/private-networks/split-dns-page.cpp:splitDnsPage  # for the pages of private networks and tools
-core/private-networks/split-dns-page.cpp:splitDnsStep  # for the pages of private networks and tools
-core/private-networks/tunnel-page.cpp:conditionsErrorText  # for the pages of private networks and tools
-core/private-networks/tunnel-page.cpp:conditionsPage  # for the pages of private networks and tools
-core/private-networks/tunnel-page.cpp:describeRange  # for the pages of private networks and tools
-core/private-networks/tunnel-page.cpp:rangeRows  # for the pages of private networks and tools
-core/private-networks/tunnel-page.cpp:reviewPage  # for the pages of private networks and tools
-core/private-networks/tunnel-page.cpp:tunnelPage  # for the pages of private networks and tools
-core/private-networks/tunnel-page.cpp:wifiRows  # for the pages of private networks and tools
-core/private-networks/tunnel-page.cpp:wireGuardStep  # for the pages of private networks and tools
-core/private-networks/tunnel-page.cpp:wireGuardTitle  # for the pages of private networks and tools
-core/tools/tool-pages.cpp:answerRows  # for the pages of private networks and tools
-core/tools/tool-pages.cpp:dnsCheckPage  # for the pages of private networks and tools
-core/tools/tool-pages.cpp:dnsRouteRows  # for the pages of private networks and tools
-core/tools/tool-pages.cpp:pingPage  # for the pages of private networks and tools
-core/tools/tool-pages.cpp:pingRouteRows  # for the pages of private networks and tools
-core/tools/tool-pages.cpp:probeRows  # for the pages of private networks and tools

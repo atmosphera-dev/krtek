@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "file-chooser.h"
+
+#include <QCoreApplication>
+#include <QDBusArgument>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QUrl>
+
+#include <utility>
+
+using namespace Qt::StringLiterals;
+
+namespace krtek::app {
+namespace {
+
+const QString portalName = u"org.freedesktop.portal.Desktop"_s;
+const QString portalPath = u"/org/freedesktop/portal/desktop"_s;
+const QString requestInterface = u"org.freedesktop.portal.Request"_s;
+
+} // namespace
+
+FileChooser::FileChooser(const QDBusConnection &bus, QObject *parent)
+    : QObject(parent), m_bus(bus) {}
+
+bool FileChooser::open(const Finished &finished) {
+    if (isOpen())
+        return false;
+    m_finished = finished;
+    const QString token = u"krtek%1_%2"_s.arg(QCoreApplication::applicationPid()).arg(++m_count);
+    // Listens before it asks, so that no answer is missed.
+    const QString sender = m_bus.baseService().mid(1).replace(u'.', u'_');
+    listenTo(portalPath + u"/request/%1/%2"_s.arg(sender, token));
+
+    auto question = QDBusMessage::createMethodCall(
+        portalName, portalPath, u"org.freedesktop.portal.FileChooser"_s, u"OpenFile"_s);
+    question << QString() << QString() << QVariantMap{{u"handle_token"_s, token}};
+    auto *answer = new QDBusPendingCallWatcher(m_bus.asyncCall(question), this);
+    connect(answer, &QDBusPendingCallWatcher::finished, this, [this, answer, count = m_count] {
+        answer->deleteLater();
+        const QDBusPendingReply<QDBusObjectPath> reply = *answer;
+        if (!isOpen() || count != m_count)
+            return;
+        if (reply.isError())
+            finish(Outcome::NoPortal);
+        else if (reply.value().path() != m_request)
+            listenTo(reply.value().path()); // an old portal chooses its own path
+    });
+    return true;
+}
+
+void FileChooser::listenTo(const QString &request) {
+    const auto slot = SLOT(onResponse(uint, QVariantMap, QDBusMessage));
+    if (!m_request.isEmpty())
+        m_bus.disconnect(portalName, m_request, requestInterface, u"Response"_s, this, slot);
+    m_request = request;
+    if (!m_request.isEmpty())
+        m_bus.connect(portalName, m_request, requestInterface, u"Response"_s, this, slot);
+}
+
+void FileChooser::onResponse(uint code, const QVariantMap &results, const QDBusMessage &message) {
+    if (message.path() != m_request)
+        return;
+    const auto uris = qdbus_cast<QStringList>(results.value(u"uris"_s));
+    if (code == 0 && !uris.isEmpty())
+        finish(Outcome::Chosen, QUrl(uris.first(), QUrl::StrictMode).toLocalFile());
+    else
+        finish(Outcome::Cancelled);
+}
+
+void FileChooser::finish(Outcome outcome, const QString &path) {
+    listenTo({});
+    std::exchange(m_finished, nullptr)(outcome, path);
+}
+
+} // namespace krtek::app
