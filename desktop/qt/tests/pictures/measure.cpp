@@ -132,6 +132,8 @@ QJsonObject describe(QQuickItem &item) {
                 std::max(1, item.property("lineCount").toInt()));
         if (!entry.contains("kind"_L1))
             entry.insert("kind"_L1, u"text"_s);
+    } else if (item.inherits("QQuickTextEdit") && entry.contains("role"_L1)) {
+        entry.insert("value"_L1, item.property("text").toString());
     } else if (item.inherits("QQuickTextEdit") && !item.property("text").toString().isEmpty()) {
         addText(entry, item, item.property("text").toString(), item.property("lineCount").toInt());
         entry.insert("kind"_L1, u"text"_s);

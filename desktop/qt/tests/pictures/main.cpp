@@ -3,6 +3,7 @@
 // the place and look of everything in it. See DEVELOPMENT.md.
 #include "app-for-tests.h"
 #include "measure.h"
+#include "network-pictures.h"
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -117,6 +118,39 @@ void takeLaunchPictures(const QDir &folder) {
     }
 }
 
+QHash<QString, qreal> readScrolls(const QString &path) {
+    QHash<QString, qreal> scrolls;
+    QFile file(path);
+    if (path.isEmpty() || !file.open(QIODevice::ReadOnly))
+        return scrolls;
+    for (const QByteArray &line : file.readAll().split('\n')) {
+        const auto parts = line.split('\t');
+        if (parts.size() == 2)
+            scrolls.insert(QString::fromUtf8(parts[0]), parts[1].toDouble());
+    }
+    return scrolls;
+}
+
+// Each size is a run of its own, because what is in the middle of the page depends on the way there.
+// `scrolls` says how much further to scroll to be where the other picture is.
+void take(const NetworkPicture &picture, const QDir &folder, const QHash<QString, qreal> &scrolls) {
+    const auto saveThere = [&](NetworkApp &app, const QString &name, const QSize &size) {
+        if (const qreal further = scrolls.value(baseName(name, size)); further != 0)
+            app.scroll(app.scrolled() + further);
+        save(app, folder, name, size);
+    };
+    for (const auto &size : sizes) {
+        const PingForPictures ping;
+        NetworkApp app({.scene = picture.scene, .now = now, .pingProgram = ping.program()});
+        app.resize(size);
+        picture.steps(app);
+        saveThere(app, picture.name, size);
+        for (int part = 2; picture.isLong && part <= 6 && app.scrollOn(); ++part)
+            saveThere(app, u"%1-part%2"_s.arg(picture.name).arg(part), size);
+    }
+    QTextStream(stdout) << picture.name << Qt::endl;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -124,9 +158,13 @@ int main(int argc, char **argv) {
     QCommandLineParser options;
     options.addPositionalArgument(u"folder"_s, u"Where to save them"_s);
     options.addOption({u"only"_s, u"Only those that start with this"_s, u"name"_s});
+    options.addOption({u"scrolls"_s,
+                       u"How much further to scroll, as lines of name, tab and pixels"_s,
+                       u"file"_s});
     options.process(application);
     const QDir folder(options.positionalArguments().value(0));
     const QString only = options.value(u"only"_s);
+    const auto scrolls = readScrolls(options.value(u"scrolls"_s));
 
     for (const auto &picture : pictures) {
         if (!picture.name.startsWith(only))
@@ -139,6 +177,10 @@ int main(int argc, char **argv) {
         for (const auto &size : sizes)
             save(app, folder, picture.name, size);
         QTextStream(stdout) << picture.name << Qt::endl;
+    }
+    for (const auto &picture : networkPictures()) {
+        if (picture.name.startsWith(only))
+            take(picture, folder, scrolls);
     }
     if (u"launch"_s.startsWith(only))
         takeLaunchPictures(folder);
