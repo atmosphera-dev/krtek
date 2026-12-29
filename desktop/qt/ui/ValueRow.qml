@@ -10,10 +10,12 @@ Item {
     property string value: ""
 
     Layout.fillWidth: true
-    implicitHeight: Math.max(Theme.rowHeight, line.implicitHeight + 12)
+    implicitHeight: Math.max(Theme.rowHeight, line.implicitHeight + frame.lineHeight + 12)
     implicitWidth: line.implicitWidth + 32
 
     RowFrame {
+        id: frame
+
         anchors.fill: parent
         place: root.RowPlace
     }
@@ -22,6 +24,7 @@ Item {
         id: line
 
         anchors.fill: parent
+        anchors.topMargin: frame.lineHeight
         anchors.leftMargin: 16
         anchors.rightMargin: 16
         spacing: 10
@@ -33,20 +36,10 @@ Item {
             Accessible.ignored: true
         }
 
-        TextEdit {
+        SelectableText {
             Layout.fillWidth: true
-            font: Theme.text.font
-            color: Theme.ink
-            selectionColor: Theme.hatYellow
-            selectedTextColor: Theme.background
             text: root.value
-            textFormat: TextEdit.PlainText
-            wrapMode: TextEdit.Wrap
             horizontalAlignment: TextEdit.AlignRight
-            readOnly: true
-            selectByMouse: true
-            activeFocusOnPress: true
-            Accessible.role: Accessible.StaticText
             Accessible.name: root.title + ": " + root.value
         }
     }

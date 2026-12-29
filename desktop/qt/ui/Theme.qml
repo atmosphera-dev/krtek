@@ -64,7 +64,7 @@ QtObject {
     readonly property TextStyle small: TextStyle { size: 12; lineHeight: 16 }
     readonly property TextStyle strongSmall: TextStyle { weight: Font.DemiBold; size: 12; lineHeight: 16 }
     readonly property TextStyle noticeTitle: TextStyle { weight: Font.DemiBold; size: root.compact ? 13 : 14; lineHeight: 20 }
-    readonly property TextStyle noticeText: TextStyle { size: root.compact ? 12.5 : 13; lineHeight: root.compact ? 17 : 18 }
+    readonly property TextStyle noticeText: TextStyle { size: root.compact ? 12 : 13; lineHeight: root.compact ? 17 : 18 }
     readonly property TextStyle account: TextStyle { size: root.compact ? 13 : 14; lineHeight: 20 }
     readonly property TextStyle accountNumber: TextStyle { weight: Font.DemiBold; size: 20; lineHeight: 26; equalDigits: true }
     readonly property TextStyle accountPlaceholder: TextStyle { size: 20; lineHeight: 26; equalDigits: true }

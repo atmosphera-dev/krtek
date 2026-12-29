@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <QDateTime>
 #include <QJsonObject>
 #include <QProcess>
 #include <QStringList>
@@ -14,8 +15,8 @@ public:
 
     QString socket() const { return m_socket; }
 
-    // Returns when it listens.
-    void start(const QString &scene = QStringLiteral("logged-in"));
+    // Returns when it listens. With `now` its clock stands still at that moment.
+    void start(const QString &scene = QStringLiteral("logged-in"), const QDateTime &now = {});
     void stop(); // as systemd does
     void kill(); // as a crash
 

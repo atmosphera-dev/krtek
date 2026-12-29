@@ -19,12 +19,11 @@ BaseRow {
 
     text: title
     description: subtitle
-    implicitHeight: wraps ? Math.max(Theme.rowHeight, implicitContentHeight + 12) : Theme.rowHeight
-    topPadding: wraps ? 6 : 0
-    bottomPadding: topPadding
+    implicitHeight: wraps ? Math.max(Theme.rowHeight, implicitContentHeight + topPadding + bottomPadding) : Theme.rowHeight
+    verticalSpace: wraps ? 6 : 0
+    holdsState: true
+    checked: on
     Accessible.role: Accessible.CheckBox
-    Accessible.checkable: true
-    Accessible.checked: on
     onClicked: changeRequested(!on)
 
     contentItem: RowLayout {

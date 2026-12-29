@@ -53,20 +53,11 @@ Page {
             }
 
             // To be copied into a terminal.
-            TextEdit {
+            SelectableText {
                 Layout.fillWidth: true
                 visible: root.controller.isServiceOff
-                font: Theme.strongText.font
-                color: Theme.ink
-                selectionColor: Theme.hatYellow
-                selectedTextColor: Theme.background
+                look: Theme.strongText
                 text: root.controller.startCommand
-                textFormat: TextEdit.PlainText
-                wrapMode: TextEdit.Wrap
-                readOnly: true
-                selectByMouse: true
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
             }
 
             ActionButton {

@@ -160,7 +160,7 @@ ControlCase {
 
     function test_aValueCanBeSelected() {
         const row = make(valueRow, { title: "Relay", value: "se-got-wg-001" });
-        const value = parts(row, "QQuickTextEdit")[0] ?? parts(row, "TextEdit")[0];
+        const value = parts(row, "SelectableText")[0];
         compare(row.implicitHeight, 56);
         value.forceActiveFocus();
         keyClick(Qt.Key_A, Qt.ControlModifier);

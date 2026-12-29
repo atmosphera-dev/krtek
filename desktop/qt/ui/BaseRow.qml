@@ -7,6 +7,8 @@ BaseButton {
     id: root
 
     property int level: 0
+    // Above and below the content of a row that grows with it.
+    property int verticalSpace: 0
 
     // Shows where the user has been taken to.
     function flash() {
@@ -18,6 +20,8 @@ BaseButton {
     implicitHeight: Theme.rowHeight
     leftPadding: 16 * (level + 1)
     rightPadding: 8
+    topPadding: frame.lineHeight + verticalSpace
+    bottomPadding: verticalSpace
 
     background: RowFrame {
         id: frame

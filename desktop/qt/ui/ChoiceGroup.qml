@@ -38,11 +38,12 @@ Group {
 
             text: modelData.title
             description: modelData.help ?? ""
-            implicitHeight: Math.max(Theme.rowHeight, implicitContentHeight + 12)
+            implicitHeight: Math.max(Theme.rowHeight, implicitContentHeight + topPadding + bottomPadding)
+            verticalSpace: 6
             RovingStop.selected: selected
+            holdsState: true
+            checked: selected
             Accessible.role: Accessible.RadioButton
-            Accessible.checkable: true
-            Accessible.checked: selected
             onClicked: {
                 if (!selected)
                     root.chosen(modelData.value);

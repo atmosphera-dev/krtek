@@ -21,6 +21,8 @@ public:
         bool changesSeen = true;
         QStringList serviceCommand{QStringLiteral("echo"), QStringLiteral("active")};
         krtek::app::Account::Clock clock = &QDateTime::currentDateTimeUtc;
+        // The clocks of the app and the service stand still at this moment.
+        QDateTime now{};
         std::chrono::milliseconds resetDelay = std::chrono::minutes(2);
         std::function<void(krtek::PreferenceValues &)> preferences{};
     };
@@ -53,6 +55,8 @@ public:
     QQuickItem *control(const QString &name, QAccessible::Role role = QAccessible::NoRole);
     bool has(const QString &name, QAccessible::Role role = QAccessible::NoRole);
     bool isEnabled(const QString &name);
+    // A switch or a checkbox, as a screen reader hears it.
+    bool isChecked(const QString &name);
     // What is said about it besides its name, for example the state of a connection.
     QString description(const QString &name);
     // An item without a name for screen readers.
