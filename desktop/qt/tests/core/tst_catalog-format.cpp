@@ -55,7 +55,7 @@ private slots:
         QTest::newRow("both") << u"Some <b>bold</b> and <em>emphasized</em> text"_s
                               << u"Some <b>bold</b> and "_s + em(u"emphasized"_s) + u" text"_s;
         QTest::newRow("link") << u"See <a>Manage devices</a>."_s
-                              << u"See <a href=\"a\">Manage devices</a>."_s;
+                              << u"See <a href=\"a\"><b>Manage devices</b></a>."_s;
         QTest::newRow("new line") << u"One\n<b>two</b>"_s << u"One<br><b>two</b>"_s;
     }
 

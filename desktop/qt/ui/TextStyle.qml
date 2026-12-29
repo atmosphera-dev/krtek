@@ -22,8 +22,8 @@ QtObject {
         weight: weight,
         pixelSize: size,
         letterSpacing: letterSpacing,
-        // The look of the display font, drawn for its size.
-        variableAxes: display ? { SOFT: 100, WONK: 1, opsz: size, wght: weight } : { wght: weight },
+        // The look of the display font, drawn for its size. The body font has a file for each weight.
+        variableAxes: display ? { SOFT: 100, WONK: 1, opsz: size, wght: weight } : {},
         features: ownForms ? { rvrn: 0 } : equalDigits ? { tnum: 1 } : {}
     })
 
