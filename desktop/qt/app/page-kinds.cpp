@@ -4,10 +4,13 @@
 #include "active-features-controller.h"
 #include "auto-switch-controller.h"
 #include "connection-details-controller.h"
+#include "dns-check-controller.h"
 #include "launch-controller.h"
 #include "local-network-controller.h"
 #include "main-controller.h"
+#include "ping-controller.h"
 #include "placeholder-controller.h"
+#include "privacy-policy-controller.h"
 #include "ranges-controller.h"
 #include "rule-controller.h"
 #include "split-dns-controller.h"
@@ -58,6 +61,12 @@ PageKind pageKind(Route route) {
         return page<SplitDnsController>(u"SplitDnsPage.qml"_s);
     case Route::SplitDnsEditor:
         return pageAbout<SplitDnsEditorController>(u"SplitDnsEditorPage.qml"_s);
+    case Route::Ping:
+        return page<PingController>(u"PingPage.qml"_s);
+    case Route::DnsCheck:
+        return page<DnsCheckController>(u"DnsCheckPage.qml"_s);
+    case Route::PrivacyPolicy:
+        return page<PrivacyPolicyController>(u"PrivacyPolicyPage.qml"_s);
     default:
         // Not made yet. The last one of them takes the placeholder away.
         return pageAbout<PlaceholderController>(u"PlaceholderPage.qml"_s);
