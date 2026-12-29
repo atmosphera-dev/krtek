@@ -39,13 +39,13 @@ ControlCase {
 
     function test_wordsInBoldAreBold() {
         const box = make(strongText);
-        const words = shownParts(box, "UiText");
+        const words = shownParts(box, "WordPiece");
         compare(words.slice(0, 4).map(word => word.text), ["Take", "<care>", ",", "and"]);
         compare(words.slice(0, 4).map(word => word.look === Theme.strongText), [true, true, false, false]);
         verify(Qt.colorEqual(words[1].color, Theme.ink) && Qt.colorEqual(words[3].color, Theme.value));
         // Bold letters are wider, which one can only see in the picture and in the width.
         const plain = make(strongText, { text: "Take" });
-        verify(words[0].implicitWidth > shownParts(plain, "UiText")[0].implicitWidth + 0.5);
+        verify(words[0].implicitWidth > shownParts(plain, "WordPiece")[0].implicitWidth + 0.5);
         compare(box.Accessible.name, "Take <care>, and read all of this text before you go on");
         // It takes as many lines as a text does, and none is wider than its place.
         compare(box.implicitHeight % 20, 0);
@@ -58,8 +58,14 @@ ControlCase {
 
     function test_aTextWithoutSpacesBreaks() {
         const box = make(strongText, { width: 60, text: "Wordwithoutanyspaceinit" });
-        verifyInside(shownParts(box, "UiText")[0], box);
+        verifyInside(shownParts(box, "WordPiece")[0], box);
         verify(box.implicitHeight > 20);
+        // Also one that is only bold in part.
+        const mixed = make(strongText, { width: 60, text: "<b>Wordwithoutanyspaceinit</b>more" });
+        const pieces = shownParts(mixed, "WordPiece");
+        compare(pieces.map(piece => piece.text), ["Wordwithoutanyspaceinit", "more"]);
+        for (const piece of pieces)
+            verifyInside(piece, mixed);
     }
 
     function test_aDotTakesThePlaceOfTheIcon() {

@@ -37,18 +37,27 @@ Item {
         Repeater {
             model: marked.words
 
-            Row {
+            // One that is wider than a line goes on in the next one.
+            Flow {
                 id: word
 
                 required property var modelData
+                // Of all pieces next to each other.
+                readonly property real natural: pieces.count > 0 ? (pieces.itemAt(pieces.count - 1) as WordPiece).end : 0
 
+                width: Math.min(natural, root.width) + words.space
                 rightPadding: words.space
 
                 Repeater {
+                    id: pieces
+
                     model: word.modelData
 
-                    UiText {
+                    WordPiece {
+                        required property int index
                         required property var modelData
+
+                        end: implicitWidth + (index > 0 ? (pieces.itemAt(index - 1) as WordPiece).end : 0)
 
                         // A language without spaces has only one word.
                         width: Math.min(implicitWidth, root.width)
