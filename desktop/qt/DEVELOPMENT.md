@@ -93,6 +93,9 @@ a name:
 build-dev/tests/krtek-pictures <folder> --only main
 ```
 
+Next to each picture is a file with the place, font and color of every text, control and icon in it, so that
+programs can compare pictures too.
+
 ## Texts
 
 The texts and translations are those of `desktop/packages/mullvad-vpn/locales`. C++ writes
