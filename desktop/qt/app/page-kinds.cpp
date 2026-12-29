@@ -10,6 +10,8 @@
 #include "placeholder-controller.h"
 #include "ranges-controller.h"
 #include "rule-controller.h"
+#include "split-dns-controller.h"
+#include "split-dns-editor-controller.h"
 #include "wireguard-controller.h"
 
 using namespace Qt::StringLiterals;
@@ -52,6 +54,10 @@ PageKind pageKind(Route route) {
         return page<LocalNetworkController>(u"LocalNetworkPage.qml"_s);
     case Route::LocalNetworkRule:
         return pageAbout<RuleController>(u"RulePage.qml"_s);
+    case Route::SplitDns:
+        return page<SplitDnsController>(u"SplitDnsPage.qml"_s);
+    case Route::SplitDnsEditor:
+        return pageAbout<SplitDnsEditorController>(u"SplitDnsEditorPage.qml"_s);
     default:
         // Not made yet. The last one of them takes the placeholder away.
         return pageAbout<PlaceholderController>(u"PlaceholderPage.qml"_s);
