@@ -1011,7 +1011,12 @@ The scanner does not save frames or put decoded credentials in saved UI state.
 
 The daemon owns import parsing and the draft. The editor shows redacted preview
 metadata and lets the user select specific routes, never default routes. Confirm
-is explicit and does not enable the tunnel. Switch, route edit and deletion use
+is explicit and does not enable the tunnel. The draft survives other changes of the
+settings: it is checked against the settings as they are when it is confirmed. If the
+tunnel itself was changed or replaced meanwhile, or split DNS while the import sets it,
+the first confirmation is refused with `ABORTED` and the next one replaces that change.
+The draft and its keys are wiped when it is confirmed, cancelled or ten minutes old.
+Switch, route edit and deletion use
 the exact displayed policy for compare-and-set; Android waits for persisted
 readback. Deletion refuses an enabled split DNS policy that selects the tunnel.
 The daemon revokes admission when it publishes the removal and retires the

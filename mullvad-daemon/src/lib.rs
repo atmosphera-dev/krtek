@@ -1457,6 +1457,7 @@ impl Daemon {
             Home,
             Network,
             Try,
+            ImportTooOld,
         }
         loop {
             let wake = {
@@ -1465,6 +1466,10 @@ impl Daemon {
                 let other_network = Some(self.local_network.other_network_notifier());
                 #[cfg(not(target_os = "linux"))]
                 let other_network: Option<Arc<tokio::sync::Notify>> = None;
+                #[cfg(any(target_os = "android", target_os = "linux"))]
+                let import_too_old = self.home_imports.is_too_old();
+                #[cfg(not(any(target_os = "android", target_os = "linux")))]
+                let import_too_old = std::future::pending::<()>();
                 let (feed, owner, broker) = self.local_network.notifications();
                 tokio::select! {
                     event = self.rx.next() => Wake::Event(event),
@@ -1484,6 +1489,7 @@ impl Daemon {
                         }
                     } => Wake::Network,
                     _ = self.keep_trying.is_due() => Wake::Try,
+                    _ = import_too_old => Wake::ImportTooOld,
                 }
             };
             match wake {
@@ -1504,6 +1510,10 @@ impl Daemon {
                 }
                 Wake::Network => self.keep_trying.start_over(tokio::time::Instant::now()),
                 Wake::Try => self.try_mullvad_again(),
+                Wake::ImportTooOld => {
+                    #[cfg(any(target_os = "android", target_os = "linux"))]
+                    self.home_imports.forget();
+                }
                 Wake::Owner => {
                     let status = self.local_network.owner_changed(
                         &self.settings.local_network_access,
