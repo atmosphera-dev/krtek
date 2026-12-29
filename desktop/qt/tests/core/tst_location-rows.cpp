@@ -3,6 +3,7 @@
 #include "locations/location-rows.h"
 #include "locations/scroll-memory.h"
 #include "place-fixtures.h"
+#include "row-list.h"
 
 #include <QTest>
 
@@ -176,6 +177,29 @@ private slots:
         for (const auto &row : page.rows().rows)
             keys << row.key;
         QCOMPARE(keys.size(), page.rows().rows.size());
+    }
+
+    void givesAServerThatAListHasTwiceTwoRows() {
+        Page page;
+        page.stored = {{.id = u"1"_s, .name = u"Both"_s, .locations = {gothenburg, server2}}};
+        page.update();
+        RowsOf<LocationRow> model;
+        const auto show = [&] {
+            model.setRows(page.rows().rows);
+            QStringList names;
+            for (const auto &row : model.rows().mid(2, 4))
+                names << QString(row.level, u'>') + row.text;
+            return names;
+        };
+        page.unfold(u"Both"_s);
+        const QStringList folded{u">Gothenburg"_s, u">se-got-wg-2"_s, listHint, u"All locations"_s};
+        QCOMPARE(show(), folded);
+        page.unfold(u"Gothenburg"_s);
+        QCOMPARE(show(), (QStringList{u">Gothenburg"_s, u">>se-got-wg-2"_s, u">>se-got-wg-10"_s,
+                                      u">se-got-wg-2"_s}));
+        page.unfold(u"Gothenburg"_s, false);
+        QCOMPARE(show(), folded);
+        QCOMPARE(model.rows(), page.rows().rows);
     }
 
     void knowsWhatARowStandsFor() {

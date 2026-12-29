@@ -32,6 +32,10 @@ private:
 // Which row it is, for a place in a section: the countries, the recent ones, or one of the lists.
 QString keyOf(const QString &section, const relays::LocationId &id);
 
+// The section for what is inside of a place. A list can have a city and a server of it, and then that server has
+// two rows.
+QString sectionInside(const QString &section, const relays::LocationId &id);
+
 inline const QString countrySection = QStringLiteral("all");
 inline const QString recentSection = QStringLiteral("recent");
 inline const QString listSection = QStringLiteral("lists");

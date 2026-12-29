@@ -9,13 +9,19 @@ QString keyOf(const QString &section, const relays::LocationId &id) {
     return QStringList{section, id.customList, id.country, id.city, id.hostname}.join(u'/');
 }
 
+QString sectionInside(const QString &section, const relays::LocationId &id) {
+    if (!id.customList.isEmpty())
+        return id.customList;
+    return section == countrySection ? section : keyOf(section, id);
+}
+
 void OpenPlaces::add(States &states, const Place &place, const QString &section) const {
     const auto key = keyOf(section, place.id);
     const auto before = m_states.constFind(key);
     const bool isNew = before == m_states.constEnd() || before->given != place.isOpen;
     states.insert(key, {.given = place.isOpen, .isOpen = isNew ? place.isOpen : before->isOpen});
     for (const auto &inside : place.places)
-        add(states, inside, section);
+        add(states, inside, sectionInside(section, place.id));
 }
 
 void OpenPlaces::update(const QList<Place> &countries, const QList<Place> &lists, bool isSearch) {
@@ -26,7 +32,7 @@ void OpenPlaces::update(const QList<Place> &countries, const QList<Place> &lists
         const auto key = keyOf(listSection, list.id);
         const auto before = m_states.constFind(key);
         for (const auto &inside : list.places)
-            add(states, inside, list.id.customList);
+            add(states, inside, sectionInside(listSection, list.id));
         // A list unfolds by itself only when it appears or something is found in it. There is nothing to see in
         // an empty one.
         const bool keeps =

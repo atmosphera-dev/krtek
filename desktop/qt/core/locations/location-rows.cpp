@@ -111,9 +111,9 @@ void Rows::addPlace(const Place &place, const Where &where) {
         return;
     auto inside = where;
     ++inside.level;
+    inside.section = sectionInside(where.section, place.id);
     inside.isBusy = row.isBusy;
     if (isList) {
-        inside.section = place.id.customList;
         inside.list = place.id.customList;
         inside.menu = RowMenu::PlaceInListMenu;
     } else if (!where.list.isEmpty()) {
