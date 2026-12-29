@@ -42,7 +42,7 @@ impl Vault for AndroidVault {
         credentials: &Credentials,
     ) -> Result<(), Unavailable> {
         self.call(|env| {
-            let id = env.new_string(label(reference))?;
+            let id = env.new_string(reference.label())?;
             let secret = env.byte_array_from_slice(credentials.as_bytes())?;
             let result = env.call_method(
                 self.adapter.as_obj(),
@@ -61,7 +61,7 @@ impl Vault for AndroidVault {
 
     fn read(&self, reference: CredentialRef) -> Result<Credentials, Unavailable> {
         self.call(|env| {
-            let id = env.new_string(label(reference))?;
+            let id = env.new_string(reference.label())?;
             let returned = env
                 .call_method(
                     self.adapter.as_obj(),
@@ -80,7 +80,7 @@ impl Vault for AndroidVault {
 
     fn discard(&self, reference: CredentialRef) {
         let _ = self.call(|env| {
-            let id = env.new_string(label(reference))?;
+            let id = env.new_string(reference.label())?;
             env.call_method(
                 self.adapter.as_obj(),
                 "discard",
@@ -103,6 +103,26 @@ impl Vault for AndroidVault {
             Ok(())
         })
     }
+
+    fn delete_unused(&self, is_used: &dyn Fn(CredentialRef) -> bool) -> Result<(), Unavailable> {
+        let stored = self.call(|env| {
+            let returned = env
+                .call_method(self.adapter.as_obj(), "stored", "()Ljava/lang/String;", &[])?
+                .l()?;
+            Ok(String::from(env.get_string(returned.into())?))
+        })?;
+        let used = CredentialRef::used_labels(&stored, is_used)?;
+        self.call(|env| {
+            let used = env.new_string(used)?;
+            env.call_method(
+                self.adapter.as_obj(),
+                "deleteAllExcept",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(used.into())],
+            )?;
+            Ok(())
+        })
+    }
 }
 
 /// Overwrite a whole Java array, whatever its length.
@@ -110,8 +130,4 @@ fn wipe(env: &JNIEnv<'_>, array: jbyteArray) -> JniResult<()> {
     let length = env.get_array_length(array)?;
     let zeros = vec![0; usize::try_from(length).unwrap_or_default()];
     env.set_byte_array_region(array, 0, &zeros)
-}
-
-fn label(reference: CredentialRef) -> String {
-    format!("{}/{}", reference.profile, reference.secret)
 }
