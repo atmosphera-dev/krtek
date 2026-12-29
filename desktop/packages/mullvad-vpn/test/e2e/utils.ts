@@ -6,6 +6,10 @@ import { _electron as electron, ElectronApplication, Locator, Page } from 'playw
 
 const forceMotion = process.env.TEST_FORCE_MOTION === '1';
 
+// Together less than the timeout of a test, which would end it without a word about the app.
+const launchTimeout = 14_000;
+const windowTimeout = 14_000;
+
 export interface StartAppResponse {
   app: ElectronApplication;
   page: Page;
@@ -28,7 +32,7 @@ type ReducedMotionValue = 'no-preference' | 'reduce';
 
 export const startApp = async (options: LaunchOptions): Promise<StartAppResponse> => {
   const app = await launch(options);
-  const page = await app.firstWindow();
+  const page = await firstWindow(app);
 
   if (!forceMotion) {
     await setReducedMotion(page, 'reduce');
@@ -52,8 +56,31 @@ export const startApp = async (options: LaunchOptions): Promise<StartAppResponse
 
 export const launch = (options: LaunchOptions): Promise<ElectronApplication> => {
   process.env.CI = 'e2e';
-  return electron.launch(options);
+  // If this takes too long, the error has what the process has written.
+  return electron.launch({ timeout: launchTimeout, ...options });
 };
+
+/** Says what the process has written if there is no window. */
+export async function firstWindow(
+  app: Pick<ElectronApplication, 'process' | 'firstWindow'>,
+  timeout = windowTimeout,
+): Promise<Page> {
+  const { stdout, stderr } = app.process();
+  let output = '';
+  const collect = (chunk: Buffer) => (output += chunk.toString());
+  stdout?.on('data', collect);
+  stderr?.on('data', collect);
+  try {
+    return await app.firstWindow({ timeout });
+  } catch (error) {
+    throw new Error(`The app has no window. It has written:\n${output || '(nothing)'}`, {
+      cause: error,
+    });
+  } finally {
+    stdout?.off('data', collect);
+    stderr?.off('data', collect);
+  }
+}
 
 function promiseTimeout<T>(promise: Promise<T>): Promise<T | void> {
   const timeoutPromise = new Promise<void>((resolve) => setTimeout(resolve, 1000));
