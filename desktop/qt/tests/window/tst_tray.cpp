@@ -189,10 +189,12 @@ private slots:
         }));
         QCOMPARE(source, u"desktop tray-disconnect"_s);
         QTRY_COMPARE(panel.items(), disconnected);
-        // What can't be chosen does nothing.
+        // What can't be chosen does nothing, whatever a panel sends.
+        QSignalSpy chosen(&test.tray.item().menu(), &app::TrayMenu::chosen);
         panel.choose(u"*Disconnect"_s);
-        QTest::qWait(50);
-        QVERIFY(!test.test.service.takeCalls().contains(u"DisconnectTunnel"_s));
+        panel.choose(u"Connect"_s);
+        QTRY_COMPARE(chosen.size(), 1);
+        QCOMPARE(chosen.first().first().value<desktop::TrayAction>(), desktop::TrayAction::Connect);
     }
 
     void tellsThePanelWhatHasChanged() {
