@@ -213,6 +213,21 @@ private slots:
         app.waitFor(u"Logged in"_s);
     }
 
+    void hasRoomWithoutAnyDevice() {
+        AppForTests app(u"too-many-devices"_s);
+        openLogin(app);
+        app.type(number);
+        app.press(Qt::Key_Return);
+        QTRY_COMPARE(app.route(), Route::TooManyDevices);
+        QVERIFY(!app.isEnabled(u"Continue with login"_s));
+        // All of them go at once.
+        app.service.control(
+            u"event"_s, {{u"value"_s, QJsonObject{{u"remove_device"_s,
+                                                   QJsonObject{{u"account_number"_s, number}}}}}});
+        app.waitFor(u"Super!"_s);
+        QVERIFY(app.isEnabled(u"Continue with login"_s));
+    }
+
     void goesBackToTheLogin_data() {
         QTest::addColumn<bool>("withKey");
         QTest::newRow("button") << false;
