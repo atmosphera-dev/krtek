@@ -14,9 +14,9 @@ BaseButton {
     implicitHeight: implicitContentHeight
     padding: 0
     opacity: enabled ? 1 : Theme.dimmed
+    holdsState: true
+    checked: on
     Accessible.role: Accessible.CheckBox
-    Accessible.checkable: true
-    Accessible.checked: on
     onClicked: changeRequested(!on)
 
     contentItem: RowLayout {

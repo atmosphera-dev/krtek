@@ -32,9 +32,9 @@ ColumnLayout {
             leftPadding: 17
             rightPadding: 9
             implicitHeight: Math.max(Theme.rowHeight, implicitContentHeight + 10)
+            holdsState: true
+            checked: root.expanded
             Accessible.role: Accessible.Button
-            Accessible.checkable: true
-            Accessible.checked: root.expanded
             onClicked: root.expandRequested(!root.expanded)
 
             contentItem: RowLayout {

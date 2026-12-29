@@ -14,6 +14,12 @@ TestCase {
         UiText {}
     }
 
+    Component {
+        id: selectableLines
+
+        SelectableText {}
+    }
+
     function cleanup() {
         Theme.windowSize = Qt.size(Theme.windowWidth, Theme.windowHeight);
         Theme.reducedMotion = false;
@@ -38,6 +44,18 @@ TestCase {
         compare(Theme.compact, data.compact);
         compare(Theme.titleBarHeight, data.compact ? 52 : 64);
         compare(Theme.noticeHeight, data.compact ? 164 : 172);
+    }
+
+    // Two kinds of text of Qt, which put letters at different places by themselves.
+    function test_aTextToSelectLooksLikeAnyOther() {
+        const look = { look: Theme.strongText, text: "One Hxg\nTwo", width: 100 };
+        const plain = createTemporaryObject(lines, test, look);
+        const selectable = createTemporaryObject(selectableLines, test, look);
+        compare(selectable.implicitHeight, plain.implicitHeight);
+        verify(grabImage(selectable).equals(grabImage(plain)));
+        selectable.text = plain.text = "Three";
+        compare(selectable.implicitHeight, plain.implicitHeight);
+        verify(grabImage(selectable).equals(grabImage(plain)));
     }
 
     function test_nothingMovesWithReducedMotion() {

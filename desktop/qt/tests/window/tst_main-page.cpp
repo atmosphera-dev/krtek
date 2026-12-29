@@ -14,10 +14,6 @@ QString headline(AppForTests &app) {
     return app.item(u"headline"_s)->property("text").toString();
 }
 
-bool isOn(AppForTests &app, const QString &name) {
-    return app.control(name, QAccessible::CheckBox)->property("on").toBool();
-}
-
 // The names on the Active features page.
 QStringList rows(AppForTests &app) {
     QStringList names;
@@ -50,8 +46,8 @@ private slots:
         app.service.takeCalls();
         app.click(u"Mullvad"_s, QAccessible::CheckBox);
         QTRY_COMPARE(headline(app), u"Connected"_s);
-        QVERIFY(isOn(app, u"Mullvad"_s));
-        QVERIFY(!isOn(app, u"WireGuard"_s));
+        QVERIFY(app.isChecked(u"Mullvad"_s));
+        QVERIFY(!app.isChecked(u"WireGuard"_s));
         QCOMPARE(app.description(u"Mullvad"_s), u"Connected"_s);
         QVERIFY(app.service.takeCalls().contains(u"ConnectTunnel"_s));
         app.click(u"Mullvad"_s, QAccessible::CheckBox);
@@ -65,7 +61,7 @@ private slots:
         app.service.holdNext(u"ConnectTunnel"_s);
         app.click(u"Mullvad"_s, QAccessible::CheckBox);
         QCOMPARE(headline(app), u"Connecting..."_s);
-        QVERIFY(isOn(app, u"Mullvad"_s));
+        QVERIFY(app.isChecked(u"Mullvad"_s));
         app.release(u"ConnectTunnel"_s);
         QTRY_COMPARE(headline(app), u"Connected"_s);
         app.service.holdNext(u"DisconnectTunnel"_s);
@@ -123,12 +119,12 @@ private slots:
         AppForTests app(u"tunnel-saved"_s);
         app.service.takeCalls();
         app.click(u"WireGuard"_s, QAccessible::CheckBox);
-        QTRY_VERIFY(isOn(app, u"WireGuard"_s));
+        QTRY_VERIFY(app.isChecked(u"WireGuard"_s));
         QTRY_COMPARE(app.description(u"WireGuard"_s), u"Connected"_s);
-        QVERIFY(!isOn(app, u"Mullvad"_s));
+        QVERIFY(!app.isChecked(u"Mullvad"_s));
         QCOMPARE(app.service.takeCalls().count(u"SetLocalNetworkAccess"_s), 1);
         app.click(u"WireGuard"_s, QAccessible::CheckBox);
-        QTRY_VERIFY(!isOn(app, u"WireGuard"_s));
+        QTRY_VERIFY(!app.isChecked(u"WireGuard"_s));
     }
 
     // One change at a time: the switch can't be used until the service has answered.
@@ -137,9 +133,9 @@ private slots:
         app.service.holdNext(u"SetLocalNetworkAccess"_s);
         app.click(u"WireGuard"_s, QAccessible::CheckBox);
         QVERIFY(!app.isEnabled(u"WireGuard"_s));
-        QVERIFY(!isOn(app, u"WireGuard"_s));
+        QVERIFY(!app.isChecked(u"WireGuard"_s));
         app.release(u"SetLocalNetworkAccess"_s);
-        QTRY_VERIFY(app.isEnabled(u"WireGuard"_s) && isOn(app, u"WireGuard"_s));
+        QTRY_VERIFY(app.isEnabled(u"WireGuard"_s) && app.isChecked(u"WireGuard"_s));
     }
 
     // Somebody else has changed something in the meantime, so the change is made again in that.
@@ -148,7 +144,7 @@ private slots:
         app.service.failNext(u"SetLocalNetworkAccess"_s, u"ABORTED"_s);
         app.service.takeCalls();
         app.click(u"WireGuard"_s, QAccessible::CheckBox);
-        QTRY_VERIFY(isOn(app, u"WireGuard"_s));
+        QTRY_VERIFY(app.isChecked(u"WireGuard"_s));
         QCOMPARE(app.service.takeCalls().count(u"SetLocalNetworkAccess"_s), 2);
         QVERIFY(!app.has(u"Could not save the rules. Try again."_s));
     }
@@ -160,7 +156,7 @@ private slots:
         waitForCall(app.service, u"SetLocalNetworkAccess"_s);
         app.service.kill();
         app.service.start(u"tunnel-saved"_s);
-        QTRY_VERIFY_WITH_TIMEOUT(isOn(app, u"WireGuard"_s), 20'000);
+        QTRY_VERIFY_WITH_TIMEOUT(app.isChecked(u"WireGuard"_s), 20'000);
         // The page stayed open all the time.
         QCOMPARE(app.route(), Route::Main);
     }
@@ -176,7 +172,7 @@ private slots:
                         ->property("text")
                         .toString()
                         .contains(u"Could not save the rules."));
-        QVERIFY(!isOn(app, u"WireGuard"_s));
+        QVERIFY(!app.isChecked(u"WireGuard"_s));
         QVERIFY(app.isEnabled(u"WireGuard"_s));
     }
 

@@ -24,7 +24,7 @@ app::SessionOptions sessionOptions(const FakeService &service, const AppForTests
     return {.client = optionsFor(service),
             .serviceCommand = options.serviceCommand,
             .openLink = [&openedLinks](const QUrl &url) { openedLinks << url; },
-            .clock = options.clock,
+            .clock = options.now.isValid() ? [now = options.now] { return now; } : options.clock,
             .resetDelay = options.resetDelay,
             .isDevelopment = false};
 }
@@ -58,7 +58,7 @@ AppForTests::Prepared::Prepared(const Options &options, FakeService &service,
     ui::installFonts();
     QAccessible::setActive(true);
     if (options.startService)
-        service.start(options.scene);
+        service.start(options.scene, options.now);
     // Tests in the same program have the same file.
     preferences.change([&](auto &values) {
         values = {};
@@ -161,6 +161,14 @@ bool AppForTests::has(const QString &name, QAccessible::Role role) {
 
 bool AppForTests::isEnabled(const QString &name) {
     return control(name)->isEnabled();
+}
+
+bool AppForTests::isChecked(const QString &name) {
+    const auto state =
+        QAccessible::queryAccessibleInterface(control(name, QAccessible::CheckBox))->state();
+    if (!state.checkable)
+        qFatal("%ls is neither on nor off", qUtf16Printable(name));
+    return state.checked;
 }
 
 QString AppForTests::description(const QString &name) {

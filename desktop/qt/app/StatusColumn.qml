@@ -23,6 +23,7 @@ Item {
 
             UiText {
                 anchors.verticalCenter: parent.verticalCenter
+                height: look.lineHeight
                 visible: !root.frame.showsBack
                 look: Theme.wordmark
                 // The same in every language.
@@ -121,16 +122,17 @@ Item {
                 }
             }
 
-            AccountButton {
-                Layout.maximumWidth: implicitWidth
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                account: root.frame.account
-                onClicked: root.frame.openAccount()
-            }
-
             Item {
                 Layout.fillWidth: true
+                Layout.preferredHeight: pill.implicitHeight
+
+                AccountButton {
+                    id: pill
+
+                    width: Math.min(implicitWidth, parent.width)
+                    account: root.frame.account
+                    onClicked: root.frame.openAccount()
+                }
             }
         }
     }
