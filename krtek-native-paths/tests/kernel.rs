@@ -1035,6 +1035,38 @@ fn nobody_else_can_change_the_tables_and_they_outlive_their_owner() {
     });
 }
 
+/// As on a kernel before Linux 6.9.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn mullvads_table_is_put_back_also_if_it_was_removed_before_anybody_watched() {
+    in_namespace(async || {
+        let (_paths, _routes, mut firewall) = with_mullvads_code().await;
+        let openings = firewall.openings();
+        openings.let_go().unwrap();
+        let blocked = mullvads_policies("lo").into_iter().next_back().unwrap().1;
+        firewall.apply_policy(blocked).unwrap();
+        let right = sh("nft list table inet krtek");
+        let is_there = || {
+            let tables = sh("nft list ruleset");
+            tables.contains("table inet krtek {") && sh("nft list table inet krtek") == right
+        };
+        sh("nft delete table inet krtek");
+        let keeper = tokio::spawn(openings.keep().unwrap());
+        wait_for("the table", is_there).await;
+        for command in ["nft flush ruleset", "nft flush table inet krtek"] {
+            sh(command);
+            wait_for(command, is_there).await;
+        }
+        assert_eq!(sent("192.0.2.80", 7), 0);
+        // Not when there should be none.
+        firewall.reset_policy().unwrap();
+        sh("nft add table inet krtek");
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(sh("nft list table inet krtek").lines().count(), 2);
+        keeper.abort();
+    });
+}
+
 /// Another program that has the table for itself, until this is dropped. The kernel then refuses
 /// every change, and removes the table with its owner.
 struct TableOwner(std::process::Child);

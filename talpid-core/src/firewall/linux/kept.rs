@@ -16,6 +16,11 @@ impl SharedOpenings {
 
 async fn keep(table: SharedOpenings, mut changes: Watcher) {
     let mut repairs = Repairs::default();
+    // Nobody has told what happened before this one listened.
+    let missed = Err(io::Error::from(io::ErrorKind::Interrupted));
+    if table.is_foreign(&missed) {
+        repairs.is_news(Instant::now());
+    }
     loop {
         tokio::select! {
             ports = changes.changed_from() => {
