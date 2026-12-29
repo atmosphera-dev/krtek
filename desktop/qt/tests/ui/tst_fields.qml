@@ -74,6 +74,7 @@ ControlCase {
     function test_aValueStandsWhereAnyOtherTextWould_data() {
         return [
             { tag: "in the middle", height: 56, spaceAbove: 0, spaceBelow: 0, look: Theme.body, lineTop: 17 },
+            { tag: "a little lower", height: 56, spaceAbove: 2, spaceBelow: 0, look: Theme.body, lineTop: 18 },
             { tag: "below a label", height: 56, spaceAbove: 20, spaceBelow: 5, look: Theme.body, lineTop: 24 },
             { tag: "in a small font", height: 40, spaceAbove: 0, spaceBelow: 0, look: Theme.text, lineTop: 10 }
         ];
@@ -84,7 +85,19 @@ ControlCase {
         const field = createTemporaryObject(valueInField, this, { height, look, spaceAbove: data.spaceAbove, spaceBelow: data.spaceBelow, value: "10.8 Hxg" });
         const text = createTemporaryObject(sameText, this, { height, look, lineTop: data.lineTop, text: "10.8 Hxg" });
         verify(!field.shortened);
-        verify(grabImage(field).equals(grabImage(text)));
+        const picture = grabImage(field);
+        verify(picture.equals(grabImage(text)));
+        // A pixel is seen, up and down.
+        for (const other of [-1, 1]) {
+            text.lineTop = data.lineTop + other;
+            verify(!picture.equals(grabImage(text)));
+        }
+    }
+
+    function test_theValueOfAnOutlinedFieldIsJustBelowTheMiddle() {
+        const input = parts(make(outlined, { value: "10.8.0.1" }), "FieldInput")[0];
+        compare(input.height, 56);
+        compare(input.lineTop, (56 - Theme.body.lineHeight) / 2 + 1);
     }
 
     function inputOf(field) {
