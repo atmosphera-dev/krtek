@@ -109,13 +109,14 @@ settings::RelayChoice ServerFilter::applied(settings::RelayChoice newest) const 
 QList<FilterChip> filterChips(Hop hop, const settings::Settings &settings,
                               const relays::RelayList &relays, const Catalog &catalog) {
     const auto choice = settings::relayChoiceOf(settings.relay);
+    const auto filter = filterFor(hop, choice);
     QList<FilterChip> chips;
-    if (choice.ownership != relays::Ownership::Any)
-        chips << ownershipFilter(choice.ownership, catalog);
+    if (filter.ownership != relays::Ownership::Any)
+        chips << ownershipFilter(filter.ownership, catalog);
     const auto all = providerSet(relays, relays::Ownership::Any);
-    const auto chosen = chosenProviders(choice.providers, all);
+    const auto chosen = chosenProviders(filter.providers, all);
     if (chosen != all) {
-        const auto count = (chosen & providerSet(relays, choice.ownership)).size();
+        const auto count = (chosen & providerSet(relays, filter.ownership)).size();
         chips << FilterChip{.key = providersChip,
                             .text = catalog.text(translatable("select-location-view",
                                                               "Providers: %(numberOfProviders)d"),
@@ -138,11 +139,12 @@ QList<FilterChip> filterChips(Hop hop, const settings::Settings &settings,
     return chips;
 }
 
-settings::RelayChoice withoutFilter(settings::RelayChoice choice, const QString &chip) {
+settings::RelayChoice withoutFilter(settings::RelayChoice choice, Hop hop, const QString &chip) {
+    const bool isEntry = hop == Hop::Entry;
     if (chip == ownershipChip)
-        choice.ownership = relays::Ownership::Any;
+        (isEntry ? choice.entryOwnership : choice.ownership) = relays::Ownership::Any;
     if (chip == providersChip)
-        choice.providers.clear();
+        (isEntry ? choice.entryProviders : choice.providers).clear();
     return choice;
 }
 

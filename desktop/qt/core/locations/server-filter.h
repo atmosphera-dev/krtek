@@ -70,6 +70,7 @@ public:
 
 QList<FilterChip> filterChips(Hop hop, const settings::Settings &settings,
                               const relays::RelayList &relays, const Catalog &catalog);
-settings::RelayChoice withoutFilter(settings::RelayChoice choice, const QString &chip);
+// Without one of the filters that are shown for a hop.
+settings::RelayChoice withoutFilter(settings::RelayChoice choice, Hop hop, const QString &chip);
 
 } // namespace krtek::locations

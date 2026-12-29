@@ -408,6 +408,33 @@ private slots:
         QTRY_VERIFY(rows(app).contains(u"Japan"_s));
     }
 
+    void showsTheFiltersThatTheServiceUsesForTheEntry() {
+        AppForTests app(u"multihop"_s);
+        change(app, {{u"relay_settings"_s,
+                      QJsonObject{{u"normal"_s,
+                                   QJsonObject{{u"providers"_s, QJsonArray{u"31173"_s}},
+                                               {u"wireguard_constraints"_s,
+                                                QJsonObject{{u"entry_providers"_s,
+                                                             QJsonArray{u"DataPacket"_s}}}}}}}}});
+        QTRY_COMPARE(choice(app).entryProviders, QStringList{u"DataPacket"_s});
+        const auto stored = choice(app);
+        open(app);
+        QTRY_VERIFY(!rows(app).contains(u"USA"_s));
+        app.click(u"Entry"_s);
+        QTRY_VERIFY(rows(app).contains(u"USA"_s));
+        app.waitFor(u"Showing 3 of 14"_s);
+        QVERIFY(app.has(u"Filtered:"_s));
+        QCOMPARE(choice(app), stored);
+        // The cross is for the filter that is shown.
+        app.click(u"Clear"_s);
+        auto expected = stored;
+        expected.entryProviders.clear();
+        QTRY_COMPARE(choice(app), expected);
+        QTRY_VERIFY(rows(app).contains(u"Japan"_s));
+        app.click(u"Exit"_s);
+        QTRY_VERIFY(!rows(app).contains(u"Japan"_s));
+    }
+
     void showsOnlyServersThatCanDoIt_data() {
         QTest::addColumn<QString>("mode");
         QTest::addColumn<QString>("chip");

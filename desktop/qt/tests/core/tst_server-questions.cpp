@@ -27,7 +27,9 @@ settings::Settings settingsWith(Multihop multihop, const relays::LocationChoice 
                                  .providers = {u"A"_s},
                                  .ownership = relays::Ownership::Rented,
                                  .multihop = multihop,
-                                 .ipVersion = relays::IpVersion::V6};
+                                 .ipVersion = relays::IpVersion::V6,
+                                 .entryProviders = {u"B"_s},
+                                 .entryOwnership = relays::Ownership::MullvadOwned};
     settings.tunnelOptions.daita = true;
     settings.obfuscation = {.mode = settings::ObfuscationMode::Quic, .lwoPort = 53};
     return settings;
@@ -71,9 +73,18 @@ private slots:
         for (const auto &question : {entry, exit}) {
             QCOMPARE(question->exit.providers, QStringList{u"A"_s});
             QCOMPARE(question->exit.ownership, relays::Ownership::Rented);
-            QCOMPARE(question->entry.general.providers, QStringList{u"A"_s});
+            QCOMPARE(question->entry.general.providers, QStringList{u"B"_s});
+            QCOMPARE(question->entry.general.ownership, relays::Ownership::MullvadOwned);
             QVERIFY(question->entry.daita);
         }
+    }
+
+    // As RelayQuery::from(Settings) in mullvad-relay-selector.
+    void usesTheFilterOfTheEntryOnlyForAChosenOne() {
+        const auto settings = settingsWith(Multihop::Always, sweden, std::nullopt);
+        QCOMPARE(questionFor(Hop::Exit, settings)->entry.general, relays::ExitQuery());
+        // Whatever is chosen here gets the filter.
+        QCOMPARE(questionFor(Hop::Entry, settings)->entry.general.providers, QStringList{u"B"_s});
     }
 
     void takesAListAsAnyPlace() {

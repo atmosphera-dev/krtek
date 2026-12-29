@@ -15,6 +15,12 @@ relays::LocationChoice chosenFor(Hop hop, const settings::RelayChoice &choice) {
     return choice.*memberOf(hop);
 }
 
+HopFilter filterFor(Hop hop, const settings::RelayChoice &choice) {
+    if (hop == Hop::Entry)
+        return {.providers = choice.entryProviders, .ownership = choice.entryOwnership};
+    return {.providers = choice.providers, .ownership = choice.ownership};
+}
+
 bool isFirst(Hop hop, settings::Multihop multihop) {
     return (hop == Hop::Entry) == (multihop != settings::Multihop::Never);
 }
