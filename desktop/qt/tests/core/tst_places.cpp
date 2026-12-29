@@ -152,10 +152,12 @@ private slots:
         QCOMPARE(entry.other, sweden);
         QCOMPARE(entry.otherReason, Off::Exit);
         auto other = choice;
-        other.multihop = Multihop::WhenNeeded;
-        QCOMPARE(chosenPlaces(Hop::Exit, other).otherReason, Off::Entry);
-        other.multihop = Multihop::Never;
-        QCOMPARE(chosenPlaces(Hop::Exit, other).other, std::nullopt);
+        // The entry stays in the settings, but the service doesn't use it.
+        for (const auto multihop : {Multihop::WhenNeeded, Multihop::Never}) {
+            other.multihop = multihop;
+            QCOMPARE(chosenPlaces(Hop::Exit, other).other, std::nullopt);
+            QCOMPARE(chosenPlaces(Hop::Exit, other).otherReason, Off::No);
+        }
         other = {.multihop = Multihop::Always};
         QCOMPARE(chosenPlaces(Hop::Exit, other).otherReason, Off::No);
     }

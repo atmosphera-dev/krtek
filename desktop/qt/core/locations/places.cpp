@@ -109,7 +109,8 @@ std::optional<Place> found(const Place &place, const QString &text) {
 
 Chosen chosenPlaces(Hop hop, const settings::RelayChoice &choice) {
     Chosen chosen{.own = chosenFor(hop, choice)};
-    if (choice.multihop == settings::Multihop::Never)
+    // Otherwise the service picks the entry by itself, whatever is stored for it.
+    if (choice.multihop != settings::Multihop::Always)
         return chosen;
     const auto otherHop = hop == Hop::Entry ? Hop::Exit : Hop::Entry;
     chosen.other = chosenFor(otherHop, choice);
