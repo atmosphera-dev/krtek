@@ -77,8 +77,9 @@ LogFile::LogFile(const QString &folder) {
     const QString path = logs.filePath(u"frontend-main.log"_s);
     backUpLog(path);
     m_file.setFileName(path);
-    // Each line has to be there also if the app crashes after it. Whether it worked is what isOpen() says.
-    (void)m_file.open(QFile::WriteOnly | QFile::Truncate | QFile::Unbuffered);
+    // Each line has to be there also if the app crashes after it.
+    if (!m_file.open(QFile::WriteOnly | QFile::Truncate | QFile::Unbuffered))
+        m_problem = m_file.errorString();
 }
 
 void LogFile::write(const QString &line) {

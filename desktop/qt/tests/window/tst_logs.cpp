@@ -56,6 +56,24 @@ private slots:
     void initTestCase() { defaultHandler = qInstallMessageHandler(listen); }
     void cleanupTestCase() { qInstallMessageHandler(defaultHandler); }
 
+    void goesOnWithoutAFile() {
+        const QTemporaryDir folder;
+        QFile inTheWay(folder.filePath(u"logs"_s));
+        QVERIFY(inTheWay.open(QFile::WriteOnly));
+        console.clear();
+        {
+            const app::Logs logs(inTheWay.fileName());
+            const QLoggingCategory category("krtek.test");
+            qCInfo(category) << "one";
+            qCWarning(category) << "two";
+        }
+        const QStringList lines = console.split(u'\n', Qt::SkipEmptyParts);
+        console.clear();
+        QCOMPARE(lines.size(), 3);
+        QVERIFY2(lines.first().startsWith(u"There is no log file: "_s), qPrintable(lines.first()));
+        QCOMPARE(lines.sliced(1), (QStringList{u"one"_s, u"two"_s}));
+    }
+
     void tellsNothingAboutTheUser() {
         const QTemporaryDir folder;
         {
