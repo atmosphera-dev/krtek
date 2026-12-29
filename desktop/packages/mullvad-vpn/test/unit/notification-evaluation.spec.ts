@@ -138,8 +138,13 @@ describe('System notifications', () => {
       { state: 'disconnecting', details: 'block' },
       error(),
     ];
+    const close = vi.spyOn(controller, 'closeNotificationsInCategory');
     expect(notify(error())).toBe(true);
     expect(again.map(notify)).toEqual([false, false, false]);
+    // A "disconnect" that the daemon didn't get. The error is still there, so its notification is too.
+    expect(notify({ state: 'disconnecting', details: 'nothing' })).toBe(false);
+    expect(notify(error())).toBe(false);
+    expect(close).toHaveBeenCalledTimes(1);
     // Now nothing is blocked any more.
     expect(notify(error({ type: FirewallPolicyErrorType.generic }))).toBe(true);
     expect(notify({ state: 'disconnected', lockedDown: false })).toBe(true);

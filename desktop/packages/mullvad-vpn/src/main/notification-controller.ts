@@ -134,7 +134,7 @@ export default class NotificationController {
           `Notification providers mayDisplay() returned true but getSystemNotification() returned undefined for ${notificationProvider.constructor.name}`,
         );
       }
-    } else {
+    } else if (!suppress) {
       this.closeNotificationsInCategory(SystemNotificationCategory.tunnelState);
     }
 
