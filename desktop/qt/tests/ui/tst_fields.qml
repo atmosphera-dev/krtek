@@ -387,6 +387,21 @@ ControlCase {
         compare(parts(group, "FilledField")[2].value, "else");
     }
 
+    function test_aPastedTextHasTheSameLines() {
+        const field = make(multiline, { keepsText: true });
+        const input = field.children.find(child => child.cursorRectangle !== undefined);
+        field.focusInput();
+        type("x");
+        helper.copy("a\nb\nc");
+        keyClick(Qt.Key_V, Qt.ControlModifier);
+        compare(field.typed, "xa\nb\nc");
+        const top = position => input.positionToRectangle(position).y;
+        compare([top(3) - top(0), top(5) - top(3)], [22, 22]);
+        // It is one step for undo.
+        keyClick(Qt.Key_Z, Qt.ControlModifier);
+        compare(field.typed, "x");
+    }
+
     function test_theStatusHasAHeightOfItsOwn() {
         const line = make(statusLine);
         compare(line.implicitHeight, 20);
