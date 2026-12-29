@@ -24,4 +24,9 @@ QSet<QString> takenServers(const relays::Partitions &answer);
 // used by the other hop.
 QSet<QString> listedServers(const relays::Partitions &answer, settings::Multihop multihop);
 
+// Whether a place can become the one of a hop, from the menu of the other hop. `answer` is about the servers of
+// `target`. A server that the other hop has fits as well, because the two are swapped then.
+bool canMoveTo(Hop target, const relays::LocationId &place, const settings::RelayChoice &choice,
+               const relays::RelayList &relays, const relays::Partitions &answer);
+
 } // namespace krtek::locations

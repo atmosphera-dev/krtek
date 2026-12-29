@@ -116,6 +116,36 @@ private slots:
         QVERIFY(!questionFor(Hop::Entry, settings));
     }
 
+    void movesOnlyWhatFitsTheOtherHop() {
+        const relays::RelayList relays{
+            .countries = {
+                {.code = u"de"_s,
+                 .cities = {{.code = u"ber"_s,
+                             .relays = {{.hostname = u"de-ber-1"_s}, {.hostname = u"de-ber-2"_s}}},
+                            {.code = u"fra"_s, .relays = {{.hostname = u"de-fra-1"_s}}}}},
+                {.code = u"se"_s,
+                 .cities = {{.code = u"ber"_s, .relays = {{.hostname = u"se-1"_s}}}}}}};
+        const relays::LocationId germany{.country = u"de"_s};
+        const relays::LocationId server2{
+            .country = u"de"_s, .city = u"ber"_s, .hostname = u"de-ber-2"_s};
+        const auto fits = [&relays](const relays::LocationId &place,
+                                    const relays::Partitions &answer,
+                                    const relays::LocationChoice &exit = {}) {
+            return canMoveTo(Hop::Entry, place, {.location = exit}, relays, answer);
+        };
+        const relays::Partitions onlySecond{
+            .matches = {{.hostname = u"de-ber-2"_s}},
+            .discards = {{.hostname = u"de-ber-1"_s, .daita = true}}};
+        QVERIFY(fits(germany, onlySecond) && fits(berlin, onlySecond) && fits(server2, onlySecond));
+        QVERIFY(!fits(server, onlySecond) && !fits(sweden, onlySecond));
+        QVERIFY(!fits(germany, {}));
+        // The exit gives up its server, but not a city.
+        const relays::Partitions taken{
+            .discards = {{.hostname = u"de-ber-1"_s, .conflictWithOtherHop = true}}};
+        QVERIFY(fits(server, taken, server));
+        QVERIFY(!fits(server, taken, berlin) && !fits(berlin, taken, berlin));
+    }
+
     void listsServersThatAreOnlyOffNow() {
         const relays::Partitions answer{
             .matches = {{.hostname = u"fits"_s}},

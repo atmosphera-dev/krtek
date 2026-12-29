@@ -188,6 +188,25 @@ private slots:
         QVERIFY(!app.service.takeCalls().contains(u"ConnectTunnel"_s));
     }
 
+    void offersOnlyPlacesThatCanBeTheOtherHop() {
+        AppForTests app(u"multihop"_s);
+        // Stockholm doesn't run, and Los Angeles has DAITA, which only the entry needs. Tokyo hasn't.
+        waitFor(app.session.mullvadSettings.setDaita(true));
+        open(app);
+        const auto offers = [&app](const QString &place, const QString &option) {
+            pressRow(app, u"Open menu for "_s + place);
+            const auto last = u"Add %1 to new list"_s.arg(place);
+            app.waitFor(last);
+            const bool isThere = app.has(option);
+            app.press(Qt::Key_Escape);
+            [&] { QTRY_VERIFY(!app.has(last)); }();
+            return isThere;
+        };
+        QTRY_VERIFY(offers(u"USA"_s, u"Set as entry"_s));
+        QVERIFY(!offers(u"Japan"_s, u"Set as entry"_s));
+        QVERIFY(!offers(u"Stockholm"_s, u"Set as entry"_s));
+    }
+
     void showsTheLastPlacesOfEachHop() {
         AppForTests app(u"recents-and-lists"_s);
         open(app);

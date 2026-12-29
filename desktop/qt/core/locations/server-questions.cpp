@@ -21,6 +21,23 @@ relays::EntryQuery firstServer(const settings::Settings &settings,
             .ipVersion = choice.ipVersion};
 }
 
+QSet<QString> serversIn(const relays::RelayList &relays, const relays::LocationId &place) {
+    QSet<QString> names;
+    for (const auto &country : relays.countries) {
+        if (country.code != place.country)
+            continue;
+        for (const auto &city : country.cities) {
+            if (!place.city.isEmpty() && city.code != place.city)
+                continue;
+            for (const auto &relay : city.relays) {
+                if (place.hostname.isEmpty() || relay.hostname == place.hostname)
+                    names << relay.hostname;
+            }
+        }
+    }
+    return names;
+}
+
 } // namespace
 
 std::optional<relays::Query> questionFor(Hop hop, const settings::Settings &settings) {
@@ -70,6 +87,17 @@ QSet<QString> takenServers(const relays::Partitions &answer) {
             names << discard.hostname;
     }
     return names;
+}
+
+bool canMoveTo(Hop target, const relays::LocationId &place, const settings::RelayChoice &choice,
+               const relays::RelayList &relays, const relays::Partitions &answer) {
+    QSet<QString> fitting;
+    for (const auto &match : answer.matches)
+        fitting << match.hostname;
+    const auto otherHop = target == Hop::Entry ? Hop::Exit : Hop::Entry;
+    if (!place.hostname.isEmpty() && chosenFor(otherHop, choice) == place)
+        fitting += takenServers(answer);
+    return serversIn(relays, place).intersects(fitting);
 }
 
 QSet<QString> listedServers(const relays::Partitions &answer, settings::Multihop multihop) {

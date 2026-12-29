@@ -219,8 +219,11 @@ QString SelectLocationController::newListName() const {
 }
 
 bool SelectLocationController::canMoveTo(Hop target) const {
-    const auto reason = target == Hop::Entry ? Off::Entry : Off::Exit;
-    return hasEntry() && canChange() && hop() != target && m_menuTarget.place.off != reason;
+    const auto &place = m_menuTarget.place;
+    return hasEntry() && canChange() && hop() != target && place.off == Off::No &&
+           locations::canMoveTo(target, place.id, settings::relayChoiceOf(stored().relay),
+                                m_session.service.relayList(),
+                                m_session.matchingServers.answerFor(target));
 }
 
 void SelectLocationController::move(Hop hop) {
