@@ -297,6 +297,12 @@ impl Vault for TestVault {
         }
         Ok(())
     }
+
+    fn delete_unused(&self, is_used: &dyn Fn(CredentialRef) -> bool) -> Result<(), Unavailable> {
+        let mut entry = self.0.lock().unwrap();
+        *entry = entry.take().filter(|(reference, _)| is_used(*reference));
+        Ok(())
+    }
 }
 
 #[tokio::test]

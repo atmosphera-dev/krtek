@@ -193,6 +193,8 @@ impl SettingsPersister {
         let loaded = storage::load(&path).await;
         let source = loaded.source;
         let unreadable = loaded.unreadable;
+        #[cfg(any(target_os = "android", test))]
+        let was_read = source == SettingsSource::File && loaded.settings.is_ok();
         let LoadSettingsResult {
             settings,
             mut should_save,
@@ -234,6 +236,14 @@ impl SettingsPersister {
 
         if should_save {
             persister.save_at_start().await;
+        }
+
+        // If the settings were damaged or missing, somebody may still bring the old ones back.
+        #[cfg(any(target_os = "android", test))]
+        if let Some(vault) = vault
+            && was_read
+        {
+            persister.delete_orphaned_keys(vault).await;
         }
 
         persister

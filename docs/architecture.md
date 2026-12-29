@@ -87,6 +87,11 @@ old one is stopped and joined first.
 On Linux the WireGuard keys are in `wireguard-keys` in the settings directory, in files that
 only root can read (`FileVault`), not in `settings.json`. Resetting the settings deletes them.
 
+Each import stores its keys under a new ID. Keys that no tunnel uses are deleted after an import,
+and at a start whose settings file could be read. The copy of the settings and a kept damaged file
+count too: as long as one of them names a key, or can't be read, the key stays. Android's
+`HomeTunnelVault` follows the same rules.
+
 ### Problem reports
 
 On Android, Krtek support goes to the shared GitHub issues URL, not the Mullvad

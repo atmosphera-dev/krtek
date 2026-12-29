@@ -68,6 +68,30 @@ impl FileVault {
         sync_directory(&profile)
     }
 
+    /// Everything in the directory is made by [`Self::write`], so what has no name of a key is one
+    /// that was not stored completely.
+    fn remove_unused(&self, is_used: &dyn Fn(CredentialRef) -> bool) -> io::Result<()> {
+        for directory in entries(&self.root())? {
+            let profile = id(&directory);
+            let mut is_empty = true;
+            for file in entries(&directory)? {
+                let key = profile
+                    .zip(id(&file))
+                    .map(|(profile, secret)| CredentialRef { profile, secret });
+                if key.is_some_and(is_used) {
+                    is_empty = false;
+                } else {
+                    remove_file(&file)?;
+                }
+            }
+            sync_directory(&directory)?;
+            if is_empty {
+                remove_directory(&directory)?;
+            }
+        }
+        Ok(())
+    }
+
     fn load(&self, reference: CredentialRef) -> io::Result<Zeroizing<Vec<u8>>> {
         let file = OpenOptions::new()
             .read(true)
@@ -112,6 +136,11 @@ impl Vault for FileVault {
     fn retire_profile(&self, profile: Uuid) -> Result<(), Unavailable> {
         remove_directory(&self.profile(profile)).map_err(|error| unavailable("delete", &error))
     }
+
+    fn delete_unused(&self, is_used: &dyn Fn(CredentialRef) -> bool) -> Result<(), Unavailable> {
+        self.remove_unused(is_used)
+            .map_err(|error| unavailable("delete unused", &error))
+    }
 }
 
 fn unavailable(action: &str, error: &io::Error) -> Unavailable {
@@ -141,6 +170,22 @@ fn private_directory(path: &Path) -> io::Result<()> {
         fs::set_permissions(path, Permissions::from_mode(DIRECTORY_MODE))?;
     }
     sync_directory(parent(path))
+}
+
+/// The paths in a directory. None if it is missing.
+fn entries(directory: &Path) -> io::Result<Vec<PathBuf>> {
+    match fs::read_dir(directory) {
+        Ok(entries) => entries.map(|entry| Ok(entry?.path())).collect(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(vec![]),
+        Err(error) => Err(error),
+    }
+}
+
+/// The ID that a file or directory has as its name, written exactly as this vault does.
+fn id(path: &Path) -> Option<Uuid> {
+    let name = path.file_name()?.to_str()?;
+    let id: Uuid = name.parse().ok()?;
+    (id.to_string() == name).then_some(id)
 }
 
 fn write_private_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -229,6 +274,36 @@ mod tests {
         assert_eq!(mode(&vault.profile(Uuid::from_u128(1))), 0o700);
         let files = fs::read_dir(vault.profile(Uuid::from_u128(1))).unwrap();
         assert_eq!(files.count(), 2, "a temporary file is left");
+    }
+
+    #[test]
+    fn only_used_keys_are_left() {
+        let dir = TestDir::new();
+        let vault = dir.vault();
+        vault.delete_unused(&|_| false).unwrap();
+        assert!(!vault.root().exists());
+        let keys = Credentials::new(&[1; 32], None);
+        for (profile, secret) in [(1, 1), (1, 2), (2, 1), (3, 3)] {
+            vault.stage(reference(profile, secret), &keys).unwrap();
+        }
+        // Killed before these had their names.
+        for profile in [1, 2] {
+            let unfinished = vault.profile(Uuid::from_u128(profile)).join(".unfinished");
+            fs::write(unfinished, "part of a key").unwrap();
+        }
+        let used = [reference(1, 2), reference(3, 3)];
+        vault.delete_unused(&|key| used.contains(&key)).unwrap();
+        let mut left: Vec<_> = entries(&vault.root())
+            .unwrap()
+            .iter()
+            .flat_map(|directory| entries(directory).unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(left, used.map(|key| vault.file(key)));
+        assert_eq!(entries(&vault.root()).unwrap().len(), 2);
+
+        vault.delete_unused(&|_| false).unwrap();
+        assert!(entries(&vault.root()).unwrap().is_empty());
     }
 
     #[test]

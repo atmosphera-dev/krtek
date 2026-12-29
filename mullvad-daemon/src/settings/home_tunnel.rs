@@ -9,7 +9,7 @@ pub use mullvad_types::settings::local_network_access::home_tunnel::PolicyError;
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, home_tunnel::HomeTunnel, split_dns::SplitDnsPolicy,
 };
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 use talpid_error::ErrorExt;
 use uuid::Uuid;
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
@@ -152,6 +152,10 @@ impl SettingsPersister {
         if result.is_err() {
             vault.discard(reference);
         }
+        #[cfg(any(target_os = "android", target_os = "linux", test))]
+        if result.is_ok() {
+            self.delete_orphaned_keys(vault).await;
+        }
         result
     }
 
@@ -174,6 +178,69 @@ impl SettingsPersister {
     }
 }
 
+#[cfg(any(target_os = "android", target_os = "linux", test))]
+impl SettingsPersister {
+    /// Delete the keys that no tunnel uses: those of a replaced tunnel, and what a killed import
+    /// has left. What can't be deleted now is tried again at the next start.
+    pub(super) async fn delete_orphaned_keys(&self, vault: &dyn Vault) {
+        if let Err(error) = self.try_delete_orphaned_keys(vault).await {
+            log::warn!(
+                "{}",
+                error.display_chain_with_msg("Keys that no tunnel uses are deleted later")
+            );
+        }
+    }
+
+    /// In doubt every key stays. A tunnel must never come back without its keys, so a key is also
+    /// used if only the copy or the kept damaged file has its tunnel.
+    async fn try_delete_orphaned_keys(&self, vault: &dyn Vault) -> Result<(), OrphanedKeysError> {
+        let bytes = tokio::fs::read(&self.path)
+            .await
+            .map_err(|error| Error::ReadError(self.path.display().to_string(), error))?;
+        super::storage::parse(&bytes).await?;
+        #[cfg(not(windows))]
+        self.sync_home_settings_directory().await?;
+        let mut files = vec![bytes];
+        for path in [
+            super::storage::copy_path(&self.path),
+            super::storage::damaged_path(&self.path),
+        ] {
+            match tokio::fs::read(&path).await {
+                Ok(bytes) => files.push(bytes),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+                Err(error) => {
+                    return Err(Error::ReadError(path.display().to_string(), error).into());
+                }
+            }
+        }
+        let tunnels = &self.settings.local_network_access.home_tunnels;
+        vault.delete_unused(&|key| {
+            tunnels.iter().any(|tunnel| key == tunnel.into())
+                || files.iter().any(|file| names(file, key.secret))
+        })?;
+        Ok(())
+    }
+
+    #[cfg(not(windows))]
+    pub(super) async fn sync_home_settings_directory(&self) -> Result<(), Error> {
+        let path = self.path.parent().expect("settings directory");
+        async { tokio::fs::File::open(path).await?.sync_all().await }
+            .await
+            .map_err(|error| Error::WriteError(path.display().to_string(), error))
+    }
+}
+
+/// Why unused keys were not deleted.
+#[cfg(any(target_os = "android", target_os = "linux", test))]
+#[derive(Debug, thiserror::Error)]
+enum OrphanedKeysError {
+    /// The settings on the disk don't show which keys are unused.
+    #[error("Not sure which keys are used")]
+    Settings(#[from] Error),
+    #[error("Unable to delete keys")]
+    Vault(#[from] Unavailable),
+}
+
 #[cfg(any(target_os = "android", test))]
 impl SettingsPersister {
     /// Journal the exact profile before publishing removal. Never retire its
@@ -191,7 +258,8 @@ impl SettingsPersister {
         self.try_home_retirement(vault).await;
         let mut pending = match self.pending_retirements().await {
             Err(error) if is_damaged(&error) => {
-                // Nobody could ever delete a tunnel again. Unknown keys stay.
+                // Nobody could ever delete a tunnel again. Its keys are deleted when it is known
+                // that nothing uses them.
                 log::error!("The note about deleted tunnels is damaged, starting a new one");
                 vec![]
             }
@@ -339,14 +407,6 @@ impl SettingsPersister {
     fn home_retirement_path(&self) -> std::path::PathBuf {
         self.path.with_file_name("home-tunnel-retirement")
     }
-
-    #[cfg(not(windows))]
-    async fn sync_home_settings_directory(&self) -> Result<(), Error> {
-        let path = self.path.parent().expect("settings directory");
-        async { tokio::fs::File::open(path).await?.sync_all().await }
-            .await
-            .map_err(|error| Error::WriteError(path.display().to_string(), error))
-    }
 }
 
 #[cfg(any(target_os = "android", test))]
@@ -354,10 +414,10 @@ fn is_damaged(error: &Error) -> bool {
     matches!(error, Error::ReadError(_, error) if error.kind() == std::io::ErrorKind::InvalidData)
 }
 
-/// Whether a file has this profile, also if the file is damaged.
-#[cfg(any(target_os = "android", test))]
-fn names(bytes: &[u8], profile: Uuid) -> bool {
-    let id = profile.to_string();
+/// Whether a file has this ID of a tunnel or a key, also if the file is damaged.
+#[cfg(any(target_os = "android", target_os = "linux", test))]
+fn names(bytes: &[u8], id: Uuid) -> bool {
+    let id = id.to_string();
     bytes.windows(id.len()).any(|part| part == id.as_bytes())
 }
 
@@ -499,6 +559,17 @@ mod tests {
                 .lock()
                 .unwrap()
                 .retain(|key, _| key.profile != profile);
+            Ok(())
+        }
+
+        fn delete_unused(
+            &self,
+            is_used: &dyn Fn(CredentialRef) -> bool,
+        ) -> Result<(), Unavailable> {
+            if self.1.load(Ordering::Relaxed) {
+                return Err(Unavailable);
+            }
+            self.0.lock().unwrap().retain(|key, _| is_used(*key));
             Ok(())
         }
     }
@@ -835,10 +906,15 @@ mod tests {
             let work = TestSettingsDir::new();
             let mut settings = SettingsPersister::load(&work.0).await;
             let vault = Arc::new(FakeVault::default());
-            let first = install_profile(&mut settings, &vault).await;
             let second = install_profile(&mut settings, &vault).await;
-            assert_eq!(first.profile, second.profile);
-            assert_ne!(first.secret, second.secret);
+            // Its keys of before, which could not be deleted yet.
+            let first = CredentialRef {
+                secret: Uuid::new_v4(),
+                ..second
+            };
+            vault
+                .stage(first, &Credentials::new(&[41; 32], None))
+                .unwrap();
             let unrelated = CredentialRef {
                 profile: Uuid::new_v4(),
                 secret: Uuid::new_v4(),
@@ -1117,6 +1193,9 @@ mod tests {
             fn retire_profile(&self, _: Uuid) -> Result<(), Unavailable> {
                 Err(Unavailable)
             }
+            fn delete_unused(&self, _: &dyn Fn(CredentialRef) -> bool) -> Result<(), Unavailable> {
+                Err(Unavailable)
+            }
         }
 
         let work = TestSettingsDir::new();
@@ -1138,6 +1217,157 @@ mod tests {
             assert!(settings.delete_home_tunnel(&Full, &expected).await.is_err());
             assert!(settings.storage.completing.is_some());
         }
+    }
+
+    fn stage_orphan(vault: &dyn Vault) -> CredentialRef {
+        let orphan = CredentialRef {
+            profile: Uuid::new_v4(),
+            secret: Uuid::new_v4(),
+        };
+        vault
+            .stage(orphan, &Credentials::new(&[1; 32], None))
+            .unwrap();
+        orphan
+    }
+
+    #[tokio::test]
+    async fn keys_of_a_replaced_tunnel_go_once_the_settings_have_the_new_one() {
+        /// Looks at the files at the moment when keys are deleted.
+        struct Watching(FakeVault, std::path::PathBuf, Mutex<Vec<(bool, bool)>>);
+        impl Vault for Watching {
+            fn stage(&self, key: CredentialRef, keys: &Credentials) -> Result<(), Unavailable> {
+                self.0.stage(key, keys)
+            }
+            fn read(&self, key: CredentialRef) -> Result<Credentials, Unavailable> {
+                self.0.read(key)
+            }
+            fn discard(&self, key: CredentialRef) {
+                self.0.discard(key)
+            }
+            fn retire_profile(&self, profile: Uuid) -> Result<(), Unavailable> {
+                self.0.retire_profile(profile)
+            }
+            fn delete_unused(
+                &self,
+                is_used: &dyn Fn(CredentialRef) -> bool,
+            ) -> Result<(), Unavailable> {
+                let copy = crate::settings::storage::copy_path(&self.1);
+                let files = [&self.1, &copy].map(|path| std::fs::read(path).unwrap());
+                let stored = self.0.0.lock().unwrap().keys().copied().collect::<Vec<_>>();
+                self.2.lock().unwrap().extend(stored.into_iter().map(|key| {
+                    let is_named = files.iter().any(|file| names(file, key.secret));
+                    (is_named, is_used(key))
+                }));
+                self.0.delete_unused(is_used)
+            }
+        }
+
+        let work = TestSettingsDir::new();
+        let mut settings = SettingsPersister::load(&work.0).await;
+        let vault = Watching(
+            FakeVault::default(),
+            settings.path.clone(),
+            Mutex::default(),
+        );
+        let mut import = async || {
+            let expected = settings.local_network_access.clone();
+            let keys = Credentials::new(&[42; 32], None);
+            settings
+                .save_home_tunnel(&vault, profile(), &keys, &expected, None)
+                .await
+                .unwrap();
+            CredentialRef::from(&settings.local_network_access.home_tunnels[0])
+        };
+        let first = import().await;
+        let second = import().await;
+        assert_eq!(first.profile, second.profile);
+        assert!(vault.read(first).is_err());
+        assert!(vault.read(second).is_ok());
+        let mut seen = vault.2.lock().unwrap().split_off(1);
+        seen.sort();
+        assert_eq!(seen, [(false, false), (true, true)]);
+    }
+
+    #[tokio::test]
+    async fn keys_of_a_replaced_tunnel_stay_while_an_older_file_has_it() {
+        use crate::settings::storage::{copy_path, damaged_path};
+
+        let work = TestSettingsDir::new();
+        let mut settings = SettingsPersister::load(&work.0).await;
+        let vault = FakeVault::default();
+        let old = install_profile(&mut settings, &vault).await;
+        let mut old_file = std::fs::read(&settings.path).unwrap();
+        // Damaged, but somebody could repair it.
+        old_file.pop();
+        let damaged = damaged_path(&settings.path);
+        std::fs::write(&damaged, &old_file).unwrap();
+        let new = install_profile(&mut settings, &vault).await;
+        SettingsPersister::load_with_home_retirement(&work.0, &vault).await;
+        assert!(vault.read(old).is_ok());
+
+        // Nobody knows what is in one that can't be read.
+        for path in [damaged, copy_path(&settings.path)] {
+            let _ = std::fs::remove_file(&path);
+            std::fs::create_dir(&path).unwrap();
+            settings.delete_orphaned_keys(&vault).await;
+            assert!(vault.read(old).is_ok());
+            std::fs::remove_dir(&path).unwrap();
+        }
+        std::fs::write(copy_path(&settings.path), &old_file).unwrap();
+        settings.delete_orphaned_keys(&vault).await;
+        assert!(vault.read(old).is_ok());
+
+        // The next start replaces the copy.
+        SettingsPersister::load_with_home_retirement(&work.0, &vault).await;
+        assert!(vault.read(old).is_err());
+        assert!(vault.read(new).is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_start_deletes_unused_keys_only_with_readable_settings() {
+        let work = TestSettingsDir::new();
+        let mut settings = SettingsPersister::load(&work.0).await;
+        let vault = FakeVault::default();
+        let installed = install_profile(&mut settings, &vault).await;
+        let orphan = stage_orphan(&vault);
+        let copy = crate::settings::storage::copy_path(&settings.path);
+        let start = async || {
+            SettingsPersister::load_with_home_retirement(&work.0, &vault).await;
+            assert!(vault.read(installed).is_ok());
+            vault.read(orphan).is_ok()
+        };
+        for damaged in ["", "[]", "damaged"] {
+            std::fs::write(&settings.path, damaged).unwrap();
+            assert!(start().await, "{damaged}");
+        }
+        // Without its copy, and then without any of them, as somebody restores a backup.
+        let damaged = crate::settings::storage::damaged_path(&settings.path);
+        for missing in [
+            &[&settings.path, &copy][..],
+            &[&settings.path, &copy, &damaged],
+        ] {
+            for path in missing {
+                std::fs::remove_file(path).unwrap();
+            }
+            assert!(start().await);
+        }
+
+        settings.save().await.unwrap();
+        assert!(!start().await);
+    }
+
+    #[tokio::test]
+    async fn unused_keys_that_cannot_be_deleted_go_at_the_next_start() {
+        let work = TestSettingsDir::new();
+        let mut settings = SettingsPersister::load(&work.0).await;
+        let vault = FakeVault::default();
+        let old = install_profile(&mut settings, &vault).await;
+        vault.1.store(true, Ordering::Relaxed);
+        let new = install_profile(&mut settings, &vault).await;
+        assert!(vault.read(old).is_ok() && vault.read(new).is_ok());
+        vault.1.store(false, Ordering::Relaxed);
+        SettingsPersister::load_with_home_retirement(&work.0, &vault).await;
+        assert!(vault.read(old).is_err() && vault.read(new).is_ok());
     }
 
     #[tokio::test]
