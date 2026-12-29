@@ -117,6 +117,32 @@ impl Credentials {
 #[error("Home tunnel credentials unavailable")]
 pub struct Unavailable;
 
+/// Why stored keys can't be used.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum KeyError {
+    #[error("The keys are gone")]
+    Missing,
+    /// They are there, and they are not the keys of this tunnel, or not complete.
+    #[error("The keys are damaged")]
+    Damaged,
+    /// They may be there. Another try can help.
+    #[error("The keys can't be read now")]
+    Unreadable,
+}
+
+/// What was read is of no use.
+impl From<Unavailable> for KeyError {
+    fn from(_: Unavailable) -> Self {
+        Self::Damaged
+    }
+}
+
+impl From<KeyError> for Unavailable {
+    fn from(_: KeyError) -> Self {
+        Self
+    }
+}
+
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 pub struct CredentialRef {
     pub profile: Uuid,
@@ -163,7 +189,7 @@ impl From<&HomeTunnel> for CredentialRef {
 pub trait Vault: Send + Sync {
     fn stage(&self, reference: CredentialRef, credentials: &Credentials)
     -> Result<(), Unavailable>;
-    fn read(&self, reference: CredentialRef) -> Result<Credentials, Unavailable>;
+    fn read(&self, reference: CredentialRef) -> Result<Credentials, KeyError>;
     fn discard(&self, reference: CredentialRef);
     /// Durably remove all credential revisions of a deleted profile. Idempotent.
     fn retire_profile(&self, profile: Uuid) -> Result<(), Unavailable>;

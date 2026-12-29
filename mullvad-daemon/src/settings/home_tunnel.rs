@@ -2,7 +2,7 @@
 
 use super::{Error, MadeChanges, SettingsPersister};
 use krtek_private_paths::import_candidate;
-pub use krtek_private_paths::{CredentialRef, Credentials, Unavailable, Vault};
+pub use krtek_private_paths::{CredentialRef, Credentials, KeyError, Unavailable, Vault};
 #[cfg(any(target_os = "android", target_os = "linux", test))]
 use krtek_private_paths::{DeletionRefusal, deletable_profile};
 pub use mullvad_types::settings::local_network_access::home_tunnel::PolicyError;
@@ -539,15 +539,11 @@ mod tests {
             Ok(())
         }
 
-        fn read(&self, reference: CredentialRef) -> Result<Credentials, Unavailable> {
+        fn read(&self, reference: CredentialRef) -> Result<Credentials, KeyError> {
             let entries = self.0.lock().unwrap();
-            Credentials::decode(
-                entries
-                    .get(&reference)
-                    .and_then(Option::as_ref)
-                    .ok_or(Unavailable)?
-                    .as_bytes(),
-            )
+            let stored = entries.get(&reference).and_then(Option::as_ref);
+            let stored = stored.ok_or(KeyError::Missing)?;
+            Ok(Credentials::decode(stored.as_bytes())?)
         }
 
         fn discard(&self, reference: CredentialRef) {
@@ -1189,8 +1185,8 @@ mod tests {
             fn stage(&self, _: CredentialRef, _: &Credentials) -> Result<(), Unavailable> {
                 Err(Unavailable)
             }
-            fn read(&self, _: CredentialRef) -> Result<Credentials, Unavailable> {
-                Err(Unavailable)
+            fn read(&self, _: CredentialRef) -> Result<Credentials, KeyError> {
+                Err(KeyError::Unreadable)
             }
             fn discard(&self, _: CredentialRef) {}
             fn retire_profile(&self, _: Uuid) -> Result<(), Unavailable> {
@@ -1241,7 +1237,7 @@ mod tests {
             fn stage(&self, key: CredentialRef, keys: &Credentials) -> Result<(), Unavailable> {
                 self.0.stage(key, keys)
             }
-            fn read(&self, key: CredentialRef) -> Result<Credentials, Unavailable> {
+            fn read(&self, key: CredentialRef) -> Result<Credentials, KeyError> {
                 self.0.read(key)
             }
             fn discard(&self, key: CredentialRef) {

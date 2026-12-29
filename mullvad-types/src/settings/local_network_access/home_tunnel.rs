@@ -98,7 +98,17 @@ impl fmt::Debug for HomeTunnel {
 pub struct HomeTunnelStatus {
     pub revision: u64,
     pub state: HomeTunnelState,
+    /// Only while the tunnel is not up although it should be.
+    pub problem: Option<HomeTunnelProblem>,
     pub network: Option<HomeConditionNetwork>,
+}
+
+/// Why the tunnel doesn't connect. Krtek keeps trying meanwhile. Never with a name, an address or
+/// a key.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HomeTunnelProblem {
+    /// The keys may be there, and can't be read now.
+    KeysUnreadable,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]

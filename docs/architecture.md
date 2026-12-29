@@ -102,6 +102,11 @@ and the engine carries out its settings, directly and through Mullvad. `into_run
 way from a saved tunnel to an engine. It fails if the settings can't be read or don't belong to the
 keys, and then no engine starts.
 
+Keys that are gone or damaged can only be imported again, and the status says so. If the file is there
+and can't be read, it is read again three times within ten seconds, then every five minutes and at
+every change of the settings, the networks or Mullvad. After the first ten seconds the status names
+the problem. No engine runs meanwhile, and the ranges stay blocked.
+
 #### The system layer on Linux
 
 The `krtek-native-paths` crate brings the system to one `SystemPlan`: every
@@ -384,11 +389,6 @@ A high-level overview of the tunnel state machine can be seen in the diagram bel
 
 [security document]: security.md
 
-#### State machine inputs
-
-There are two types of inputs that the tunnel state machine reacts to. The first one is commands sent
-to the state machine, and the second is external events that the state machine listens to. Reacting
-to any event can result in the state machine transitioning away to a different state.
 #### Trying again after an error
 
 The state machine stays in its error state until it is told to connect. On Linux the daemon does that
@@ -399,6 +399,11 @@ change of the settings or of the network, or a click. A try is the same `Connect
 so the firewall goes from blocking to connecting in one transaction and nothing else is opened. Once
 the user disconnects there is no next try.
 
+#### State machine inputs
+
+There are two types of inputs that the tunnel state machine reacts to. The first one is commands sent
+to the state machine, and the second is external events that the state machine listens to. Reacting
+to any event can result in the state machine transitioning away to a different state.
 
 <img src="diagrams/tsm-connecting-enter.png">
 

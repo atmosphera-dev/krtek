@@ -6,17 +6,18 @@ use super::{
     system_plan::{Mullvad, or_off, system_plan},
 };
 use crate::settings::home_tunnel::into_runtime;
+use keys::KeyTries;
 use krtek_native_paths::{
     self as native_paths, AppGroup, DnsManager, DnsPlan, DnsRedirect, Error, Guard, HookError,
     InterfaceIndex, NativePaths, Network, Networks, Path, Status, SystemPlan, Transport,
     names::{DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK, TUNNEL_INTERFACE},
 };
 use krtek_private_paths::{
-    Applied, Cause, CredentialRef, ImplementationStatus, Plan, PrivatePaths, TunnelPhase, Vault,
-    WireGuardSpec,
+    Applied, Cause, CredentialRef, ImplementationStatus, KeyError, Plan, PrivatePaths, TunnelPhase,
+    Vault, WireGuardSpec,
 };
 use mullvad_types::settings::local_network_access::{
-    home_tunnel::HomeTunnelState,
+    home_tunnel::{HomeTunnelProblem, HomeTunnelState},
     status::{BlockedDnsServer, LocalGuard, SplitDnsState},
 };
 use std::{
@@ -36,9 +37,11 @@ use talpid_wireguard::{
 use tokio::{
     sync::{Notify, watch},
     task::JoinHandle,
+    time::Instant,
 };
 
 mod forwarder;
+mod keys;
 
 /// Mullvad waits this long for its addresses to be free before it connects anyway.
 const LONGEST_PREPARATION: Duration = Duration::from_secs(2);
@@ -122,14 +125,19 @@ struct State {
 enum Engine {
     None,
     Running(u64, HomeNative),
+    /// They are gone, or not usable.
     WithoutKeys(u64),
+    /// They are read again.
+    UnreadableKeys(u64, KeyTries),
 }
 
 impl Engine {
     fn generation(&self) -> Option<u64> {
         match self {
             Self::None => None,
-            Self::Running(generation, _) | Self::WithoutKeys(generation) => Some(*generation),
+            Self::Running(generation, _)
+            | Self::WithoutKeys(generation)
+            | Self::UnreadableKeys(generation, _) => Some(*generation),
         }
     }
 
@@ -138,6 +146,38 @@ impl Engine {
             Self::None => None,
             Self::Running(_, engine) => Some(tunnel_state(engine.status())),
             Self::WithoutKeys(_) => Some(HomeTunnelState::CredentialsUnavailable),
+            Self::UnreadableKeys(..) => Some(HomeTunnelState::Connecting),
+        }
+    }
+
+    fn problem(&self) -> Option<HomeTunnelProblem> {
+        match self {
+            Self::UnreadableKeys(_, tries) if tries.is_lasting() => {
+                Some(HomeTunnelProblem::KeysUnreadable)
+            }
+            _ => None,
+        }
+    }
+
+    /// When its keys are read again, if nothing else happens before.
+    fn next_try(&self) -> Option<Instant> {
+        match self {
+            Self::UnreadableKeys(_, tries) => Some(tries.next()),
+            _ => None,
+        }
+    }
+
+    /// The keys for `generation` could not be used.
+    fn without_keys(self, generation: u64, error: KeyError, now: Instant) -> Self {
+        match (error, self) {
+            (KeyError::Missing | KeyError::Damaged, _) => Self::WithoutKeys(generation),
+            (KeyError::Unreadable, Self::UnreadableKeys(before, mut tries))
+                if before == generation =>
+            {
+                tries.failed(now);
+                Self::UnreadableKeys(generation, tries)
+            }
+            (KeyError::Unreadable, _) => Self::UnreadableKeys(generation, KeyTries::new(now)),
         }
     }
 }
@@ -473,6 +513,7 @@ impl Shared {
             is_unprotected: is_unprotected(&system),
             dns: state.dns.applied(),
             wireguard: state.engine.state(),
+            wireguard_problem: state.engine.problem(),
         }
     }
 
@@ -589,14 +630,20 @@ impl Shared {
     /// One engine at a time, joined before the next: two with one key confuse the server.
     async fn replace_engines(self: Arc<Self>) {
         loop {
-            self.wanted.notified().await;
+            let next_try = self.lock().engine.next_try();
+            tokio::select! {
+                () = self.wanted.notified() => (),
+                () = until(next_try) => (),
+            }
             let previous = {
                 let mut state = self.lock();
                 let running = state.engine.generation();
-                if running.is_some_and(|running| state.is_wanted(running)) {
-                    continue;
+                match running.is_some_and(|running| state.is_wanted(running)) {
+                    // It stays as it is until the keys were read again.
+                    true if next_try.is_some() => Engine::None,
+                    true => continue,
+                    false => std::mem::replace(&mut state.engine, Engine::None),
                 }
-                std::mem::replace(&mut state.engine, Engine::None)
             };
             if let Engine::Running(_, engine) = previous
                 && let Err(error) = engine.stop().await
@@ -622,16 +669,17 @@ impl Shared {
         let profile = spec.profile.clone();
         let config = tokio::task::spawn_blocking(move || {
             let credentials = vault.read(CredentialRef::from(&profile))?;
-            into_runtime(credentials, profile)
+            Ok(into_runtime(credentials, profile)?)
         });
-        let config = config.await;
+        // Nothing was read if it was stopped.
+        let config = config.await.unwrap_or(Err(KeyError::Unreadable));
         let mut state = self.lock();
         if !state.is_wanted(spec.generation) {
             // Whoever changed that has asked for the next one already.
             return;
         }
         state.engine = match config {
-            Ok(Ok(config)) => {
+            Ok(config) => {
                 let engine = HomeNative::spawn(
                     config,
                     names(),
@@ -644,9 +692,10 @@ impl Shared {
                 );
                 Engine::Running(spec.generation, engine)
             }
-            _ => {
-                log::warn!("The keys of the WireGuard tunnel are unavailable");
-                Engine::WithoutKeys(spec.generation)
+            Err(error) => {
+                log::warn!("The WireGuard tunnel can't start: {error}");
+                let previous = std::mem::replace(&mut state.engine, Engine::None);
+                previous.without_keys(spec.generation, error, Instant::now())
             }
         };
     }
@@ -746,6 +795,13 @@ fn names() -> NativeNames {
         interface: TUNNEL_INTERFACE.to_owned(),
         direct_mark: DIRECT_CARRIER_MARK,
         nested_mark: NESTED_CARRIER_MARK,
+    }
+}
+
+async fn until(time: Option<Instant>) {
+    match time {
+        Some(time) => tokio::time::sleep_until(time).await,
+        None => std::future::pending().await,
     }
 }
 

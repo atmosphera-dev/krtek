@@ -16,6 +16,7 @@ import {
   SplitDnsPath,
   SplitDnsState,
   WifiUnknownReason,
+  WireGuardProblem,
   WireGuardState,
   WireGuardStatus,
   WireGuardTunnel,
@@ -323,8 +324,23 @@ export function wireGuardStatusText(
             'wireguard-tunnel-feature',
             'Waiting. Conditions are not available yet.',
           );
+    case 'connecting':
+      return status.problem === undefined
+        ? stateText(status.state)
+        : wireGuardProblemText(status.problem);
     default:
       return stateText(status?.state);
+  }
+}
+
+/** Why the tunnel doesn't connect yet. */
+function wireGuardProblemText(problem: WireGuardProblem): string {
+  switch (problem) {
+    case 'keys-unreadable':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'The keys of this tunnel can’t be read now. Krtek keeps trying.',
+      );
   }
 }
 
@@ -375,8 +391,6 @@ export function blockedRangesText(ranges: string[], allowedIps: string[]): strin
 // The states that read the same everywhere.
 function stateText(state?: WireGuardState): string {
   switch (state?.type) {
-    case 'connecting':
-      return messages.pgettext('wireguard-tunnel-feature', 'Connecting...');
     case 'waiting-for-mullvad':
       return messages.pgettext('wireguard-tunnel-feature', 'Waiting for Mullvad');
     case 'waiting-for-network':
@@ -389,8 +403,9 @@ function stateText(state?: WireGuardState): string {
     case 'keys-unavailable':
       return messages.pgettext(
         'wireguard-tunnel-feature',
-        'Tunnel keys are unavailable. Import the configuration again.',
+        'The keys of this tunnel are gone or damaged. Import the configuration again.',
       );
+    // The daemon starts it, or has not answered yet and is asked again.
     default:
       return messages.pgettext('wireguard-tunnel-feature', 'Connecting...');
   }
@@ -402,7 +417,6 @@ function handshakeText(elapsed: number): string {
   const hours = Math.floor(minutes / 60);
   if (hours > 0) {
     return sprintf(
-    // The daemon starts it, or has not answered yet and is asked again.
       messages.pgettext('wireguard-tunnel-feature', 'Connected. Last handshake %(hours)d h ago'),
       { hours },
     );
@@ -547,6 +561,7 @@ export function forwardingText(
   }
   switch (status?.forwarding) {
     case undefined:
+    case 'unknown':
       return undefined;
     case 'not-available':
       return messages.pgettext(
@@ -561,7 +576,6 @@ export function forwardingText(
         'Local rules are ready, even while Mullvad connects or cannot connect. Traffic is delivered only when a rule’s conditions are met and the local network is available.',
       );
     case 'paused':
-    case 'unknown':
       return messages.pgettext(
         'local-network-rules-feature',
         'Local delivery is paused. Connect or disconnect Mullvad to resume.',

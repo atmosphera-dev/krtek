@@ -1544,6 +1544,7 @@ impl Daemon {
             HomeTunnelStatus {
                 revision: 1,
                 state: HomeTunnelState::Inactive,
+                problem: None,
                 network: None,
             }
         }
@@ -1628,8 +1629,8 @@ impl Daemon {
             DeviceMigrationEvent(event) => self.handle_device_migration_event(event),
             LocationEvent(location_data) => self.handle_location_event(location_data),
             SettingsChanged => {
-                self.update_feature_indicators_on_settings_changed();
                 self.keep_trying.start_over(tokio::time::Instant::now());
+                self.update_feature_indicators_on_settings_changed();
                 self.update_local_network_status().await;
             }
             #[cfg(any(target_os = "windows", target_os = "android", target_os = "macos"))]
@@ -1747,7 +1748,6 @@ impl Daemon {
             _ => {}
         }
 
-        self.tunnel_state = tunnel_state.clone();
         // Not on the other systems yet. On Android, the cause can be another VPN app that the user has
         // just turned on, and a try would take the VPN away from it.
         if cfg!(target_os = "linux") {
@@ -1755,6 +1755,7 @@ impl Daemon {
                 .observe(&tunnel_state, tokio::time::Instant::now());
         }
 
+        self.tunnel_state = tunnel_state.clone();
         self.local_network.observe_transport(
             &mut self.local_connect,
             TunnelPhase::from(&self.tunnel_state),
@@ -1897,7 +1898,6 @@ impl Daemon {
         };
     }
 
-    fn schedule_reconnect(&mut self, delay: Duration) {
     fn try_mullvad_again(&mut self) {
         log::info!("Trying again to connect to Mullvad");
         // Another one is planned if this one fails, too.
@@ -1905,6 +1905,7 @@ impl Daemon {
         self.reconnect_tunnel();
     }
 
+    fn schedule_reconnect(&mut self, delay: Duration) {
         self.unschedule_reconnect();
 
         let daemon_command_tx = self.commands();
@@ -2439,8 +2440,8 @@ impl Daemon {
 
     fn on_reconnect(&mut self, tx: oneshot::Sender<bool>) {
         if *self.target_state == TargetState::Secured || self.tunnel_state.is_in_error_state() {
-            self.connect_tunnel();
             self.keep_trying.stop();
+            self.connect_tunnel();
             Self::oneshot_send(tx, true, "reconnect issued");
         } else {
             log::debug!("Ignoring reconnect command. Currently not in secured state");
@@ -4107,8 +4108,8 @@ impl Daemon {
                 self.dns_target.publish(new_state);
                 self.location_handler.abort_current_request();
             }
-            self.target_state.set(new_state).await;
             self.keep_trying.stop();
+            self.target_state.set(new_state).await;
 
             match *self.target_state {
                 TargetState::Secured => self.connect_tunnel(),

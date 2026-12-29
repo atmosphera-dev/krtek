@@ -99,9 +99,13 @@ export type WireGuardState =
   | { type: 'waiting-for-network' }
   | { type: 'paused'; reason: PauseReason };
 
+/** Why the tunnel doesn't connect, while the daemon keeps trying. */
+export type WireGuardProblem = 'keys-unreadable';
+
 export interface WireGuardStatus {
   revision: number;
   state: WireGuardState;
+  problem?: WireGuardProblem;
   network?: CurrentNetwork;
 }
 

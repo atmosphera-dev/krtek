@@ -1108,6 +1108,13 @@ message HomeTunnelStatus {
   }
 
   HomeConditionNetwork network = 8 [ (redacted) = true ];
+
+  // Why the tunnel does not connect, while Krtek keeps trying.
+  enum Problem {
+    NO_PROBLEM = 0;
+    KEYS_UNREADABLE = 1;
+  }
+  Problem problem = 9;
 }
 
 message HomeConditionPause {

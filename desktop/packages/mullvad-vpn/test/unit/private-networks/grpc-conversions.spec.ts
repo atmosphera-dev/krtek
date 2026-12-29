@@ -306,6 +306,19 @@ describe('WireGuard status', () => {
     });
   });
 
+  it('should read what keeps the tunnel from connecting', () => {
+    const problem = (value: number) =>
+      convertFromWireGuardStatus(
+        status((status) => {
+          status.setConnecting(new Empty());
+          status.setProblem(value as grpcTypes.HomeTunnelStatus.Problem);
+        }),
+      )?.problem;
+    expect(problem(grpcTypes.HomeTunnelStatus.Problem.NO_PROBLEM)).toBeUndefined();
+    expect(problem(grpcTypes.HomeTunnelStatus.Problem.KEYS_UNREADABLE)).toBe('keys-unreadable');
+    expect(problem(99)).toBeUndefined();
+  });
+
   it('should read why it is paused and on which network', () => {
     const paused = status((status) => {
       const pause = new grpcTypes.HomeConditionPause();
