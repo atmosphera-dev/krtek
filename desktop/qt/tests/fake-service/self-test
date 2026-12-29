@@ -87,9 +87,19 @@ def check_clock():
     clock.stop_at(None)
 
 
+def check_method_names():
+    fake = Service()
+    fake.show("api-methods")
+    add = lambda name: fake.AddApiAccessMethod(  # noqa: E731
+        new("NewAccessMethodSetting", {"name": name, "access_method": {"custom": {}}}))
+    check(refused(Code.ALREADY_EXISTS, add, "Remote"), "a name is used twice")
+    check(not refused(Code.ALREADY_EXISTS, add, "Direct"), "a built-in name is refused")
+
+
 if __name__ == "__main__":
     check_scenes()
     check_answers()
     check_policy()
     check_import()
     check_clock()
+    check_method_names()

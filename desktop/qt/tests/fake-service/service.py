@@ -457,7 +457,9 @@ class Service:
         raise Refusal(Code.UNKNOWN, "Cannot find method")
 
     def _check_method_name(self, name, own_id=None):
-        if any(each.name == name and each.id.value != own_id for each in self._methods()):
+        """As the service does it, which doesn't compare with the built-in methods."""
+        custom = self.settings.api_access_methods.custom
+        if any(each.name == name and each.id.value != own_id for each in custom):
             raise Refusal(Code.ALREADY_EXISTS, "Access method with name already exists",
                           b"api_access_method_exists")
 
