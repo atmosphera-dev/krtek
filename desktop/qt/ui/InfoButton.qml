@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+
+// Explains a setting in a dialog. Each of the `texts` is a paragraph.
+IconButton {
+    id: root
+
+    required property list<string> texts
+    // They are from `Tr.now.styled`.
+    property bool marked: false
+    property bool explains: false
+
+    iconName: "icon-info-circle"
+    text: Tr.now.text("accessibility", "More information")
+    onClicked: explains = true
+
+    Dialog {
+        shown: root.explains
+        title: ""
+        name: root.texts.length > 0 ? root.texts[0] : ""
+        iconName: "icon-info-circle"
+        onCancelRequested: root.explains = false
+
+        Repeater {
+            model: root.texts
+
+            MarkedText {
+                required property string modelData
+
+                Layout.fillWidth: true
+                look: Theme.dialogText
+                color: Theme.value
+                textFormat: root.marked ? Text.StyledText : Text.PlainText
+                text: modelData
+            }
+        }
+
+        buttons: ActionButton {
+            raised: true
+            text: Tr.now.text("", "Got it!")
+            onClicked: root.explains = false
+        }
+    }
+}

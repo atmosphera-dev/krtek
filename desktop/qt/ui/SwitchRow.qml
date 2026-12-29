@@ -14,6 +14,9 @@ BaseRow {
     // For the explanation of a setting. What says the state of a connection stays on one line, and it
     // stays readable while the switch is off limits.
     property bool wraps: false
+    property bool dims: wraps
+    // In front of the switch, such as a button that explains the setting.
+    property alias actions: actions.data
 
     signal changeRequested(on: bool)
 
@@ -40,15 +43,27 @@ BaseRow {
         RowTexts {
             Layout.fillWidth: true
             title: root.title
+            titleLook: root.level === 0 ? Theme.title : Theme.text
             subtitle: root.subtitle
             subtitleColor: root.subtitleColor
             wraps: root.wraps
-            opacity: root.enabled || !root.wraps ? 1 : Theme.dimmed
+            opacity: root.enabled || !root.dims ? 1 : Theme.dimmed
         }
 
-        SwitchTrack {
+        RowLayout {
             Layout.leftMargin: 4
-            checked: root.on
+            spacing: 8
+
+            RowLayout {
+                id: actions
+
+                spacing: 8
+                visible: children.length > 0
+            }
+
+            SwitchTrack {
+                checked: root.on
+            }
         }
     }
 }

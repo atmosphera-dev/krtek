@@ -4,6 +4,7 @@
 #include "account-controller.h"
 #include "active-features-controller.h"
 #include "add-time-controller.h"
+#include "auto-connect-controller.h"
 #include "auto-switch-controller.h"
 #include "connection-details-controller.h"
 #include "delete-account-controller.h"
@@ -13,14 +14,18 @@
 #include "login-controller.h"
 #include "main-controller.h"
 #include "manage-devices-controller.h"
+#include "obfuscation-controllers.h"
 #include "ping-controller.h"
 #include "placeholder-controller.h"
 #include "privacy-policy-controller.h"
 #include "ranges-controller.h"
+#include "relay-choice-controller.h"
 #include "rule-controller.h"
+#include "settings-controller.h"
 #include "split-dns-controller.h"
 #include "split-dns-editor-controller.h"
 #include "too-many-devices-controller.h"
+#include "vpn-settings-controller.h"
 #include "wireguard-controller.h"
 
 using namespace Qt::StringLiterals;
@@ -96,6 +101,23 @@ PageKind pageKind(Route route) {
         return pageAbout<TimeAddedController>(u"TimeAddedPage.qml"_s);
     case Route::SetupFinished:
         return page<SetupFinishedController>(u"SetupFinishedPage.qml"_s);
+    case Route::Settings:
+        return page<SettingsController>(u"SettingsPage.qml"_s);
+    case Route::AutoConnect:
+        return page<AutoConnectController>(u"AutoConnectPage.qml"_s);
+    case Route::VpnSettings:
+        return pageAbout<VpnSettingsController>(u"VpnSettingsPage.qml"_s);
+    case Route::DaitaSettings:
+        return page<RelayChoiceController>(u"DaitaPage.qml"_s);
+    case Route::MultihopSettings:
+        return page<RelayChoiceController>(u"MultihopPage.qml"_s);
+    case Route::AntiCensorship:
+        return page<AntiCensorshipController>(u"AntiCensorshipPage.qml"_s);
+    case Route::WireguardPort:
+    case Route::Lwo:
+    case Route::Shadowsocks:
+    case Route::UdpOverTcp:
+        return pageAbout<PortController>(u"PortPage.qml"_s);
     default:
         // Not made yet. The last one of them takes the placeholder away.
         return pageAbout<PlaceholderController>(u"PlaceholderPage.qml"_s);

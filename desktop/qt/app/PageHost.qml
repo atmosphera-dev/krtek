@@ -61,6 +61,7 @@ Item {
         required property url file
         required property QtObject controller
         required property real scrollPosition
+        required property string place
         required property pageSlide slide
         readonly property Page page: item as Page
 
@@ -73,6 +74,7 @@ Item {
         onLoaded: {
             if (page.scrollArea)
                 page.scrollArea.contentY = scrollPosition;
+            page.goTo(place);
         }
 
         Connections {

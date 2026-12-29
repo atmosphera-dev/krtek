@@ -11,25 +11,29 @@ Item {
     required property list<string> texts
     required property int shown
     property color color: Theme.value
+    // They are from `Tr.now.styled`.
+    property bool marked: false
+    // The one that is shown, without tags.
+    readonly property string spokenText: repeater.count > shown ? (repeater.itemAt(shown) as MarkedText).spokenText : ""
 
     Layout.fillWidth: true
     implicitHeight: childrenRect.height
 
     Repeater {
+        id: repeater
+
         model: root.texts
 
-        UiText {
+        MarkedText {
             required property int index
             required property string modelData
 
             width: root.width
             text: modelData
             color: root.color
-            wrapMode: Text.Wrap
+            textFormat: root.marked ? Text.StyledText : Text.PlainText
             opacity: index === root.shown ? 1 : 0
             Accessible.ignored: index !== root.shown
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
         }
     }
 }

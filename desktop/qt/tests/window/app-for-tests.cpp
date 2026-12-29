@@ -22,10 +22,11 @@ void listen(QAccessibleEvent *event) {
 }
 
 app::SessionOptions sessionOptions(const FakeService &service, const AppForTests::Options &options,
-                                   QList<QUrl> &openedLinks) {
+                                   QList<QUrl> &openedLinks, int &timesEnded) {
     return {.client = optionsFor(service),
             .serviceCommand = options.serviceCommand,
             .openLink = [&openedLinks](const QUrl &url) { openedLinks << url; },
+            .endApp = [&timesEnded] { ++timesEnded; },
             .pingProgram = options.pingProgram,
             .clock = options.now.isValid() ? [now = options.now] { return now; } : options.clock,
             .resetDelay = options.resetDelay,
@@ -86,7 +87,7 @@ AppForTests::Prepared::Prepared(const Options &options, FakeService &service,
 
 AppForTests::AppForTests(const Options &options)
     : prepared(options, service, preferences),
-      session(catalog, preferences, sessionOptions(service, options, openedLinks)),
+      session(catalog, preferences, sessionOptions(service, options, openedLinks, timesEnded)),
       mainWindow(session), window(*mainWindow.window()) {
     QAccessible::installUpdateHandler(listen);
     announcements.clear();

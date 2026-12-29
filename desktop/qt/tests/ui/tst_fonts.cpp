@@ -3,6 +3,8 @@
 
 #include <QFont>
 #include <QGlyphRun>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QRawFont>
 #include <QTest>
 #include <QTextLayout>
@@ -24,6 +26,29 @@ QStringList usedFonts(const QString &text, const QFont &font) {
         used << u"%1 %2"_s.arg(raw.familyName().section(u" ["_s, 0, 0)).arg(raw.weight());
     }
     return used;
+}
+
+// The font of a TextStyle.
+QFont displayFont(int size) {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData("import Krtek.Ui\nTextStyle { display: true; weight: 600; lineHeight: 30 }",
+                      {});
+    const std::unique_ptr<QObject> style(
+        component.createWithInitialProperties({{u"size"_s, size}}));
+    if (!style)
+        qFatal("%ls", qUtf16Printable(component.errorString()));
+    return style->property("font").value<QFont>();
+}
+
+// Whether a letter is drawn with the form that the font has for it first.
+bool hasFirstForm(QChar letter, const QFont &font) {
+    QTextLayout layout(letter, font);
+    layout.beginLayout();
+    layout.createLine();
+    layout.endLayout();
+    const auto run = layout.glyphRuns().value(0);
+    return run.glyphIndexes() == run.rawFont().glyphIndexesForString(letter);
 }
 
 } // namespace
@@ -65,6 +90,14 @@ private slots:
         // As in TextStyle.qml.
         font.setVariableAxis("wght", static_cast<float>(weight));
         QTEST(usedFonts(text, font), "used");
+    }
+
+    // The display font has other forms of these letters for small text.
+    void takesTheFormsForTheSize() {
+        for (const QChar letter : u"&nh"_s) {
+            QVERIFY(hasFirstForm(letter, displayFont(23)));
+            QVERIFY(!hasFirstForm(letter, displayFont(17)));
+        }
     }
 };
 
