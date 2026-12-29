@@ -76,6 +76,10 @@ private slots:
         m_controller->show();
         QVERIFY(m_controller->isVisible());
         QVERIFY(!(m_window->windowStates() & Qt::WindowMinimized));
+        // Nobody sees it, so the first click brings it back.
+        m_window->showMinimized();
+        m_controller->toggle();
+        QVERIFY(m_controller->isVisible());
     }
 
     void savesWhatTheUserChanges() {
