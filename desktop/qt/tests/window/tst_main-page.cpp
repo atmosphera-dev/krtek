@@ -71,14 +71,6 @@ private slots:
         QTRY_COMPARE(headline(app), u"Disconnected"_s);
     }
 
-    void goesBackWhenConnectingFails() {
-        AppForTests app;
-        app.service.failNext(u"ConnectTunnel"_s, u"UNAVAILABLE"_s);
-        app.click(u"Mullvad"_s, QAccessible::CheckBox);
-        QCOMPARE(headline(app), u"Connecting..."_s);
-        QTRY_COMPARE(headline(app), u"Disconnected"_s);
-    }
-
     void reconnects() {
         AppForTests app(u"connected"_s);
         app.service.takeCalls();
@@ -177,6 +169,57 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(app.isChecked(u"WireGuard"_s), 20'000);
         // The page stayed open all the time.
         QCOMPARE(app.route(), Route::Main);
+    }
+
+    void saysThatMullvadCouldNotBeTurnedOn() {
+        AppForTests app(u"logged-in"_s);
+        const auto text = [&app] {
+            return app.item(u"notice-slot"_s)
+                ->findChild<QObject *>(u"notice"_s)
+                ->property("text")
+                .toString();
+        };
+        // Not more than fit into ten seconds.
+        app.service.control(
+            u"fail"_s,
+            {{u"call"_s, u"ConnectTunnel"_s}, {u"code"_s, u"UNAVAILABLE"_s}, {u"times"_s, 7}});
+        app.click(u"Mullvad"_s, QAccessible::CheckBox);
+        // For as long as it is tried, and then back to what it was.
+        QCOMPARE(headline(app), u"Connecting..."_s);
+        QTRY_COMPARE_WITH_TIMEOUT(
+            text(), u"Krtek’s service does not answer. Mullvad may still be off."_s, 20'000);
+        QCOMPARE_GT(app.service.takeCalls().count(u"ConnectTunnel"_s), 1);
+        QCOMPARE(headline(app), u"Disconnected"_s);
+        QVERIFY(!app.isChecked(u"Mullvad"_s));
+        // The next try begins without the old message.
+        app.click(u"Mullvad"_s, QAccessible::CheckBox);
+        QVERIFY(!text().contains(u"does not answer"_s));
+        QTRY_COMPARE(headline(app), u"Connected"_s);
+        QVERIFY(app.isChecked(u"Mullvad"_s));
+    }
+
+    void repeatsAClickWhileTheServiceIsAwayForAMoment() {
+        AppForTests app(u"logged-in"_s);
+        app.service.failNext(u"ConnectTunnel"_s, u"UNAVAILABLE"_s);
+        app.click(u"Mullvad"_s, QAccessible::CheckBox);
+        QTRY_COMPARE(app.session.connection.state().phase, tunnel::Phase::Connected);
+        QCOMPARE(app.service.takeCalls().count(u"ConnectTunnel"_s), 2);
+        QVERIFY(!app.session.connection.problem());
+    }
+
+    void neverConnectsAfterADisconnect() {
+        AppForTests app(u"logged-in"_s);
+        app.service.control(
+            u"fail"_s,
+            {{u"call"_s, u"ConnectTunnel"_s}, {u"code"_s, u"UNAVAILABLE"_s}, {u"times"_s, 7}});
+        app.click(u"Mullvad"_s, QAccessible::CheckBox);
+        waitForCall(app.service, u"ConnectTunnel"_s);
+        // From the tray, for example.
+        app.session.connection.disconnectTunnel(tunnel::DisconnectSource::TrayDisconnect);
+        waitForCall(app.service, u"DisconnectTunnel"_s);
+        // Longer than the pause before the next try.
+        QTest::qWait(1200);
+        QVERIFY(!app.service.takeCalls().contains(u"ConnectTunnel"_s));
     }
 
     void saysWhyWireGuardWasNotSwitched() {

@@ -111,9 +111,11 @@ void Tray::onChosen(TrayAction action) {
     case TrayAction::Open:
         return emit openRequested();
     case TrayAction::Connect:
-        return m_connection.connectTunnel();
+        m_connection.connectTunnel();
+        return;
     case TrayAction::Reconnect:
-        return m_connection.reconnectTunnel();
+        m_connection.reconnectTunnel();
+        return;
     case TrayAction::Disconnect:
         m_connection.disconnectTunnel(tunnel::DisconnectSource::TrayDisconnect);
         return;

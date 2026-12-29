@@ -21,6 +21,7 @@ bool loginUnblocksInternet(Status mullvad);
 enum class NoticeKind {
     Nothing,
     RangesUnprotected,
+    MullvadProblem,
     WireGuardProblem,
     DeviceRemoved,
     OutOfTime,
@@ -33,10 +34,17 @@ enum class NoticeKind {
 // Only the most important one is shown. First that traffic might be leaking, then the answer to what
 // the user just did, which goes away again. After that what stops Mullvad from working, what is
 // blocked right now, and everything else.
-NoticeKind noticeKind(const HomeState &state, bool hasWireGuardProblem, bool hasNotification);
+struct NoticeReasons {
+    bool mullvadProblem = false;
+    bool wireGuardProblem = false;
+    bool notification = false;
+};
+NoticeKind noticeKind(const HomeState &state, const NoticeReasons &reasons);
 
 struct NoticeInput {
     HomeState state{};
+    // Why turning Mullvad on or off did nothing.
+    QString mullvadProblem{};
     // Why the last change to WireGuard was not saved.
     QString wireGuardProblem{};
     std::optional<NoticeContent> notification{};

@@ -30,12 +30,16 @@ void FrameController::update() {
                                    .expiry = m_session.account.expiry(),
                                    .now = m_session.account.now()},
                                   catalog);
-    m_notice = home::noticeContent({.state = state,
-                                    .wireGuardProblem = networks::problemText(problem, catalog),
-                                    .notification = home::appNotice(appNoticeInput(), catalog),
-                                    .unblock = m_session.connection.unblockAction(),
-                                    .busy = m_isLeaving || m_session.connection.isUnblocking()},
-                                   catalog);
+    const auto &mullvadProblem = m_session.connection.problem();
+    m_notice = home::noticeContent(
+        {.state = state,
+         .mullvadProblem =
+             mullvadProblem ? home::mullvadActionProblemText(*mullvadProblem, catalog) : QString(),
+         .wireGuardProblem = networks::problemText(problem, catalog),
+         .notification = home::appNotice(appNoticeInput(), catalog),
+         .unblock = m_session.connection.unblockAction(),
+         .busy = m_isLeaving || m_session.connection.isUnblocking()},
+        catalog);
     m_hasUpdate = m_session.versions.info().suggested.has_value();
     // A dialog closes when its reason is gone.
     m_asksToUnblock = m_asksToUnblock && state.access == home::Access::DeviceRemoved;

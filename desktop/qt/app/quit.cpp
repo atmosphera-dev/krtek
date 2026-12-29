@@ -66,7 +66,7 @@ void Quit::turnOffWireGuard() {
 
 // Mullvad doesn't keep the app open: the service ends the connection, or it will not at all.
 void Quit::disconnectAndEnd(tunnel::DisconnectSource source) {
-    m_connection.disconnectTunnel(source).then(this, m_endApp);
+    m_connection.disconnectForGood(source).then(this, [this](bool) { m_endApp(); });
 }
 
 void Quit::setQuitting(bool isQuitting, const networks::MaybeProblem &problem) {

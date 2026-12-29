@@ -60,6 +60,21 @@ QString noteText(TrafficNote note, const Catalog &catalog) {
     Q_UNREACHABLE_RETURN({});
 }
 
+QString mullvadActionProblemText(MullvadAction action, const Catalog &catalog) {
+    switch (action) {
+    case MullvadAction::Connect:
+        return catalog.text(translatable(
+            "home-view", "Krtek’s service does not answer. Mullvad may still be off."));
+    case MullvadAction::Disconnect:
+        return catalog.text(
+            translatable("home-view", "Krtek’s service does not answer. Mullvad may still be on."));
+    case MullvadAction::Reconnect:
+        return catalog.text(translatable(
+            "home-view", "Krtek’s service does not answer. Mullvad may not have reconnected."));
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
 QString loginUnblocksText(const Catalog &catalog) {
     return catalog.text(translatable("device-management",
                                      "Going to login will unblock the Internet on this device."));
