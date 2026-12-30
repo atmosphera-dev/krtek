@@ -81,6 +81,10 @@ bool openPage(AppForTests &app, Route route) {
     if (route == Route::SplitTunneling &&
         !QTest::qWaitFor([&app] { return !app.items(u"AppRow"_s).isEmpty(); }))
         qFatal("The apps are not shown");
+    // The service is asked for these when the page opens.
+    if (route == Route::ManageDevices &&
+        !QTest::qWaitFor([&app] { return app.items(u"Spinner"_s).isEmpty(); }))
+        qFatal("The devices are not shown");
     return true;
 }
 
