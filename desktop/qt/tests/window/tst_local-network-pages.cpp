@@ -170,6 +170,31 @@ private slots:
         QTRY_COMPARE(app.route(), Route::Main);
     }
 
+    void keepsWhatIsTypedWhenTheServiceGoesAway() {
+        SessionForTests app(u"rules"_s);
+        const auto &contact = app.session.service;
+        using Contact = service::ServiceState::Contact;
+        app.session.navigation.push(Route::LocalNetworkRule, {{u"id"_s, homeRule}});
+        {
+            app::RuleController page(app.session, app.session.navigation.current());
+            page.form()->setName(u"Mine"_s);
+            app.service.kill();
+            QTRY_VERIFY(contact.contact() != Contact::Connected);
+            QCOMPARE(app.route(), Route::LocalNetworkRule);
+            app.service.start(u"rules"_s);
+            QTRY_COMPARE_WITH_TIMEOUT(contact.contact(), Contact::Connected, 20'000);
+            QCOMPARE(app.route(), Route::LocalNetworkRule);
+            QCOMPARE(page.form()->state().name, u"Mine"_s);
+            page.save();
+            QTRY_COMPARE(app.policy().rules.first().name, u"Mine"_s);
+        }
+        // Nothing to lose.
+        app.session.navigation.push(Route::LocalNetworkRule, {{u"id"_s, homeRule}});
+        const app::RuleController page(app.session, app.session.navigation.current());
+        app.service.kill();
+        QTRY_COMPARE(app.route(), Route::Launch);
+    }
+
     void leavesAnEditorForARuleThatIsGone() {
         SessionForTests app(u"logged-in"_s);
         app.session.navigation.push(Route::LocalNetworkRule, {{u"id"_s, homeRule}});

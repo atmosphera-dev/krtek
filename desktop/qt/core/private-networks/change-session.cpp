@@ -7,8 +7,8 @@
 
 namespace krtek::networks {
 
-ChangeSession::ChangeSession(PolicyAccess &access, Entries entries, QObject *parent)
-    : QObject(parent), m_access(access), m_entries(entries) {}
+ChangeSession::ChangeSession(PolicyAccess &access, QObject *parent)
+    : QObject(parent), m_access(access) {}
 
 void ChangeSession::clearProblem() {
     if (std::exchange(m_problem, {}))
@@ -34,7 +34,6 @@ bool ChangeSession::start(Send send, const PrepareChange &prepare,
     m_shownThen = shown->snapshot;
     m_isSaving = true;
     m_problem.reset();
-    m_keptPage.reset();
     emit changed();
     (m_access.*send)(newest, prepare,
                      [session = QPointer(this), finished](const PolicyChange &change) {
@@ -55,8 +54,6 @@ void ChangeSession::finish(const PolicyChange &change) {
     m_problem = change.problem();
     if (change.next() == PolicyChange::Step::Conflict)
         m_conflict = change.policy();
-    if (m_entries == Entries::Kept && m_problem && change.isServiceAway())
-        m_keptPage = m_access.keepPage();
 }
 
 } // namespace krtek::networks

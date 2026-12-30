@@ -13,8 +13,17 @@ bool canStillAnswer(WifiUnknown reason) {
 } // namespace
 
 Editor::Editor(PolicyAccess &access, QObject *parent)
-    : QObject(parent), m_changes(access, ChangeSession::Entries::Kept) {
+    : QObject(parent), m_access(access), m_changes(access) {
+    connect(this, &Editor::changed, this, &Editor::keepEntries);
     connect(&m_changes, &ChangeSession::changed, this, &Editor::changed);
+}
+
+// With something to lose, the page also stays when the service goes away, until the user closes it.
+void Editor::keepEntries() {
+    if (!isDirty())
+        m_keptPage.reset();
+    else if (!m_keptPage)
+        m_keptPage = m_access.keepPage();
 }
 
 void Editor::save() {
@@ -190,7 +199,7 @@ void RuleEditor::rebase(const Policy &policy) {
 
 SplitDnsEditor::SplitDnsEditor(PolicyAccess &access, const Policy &opened, const SplitDnsEdit &edit,
                                QObject *parent)
-    : Editor(access, parent), m_access(access), m_opened(opened), m_edit(edit) {}
+    : Editor(access, parent), m_opened(opened), m_edit(edit) {}
 
 void SplitDnsEditor::setDraft(const SplitDnsDraft &draft) {
     m_edit.draft = draft;
