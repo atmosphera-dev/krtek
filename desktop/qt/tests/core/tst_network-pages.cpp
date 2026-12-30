@@ -41,10 +41,10 @@ private slots:
         QCOMPARE(wireGuardStep({.condition = ready}), Choices);
         QCOMPARE(wireGuardStep({.condition = ready, .hasTunnel = true}), Tunnel);
         QCOMPARE(wireGuardStep({.condition = PolicyCondition::Unreadable}), Unavailable);
-        QCOMPARE(wireGuardStep({.condition = PolicyCondition::Invalid}), Unavailable);
         // Only split DNS is wrong then.
         QCOMPARE(wireGuardStep({.condition = PolicyCondition::SplitDnsInvalid}), Choices);
-        QCOMPARE(wireGuardStep({.condition = PolicyCondition::Invalid, .hasTunnel = true}), Tunnel);
+        QCOMPARE(wireGuardStep({.condition = PolicyCondition::Unreadable, .hasTunnel = true}),
+                 Tunnel);
         QCOMPARE(wireGuardStep({.condition = ready, .import = Paste}), Paste);
         QCOMPARE(wireGuardStep({.condition = ready, .hasPreview = true, .import = Paste}), Review);
         // The new tunnel is not here yet, but the choices would be wrong.
@@ -82,10 +82,23 @@ private slots:
         page = tunnelPage(input, catalog);
         QVERIFY(page.canChange && !page.canDelete);
         QCOMPARE(page.note, unsupported);
-        input.condition = PolicyCondition::Invalid;
+        input.condition = PolicyCondition::Unreadable;
         page = tunnelPage(input, catalog);
         QVERIFY(!page.canChange && !page.canSwitch);
-        QVERIFY(page.note.contains(u"Editing is unavailable"_s));
+        QVERIFY(page.note.contains(u"can’t read your saved WireGuard"_s));
+        // Only split DNS is damaged, which its own page says.
+        input.condition = PolicyCondition::SplitDnsInvalid;
+        page = tunnelPage(input, catalog);
+        QVERIFY(page.canChange && page.canSwitch);
+        QCOMPARE(page.note, unsupported);
+        QCOMPARE(page.splitDns, u"Needs attention"_s);
+        // Something in the tunnel is.
+        input = {.tunnel = tunnel, .isDamaged = true};
+        QCOMPARE(tunnelPage(input, catalog).status,
+                 u"A damaged setting keeps this tunnel off. Check its ranges and conditions."_s);
+        QVERIFY(tunnelPage(input, catalog).canChange);
+        input.tunnel.enabled = false;
+        QCOMPARE(tunnelPage(input, catalog).status, u"Off"_s);
 
         input = {.tunnel = with(tunnel, [](auto &tunnel) { tunnel.enabled = false; }),
                  .status = TunnelStatus{.phase = TunnelPhase::KeysUnavailable}};
@@ -162,7 +175,7 @@ private slots:
         QCOMPARE(page.future, QString());
         QCOMPARE(conditionsErrorText({}, EditorProblem::Unsupported, catalog), unsupported);
         QCOMPARE(conditionsErrorText({}, EditorProblem::InvalidRule, catalog),
-                 u"Could not save changes. Try again."_s);
+                 u"Not saved. The settings from before still apply."_s);
     }
 
     // A control character is shown as the replacement character, which is a name of its own.
@@ -199,21 +212,28 @@ private slots:
                      {otherRuleId, u"Unnamed rule"_s, u"192.168.1.0/24"_s, u"Wi-Fi: Burrow"_s,
                       u"Waiting for rule status"_s}}));
         QCOMPARE(deleteRuleText(unnamed, catalog), u"Delete “Unnamed rule”?"_s);
+        // One without its range, and a second one with its id.
+        const auto empty = with(rule, [](auto &rule) { rule.ranges.clear(); });
+        const auto rows = ruleRows(policyWith({empty, rule}), status, catalog);
+        QCOMPARE(rows[0].status, u"Damaged, so it is off. Edit or delete it."_s);
+        QCOMPARE(rows[1].status, u"Damaged, so it is off. Delete it."_s);
+        QVERIFY(rows[0].canEdit && !rows[1].canEdit);
+        QVERIFY(rows[0].key != rows[1].key);
         auto page = rulesPage({.policy = policyWith({rule}), .status = status}, catalog);
         QVERIFY(page.canChange && !page.isEmpty && !page.statusIsProblem && page.hasGuard);
         QVERIFY(page.status.startsWith(u"Local rules are ready"_s));
         QVERIFY(page.guard.startsWith(u"Best effort"_s));
         page = rulesPage({.policy = policyWith({}), .problem = EditorProblem::SaveFailed}, catalog);
         QVERIFY(page.isEmpty && page.statusIsProblem && !page.hasGuard);
-        QCOMPARE(page.status, u"Could not save the rules. Try again."_s);
+        QCOMPARE(page.status, u"Not saved. The settings from before still apply."_s);
     }
 
     void doesNotOfferToChangeSettingsThatItCanNotRead() {
         const auto page = rulesPage({.condition = PolicyCondition::Unreadable}, catalog);
         QVERIFY(!page.canChange && !page.isEmpty && page.statusIsProblem);
-        QVERIFY(page.status.contains(u"could not be read"_s));
+        QVERIFY(page.status.contains(u"can’t read your saved WireGuard"_s));
         const auto splitDns = splitDnsPage({.condition = PolicyCondition::Unreadable}, catalog);
-        QVERIFY(splitDns.warning.contains(u"could not be read"_s));
+        QVERIFY(splitDns.warning.contains(u"can’t read your saved WireGuard"_s));
     }
 
     void showsARuleWhileItIsEdited() {
@@ -228,14 +248,15 @@ private slots:
             with(editor.draft(), [](auto &draft) { draft.ranges = {u"192.168.1.42/24"_s}; });
         const auto text = [&address](const MaybeProblem &problem, bool canSave = true) {
             return ruleErrorText(address, problem, canSave,
-                                 canSave ? PolicyCondition::Ready : PolicyCondition::Invalid,
+                                 canSave ? PolicyCondition::Ready : PolicyCondition::Unreadable,
                                  catalog);
         };
         QCOMPARE(text({}), QString());
         QVERIFY(text(EditorProblem::InvalidRule)
                     .endsWith(u"Wi-Fi names. Use 192.168.1.0/24 instead."_s));
-        QCOMPARE(text(EditorProblem::SaveFailed), u"Could not save the rules. Try again."_s);
-        QVERIFY(text({}, false).contains(u"Editing is unavailable"_s));
+        QCOMPARE(text(EditorProblem::SaveFailed),
+                 u"Not saved. The settings from before still apply."_s);
+        QVERIFY(text({}, false).contains(u"can’t read your saved WireGuard"_s));
     }
 
     void showsSplitDns() {
@@ -252,13 +273,14 @@ private slots:
         QCOMPARE(page.path, u"Local network directly"_s);
         QCOMPARE(page.rule, u"Home - Wi-Fi: Burrow"_s);
         QCOMPARE(page.status, u"Used on Wi-Fi: Burrow"_s);
-        input.state = SplitDnsState::Changing;
+        input.report.state = SplitDnsState::Changing;
         QCOMPARE(splitDnsPage(input, catalog).status, u"Changing"_s);
         QVERIFY(!splitDnsPage(input, catalog).statusIsProblem);
-        input.state = SplitDnsState::Failed;
+        input.report.state = SplitDnsState::Failed;
         QVERIFY(splitDnsPage(input, catalog).statusIsProblem);
         input.problem = EditorProblem::SaveFailed;
-        QCOMPARE(splitDnsPage(input, catalog).status, u"Could not save the rules. Try again."_s);
+        QCOMPARE(splitDnsPage(input, catalog).status,
+                 u"Not saved. The settings from before still apply."_s);
 
         const auto broken = policyWith({rule}, {}, {.enabled = true, .suffixes = {u"home."_s}});
         const auto condition = policyCondition(true, broken);
@@ -273,7 +295,6 @@ private slots:
         const SplitDns stored{.suffixes = {u"home."_s}};
         QCOMPARE(splitDnsStep(PolicyCondition::Loading, {}), Nothing);
         QCOMPARE(splitDnsStep(PolicyCondition::Unreadable, {}), Unavailable);
-        QCOMPARE(splitDnsStep(PolicyCondition::Invalid, policyWith({rule})), Unavailable);
         QCOMPARE(splitDnsStep(ready, policyWith({})), NeedsConnection);
         QCOMPARE(splitDnsStep(PolicyCondition::SplitDnsInvalid, policyWith({}, {}, stored)),
                  NeedsConnection);

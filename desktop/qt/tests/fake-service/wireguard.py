@@ -7,6 +7,8 @@ import ipaddress
 LARGEST = 64 * 1024
 INTERFACE = ("PrivateKey", "Address", "DNS", "MTU")
 PEER = ("PublicKey", "PresharedKey", "AllowedIPs", "Endpoint", "PersistentKeepalive")
+# These may be there several times.
+LISTS = ("Address", "DNS", "AllowedIPs")
 # The names of the form "Enter manually" for the same things.
 MANUAL = {"PrivateKey": "private_key", "Address": "addresses", "DNS": "dns", "MTU": "mtu",
           "PublicKey": "public_key", "PresharedKey": "preshared_key", "AllowedIPs": "allowed_ips",
@@ -14,9 +16,9 @@ MANUAL = {"PrivateKey": "private_key", "Address": "addresses", "DNS": "dns", "MT
 
 
 class Refused(Exception):
-    def __init__(self, reason, field=""):
+    def __init__(self, reason, field="", fault="WRONG"):
         super().__init__(reason)
-        self.reason, self.field = reason, field
+        self.reason, self.field, self.fault = reason, field, fault
 
 
 def _items(text):
@@ -24,6 +26,8 @@ def _items(text):
 
 
 def _check(field, convert, text):
+    if not text:
+        raise Refused("INVALID_FIELD", field, "MISSING")
     try:
         return convert(text)
     except ValueError as error:
@@ -94,6 +98,8 @@ def parse_text(data):
         elif line:
             key, _, value = (part.strip() for part in line.partition("="))
             if key in {"Interface": INTERFACE, "Peer": PEER}.get(section, ()):
+                if key in values and key not in LISTS:
+                    raise Refused("INVALID_FIELD", key, "TWICE")
                 values[key] = value
             else:
                 ignored.append({"section": section, "key": key, "line": number})

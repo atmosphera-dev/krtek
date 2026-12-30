@@ -31,8 +31,7 @@ WireGuardStep wireGuardStep(const WireGuardStepInput &input) {
         return *input.import;
     if (input.hasTunnel)
         return WireGuardStep::Tunnel;
-    if (input.condition == PolicyCondition::Unreadable ||
-        input.condition == PolicyCondition::Invalid)
+    if (input.condition == PolicyCondition::Unreadable)
         return WireGuardStep::Unavailable;
     return input.condition == PolicyCondition::Loading || input.isSaved ? WireGuardStep::Nothing
                                                                         : WireGuardStep::Choices;
@@ -60,13 +59,14 @@ bool observesNetworks(const std::optional<LocalStatus> &status) {
 TunnelPage tunnelPage(const TunnelPageInput &input, const Catalog &catalog) {
     const Tunnel &tunnel = input.tunnel;
     const bool isUnprotected = input.local && input.local->unprotected;
-    const bool canChange = input.condition == PolicyCondition::Ready && !input.isBusy;
+    const bool canChange = canChangePolicy(input.condition) && !input.isBusy;
     return {
         .isOn = tunnel.enabled,
         .status = tunnelStatusText(tunnel, input.status,
                                    {.now = input.now,
                                     .observesNetworks = observesNetworks(input.local),
-                                    .isUnprotected = isUnprotected},
+                                    .isUnprotected = isUnprotected,
+                                    .isDamaged = input.isDamaged},
                                    catalog),
         .isUnprotected = tunnel.enabled && isUnprotected,
         .isPaused = tunnel.enabled && !isUnprotected && input.status &&
@@ -76,9 +76,8 @@ TunnelPage tunnelPage(const TunnelPageInput &input, const Catalog &catalog) {
         .isPausedByConditions = isPausedByConditions(tunnel, input.status),
         .protocol = protocolName(tunnel.amneziaWg),
         .routedRanges = valuesText(tunnel.routedRanges, catalog),
-        .splitDns = splitDnsRowText(
-            input.condition, input.splitDnsOn,
-            input.local ? input.local->splitDns : SplitDnsState::NotReported, catalog),
+        .splitDns = splitDnsRowText(input.condition, input.splitDnsOn, splitDnsReport(input.local),
+                                    catalog),
         .scope = tunnelScopeText(isUnprotected, catalog),
         .scopeIsProblem = isUnprotected,
         .blockedRanges = blockedRangesText(tunnel.routedRanges, tunnel.allowedIps, catalog),
@@ -159,9 +158,9 @@ QString conditionsErrorText(const ConditionsDraft &draft, const MaybeProblem &pr
                             const Catalog &catalog) {
     if (!problem)
         return problemText(conditionsProblem(draft), catalog);
-    const bool hasOwnText =
-        problem == EditorProblem::Unsupported || problem == EditorProblem::Conflict;
-    return problemText(hasOwnText ? *problem : EditorProblem::ConditionsSaveFailed, catalog);
+    // The text about an invalid rule names fields that are not on this page.
+    return problemText(problem == EditorProblem::InvalidRule ? EditorProblem::SaveFailed : *problem,
+                       catalog);
 }
 
 QList<TextRow> wifiRows(const QList<WifiName> &names) {

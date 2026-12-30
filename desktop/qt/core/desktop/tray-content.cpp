@@ -36,10 +36,12 @@ int lockFrame(const TrayState &state) {
     constexpr int open = 1;
     constexpr int closed = 9;
     constexpr int blocking = 10;
+    if (state.home.known && state.home.tableProblem)
+        return open;
     const int whenOff = state.tunnel.lockedDown ? blocking : open;
     if (!state.home.known)
         return whenOff;
-    switch (home::headline(state.home.mullvad, state.home.wireGuard, state.home.unprotected)) {
+    switch (home::headline(state.home)) {
     case Status::Connected:
         return closed;
     case Status::Connecting:
@@ -69,10 +71,9 @@ QString trayTooltip(const TrayState &state, const Catalog &catalog) {
     if (!home.known)
         return catalog.text(
             translatable("tray-icon-context-menu", "Disconnected from system service"));
-    QStringList parts{
-        home::statusText(home::headline(home.mullvad, home.wireGuard, home.unprotected), catalog),
-        home::namesText(home::connectionNames(home.mullvad, home.wireGuard)),
-        placeText(state.tunnel.relay, catalog)};
+    QStringList parts{home::statusText(home::headline(home), catalog),
+                      home::namesText(home::connectionNames(home)),
+                      placeText(state.tunnel.relay, catalog)};
     parts.removeAll(QString());
     return parts.join(u" - "_s);
 }

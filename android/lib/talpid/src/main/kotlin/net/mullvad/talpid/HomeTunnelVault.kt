@@ -69,11 +69,30 @@ class HomeTunnelVault(noBackupFilesDir: File) {
         syncDirectory(root)
     }
 
-    private fun entry(reference: String): File {
-        val parts = reference.split('/')
-        require(parts.size == 2 && parts.all { UUID.fromString(it).toString() == it })
-        return File(root, "${parts[0]}-${parts[1]}.sealed")
+    /** The references of all stored keys, one per line. */
+    @Synchronized
+    fun stored(): String =
+        files().mapNotNull { HomeTunnelFiles.reference(it.name) }.joinToString("\n")
+
+    /**
+     * Durably delete everything but the keys with these references, one per line. Also what is left
+     * of keys that were not stored completely.
+     */
+    @Synchronized
+    fun deleteAllExcept(used: String) {
+        if (Files.notExists(root.toPath())) return
+        val names = used.lines().filter { it.isNotEmpty() }.map(HomeTunnelFiles::name)
+        files().filter { it.name !in names }.forEach { Files.deleteIfExists(it.toPath()) }
+        // Also after a deletion that could not be synced.
+        syncDirectory(root)
     }
+
+    private fun files(): List<File> {
+        if (Files.notExists(root.toPath())) return emptyList()
+        return root.listFiles()?.toList() ?: throw IOException("Home credentials not listed")
+    }
+
+    private fun entry(reference: String) = File(root, HomeTunnelFiles.name(reference))
 
     private fun loadKey(): SecretKey? =
         KeyStore.getInstance(ANDROID_KEYSTORE).run {
@@ -109,6 +128,26 @@ class HomeTunnelVault(noBackupFilesDir: File) {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "krtek-home-tunnel-v1"
         const val KEY_BITS = 256
+    }
+}
+
+/** How the file of a key is named after its reference, which is `profile/secret`. */
+internal object HomeTunnelFiles {
+    private const val SUFFIX = ".sealed"
+    private const val ID_LENGTH = 36
+
+    fun name(reference: String): String {
+        val parts = reference.split('/')
+        require(parts.size == 2 && parts.all { UUID.fromString(it).toString() == it })
+        return "${parts[0]}-${parts[1]}$SUFFIX"
+    }
+
+    /** `null` for a file that is no complete key. */
+    fun reference(name: String): String? {
+        val profile = name.take(ID_LENGTH)
+        val secret = name.drop(ID_LENGTH + 1).removeSuffix(SUFFIX)
+        val reference = "$profile/$secret"
+        return reference.takeIf { runCatching { name(it) }.getOrNull() == name }
     }
 }
 

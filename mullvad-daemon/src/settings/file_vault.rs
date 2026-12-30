@@ -11,7 +11,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use krtek_private_paths::{CredentialRef, Credentials, Unavailable, Vault};
+use super::{is_full, storage::with_settings_room};
+use krtek_private_paths::{CredentialRef, Credentials, KeyError, StoreError, Unavailable, Vault};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -67,6 +68,35 @@ impl FileVault {
         sync_directory(&profile)
     }
 
+    /// Everything in the directory is made by [`Self::write`], so what has no name of a key is one
+    /// that was not stored completely.
+    fn remove_unused(&self, is_used: &dyn Fn(CredentialRef) -> bool) -> io::Result<()> {
+        for directory in entries(&self.root())? {
+            if !fs::symlink_metadata(&directory)?.is_dir() {
+                // Not made by this vault. What a link leads to is not touched.
+                remove_file(&directory)?;
+                continue;
+            }
+            let profile = id(&directory);
+            let mut is_empty = true;
+            for file in entries(&directory)? {
+                let key = profile
+                    .zip(id(&file))
+                    .map(|(profile, secret)| CredentialRef { profile, secret });
+                if key.is_some_and(is_used) {
+                    is_empty = false;
+                } else {
+                    remove_file(&file)?;
+                }
+            }
+            sync_directory(&directory)?;
+            if is_empty {
+                remove_directory(&directory)?;
+            }
+        }
+        Ok(())
+    }
+
     fn load(&self, reference: CredentialRef) -> io::Result<Zeroizing<Vec<u8>>> {
         let file = OpenOptions::new()
             .read(true)
@@ -84,20 +114,27 @@ impl FileVault {
 }
 
 impl Vault for FileVault {
-    fn stage(
-        &self,
-        reference: CredentialRef,
-        credentials: &Credentials,
-    ) -> Result<(), Unavailable> {
-        self.write(reference, credentials)
-            .map_err(|error| unavailable("store", &error))
+    fn stage(&self, reference: CredentialRef, credentials: &Credentials) -> Result<(), StoreError> {
+        with_settings_room(&self.settings_dir, || self.write(reference, credentials)).map_err(
+            |error| {
+                unavailable("store", &error);
+                match is_full(&error) {
+                    true => StoreError::Full,
+                    false => StoreError::NotWritable,
+                }
+            },
+        )
     }
 
-    fn read(&self, reference: CredentialRef) -> Result<Credentials, Unavailable> {
-        let bytes = self
-            .load(reference)
-            .map_err(|error| unavailable("read", &error))?;
-        Credentials::decode(&bytes)
+    fn read(&self, reference: CredentialRef) -> Result<Credentials, KeyError> {
+        let bytes = self.load(reference).map_err(|error| {
+            unavailable("read", &error);
+            match error.kind() {
+                io::ErrorKind::NotFound => KeyError::Missing,
+                _ => KeyError::Unreadable,
+            }
+        })?;
+        Ok(Credentials::decode(&bytes)?)
     }
 
     fn discard(&self, reference: CredentialRef) {
@@ -110,6 +147,11 @@ impl Vault for FileVault {
 
     fn retire_profile(&self, profile: Uuid) -> Result<(), Unavailable> {
         remove_directory(&self.profile(profile)).map_err(|error| unavailable("delete", &error))
+    }
+
+    fn delete_unused(&self, is_used: &dyn Fn(CredentialRef) -> bool) -> Result<(), Unavailable> {
+        self.remove_unused(is_used)
+            .map_err(|error| unavailable("delete unused", &error))
     }
 }
 
@@ -140,6 +182,25 @@ fn private_directory(path: &Path) -> io::Result<()> {
         fs::set_permissions(path, Permissions::from_mode(DIRECTORY_MODE))?;
     }
     sync_directory(parent(path))
+}
+
+/// The paths in a directory. None if it is missing. A link to one is refused.
+fn entries(directory: &Path) -> io::Result<Vec<PathBuf>> {
+    match fs::symlink_metadata(directory) {
+        Ok(found) if !found.is_dir() => Err(io::ErrorKind::NotADirectory.into()),
+        Ok(_) => fs::read_dir(directory)?
+            .map(|entry| Ok(entry?.path()))
+            .collect(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(vec![]),
+        Err(error) => Err(error),
+    }
+}
+
+/// The ID that a file or directory has as its name, written exactly as this vault does.
+fn id(path: &Path) -> Option<Uuid> {
+    let name = path.file_name()?.to_str()?;
+    let id: Uuid = name.parse().ok()?;
+    (id.to_string() == name).then_some(id)
 }
 
 fn write_private_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -231,6 +292,47 @@ mod tests {
     }
 
     #[test]
+    fn only_used_keys_are_left() {
+        let dir = TestDir::new();
+        let vault = dir.vault();
+        vault.delete_unused(&|_| false).unwrap();
+        assert!(!vault.root().exists());
+        let keys = Credentials::new(&[1; 32], None);
+        for (profile, secret) in [(1, 1), (1, 2), (2, 1), (3, 3)] {
+            vault.stage(reference(profile, secret), &keys).unwrap();
+        }
+        // Killed before these had their names.
+        for profile in [1, 2] {
+            let unfinished = vault.profile(Uuid::from_u128(profile)).join(".unfinished");
+            fs::write(unfinished, "part of a key").unwrap();
+        }
+        let elsewhere = dir.0.join("elsewhere");
+        fs::create_dir(&elsewhere).unwrap();
+        fs::write(elsewhere.join("file"), "of somebody").unwrap();
+        std::os::unix::fs::symlink(&elsewhere, vault.root().join("link")).unwrap();
+        let used = [reference(1, 2), reference(3, 3)];
+        vault.delete_unused(&|key| used.contains(&key)).unwrap();
+        let mut left: Vec<_> = entries(&vault.root())
+            .unwrap()
+            .iter()
+            .flat_map(|directory| entries(directory).unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(left, used.map(|key| vault.file(key)));
+        assert_eq!(entries(&vault.root()).unwrap().len(), 2);
+
+        fs::rename(vault.root(), dir.0.join("moved")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, vault.root()).unwrap();
+        assert!(vault.delete_unused(&|_| false).is_err());
+        assert!(elsewhere.join("file").exists());
+        fs::remove_file(vault.root()).unwrap();
+        fs::rename(dir.0.join("moved"), vault.root()).unwrap();
+
+        vault.delete_unused(&|_| false).unwrap();
+        assert!(entries(&vault.root()).unwrap().is_empty());
+    }
+
+    #[test]
     fn a_directory_open_to_others_is_closed_before_a_key_is_stored() {
         let dir = TestDir::new();
         let vault = dir.vault();
@@ -251,17 +353,26 @@ mod tests {
         let path = vault.file(reference(1, 1));
 
         fs::set_permissions(&path, Permissions::from_mode(0o640)).unwrap();
-        assert_eq!(vault.read(reference(1, 1)).err(), Some(Unavailable));
+        assert_eq!(
+            vault.read(reference(1, 1)).err(),
+            Some(KeyError::Unreadable)
+        );
         fs::set_permissions(&path, Permissions::from_mode(0o600)).unwrap();
         assert!(vault.read(reference(1, 1)).is_ok());
 
         std::os::unix::fs::symlink(&path, vault.file(reference(1, 2))).unwrap();
-        assert_eq!(vault.read(reference(1, 2)).err(), Some(Unavailable));
+        assert_eq!(
+            vault.read(reference(1, 2)).err(),
+            Some(KeyError::Unreadable)
+        );
 
         let elsewhere = dir.0.join("elsewhere");
         fs::create_dir(&elsewhere).unwrap();
         std::os::unix::fs::symlink(&elsewhere, vault.profile(Uuid::from_u128(2))).unwrap();
-        assert_eq!(vault.stage(reference(2, 1), &stored), Err(Unavailable));
+        assert_eq!(
+            vault.stage(reference(2, 1), &stored),
+            Err(StoreError::NotWritable)
+        );
         assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
     }
 
@@ -277,7 +388,7 @@ mod tests {
         fs::write(&temporary, b"half a key").unwrap();
 
         assert!(vault.read(reference(1, 1)).is_ok());
-        assert_eq!(vault.read(reference(1, 2)).err(), Some(Unavailable));
+        assert_eq!(vault.read(reference(1, 2)).err(), Some(KeyError::Missing));
         let new = Credentials::new(&[2; 32], None);
         vault.stage(reference(1, 2), &new).unwrap();
         assert_eq!(
@@ -295,7 +406,7 @@ mod tests {
         vault.stage(reference(1, 1), &stored).unwrap();
         for bytes in [vec![], vec![0; 64], vec![0; SIZE_LIMIT + 1]] {
             fs::write(vault.file(reference(1, 1)), bytes).unwrap();
-            assert_eq!(vault.read(reference(1, 1)).err(), Some(Unavailable));
+            assert_eq!(vault.read(reference(1, 1)).err(), Some(KeyError::Damaged));
         }
     }
 
@@ -317,10 +428,7 @@ mod tests {
         assert!(vault.read(reference(2, 1)).is_ok());
     }
 
-    #[tokio::test]
-    async fn a_settings_reset_deletes_the_keys_unless_it_keeps_the_profile() {
-        use mullvad_types::settings::{Settings, SettingsKey, SettingsKeyList};
-
+    fn profile() -> mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel {
         let profile = serde_json::json!({
             "id": Uuid::nil(),
             "enabled": false,
@@ -333,7 +441,39 @@ mod tests {
             "dns_servers": [],
             "secret_ref": Uuid::nil(),
         });
-        let profile = serde_json::from_value(profile).unwrap();
+        serde_json::from_value(profile).unwrap()
+    }
+
+    /// The other tests of this also run where no daemon does it.
+    #[tokio::test]
+    async fn a_start_on_linux_deletes_unused_keys() {
+        use crate::settings::SettingsPersister;
+
+        let dir = TestDir::new();
+        let vault = dir.vault();
+        let keys = Credentials::new(&[1; 32], None);
+        let mut settings = SettingsPersister::load_with_home_retirement(&dir.0, &vault).await;
+        settings
+            .save_home_tunnel(&vault, profile(), &keys, &Default::default(), None)
+            .await
+            .unwrap();
+        let used = CredentialRef::from(&settings.local_network_access.home_tunnels[0]);
+        // As a killed import leaves them.
+        let orphan = reference(1, 1);
+        vault.stage(orphan, &keys).unwrap();
+        let unfinished = vault.profile(used.profile).join(".unfinished");
+        fs::write(&unfinished, "part of a key").unwrap();
+
+        SettingsPersister::load_with_home_retirement(&dir.0, &vault).await;
+        assert!(vault.read(used).is_ok());
+        assert!(vault.read(orphan).is_err());
+        assert!(!unfinished.exists());
+    }
+
+    #[tokio::test]
+    async fn a_settings_reset_deletes_the_keys_unless_it_keeps_the_profile() {
+        use mullvad_types::settings::{Settings, SettingsKey, SettingsKeyList};
+
         let dir = TestDir::new();
         let vault = dir.vault();
         let stored = Credentials::new(&[1; 32], None);
@@ -341,9 +481,10 @@ mod tests {
             settings: Settings::default(),
             path: dir.0.join("settings.json"),
             on_change_listeners: vec![],
+            storage: Default::default(),
         };
         settings
-            .save_home_tunnel(&vault, profile, &stored, &Default::default(), None)
+            .save_home_tunnel(&vault, profile(), &stored, &Default::default(), None)
             .await
             .unwrap();
         let saved = CredentialRef::from(&settings.local_network_access.home_tunnels[0]);
@@ -368,6 +509,7 @@ mod tests {
             settings: Default::default(),
             path: dir.0.join("missing").join("settings.json"),
             on_change_listeners: vec![],
+            storage: Default::default(),
         };
         assert!(settings.delete_unused_keys(&vault).await.is_err());
         assert!(vault.read(reference(1, 1)).is_ok());
@@ -389,6 +531,6 @@ mod tests {
         vault.clear().unwrap();
         assert!(!vault.root().exists());
         assert!(dir.0.join("settings.json").exists());
-        assert_eq!(vault.read(reference(1, 1)).err(), Some(Unavailable));
+        assert_eq!(vault.read(reference(1, 1)).err(), Some(KeyError::Missing));
     }
 }

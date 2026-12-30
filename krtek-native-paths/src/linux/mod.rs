@@ -3,12 +3,12 @@
 mod dns;
 mod firewall;
 mod guard;
-mod local_table;
 mod lookup;
 mod neighbours;
 mod netlink;
 mod networks;
 mod nft;
+mod owned_table;
 mod permissions;
 mod reverse_path;
 mod routing;
@@ -16,11 +16,12 @@ mod wifi;
 mod worker;
 
 use crate::{Openings, PlanError, SystemPlan, plan::canonical};
-pub use dns::{DnsForwarder, ask, restore_dns};
+pub use dns::{DnsForwarder, ask, forget_dns, has_left_dns, restore_dns};
 use firewall::Firewall;
 use futures::FutureExt;
 pub use guard::Guard;
 use ipnetwork::IpNetwork;
+use krtek_netfilter::Owner;
 pub use lookup::interface_for;
 use netlink_packet_route::rule::RuleMessage;
 pub use networks::watch_networks;
@@ -197,6 +198,14 @@ impl NativePaths {
         result.await.map_err(|_| Error::Stopped)?
     }
 
+    /// To be called as the last thing before this process ends in an orderly way, if the blocks stay.
+    ///
+    /// Until then nobody else can change them, if the kernel can do that. A table that a killed
+    /// process has left is one that older versions of Krtek can't replace.
+    pub fn let_go(&self) -> Result<()> {
+        self.firewall.let_go()
+    }
+
     /// For [`watch_networks`], which has to see the networks with the kernel's counts.
     pub fn guard(&self) -> Guard {
         self.guard.clone()
@@ -216,7 +225,7 @@ pub fn boot_block(ranges: &[IpNetwork]) -> Result<()> {
     }
     let ranges: Vec<_> = ranges.iter().copied().map(canonical).collect();
     let rules = Permissions::block(&ranges).rules();
-    nft::replace_table(&rules, &[])
+    nft::replace_table(&mut Owner::of_nothing(), &rules, Some(&[]))
         .map(drop)
         .map_err(Error::Firewall)
 }
@@ -231,11 +240,14 @@ pub async fn clear() -> Result<()> {
         if let Err(error) = reverse_path::answer_arp(&[]) {
             log::warn!("The firewall table for hardware addresses was not removed: {error}");
         }
-        nft::delete_table().map(drop).map_err(Error::Firewall)
+        nft::delete_table(&mut Owner::of_nothing())
+            .map(drop)
+            .map_err(Error::Firewall)
     })
     .await;
     connection.abort();
-    result
+    let dns = dns::forget_dns();
+    result.and(dns)
 }
 
 /// The table goes last. Until then the ranges stay blocked, and then they are free at once.

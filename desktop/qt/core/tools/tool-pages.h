@@ -41,7 +41,7 @@ struct ProbeRow {
 
 public:
     QString key{};
-    QString number{}; // "seq=1"
+    QString number{}; // "seq=1", or empty for a change of the network
     QString text{};
     bool isError = false;
 
@@ -81,6 +81,7 @@ struct PingPage {
     Q_PROPERTY(QString destination MEMBER destination)
     Q_PROPERTY(QString counts MEMBER counts)
     Q_PROPERTY(QString average MEMBER average)
+    Q_PROPERTY(QString leftOut MEMBER leftOut)
     Q_PROPERTY(QString message MEMBER message)
     Q_PROPERTY(QString spoken MEMBER spoken)
 
@@ -94,6 +95,7 @@ public:
     QString destination{};
     QString counts{}; // only at the end, as the average
     QString average{};
+    QString leftOut{};
     QString message{};
     QString spoken{}; // what a screen reader says when the route is known, and at the end
 

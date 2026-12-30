@@ -21,7 +21,7 @@ bool Quit::hasService() const {
 
 // Without a service, or with settings that the app can't change, WireGuard stays as it is.
 bool Quit::isWireGuardOn() const {
-    if (!hasService() || m_saver.condition() != networks::PolicyCondition::Ready)
+    if (!hasService() || !networks::canChangePolicy(m_saver.condition()))
         return false;
     const auto tunnel = networks::tunnelOf(*m_saver.policy());
     return tunnel && tunnel->enabled;
@@ -66,7 +66,7 @@ void Quit::turnOffWireGuard() {
 
 // Mullvad doesn't keep the app open: the service ends the connection, or it will not at all.
 void Quit::disconnectAndEnd(tunnel::DisconnectSource source) {
-    m_connection.disconnectTunnel(source).then(this, m_endApp);
+    m_connection.disconnectForGood(source).then(this, [this](bool) { m_endApp(); });
 }
 
 void Quit::setQuitting(bool isQuitting, const networks::MaybeProblem &problem) {

@@ -92,10 +92,25 @@ network that comes back or a system that wakes up (`home_native::search`).
 On Linux the WireGuard keys are in `wireguard-keys` in the settings directory, in files that
 only root can read (`FileVault`), not in `settings.json`. Resetting the settings deletes them.
 
+Each import stores its keys under a new ID. Keys that no tunnel uses are deleted after an import,
+and at a start whose settings file could be read. The copy of the settings and a kept damaged file
+count too: as long as one of them names a key, or can't be read, the key stays. Android's
+`HomeTunnelVault` follows the same rules.
+
 An AmneziaWG tunnel is imported, saved and checked on Linux as [on Android](#home-tunnel-settings),
 and the engine carries out its settings, directly and through Mullvad. `into_runtime` is the only
 way from a saved tunnel to an engine. It fails if the settings can't be read or don't belong to the
 keys, and then no engine starts.
+
+Keys that are gone or damaged can only be imported again, and the status says so. If the file is there
+and can't be read, it is read again three times within ten seconds, then every five minutes and at
+every change of the settings, the networks or Mullvad. After the first ten seconds the status names
+the problem. No engine runs meanwhile. The ranges are blocked as without a tunnel.
+
+While the tunnel doesn't connect, `HomeTunnelStatus.problem` says why with a fixed word, never with
+a name, an address or a key. The engine's words are in `home_native::Problem`; "no answer" comes once
+the search counts the server as silent. The state stays what it is, so an app that doesn't know the
+field shows the same as before.
 
 #### The system layer on Linux
 
@@ -143,9 +158,10 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
 - **A crash leaves the blocks.** Only `clear` removes them.
 - **When another program removes or changes the table**, for example with
   `nft flush ruleset`, the kernel's message about it wakes the worker (`Watcher` in
-  `nft.rs`). It writes the whole table again at once, or 100 ms after its last repair if two
-  programs keep undoing each other. If the kernel had to drop messages, the worker is told
-  that too, and writes the table as well. Until it is back, only the routes stand in the way.
+  `krtek-netfilter`). Since Linux 6.9 nobody else can: see "Firewall integration". The worker
+  writes the whole table again at once, or 100 ms after its last repair if two programs keep
+  undoing each other. If the kernel had to drop messages, the worker is told that too, and
+  writes the table as well. Until it is back, only the routes stand in the way.
   Meanwhile `Status` is `NotApplied` without a reason, and the log has a warning. The app and
   the command line don't call this "not protected": they do so once writing it has failed.
   Then it is tried again every second.
@@ -180,7 +196,7 @@ carrier, and the kernel's own count of such changes.
   can guard.
 - **A crash closes them.** The permission is a mark that a table of its own
   (`krtek-private-local`) sets, and the kernel removes that table with the process,
-  before it removes the guard (see `Socket` in `local_table.rs`).
+  before it removes the guard (see `Socket` in `owned_table.rs`).
 - **DNS stays Mullvad's.** Its firewall opens a local range for everything but
   port 53. Only the DNS forwarder's mark may ask a server there.
 - **Decision and connection come from one look.** The daemon hands on each new plan
@@ -210,13 +226,22 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   to the interface of its way: the WireGuard tunnel, a local network, or Mullvad's
   tunnel. Only the question to a network's own server is not bound. It goes where the
   system sends that of any app, so into another VPN that has the default route.
-- **Another VPN's DNS servers are asked as without Krtek**, but only by the forwarder, and
-  never for listed names: apps' questions to these servers are redirected, and none leaves
-  into a new VPN until its servers have been read. The forwarder asks them for the names
-  that systemd-resolved would send there, such as a company's, and for all names if the VPN
-  wants that or has the default route. Links with the same claim to a name are asked at once,
-  as systemd-resolved does it: the first positive answer counts, and a "no" only when all have
-  one or have run out of time. The servers of one link are asked in their order.
+- **With systemd-resolved, Krtek claims only the listed names** (`ClaimedNames` in
+  `talpid-dns`). Its link `krtek-names` is no default route for DNS, so systemd-resolved
+  decides about all other names as without Krtek, also with another VPN or servers in
+  `resolved.conf`. While Mullvad is on, the link claims every name, and the listed ones
+  besides. Where something else manages DNS, the forwarder gets every name.
+- **A redirected question goes on to the server it was sent to**, which the kernel remembers
+  (`dns/origin.rs`). Only listed names go elsewhere. The forwarder sends it the way of any app.
+- **systemd-resolved may only ask where no listed name can go** (`resolved_gate.rs`). It asks
+  everybody who has the closest claim to a name. On port 53 the forwarder gets all of its
+  questions, whatever the server. Nobody can look into the others, so there the firewall
+  refuses each server with the same or a closer claim than Krtek's. The claims can change at
+  any time, so nothing is open by default: only servers that are known, and only for the run
+  of systemd-resolved (its control group) that was seen with Krtek's claims. A lookup stays
+  with the server that it began with, for up to two minutes. So a server stays closed that
+  long after its claim has ended, or until systemd-resolved runs anew. Other programs may
+  use the same servers. `docs/split-dns.md` says what the user sees of this.
 - **The tunnel state machine owns system DNS**, as in upstream. `set_forwarder` in
   `talpid_core::private_paths` makes the forwarder the system's server in every
   state, and Mullvad's firewall then lets only Krtek's marks ask Mullvad's DNS
@@ -225,8 +250,11 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   a network or Mullvad hands out (`DnsRedirect` in the `SystemPlan`). What still
   points at it from before is refused. Containers are redirected too, others on
   the network are not. A public server is left alone while Mullvad is off.
-- **The redirection has a table of its own** (`krtek-private-dns`), so that it can
-  go while the blocks stay. It leads to a port of its own too, so it also works while
+- **Two tables**: `krtek-private-redirect` sends questions to the forwarder. It belongs to the
+  process (`owned_table.rs`), so the kernel removes it when that ends. `krtek-private-dns`
+  refuses what was not redirected, and stays after a kill. The kernel can't redirect a
+  connection that is older than the table, but marks it all the same, so the mark only counts
+  together with the forwarder's address. The redirection leads to a port of its own too, so it also works while
   another program has port 53 on every address. System DNS is then left alone, and what
   that program asks a server of Mullvad or of a network is redirected. That depends on
   knowing the servers of every network, and those of a new one are known a moment later. So
@@ -249,9 +277,13 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   sent into another network by a Local rule: home and a cafe can have the same range. Apps
   can't reach the cafe's router then, and get no opening for it. The forwarder asks it for
   them, with no listed names. A server with any other private address is asked as always.
-- **After a crash** the kernel removes the forwarder's link, and the service runs
-  `krtek-daemon --restore-dns`, which removes the redirection and gives the system
-  its own DNS servers back.
+- **After a crash**, and while an update replaces the service, `krtek-names` and its claims stay
+  with systemd-resolved: listed names have no answer, and it goes on with all others. While Mullvad
+  is on, the link claims every name, so none has an answer then. The link
+  is a dummy one, because a tunnel's link loses its carrier and its claims with the process.
+  Apps that ask a network's DNS server directly are refused until the service is back, since
+  nobody can tell what they ask for. Where something else manages DNS, the service runs
+  `krtek-daemon --restore-dns`, which gives the system its own servers back.
 
 Listed names over Local need the rule that split DNS names, and the same way in the system.
 With "local at home, WireGuard when away", only a rule that does not permit it here moves on
@@ -363,6 +395,25 @@ A high-level overview of the tunnel state machine can be seen in the diagram bel
 
 [security document]: security.md
 
+#### Trying again after an error
+
+The state machine stays in its error state until it is told to connect. On Linux the daemon does that
+by itself (`keep_trying`) if the firewall, the system's DNS or the start of the tunnel failed: after 5
+seconds, then after pauses that double up to 5 minutes. The pauses begin from the start again after a
+connection, a change of the settings or of the network, or a click. A try is the same `Connect`
+command as a click, so the firewall goes from blocking to connecting in one transaction and nothing
+else is opened. Once the user disconnects there is no next try.
+
+If even blocking failed, traffic goes out directly until a try works. So it tries again after any
+error: first after one second, and never later than five seconds after the last try, for as long as
+it lasts. Such a try starts no tunnel, since the firewall comes first. The log has each line of these
+tries once, and again every ten minutes (`logging::repeats`).
+
+In the disconnected state, the state machine says that Lockdown mode blocks because of the setting,
+also if the system has refused the firewall. On Linux the daemon therefore asks the one who writes
+the table (`SharedOpenings::status`) and only says "locked down" if the table is there. While the
+system refuses it, the daemon (`lockdown`) tries again after the same pauses.
+
 #### State machine inputs
 
 There are two types of inputs that the tunnel state machine reacts to. The first one is commands sent
@@ -424,6 +475,44 @@ metadata that might be useful.
 ### System DNS management
 
 ### Firewall integration
+
+On Linux every change to the firewall goes through `krtek-netfilter`. The kernel only takes a
+transaction that arrives in one datagram, and it answers each rule before the first answer can be
+read. So this crate joins the transaction into one piece and makes room for it and for all answers. A
+change that is too large for that is refused before anything is sent.
+
+If the kernel refuses a policy with the local ranges in it, the same policy is sent without them:
+their ranges are closed then, and everything else is blocked as Mullvad wants it. If it refuses that
+too, the table from before stays, or none if there was none. Each of Mullvad's tables blocks the
+internet outside the tunnel, also the one of a connection that has ended. Whether it is still the same
+table is told by its number, since another program may have replaced it.
+
+**Whose table it is.** Since Linux 6.9 a table can belong to a socket and still outlive it
+(`Life::Owned`, the flags `owner` and `persist`). Then nobody else can change or remove it while the
+service runs: `nft flush ruleset` skips it, and `nft delete table inet krtek` is "not permitted".
+Mullvad's table and `krtek-private` with its DNS table are written that way (`Owner`). When the
+service is killed, only the owner is gone. The table blocks as before, and the next service takes it
+over in one transaction. The kernel refuses to replace such a table with messages that have the flags
+field, even if it is empty, so `remove_table` sends one without. Versions of Krtek before this can't
+do that. So the block of the startup is written without flags, and the service writes its tables once
+more without them as the last thing before it ends (`let_go`).
+
+If the network stays blocked after going back to an older version of Krtek, the service was killed
+before that. Restart the computer, or delete the tables. It is no error if one of them is not there:
+
+    sudo nft delete table inet krtek
+    sudo nft delete table inet krtek-private
+    sudo nft delete table inet krtek-private-dns
+
+**Older kernels** refuse the flags, which Krtek finds out once with a table that it removes in the same
+transaction. There the `Watcher` tells when another program has changed Mullvad's table, and it is
+written again at once (`kept.rs`), at most ten times a second if two programs undo each other. For a
+moment nothing is blocked: 12 to 45 ms in a VM.
+
+**If the table can't be written,** the tunnel state doesn't say so, since Mullvad's state machine
+knows nothing of it. `LocalNetworkStatus.mullvad_table` does, in every state: `REFUSED`, or
+`OWNED_BY_ANOTHER` if another program has taken the name for itself. Krtek doesn't fight over that one.
+It tries its own change every five seconds, and the kernel accepts it as soon as the other one is gone.
 
 ### Connection logic
 
@@ -767,13 +856,21 @@ waiting for a new event; fresh same-SSID observations remain observable. The
 editor's five-second explanation deadline does not cancel its pending request.
 Policy reads retain exact representable values and their validation result.
 Unrepresentable Local protobufs stay at the management conversion boundary and
-are exposed as a Local read error, never as an OFF/empty replacement. Local
-replacements still require valid input and a representable read. The expected
+are exposed as a Local read error, never as an OFF/empty replacement. A damaged
+rule, tunnel or split DNS entry is off by itself (`rule_fault`, `tunnel_fault`); its
+ranges stay blocked if they can be read. `validate_replacement` lets a replacement
+keep such an entry as it is, or turn it off, so that everything else can be changed.
+A new fault is refused, and so is turning a damaged entry on. When the user deletes
+a rule and another one loses its fault by that, for example the 65th, that one works
+as the user configured it. The expected
 snapshot is an exact comparison token, including representable invalid policy,
 so a valid replacement can repair it without changing unrelated settings.
 The exclusion preference participates in that token: a legacy expected policy
 with an absent field means ON and conflicts with current OFF. Omitting the whole
 expected token retains the existing unconditional update semantics.
+A save that fails names its reason as one word in the details of the gRPC status:
+`not_saved_disk_full`, `not_saved_disk_not_writable` or `range_used_twice`. The codes
+are the same as without it.
 Unrepresentable reads remain unavailable. Upstream disk loading, defaults and
 malformed-file recovery are unchanged.
 
@@ -960,7 +1057,12 @@ The scanner does not save frames or put decoded credentials in saved UI state.
 
 The daemon owns import parsing and the draft. The editor shows redacted preview
 metadata and lets the user select specific routes, never default routes. Confirm
-is explicit and does not enable the tunnel. Switch, route edit and deletion use
+is explicit and does not enable the tunnel. The draft survives other changes of the
+settings: it is checked against the settings as they are when it is confirmed. If the
+tunnel itself was changed or replaced meanwhile, or split DNS while the import sets it,
+the first confirmation is refused with `ABORTED` and the next one replaces that change.
+The draft and its keys are wiped when it is confirmed, cancelled or ten minutes old.
+Switch, route edit and deletion use
 the exact displayed policy for compare-and-set; Android waits for persisted
 readback. Deletion refuses an enabled split DNS policy that selects the tunnel.
 The daemon revokes admission when it publishes the removal and retires the
@@ -970,8 +1072,8 @@ An import can also be AmneziaWG, versions 1.0 to 3.1. Its parameters are saved w
 the tunnel as text, and its header protection key is sealed with the other keys. If
 either cannot be read, or they do not match, the tunnel does not start. It never falls
 back to plain WireGuard. Only another import can change these settings. A policy with
-parameters that cannot be read is saved only if they are the ones already saved and the
-tunnel is off in it. So a damaged tunnel can be turned off, and then deleted or left,
+parameters that cannot be read is saved only if they are the ones already saved and it
+does not turn the tunnel on. So a damaged tunnel can be turned off, deleted or left,
 without blocking other changes. The parameters are checked whenever a policy is loaded or
 saved. If they cannot be used, the status asks for another import, whether the tunnel is
 on or off, and the app does not let the user turn it on. The sealed keys are only checked
@@ -983,7 +1085,8 @@ none, and the DNS servers for Amnezia's two placeholders in a DNS line; the same
 reads it. Links are unpacked within fixed limits. A link that carries access to a server
 or a subscription is refused. Its secrets are skipped in the unpacked input, never copied
 out of it, and wiped with it. The preview answers with a draft or with a reason, which
-names a setting at most and never holds anything from the input.
+names a setting at most, with what is wrong with it (missing, a wrong value or there
+twice), and never holds anything from the input.
 
 Amnezia shows a link as a series of QR codes. The Android app collects their parts in
 memory, in any order, and only gives the daemon the whole link. The parts are wiped when

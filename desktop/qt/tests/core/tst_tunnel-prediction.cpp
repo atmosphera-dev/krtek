@@ -27,9 +27,10 @@ private slots:
     void anyRealStateTakesThePlaceOfAPrediction() {
         TunnelPrediction prediction(nullptr, std::chrono::milliseconds(1));
         prediction.take({.phase = Phase::Error});
-        prediction.expectDisconnecting();
+        const auto expectation = prediction.expectDisconnecting();
         QCOMPARE(prediction.state().phase, Phase::Disconnecting);
         prediction.take({.phase = Phase::Disconnected});
+        prediction.settle(expectation, true);
         const QSignalSpy changed(&prediction, &TunnelPrediction::changed);
         QTest::qWait(20);
         QCOMPARE(prediction.state().phase, Phase::Disconnected);
@@ -39,24 +40,55 @@ private slots:
     void goesBackWhenNothingComes() {
         TunnelPrediction prediction(nullptr, std::chrono::milliseconds(1));
         prediction.take({.phase = Phase::Disconnected});
-        prediction.expectConnecting();
+        prediction.settle(prediction.expectConnecting(), true);
         QCOMPARE(prediction.state().phase, Phase::Connecting);
         QTRY_COMPARE(prediction.state().phase, Phase::Disconnected);
+    }
+
+    // One expectation for all attempts of a request, or the state would go back and forth.
+    void staysForAsLongAsTheRequestTakes() {
+        TunnelPrediction prediction(nullptr, std::chrono::milliseconds(1));
+        prediction.take({.phase = Phase::Disconnected});
+        const QSignalSpy changed(&prediction, &TunnelPrediction::changed);
+        const auto expectation = prediction.expectConnecting();
+        QTest::qWait(20);
+        QCOMPARE(prediction.state().phase, Phase::Connecting);
+        prediction.settle(expectation, false);
+        QCOMPARE(prediction.state().phase, Phase::Disconnected);
+        QCOMPARE(changed.size(), 2);
+    }
+
+    void aFailureTakesBackOnlyItsOwnExpectation() {
+        TunnelPrediction prediction;
+        prediction.take({.phase = Phase::Disconnected});
+        // A real state that came meanwhile stays.
+        const auto first = prediction.expectConnecting();
+        prediction.take({.phase = Phase::Error});
+        prediction.settle(first, false);
+        QCOMPARE(prediction.state().phase, Phase::Error);
+        // And so does what is expected of a newer request. If that fails, too, the last real one is back.
+        const auto second = prediction.expectConnecting();
+        const auto third = prediction.expectDisconnecting();
+        prediction.settle(second, false);
+        QCOMPARE(prediction.state().phase, Phase::Disconnecting);
+        prediction.settle(third, false);
+        QCOMPARE(prediction.state().phase, Phase::Error);
     }
 
     void goesBackToARealStateAfterTwoClicks() {
         TunnelPrediction prediction(nullptr, std::chrono::milliseconds(1));
         prediction.take({.phase = Phase::Connected});
         prediction.expectDisconnecting();
-        prediction.expectConnecting();
+        prediction.settle(prediction.expectConnecting(), true);
         QCOMPARE(prediction.state().phase, Phase::Connecting);
         QTRY_COMPARE(prediction.state().phase, Phase::Connected);
     }
 
     void expectsNothingWithoutTheService() {
         TunnelPrediction prediction(nullptr, std::chrono::milliseconds(1));
-        prediction.expectConnecting();
+        const auto expectation = prediction.expectConnecting();
         prediction.forget();
+        prediction.settle(expectation, true);
         QTest::qWait(20);
         QCOMPARE(prediction.state().phase, Phase::Connecting);
     }

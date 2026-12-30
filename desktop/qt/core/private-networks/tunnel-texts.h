@@ -22,6 +22,8 @@ struct TunnelSurroundings {
     // False when this service can't tell which network the computer is on.
     bool observesNetworks = true;
     bool isUnprotected = false;
+    // Something in its settings, so the service keeps it off.
+    bool isDamaged = false;
 };
 // The line under "Use WireGuard tunnel".
 QString tunnelStatusText(const Tunnel &tunnel, const std::optional<TunnelStatus> &status,

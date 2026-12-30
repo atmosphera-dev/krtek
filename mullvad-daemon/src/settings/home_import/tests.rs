@@ -1,5 +1,5 @@
 use super::*;
-use crate::settings::home_tunnel::{CredentialRef, Unavailable};
+use crate::settings::home_tunnel::{CredentialRef, KeyError, StoreError, Unavailable};
 use std::{
     path::PathBuf,
     sync::{
@@ -268,19 +268,19 @@ async fn inline_split_dns_and_home_import_publish_and_persist_one_policy() {
 }
 
 impl Vault for TestVault {
-    fn stage(&self, r: CredentialRef, c: &Credentials) -> Result<(), Unavailable> {
+    fn stage(&self, r: CredentialRef, c: &Credentials) -> Result<(), StoreError> {
         self.1.fetch_add(1, Ordering::Relaxed);
-        *self.0.lock().unwrap() = Some((r, Credentials::decode(c.as_bytes())?));
+        *self.0.lock().unwrap() = Some((r, Credentials::decode(c.as_bytes()).unwrap()));
         Ok(())
     }
 
-    fn read(&self, r: CredentialRef) -> Result<Credentials, Unavailable> {
+    fn read(&self, r: CredentialRef) -> Result<Credentials, KeyError> {
         let guard = self.0.lock().unwrap();
-        let (reference, credentials) = guard.as_ref().ok_or(Unavailable)?;
+        let (reference, credentials) = guard.as_ref().ok_or(KeyError::Missing)?;
         if *reference != r {
-            return Err(Unavailable);
+            return Err(KeyError::Missing);
         }
-        Credentials::decode(credentials.as_bytes())
+        Ok(Credentials::decode(credentials.as_bytes())?)
     }
 
     fn discard(&self, _: CredentialRef) {
@@ -295,6 +295,12 @@ impl Vault for TestVault {
         {
             *entry = None;
         }
+        Ok(())
+    }
+
+    fn delete_unused(&self, is_used: &dyn Fn(CredentialRef) -> bool) -> Result<(), Unavailable> {
+        let mut entry = self.0.lock().unwrap();
+        *entry = entry.take().filter(|(reference, _)| is_used(*reference));
         Ok(())
     }
 }
@@ -379,42 +385,121 @@ async fn colliding_preview_can_be_corrected_but_unchanged_collision_never_stages
 }
 
 #[tokio::test]
-async fn edited_routes_do_not_rebase_preview_expected_policy() {
+async fn an_import_is_saved_into_settings_that_changed_during_the_review() {
+    use mullvad_types::settings::local_network_access::LocalBypassRule;
+
+    let dir = TestSettingsDir::new();
+    let mut settings = SettingsPersister::load(&dir.0).await;
+    let mut policy = settings.local_network_access.clone();
+    let mut imports = Imports::default();
+    let preview = imports
+        .preview(text(config().as_bytes()).unwrap(), &policy)
+        .unwrap();
+    policy.enabled = true;
+    policy.rules.push(LocalBypassRule {
+        id: Uuid::new_v4(),
+        name: "New".into(),
+        enabled: true,
+        cidrs: vec!["192.168.1.0/24".parse().unwrap()],
+        ssid_ids: vec![],
+    });
+    settings
+        .set_local_network_access(policy.clone(), None)
+        .await
+        .unwrap();
+    let vault = TestVault::default();
+    // The new rule counts, too.
+    let mut save = async |routes| {
+        imports
+            .confirm(preview.id, routes, None, &mut settings, &vault)
+            .await
+    };
+    assert!(matches!(save(None).await, Err(ConfirmError::Save(_))));
+    save(Some(vec!["192.168.2.0/24".into()])).await.unwrap();
+    let saved = SettingsPersister::load(&dir.0).await;
+    assert_eq!(saved.local_network_access.rules, policy.rules);
+    assert!(saved.local_network_access.enabled);
+    assert_eq!(saved.local_network_access.home_tunnels.len(), 1);
+}
+
+#[tokio::test]
+async fn another_tunnel_is_only_replaced_once_the_user_knows_of_it() {
     use mullvad_types::settings::local_network_access::PolicyError as LocalPolicyError;
 
     let dir = TestSettingsDir::new();
     let mut settings = SettingsPersister::load(&dir.0).await;
-    let expected = settings.local_network_access.clone();
+    let empty = settings.local_network_access.clone();
+    let vault = TestVault::default();
     let mut imports = Imports::default();
+    let mut other = Imports::default();
     let preview = imports
-        .preview(text(config().as_bytes()).unwrap(), &expected)
+        .preview(text(config().as_bytes()).unwrap(), &empty)
         .unwrap();
-    let mut current = expected.clone();
-    current.enabled = !current.enabled;
-    settings
-        .set_local_network_access(current.clone(), Some(expected))
+    for host in ["198.51.100.1:1", "198.51.100.2:2"] {
+        let config = config().replace("[2001:db8::1]:51820", host);
+        let current = settings.local_network_access.clone();
+        let newer = other
+            .preview(text(config.as_bytes()).unwrap(), &current)
+            .unwrap();
+        other
+            .confirm(newer.id, None, None, &mut settings, &vault)
+            .await
+            .unwrap();
+        let before = std::fs::read(dir.0.join("settings.json")).unwrap();
+        let count = vault.1.load(Ordering::Relaxed);
+        // Refused for each change.
+        assert!(matches!(
+            imports.confirm(preview.id, None, None, &mut settings, &vault).await,
+            Err(ConfirmError::Save(super::super::Error::UpdateFailed(error)))
+                if error.downcast_ref::<LocalPolicyError>() == Some(&LocalPolicyError::Conflict)
+        ));
+        assert_eq!(std::fs::read(dir.0.join("settings.json")).unwrap(), before);
+        assert_eq!(vault.1.load(Ordering::Relaxed), count);
+    }
+    imports
+        .confirm(preview.id, None, None, &mut settings, &vault)
         .await
         .unwrap();
-    let before = std::fs::read(dir.0.join("settings.json")).unwrap();
+    let saved = &settings.local_network_access.home_tunnels[0];
+    assert_eq!(saved.endpoint_port, 51820);
+    assert!(settings.read_home_credentials(&vault, saved.id).is_ok());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_import_is_forgotten_after_ten_minutes() {
+    let mut imports = Imports::default();
+    let long = Duration::from_secs(24 * 60 * 60);
+    assert!(
+        tokio::time::timeout(long, imports.is_too_old())
+            .await
+            .is_err()
+    );
+    let start = Instant::now();
+    imports
+        .preview(
+            text(config().as_bytes()).unwrap(),
+            &LocalNetworkAccess::default(),
+        )
+        .unwrap();
+    imports.is_too_old().await;
+    assert_eq!(start.elapsed(), Duration::from_secs(600));
+    // Also if a confirmation comes first.
+    let dir = TestSettingsDir::new();
+    let mut settings = SettingsPersister::load(&dir.0).await;
     let vault = TestVault::default();
+    let id = imports.0.as_ref().unwrap().id;
+    let result = imports.confirm(id, None, None, &mut settings, &vault).await;
     assert!(matches!(
-        imports.confirm(
-            preview.id,
-            Some(vec!["192.168.1.0/28".into()]),
-            Some(SplitDnsPolicy {
-                suffixes: vec!["home.example".into()],
-                home_resolver: Some("10.0.0.1".parse().unwrap()),
-                ..Default::default()
-            }),
-            &mut settings,
-            &vault,
-        ).await,
-        Err(ConfirmError::Save(super::super::Error::UpdateFailed(error)))
-            if error.downcast_ref::<LocalPolicyError>() == Some(&LocalPolicyError::Conflict)
+        result,
+        Err(ConfirmError::Import(ImportError::NoDraft))
     ));
-    assert_eq!(settings.local_network_access, current);
-    assert_eq!(std::fs::read(dir.0.join("settings.json")).unwrap(), before);
     assert_eq!(vault.1.load(Ordering::Relaxed), 0);
+    assert!(imports.0.is_none());
+    assert!(
+        tokio::time::timeout(long, imports.is_too_old())
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]

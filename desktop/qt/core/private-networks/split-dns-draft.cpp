@@ -237,7 +237,8 @@ MaybeProblem splitDnsProblem(const SplitDnsDraft &draft, const QList<LocalRule> 
     return pathProblem(draft, rules, tunnel, *resolver);
 }
 
-std::optional<Policy> withSplitDns(const Policy &policy, const SplitDnsDraft &draft) {
+std::optional<Policy> withSplitDns(const Policy &policy, const SplitDnsDraft &draft,
+                                   const Policy &saved) {
     const auto tunnel = tunnelOf(policy);
     if (splitDnsProblem(draft, policy.rules,
                         tunnel ? std::optional(dnsTunnel(*tunnel)) : std::nullopt))
@@ -247,7 +248,7 @@ std::optional<Policy> withSplitDns(const Policy &policy, const SplitDnsDraft &dr
         chosen = SplitDns::Tunnel{.id = draft.tunnelId};
     Policy changed = policy;
     changed.splitDns = splitDnsOf(draft, policy.rules, chosen);
-    return policyFault(changed) ? std::nullopt : std::optional(changed);
+    return replacementFault(changed, saved) ? std::nullopt : std::optional(changed);
 }
 
 std::optional<SplitDns> splitDnsForImport(const SplitDnsDraft &draft, const QList<LocalRule> &rules,

@@ -2404,6 +2404,7 @@ dependencies = [
  "futures",
  "log",
  "mullvad-api",
+ "mullvad-fs",
  "mullvad-management-interface",
  "mullvad-relay-selector",
  "mullvad-types",
@@ -2431,6 +2432,7 @@ dependencies = [
 name = "mullvad-fs"
 version = "0.0.0"
 dependencies = [
+ "libc",
  "log",
  "talpid-error",
  "tokio",

@@ -23,7 +23,8 @@ The socket does not belong to root, so an app needs `--ignore-socket-uid-check`.
 - Every change is an event: settings, tunnel, devices, status of the private networks.
 - Changes of private networks compare and set, by meaning. Unknown fields are stored.
 - Revisions go up with each change, and start again with each start.
-- An import has one draft. A new preview, a confirmation and a change of the settings end it.
+- An import has one draft. A new preview and a confirmation that was saved end it. A change of the tunnel meanwhile
+  is a conflict once, and the second confirmation replaces it.
 - Names of custom lists and API methods are used once. Errors have the codes of the service.
 - `PartitionRelays` compares each server of a small list (`relays.py`) with the question.
 - `ConnectTunnel` connects at once. `control ... set name=connect_until value=connecting` stops it

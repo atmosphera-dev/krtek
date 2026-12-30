@@ -14,12 +14,21 @@ Message problemMessage(EditorProblem problem) {
         return translatable("local-network-rules-feature",
                             "Check the name, local addresses and Wi-Fi names.");
     case EditorProblem::SaveFailed:
-        return translatable("local-network-rules-feature", "Could not save the rules. Try again.");
+        return translatable("local-network-rules-feature",
+                            "Not saved. The settings from before still apply.");
+    case EditorProblem::ServiceAway:
+        return translatable("local-network-rules-feature",
+                            "Krtek’s service does not answer. This may not be saved.");
+    case EditorProblem::DiskFull:
+        return translatable("local-network-rules-feature", "Not saved: the disk is full. The "
+                                                           "settings from before still apply.");
+    case EditorProblem::DiskNotWritable:
+        return translatable("local-network-rules-feature",
+                            "Not saved: the disk can’t be written to. The settings from before "
+                            "still apply.");
     case EditorProblem::Unsupported:
         return translatable("wireguard-tunnel-feature",
                             "This is not available in this version yet.");
-    case EditorProblem::ConditionsSaveFailed:
-        return translatable("wireguard-tunnel-feature", "Could not save changes. Try again.");
     case EditorProblem::RangeInvalid:
         return translatable("wireguard-tunnel-feature",
                             "Enter a network and prefix length, like 192.168.1.0/24.");
@@ -29,6 +38,7 @@ Message problemMessage(EditorProblem problem) {
     case EditorProblem::RangeDuplicate:
         return translatable("wireguard-tunnel-feature", "Remove the duplicate routed range.");
     case EditorProblem::RangeIsLocal:
+    case EditorProblem::RangeUsedTwice:
         return translatable("wireguard-tunnel-feature",
                             "A routed range is already used by a local network rule.");
     case EditorProblem::WifiNameInvalid:
@@ -81,13 +91,11 @@ QString policyConditionText(PolicyCondition condition, const Catalog &catalog) {
     switch (condition) {
     case PolicyCondition::Unreadable:
         return catalog.text(translatable("local-network-rules-feature",
-                                         "Local rules could not be read. Editing is unavailable; "
-                                         "stored rules have not been changed."));
-    case PolicyCondition::Invalid:
+                                         "This version of Krtek can’t read your saved WireGuard "
+                                         "and local settings. They have not been changed. Update "
+                                         "Krtek."));
+    // Its own page says so.
     case PolicyCondition::SplitDnsInvalid:
-        return catalog.text(translatable("local-network-rules-feature",
-                                         "Stored Local rules are invalid. Editing is unavailable; "
-                                         "stored rules have not been changed."));
     case PolicyCondition::Loading:
     case PolicyCondition::Ready:
         return {};

@@ -1,7 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { Page } from 'playwright';
 
-import { SplitDnsPolicy, SplitDnsState } from '../../../../src/shared/private-networks/types';
+import {
+  BlockedDnsReason,
+  SplitDnsPolicy,
+  SplitDnsState,
+} from '../../../../src/shared/private-networks/types';
 import { RoutePath } from '../../../../src/shared/routes';
 import { defaultWindowSize, minWindowSize } from '../../../../src/shared/window-size';
 import { RoutesObjectModel } from '../../route-object-models';
@@ -108,7 +112,7 @@ test.describe('Split DNS', () => {
 
     await util.ipc.privateNetworks.setPolicy.handle({ type: 'error', error: 'failed' });
     await enable().click();
-    await expect(page.getByTestId('split-dns-status')).toContainText('Could not save');
+    await expect(page.getByTestId('split-dns-status')).toContainText('Not saved');
     await expect(enable()).toBeChecked();
     expect(await positions(buttons)).toEqual(before);
   });
@@ -117,6 +121,11 @@ test.describe('Split DNS', () => {
     await openSummary();
     const buttons = page.getByTestId('page-column').locator('button');
     const status = page.getByTestId('split-dns-status');
+    const blocked: Array<[BlockedDnsReason, string]> = [
+      [{ type: 'same-domain', domain: 'home.arpa' }, 'it is also set for home.arpa'],
+      [{ type: 'one-label', entry: 'printer' }, 'would send it "printer"'],
+      [{ type: 'earlier-lookups' }, 'earlier lookups could still reach it'],
+    ];
     const states: Array<[SplitDnsState, string]> = [
       ['changing', 'Changing'],
       [
@@ -134,6 +143,12 @@ test.describe('Split DNS', () => {
         await expect(status).toHaveText(text);
         expect(await positions(buttons), splitDns).toEqual(before);
       }
+      for (const [reason, text] of blocked) {
+        await helpers.changeStatus({ blockedDns: [reason] });
+        await expect(status).toContainText(text);
+        expect(await positions(buttons), reason.type).toEqual(before);
+      }
+      await helpers.changeStatus({ blockedDns: [] });
     }
     await helpers.changeStatus({ splitDns: 'failed' });
     await helpers.open(RoutePath.settings);

@@ -28,20 +28,46 @@ class Refusal(Exception):
         self.code, self.message, self.details = code, message, details
 
 
-def policy_problem(policy):
-    if len(policy.rules) > 64 or len(policy.home_tunnels) > 1:
-        return "too many Local or Home records"
-    for rule in policy.rules:
-        if rule.enabled and not rule.cidrs:
-            return "a rule needs a range"
-        if len(rule.name) > 64 or len(rule.cidrs) > 32 or len(rule.ssid_ids) > 16:
-            return "a rule is too long"
+def rule_fault(rules, index):
+    rule = rules[index]
+    if index >= 64:
+        return "too many local rules"
+    if any(other.id == rule.id for other in rules[:index]):
+        return "duplicate local rule identifier"
+    if len(rule.name) > 64 or len(rule.cidrs) > 32 or len(rule.ssid_ids) > 16:
+        return "a rule is too long"
+    if rule.enabled and not rule.cidrs:
+        return "a rule needs a range"
+    return None
+
+
+def policy_problem(policy, saved):
+    """What is damaged already can stay as it is or be turned off, but only that."""
+    if len(policy.home_tunnels) > max(1, len(saved.home_tunnels)):
+        return "too many Home records"
+    damaged = [rule for index, rule in enumerate(saved.rules) if rule_fault(saved.rules, index)]
+    for index, rule in enumerate(policy.rules):
+        fault = rule_fault(policy.rules, index)
+        old = next((old for old in damaged if rule in (old, _turned_off(old))), None)
+        if fault and old is None:
+            return fault
+        if fault:
+            damaged.remove(old)
+        if rule in saved.rules:
+            continue
         for cidr in rule.cidrs:
             network = ipaddress.ip_network(cidr)
             if not any(network.version == scope.version and network.subnet_of(scope)
                        for scope in LOCAL_RANGES):
                 return "a range is not local"
     return None
+
+
+def _turned_off(rule):
+    copy = type(rule)()
+    copy.CopyFrom(rule)
+    copy.enabled = False
+    return copy
 
 
 def comparable(policy):
@@ -83,6 +109,10 @@ class Service:
         self.is_performing_post_upgrade = False
         self.unknown_calls = set()
         self.wifi, self.unprotected = None, False
+        # Why Mullvad's firewall table isn't there, although it should be.
+        self.mullvad_table = None
+        # Servers that systemd-resolved may not ask, while split DNS is on.
+        self.blocked_dns = []
         # What the tunnel does, if it isn't what follows from the settings.
         self.tunnel_phase = None
         # Why rules aren't used, by their id, if that isn't what follows either.
@@ -615,6 +645,7 @@ class Service:
             "forwarding": "ACTIVE" if is_open else "OFF", "rules": rules,
             "current_wifi": {}, "local_guard": "LOCAL_GUARD_SYSTEM" if is_open
                                                else "LOCAL_GUARD_CLOSED",
+            "blocked_dns": self.blocked_dns,
             "split_dns": "SPLIT_DNS_ACTIVE" if self.policy.split_dns.enabled else "SPLIT_DNS_OFF"})
         if self.wifi is None:
             status.current_wifi.unknown = 2
@@ -622,6 +653,8 @@ class Service:
             status.current_wifi.ssid = self.wifi
         if self.unprotected:
             status.unprotected = 0
+        if self.mullvad_table is not None:
+            status.mullvad_table = self.mullvad_table
         return status
 
     def _save_policy(self, policy):
@@ -637,7 +670,7 @@ class Service:
     def SetLocalNetworkAccess(self, request):
         if not request.HasField("policy"):
             raise Refusal(Code.INVALID_ARGUMENT, "missing local network policy")
-        problem = policy_problem(request.policy)
+        problem = policy_problem(request.policy, self.policy)
         if problem:
             raise Refusal(Code.INVALID_ARGUMENT, problem)
         if request.HasField("expected"):
@@ -655,6 +688,13 @@ class Service:
         policy.ClearField("home_tunnels")
         self._save_policy(policy)
 
+    def _replaced_by_import(self):
+        """The tunnels, whether they are on or off, and split DNS."""
+        policy = comparable(self.policy)
+        for tunnel in policy.home_tunnels:
+            tunnel.enabled = False
+        return list(policy.home_tunnels), policy.split_dns
+
     def PreviewHomeImport(self, request):
         source = request.WhichOneof("source")
         if source is None:
@@ -665,9 +705,10 @@ class Service:
                 else wireguard.parse_manual(request.manual)
         except wireguard.Refused as refused:
             return new("HomeImportResult",
-                       {"refusal": {"reason": refused.reason, "field": refused.field}})
+                       {"refusal": {"reason": refused.reason, "field": refused.field,
+                                    "fault": refused.fault}})
         draft_id = str(uuid.uuid4())
-        self.draft = draft_id, comparable(self.policy), tunnel
+        self.draft = draft_id, self._replaced_by_import(), tunnel
         shown = {key: value for key, value in tunnel.items()
                  if key not in ("peer_public_key", "conditions")}
         return new("HomeImportResult", {"draft": {
@@ -685,9 +726,13 @@ class Service:
         if any(ipaddress.ip_interface(each).network.prefixlen == 0
                for each in request.routes.prefixes):
             raise Refusal(Code.INVALID_ARGUMENT, "Invalid route")
+        # Only what the import replaces counts, and the second try replaces it.
+        sets_split_dns = request.HasField("split_dns")
+        now = self._replaced_by_import()
+        if expected[0] != now[0] or sets_split_dns and expected[1] != now[1]:
+            self.draft = draft_id, now, values
+            raise Refusal(Code.ABORTED, "The tunnel was changed meanwhile")
         self.draft = None
-        if expected != comparable(self.policy):
-            raise Refusal(Code.ABORTED, "Local or Home policy changed; preview again")
         policy = type(self.policy)()
         policy.CopyFrom(self.policy)
         # The tunnel keeps its id, and its keys get another name.

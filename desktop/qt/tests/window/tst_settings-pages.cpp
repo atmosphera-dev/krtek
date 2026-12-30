@@ -2,6 +2,8 @@
 // The overview of the settings, and auto-connect and lockdown mode. The cases of settings-overview.spec.ts.
 #include "page-steps.h"
 
+#include <QJsonArray>
+
 using namespace Qt::StringLiterals;
 using namespace krtek;
 
@@ -26,6 +28,11 @@ QQuickItem *quitButton(AppForTests &app) {
 
 QString nameOf(QQuickItem *item) {
     return QAccessible::queryAccessibleInterface(item)->text(QAccessible::Name);
+}
+
+void changeNetworks(AppForTests &app, const QJsonObject &change) {
+    app.service.control(u"change_settings"_s,
+                        {{u"value"_s, QJsonObject{{u"local_network_access"_s, change}}}});
 }
 
 } // namespace
@@ -163,27 +170,36 @@ private slots:
         auto *button = quitButton(app);
         const auto place = button->mapToItem(button->parentItem(), QPointF());
         app.click(button);
-        app.waitFor(u"Could not save the rules. Try again."_s);
-        QVERIFY(app.has(u"Could not save the rules. Try again."_s, QAccessible::AlertMessage));
+        app.waitFor(u"Not saved. The settings from before still apply."_s);
+        QVERIFY(app.has(u"Not saved. The settings from before still apply."_s,
+                        QAccessible::AlertMessage));
         QTRY_VERIFY(button->isEnabled());
         QCOMPARE(button->mapToItem(button->parentItem(), QPointF()), place);
         QCOMPARE(app.timesEnded, 0);
         QVERIFY(!app.service.takeCalls().contains(u"DisconnectTunnel"_s));
     }
 
+    void turnsOffWireGuardBesideDamagedSplitDns() {
+        AppForTests app(u"tunnel-connected"_s);
+        openSettings(app);
+        // Without a domain and a server.
+        changeNetworks(app, {{u"split_dns"_s, QJsonObject{{u"enabled"_s, true}}}});
+        QTRY_COMPARE(app.description(u"Split DNS"_s), u"Needs attention"_s);
+        QCOMPARE(nameOf(quitButton(app)), u"Disconnect & quit"_s);
+        app.click(quitButton(app));
+        QTRY_COMPARE(app.timesEnded, 1);
+        QVERIFY(!app.session.wireGuard.tunnel()->enabled);
+    }
+
     void doesNotPromiseWhatItCanNotDo() {
         AppForTests app(u"tunnel-connected"_s);
         openSettings(app);
         QCOMPARE(nameOf(quitButton(app)), u"Disconnect & quit"_s);
-        // Without a domain and a server this is not valid, and the service would refuse any change.
-        app.service.control(
-            u"change_settings"_s,
-            {{u"value"_s,
-              QJsonObject{{u"local_network_access"_s,
-                           QJsonObject{{u"split_dns"_s, QJsonObject{{u"enabled"_s, true}}}}}}}});
-        QTRY_COMPARE(app.description(u"Split DNS"_s), u"Needs attention"_s);
-        QVERIFY(app.session.wireGuard.tunnel()->enabled);
-        QCOMPARE(nameOf(quitButton(app)), u"Quit"_s);
+        // A range that isn't local: this app can't read the settings any more.
+        const QJsonObject rule{{u"id"_s, u"aaaaaaaa-0000-4000-8000-000000000001"_s},
+                               {u"cidrs"_s, QJsonArray{u"8.8.8.0/24"_s}}};
+        changeNetworks(app, {{u"rules"_s, QJsonArray{rule}}});
+        QTRY_COMPARE(nameOf(quitButton(app)), u"Quit"_s);
         app.click(quitButton(app));
         QTRY_COMPARE(app.timesEnded, 1);
         QVERIFY(!app.service.takeCalls().contains(u"SetLocalNetworkAccess"_s));

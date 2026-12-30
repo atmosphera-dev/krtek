@@ -192,6 +192,12 @@ pub struct LocalBypassRule {
     pub ssid_ids: Vec<SsidIdentity>,
 }
 
+impl LocalBypassRule {
+    fn concerns(&self, destination: IpAddr) -> bool {
+        self.enabled && self.cidrs.iter().any(|cidr| cidr.contains(destination))
+    }
+}
+
 // Debug summaries intentionally contain no user names, SSIDs or addresses.
 impl fmt::Debug for LocalNetworkAccess {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -247,54 +253,97 @@ impl LocalNetworkAccess {
         Ok(())
     }
 
-    /// Validate a policy that would replace `saved`. AmneziaWG settings that cannot be read
-    /// are no fault if the saved tunnel already has exactly these and is off in this policy.
-    /// Otherwise a damaged tunnel would block every change, even turning it off. Any other
-    /// fault is refused, also next to this one.
+    /// Validate a policy that would replace `saved`. What is damaged there already, and is the same
+    /// here or only off now, is no fault: one damaged entry must not block every other change. Any
+    /// other damaged entry is refused, also a copy of one.
     pub fn validate_replacement(&self, saved: &Self) -> Result<(), PolicyError> {
-        let result = self.validate();
-        if result != Err(home_tunnel::PolicyError::InvalidAmnezia.into())
-            || !home_tunnel::keeps_amnezia_off(&self.home_tunnels, &saved.home_tunnels)
+        let mut damaged: Vec<_> = (0..saved.rules.len())
+            .filter(|index| saved.rule_fault(*index).is_some())
+            .map(|index| &saved.rules[index])
+            .collect();
+        for (index, rule) in self.rules.iter().enumerate() {
+            let Some(fault) = self.rule_fault(index) else {
+                continue;
+            };
+            let is_old = |old: &&LocalBypassRule| {
+                let off = LocalBypassRule {
+                    enabled: false,
+                    ..(*old).clone()
+                };
+                *old == rule || off == *rule
+            };
+            // Each excuses only one.
+            let old = damaged.iter().position(is_old).ok_or(fault)?;
+            damaged.swap_remove(old);
+        }
+        if let Err(fault) = self.split_dns.validate(&self.rules, &self.home_tunnels)
+            && !self.keeps_damaged_split_dns(saved)
         {
-            return result;
+            return Err(fault.into());
         }
-        let mut rest = self.clone();
-        for tunnel in &mut rest.home_tunnels {
-            tunnel.amnezia = None;
-        }
-        rest.validate()
-    }
-
-    /// Local delivery must not depend on a separately invalid DNS draft. Atomic
-    /// replacements validate both concerns, but each receiver owns its eligibility.
-    pub fn validate_local_rules(&self) -> Result<(), PolicyError> {
-        if self.rules.len() > MAX_RULES {
-            return Err(PolicyError::TooManyRules);
-        }
-        let mut ids = HashSet::new();
-        for rule in &self.rules {
-            if !ids.insert(rule.id) {
-                return Err(PolicyError::DuplicateRuleId);
-            }
-            if rule.name.chars().count() > MAX_RULE_NAME_CHARS {
-                return Err(PolicyError::NameTooLong);
-            }
-            if rule.cidrs.len() > MAX_CIDRS_PER_RULE {
-                return Err(PolicyError::TooManyCidrs);
-            }
-            if rule.ssid_ids.len() > MAX_SSIDS_PER_RULE {
-                return Err(PolicyError::TooManySsids);
-            }
-            if rule.enabled && rule.cidrs.is_empty() {
-                return Err(PolicyError::EmptyEnabledRule);
-            }
-        }
+        home_tunnel::validate_replacement(
+            (&self.home_tunnels, &self.rules),
+            (&saved.home_tunnels, &saved.rules),
+        )?;
         Ok(())
     }
 
-    /// Remove repeated entries without changing rule order or exact identities.
+    fn keeps_damaged_split_dns(&self, saved: &Self) -> bool {
+        let off = split_dns::SplitDnsPolicy {
+            enabled: false,
+            ..saved.split_dns.clone()
+        };
+        let was_damaged = saved
+            .split_dns
+            .validate(&saved.rules, &saved.home_tunnels)
+            .is_err();
+        was_damaged && (self.split_dns == saved.split_dns || self.split_dns == off)
+    }
+
+    /// Every rule is without a fault. Says nothing about split DNS or the tunnel.
+    pub fn validate_local_rules(&self) -> Result<(), PolicyError> {
+        let fault = (0..self.rules.len()).find_map(|index| self.rule_fault(index));
+        fault.map_or(Ok(()), Err)
+    }
+
+    /// What is wrong with one rule, for example after the settings file was edited by hand. Such a
+    /// rule permits nothing. If it is on, its ranges are still private, so they are blocked. The
+    /// other rules are not concerned.
+    pub fn rule_fault(&self, index: usize) -> Option<PolicyError> {
+        let rule = self.rules.get(index)?;
+        let has_same_id = |other: &LocalBypassRule| other.id == rule.id;
+        if index >= MAX_RULES {
+            Some(PolicyError::TooManyRules)
+        } else if self.rules[..index].iter().any(has_same_id) {
+            Some(PolicyError::DuplicateRuleId)
+        } else if rule.name.chars().count() > MAX_RULE_NAME_CHARS {
+            Some(PolicyError::NameTooLong)
+        } else if rule.cidrs.len() > MAX_CIDRS_PER_RULE {
+            Some(PolicyError::TooManyCidrs)
+        } else if rule.ssid_ids.len() > MAX_SSIDS_PER_RULE {
+            Some(PolicyError::TooManySsids)
+        } else if rule.enabled && rule.cidrs.is_empty() {
+            Some(PolicyError::EmptyEnabledRule)
+        } else {
+            None
+        }
+    }
+
+    /// What is wrong with the tunnel, or with several. It doesn't run then, and its ranges stay
+    /// blocked.
+    pub fn tunnel_fault(&self) -> Option<home_tunnel::PolicyError> {
+        home_tunnel::validate(&self.home_tunnels, &self.rules).err()
+    }
+
+    /// Remove repeated entries without changing rule order or exact identities. A damaged rule stays
+    /// as it is: without its repeated ranges it could be under the limit, and permit something that
+    /// nobody has looked at.
     pub fn deduplicate(&mut self) {
-        for rule in &mut self.rules {
+        let is_valid: Vec<_> = (0..self.rules.len())
+            .map(|index| self.rule_fault(index).is_none())
+            .collect();
+        let rules = self.rules.iter_mut().zip(is_valid);
+        for (rule, _) in rules.filter(|(_, is_valid)| *is_valid) {
             let mut cidrs = HashSet::new();
             rule.cidrs.retain(|cidr| cidrs.insert(*cidr));
             let mut ssids = HashSet::new();
@@ -311,6 +360,10 @@ impl LocalNetworkAccess {
     /// [`Self::normalize`] for a policy that would replace `saved`.
     pub fn normalize_replacement(&mut self, saved: &Self) -> Result<(), PolicyError> {
         self.validate_replacement(saved)?;
+        if self.keeps_damaged_split_dns(saved) {
+            self.deduplicate();
+            return Ok(());
+        }
         self.normalize_validated()
     }
 
@@ -322,16 +375,24 @@ impl LocalNetworkAccess {
         Ok(())
     }
 
+    /// Those that are on and concern this address. A damaged one only blocks it.
     pub fn matching_rules(&self, destination: IpAddr) -> impl Iterator<Item = &LocalBypassRule> {
-        self.rules.iter().filter(move |rule| {
-            self.enabled && rule.enabled && rule.cidrs.iter().any(|cidr| cidr.contains(destination))
-        })
+        let rules = self.rules.iter();
+        rules.filter(move |rule| self.enabled && rule.concerns(destination))
+    }
+
+    /// Those of them that can permit something.
+    pub fn permitting_rules(&self, destination: IpAddr) -> impl Iterator<Item = &LocalBypassRule> {
+        let usable = |(index, _): &(usize, _)| self.rule_fault(*index).is_none();
+        let rules = self.rules.iter().enumerate().filter(usable);
+        let rules = rules.map(|(_, rule)| rule);
+        rules.filter(move |rule| self.enabled && rule.concerns(destination))
     }
 
     /// Capture destinations, not delivery grants. Conditions never affect routes.
     /// Keep overlapping prefixes intact: widening or merging changes policy.
     pub fn announced_routes(&self) -> Vec<LocalCidr> {
-        if !self.enabled || self.validate_local_rules().is_err() {
+        if !self.enabled {
             return vec![];
         }
         let mut routes: Vec<_> = self
@@ -346,14 +407,20 @@ impl LocalNetworkAccess {
     }
 
     /// Selected Home ranges reserve coverage, independently of carrier
-    /// availability or the Local master switch. Never project a default or an
-    /// unnormalized route from older settings read without validation.
+    /// availability or the Local master switch. Never project a default route
+    /// from older or damaged settings. One that isn't normalized means its range.
     pub fn selected_home_routes(&self) -> impl Iterator<Item = IpNetwork> + '_ {
         self.home_tunnels
             .iter()
             .flat_map(|tunnel| tunnel.routed_prefixes.iter().copied())
-            .filter(|route| route.prefix() != 0 && route.ip() == route.network())
+            .filter(|route| route.prefix() != 0)
+            .map(canonical)
     }
+}
+
+/// The range that an address with a prefix is in.
+fn canonical(route: IpNetwork) -> IpNetwork {
+    IpNetwork::new(route.network(), route.prefix()).expect("the same prefix")
 }
 
 /// Physical link prefixes define broadcasts, not the policy's authorization CIDRs.
@@ -467,13 +534,185 @@ mod tests {
     }
 
     #[test]
-    fn announcements_are_empty_for_off_or_invalid_policy_even_with_enabled_rules() {
+    fn nothing_is_announced_while_the_rules_are_off() {
         let mut policy = policy();
         policy.enabled = false;
         assert!(policy.announced_routes().is_empty());
-        policy.enabled = true;
-        policy.rules.push(policy.rules[0].clone());
-        assert!(policy.announced_routes().is_empty());
+    }
+
+    /// Every way in which one rule can be damaged by hand.
+    fn damaged_rules() -> Vec<(PolicyError, LocalBypassRule)> {
+        let rule = |change: fn(&mut LocalBypassRule)| {
+            let mut rule = policy().rules.remove(0);
+            rule.id = Uuid::from_u128(7);
+            rule.cidrs = vec!["10.7.0.0/16".parse().unwrap()];
+            change(&mut rule);
+            rule
+        };
+        vec![
+            (
+                PolicyError::DuplicateRuleId,
+                rule(|rule| rule.id = Uuid::nil()),
+            ),
+            (
+                PolicyError::NameTooLong,
+                rule(|rule| rule.name = "n".repeat(MAX_RULE_NAME_CHARS + 1)),
+            ),
+            (
+                PolicyError::TooManyCidrs,
+                rule(|rule| rule.cidrs = vec![rule.cidrs[0]; MAX_CIDRS_PER_RULE + 1]),
+            ),
+            (
+                PolicyError::TooManySsids,
+                rule(|rule| {
+                    rule.ssid_ids = vec![rule.ssid_ids[0].clone(); MAX_SSIDS_PER_RULE + 1];
+                }),
+            ),
+            (
+                PolicyError::EmptyEnabledRule,
+                rule(|rule| rule.cidrs.clear()),
+            ),
+        ]
+    }
+
+    #[test]
+    fn a_damaged_rule_permits_nothing_and_its_ranges_stay_private() {
+        for (fault, damaged) in damaged_rules() {
+            let mut policy = policy();
+            policy.rules.push(damaged);
+            assert_eq!(policy.rule_fault(1), Some(fault));
+            assert_eq!(policy.validate_local_rules(), Err(fault));
+
+            let address = "10.7.1.1".parse().unwrap();
+            let is_private = fault != PolicyError::EmptyEnabledRule;
+            let announced = policy.announced_routes();
+            let covers = |cidr: &LocalCidr| cidr.contains(address);
+            assert_eq!(announced.iter().any(covers), is_private, "{fault}");
+            assert_eq!(policy.permitting_rules(address).count(), 0, "{fault}");
+            // The other rule goes on.
+            assert_eq!(policy.rule_fault(0), None);
+            let address = "192.168.240.10".parse().unwrap();
+            assert_eq!(policy.permitting_rules(address).count(), 1, "{fault}");
+        }
+    }
+
+    #[test]
+    fn saving_something_else_does_not_repair_a_damaged_rule() {
+        let address = "10.7.1.1".parse().unwrap();
+        for split_dns_is_damaged in [false, true] {
+            let mut saved = policy();
+            let mut damaged = saved.rules[0].clone();
+            damaged.id = Uuid::from_u128(7);
+            damaged.cidrs = vec!["10.7.0.0/16".parse().unwrap(); MAX_CIDRS_PER_RULE + 1];
+            damaged.ssid_ids.clear();
+            saved.rules.push(damaged);
+            saved.split_dns.enabled = split_dns_is_damaged;
+            let mut next = saved.clone();
+            next.rules[0].name = "Other".into();
+            let range = next.rules[0].cidrs[0];
+            next.rules[0].cidrs.push(range);
+            next.normalize_replacement(&saved).unwrap();
+            assert_eq!(next.rules[0].cidrs, [range]);
+            assert_eq!(next.rules[1], saved.rules[1]);
+            assert_eq!(next.permitting_rules(address).count(), 0);
+        }
+    }
+
+    #[test]
+    fn a_saved_rule_is_no_excuse_for_a_copy_of_it() {
+        let valid = policy();
+        let mut copied = valid.clone();
+        copied.rules.push(valid.rules[0].clone());
+        let refused = Err(PolicyError::DuplicateRuleId);
+        assert_eq!(copied.validate_replacement(&valid), refused);
+        assert_eq!(copied.validate_replacement(&copied), Ok(()));
+        let mut twice = copied.clone();
+        twice.rules.push(valid.rules[0].clone());
+        assert_eq!(twice.validate_replacement(&copied), refused);
+    }
+
+    #[test]
+    fn a_damaged_rule_can_stay_or_be_turned_off_deleted_or_repaired() {
+        for (fault, damaged) in damaged_rules() {
+            let mut saved = policy();
+            saved.rules.push(damaged);
+            let next = |change: fn(&mut LocalNetworkAccess)| {
+                let mut next = saved.clone();
+                change(&mut next);
+                next.validate_replacement(&saved)
+            };
+            for change in [
+                (|next| next.enabled = false) as fn(&mut LocalNetworkAccess),
+                |next| next.rules[0].name = "Other".into(),
+                |next| next.rules[1].enabled = false,
+                |next| next.rules.truncate(1),
+                |next| {
+                    next.rules[1] = LocalBypassRule {
+                        id: Uuid::from_u128(8),
+                        ..next.rules[0].clone()
+                    }
+                },
+            ] {
+                assert_eq!(next(change), Ok(()), "{fault}");
+            }
+            // Something else about it is another fault, and there may be no second one.
+            let too_long = |next: &mut LocalNetworkAccess| {
+                next.rules[0].name = "n".repeat(MAX_RULE_NAME_CHARS + 1);
+            };
+            assert_eq!(next(too_long), Err(PolicyError::NameTooLong), "{fault}");
+            assert_eq!(saved.validate_replacement(&policy()), Err(fault));
+        }
+    }
+
+    #[test]
+    fn damaged_split_dns_does_not_lock_the_rules() {
+        let mut saved = policy();
+        saved.split_dns.enabled = true;
+        saved.split_dns.suffixes = vec!["*.home".into()];
+        let mut next = saved.clone();
+        next.rules[0].name = "Other".into();
+        let expected = next.clone();
+        assert_eq!(next.normalize_replacement(&saved), Ok(()));
+        assert!(next == expected);
+        next.split_dns.enabled = false;
+        assert_eq!(next.normalize_replacement(&saved), Ok(()));
+        next.split_dns.suffixes = vec!["*.other".into()];
+        assert!(next.normalize_replacement(&saved).is_err());
+        // Settings that were fine can't be broken by another change.
+        let mut fine = policy();
+        fine.split_dns = split_dns::SplitDnsPolicy {
+            enabled: true,
+            suffixes: vec!["home".into()],
+            home_resolver: Some("192.168.240.10".parse().unwrap()),
+            local_rule_id: Some(fine.rules[0].id),
+            ..Default::default()
+        };
+        assert_eq!(fine.validate(), Ok(()));
+        let mut without_rule = fine.clone();
+        without_rule.rules.clear();
+        assert!(without_rule.validate_replacement(&fine).is_err());
+    }
+
+    #[test]
+    fn the_ranges_of_a_damaged_tunnel_stay_private() {
+        let tunnel: home_tunnel::HomeTunnel = serde_json::from_value(serde_json::json!({
+            "id": Uuid::from_u128(1), "enabled": true, "route_through_mullvad": false,
+            "routed_prefixes": ["10.7.1.1/16", "0.0.0.0/0", "fd00::/64"],
+            "peer_allowed_ips": [], "addresses": [], "endpoint_host": "192.0.2.1",
+            "endpoint_port": 51820, "peer_public_key": vec![1; 32], "dns_servers": [],
+            "secret_ref": Uuid::from_u128(2),
+        }))
+        .unwrap();
+        let policy = LocalNetworkAccess {
+            home_tunnels: vec![tunnel],
+            ..policy()
+        };
+        let fault = home_tunnel::PolicyError::InvalidRoute;
+        assert_eq!(policy.tunnel_fault(), Some(fault));
+        let routes: Vec<_> = policy.selected_home_routes().collect();
+        let expected: [IpNetwork; 2] = ["10.7.0.0/16", "fd00::/64"].map(|r| r.parse().unwrap());
+        assert_eq!(routes, expected);
+        assert_eq!(policy.validate_local_rules(), Ok(()));
     }
 
     #[test]

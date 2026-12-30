@@ -45,6 +45,19 @@ private slots:
         QTRY_VERIFY(isOn());
     }
 
+    // Nobody knows whether it was saved, so the settings are read over the new connection.
+    void savesAgainWhenTheServiceIsBack() {
+        fake().holdNext(u"SetLocalNetworkAccess"_s);
+        switchOn();
+        waitForCall(fake(), u"SetLocalNetworkAccess"_s);
+        fake().kill();
+        QTRY_VERIFY(m_parts->state.contact() != Contact::Connected);
+        fake().start(u"tunnel-saved"_s);
+        QTRY_VERIFY(!saver().isSaving());
+        QCOMPARE(m_result, Step::Success);
+        QTRY_VERIFY(isOn());
+    }
+
     // The settings that the first change asked for arrive while the second one waits for its own.
     void ignoresTheSettingsThatAnEarlierChangeAskedFor() {
         fake().showScene(u"tunnel-connected"_s);

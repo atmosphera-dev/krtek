@@ -91,11 +91,9 @@ export function useConditionsEditor(opened: LocalNetworkAccess) {
     dirty: hasPendingEntry(draft) || !sameValue(draft.conditions, shownConditions),
     canSave: draftProblem === undefined && !saving,
     saving,
-    // Otherwise as on Android: one text for every failed save on this page, and what to correct.
+    // The text about an invalid rule names fields that are not on this page.
     errorText: problem
-      ? problemText(
-          problem === 'unsupported' || problem === 'conflict' ? problem : 'conditions-save-failed',
-        )
+      ? problemText(problem === 'invalid-rule' ? 'save-failed' : problem)
       : draftProblem && problemText(draftProblem),
     wifiProblemText: draft.wifiProblem && problemText(draft.wifiProblem),
     cidrProblemText: draft.cidrProblem && problemText(draft.cidrProblem),

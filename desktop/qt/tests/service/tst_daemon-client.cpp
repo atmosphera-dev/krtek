@@ -40,7 +40,7 @@ private slots:
         QCOMPARE(m_client->setPolicy({}).result().error(), networks::PolicyError::Failed);
         QCOMPARE(m_client->deleteTunnel(1).result().error(), networks::DeleteTunnelError::Failed);
         QCOMPARE(m_client->previewImport("x").result().error().problem,
-                 networks::ImportProblem::Unexpected);
+                 networks::ImportProblem::Unavailable);
         QCOMPARE(m_client->probeSupport(NetworkFeature::Ping).result(),
                  networks::Supported::Unknown);
     }

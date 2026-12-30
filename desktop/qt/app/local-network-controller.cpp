@@ -81,17 +81,21 @@ void LocalNetworkController::addRule() {
 }
 
 void LocalNetworkController::editRule(const QString &key) {
-    m_session.navigation.push(Route::LocalNetworkRule, {{u"id"_s, key}});
+    const auto &policy = m_session.policySaver.policy();
+    if (const auto rule = policy ? networks::ruleWithKey(policy->rules, key) : std::nullopt)
+        m_session.navigation.push(Route::LocalNetworkRule, {{u"id"_s, rule->id}});
 }
 
 void LocalNetworkController::askToDelete(const QString &key) {
     const auto &policy = m_session.policySaver.policy();
-    const auto rule = policy ? networks::ruleOf(*policy, key) : std::nullopt;
+    const auto rule = policy ? networks::ruleWithKey(policy->rules, key) : std::nullopt;
     if (!rule || m_deletion.isDeleted(key))
         return;
     m_changes.clearProblem();
     // As the rule was shown, whatever it is called later.
     m_deletionText = networks::deleteRuleText(*rule, m_session.catalog);
+    m_ruleToDelete = *rule;
+    m_hadTwin = networks::hasTwin(policy->rules, rule->id);
     m_deletion.ask(key);
 }
 
@@ -104,8 +108,8 @@ void LocalNetworkController::confirmDeletion() {
     if (m_changes.isSaving() || !m_deletion.confirm())
         return;
     const bool isStarted = m_changes.save(
-        [key = m_deletion.key()](const Policy &policy) {
-            return networks::prepareRuleDeletion(policy, key);
+        [rule = m_ruleToDelete, hadTwin = m_hadTwin](const Policy &policy) {
+            return networks::prepareRuleDeletion(policy, rule, hadTwin);
         },
         [this](const networks::PolicyChange &change) { m_deletion.finish(!change.problem()); });
     if (!isStarted)

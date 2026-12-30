@@ -73,6 +73,7 @@ public:
 struct TunnelPageInput {
     Tunnel tunnel{};
     PolicyCondition condition = PolicyCondition::Ready;
+    bool isDamaged = false; // see tunnelFault()
     bool splitDnsOn = false;
     std::optional<TunnelStatus> status{};
     std::optional<LocalStatus> local{};
@@ -160,7 +161,7 @@ struct ConditionsInput {
     bool observesNetworks = true;
 };
 ConditionsPage conditionsPage(const ConditionsInput &input, const Catalog &catalog);
-// The line above the buttons. Otherwise as on Android: one text for every failed save on this page.
+// The line above the buttons.
 QString conditionsErrorText(const ConditionsDraft &draft, const MaybeProblem &problem,
                             const Catalog &catalog);
 

@@ -37,7 +37,11 @@ QString dnsStatusDetail(const networks::DnsAnswer &answer, const Catalog &catalo
 QString toolUnsupportedText(const Catalog &catalog);
 QString millisecondsText(double milliseconds, const Catalog &catalog);
 
-QString pingMessageText(PingMessage message, const Catalog &catalog);
+// `reason`: with NotStarted.
+QString pingMessageText(PingMessage message, const QString &reason, const Catalog &catalog);
+QString routeChangeText(const RouteChange &change, const Catalog &catalog);
+// About packets that were sent while the network changed. Empty without one.
+QString pingLeftOutText(int count, const Catalog &catalog);
 Detail pingProbeText(const PingProbe &probe, const Catalog &catalog);
 QString pingCountsText(const PingSummary &summary, const Catalog &catalog);
 // Empty when nothing was sent.

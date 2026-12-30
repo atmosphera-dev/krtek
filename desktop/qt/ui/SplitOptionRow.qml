@@ -49,6 +49,7 @@ FocusScope {
             Accessible.role: Accessible.ListItem
             Accessible.selectable: true
             Accessible.selected: root.selected
+            Accessible.onPressAction: click()
             onClicked: root.chosen()
             Keys.onRightPressed: {
                 if (root.opens)

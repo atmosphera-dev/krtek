@@ -39,7 +39,10 @@ struct Rules {
         state.error.cause = tunnel::ErrorCause::IsOffline;
         if (leaks)
             state.error.blockingError = tunnel::FirewallError();
-        return rules.notifyTunnel(phase, tunnelNotification(state, false, catalog));
+        return tunnel(state);
+    }
+    bool tunnel(const tunnel::State &state) {
+        return rules.notifyTunnel(state, tunnelNotification(state, false, true, catalog));
     }
 
     NotificationRules::Situation situation;
@@ -68,6 +71,36 @@ private slots:
                 QVERIFY(test.rules.notify(notification));
             }
         }
+    }
+
+    // "should show an error once while the daemon goes on trying"
+    void showsAnErrorOnceWhileTheServiceGoesOnTrying() {
+        using enum tunnel::Phase;
+        Rules test;
+        QVERIFY(test.tunnel(Error));
+        QTRY_COMPARE(test.shown, 1);
+        for (const auto phase : {Connecting, Disconnecting, Error, Disconnecting, Error})
+            QVERIFY(!test.tunnel(phase));
+        // The error is still there, so what was said about it is too.
+        QCOMPARE(test.visible.size(), 1);
+        // Now nothing is blocked any more.
+        QVERIFY(test.tunnel(Error, true));
+        QVERIFY(test.tunnel(Disconnected));
+        QVERIFY(test.tunnel(Error));
+        // As when the computer sleeps.
+        test.rules.forgetTunnel();
+        QVERIFY(test.visible.isEmpty());
+        QVERIFY(test.tunnel(Error));
+        // The same cause can need something else from the user.
+        const auto refused = [&test](tunnel::AuthFailure failure) {
+            tunnel::State state{.phase = Error};
+            state.error.cause = tunnel::ErrorCause::AuthFailed;
+            state.error.authFailure = failure;
+            return test.tunnel(state);
+        };
+        QVERIFY(refused(tunnel::AuthFailure::TooManyConnections));
+        QVERIFY(!refused(tunnel::AuthFailure::TooManyConnections));
+        QVERIFY(refused(tunnel::AuthFailure::ExpiredAccount));
     }
 
     void showsSomeOnlyOnce() {
@@ -108,7 +141,7 @@ private slots:
     void saysOnceThatRangesAreNotProtected() {
         Rules test;
         const auto tell = [&](std::optional<bool> isUnprotected) {
-            return test.rules.notifyRanges(isUnprotected, unprotectedNotification(catalog));
+            return test.rules.notifyWhile(isUnprotected, unprotectedNotification(catalog));
         };
         QVERIFY(!tell({}));
         QVERIFY(!tell(false));
@@ -117,6 +150,9 @@ private slots:
         QVERIFY(!tell(true));
         QVERIFY(!tell({}));
         QVERIFY(!tell(true));
+        // Something else that lasts has nothing to do with it.
+        QVERIFY(!test.rules.notifyWhile(
+            false, tableNotification(networks::MullvadTableProblem::Refused, catalog)));
         QCOMPARE(test.shown, 1);
         QCOMPARE(test.visible.size(), 1);
         QVERIFY(!tell(false));
@@ -207,29 +243,32 @@ private slots:
 
     void namesTheServer() {
         tunnel::State state{.phase = Connected};
-        const auto text = [&] { return tunnelNotification(state, false, catalog)->text; };
+        const auto text = [&] { return tunnelNotification(state, false, true, catalog)->text; };
         QCOMPARE(text(), u"Connected"_s);
         state.relay = {.location = tunnel::Location{.hostname = u"se-got-001"_s}};
         QCOMPARE(text(), u"Connected to se-got-001"_s);
         state.phase = Connecting;
         QCOMPARE(text(), u"Connecting to se-got-001"_s);
-        QVERIFY(tunnelNotification(state, false, catalog)->waits);
+        QVERIFY(tunnelNotification(state, false, true, catalog)->waits);
         state.phase = Disconnected;
         QCOMPARE(text(), u"Disconnected and unsecure"_s);
         // The user has asked for that.
         state.lockedDown = true;
-        QVERIFY(!tunnelNotification(state, false, catalog));
+        QVERIFY(!tunnelNotification(state, false, true, catalog));
     }
 
     void saysWhatIsWrongWithTheTunnel() {
         tunnel::State state{.phase = tunnel::Phase::Error};
         state.error.cause = tunnel::ErrorCause::IsOffline;
-        const auto blocking = *tunnelNotification(state, true, catalog);
+        // Not while nothing is blocked.
+        QVERIFY(!tunnelNotification(state, true, false, catalog));
+        const auto blocking = *tunnelNotification(state, true, true, catalog);
         QCOMPARE(blocking.severity, Severity::Low);
         QVERIFY(blocking.text.startsWith(u"Your device is offline."));
         QVERIFY(blocking.text.contains(u"split tunneling"));
         state.error.blockingError = tunnel::FirewallError();
-        QCOMPARE(tunnelNotification(state, false, catalog)->severity, Severity::High);
+        QCOMPARE(tunnelNotification(state, false, true, catalog)->severity, Severity::High);
+        QCOMPARE(tunnelNotification(state, false, false, catalog)->severity, Severity::High);
     }
 
     // The page about upgrades can't make one on Linux.

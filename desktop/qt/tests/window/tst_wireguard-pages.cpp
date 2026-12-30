@@ -146,7 +146,7 @@ private slots:
         page.enterManually();
         page.noteForm(form);
         page.reviewForm(form);
-        QTRY_COMPARE(page.errorText(), u"Check Endpoint in your configuration."_s);
+        QTRY_COMPARE(page.errorText(), u"Endpoint has a wrong value."_s);
         QCOMPARE(page.step(), WireGuardStep::Manual);
     }
 
@@ -172,6 +172,42 @@ private slots:
         waitForCall(app.service, u"CancelHomeImport"_s);
     }
 
+    // The service goes away while it reads, and is started again.
+    void readsAgainWhenTheServiceIsBack() {
+        SessionForTests app(u"logged-in"_s);
+        app.session.navigation.push(Route::WireGuardSettings);
+        app::WireGuardController page(app.session);
+        page.paste();
+        page.noteText(u"x"_s);
+        app.service.holdNext(u"PreviewHomeImport"_s);
+        page.reviewText(QString::fromUtf8(configuration));
+        waitForCall(app.service, u"PreviewHomeImport"_s);
+        app.service.kill();
+        QTRY_VERIFY(app.session.service.contact() != service::ServiceState::Contact::Connected);
+        QVERIFY(page.isReading());
+        QCOMPARE(page.step(), WireGuardStep::Paste);
+        QCOMPARE(app.route(), Route::WireGuardSettings);
+        app.service.start(u"logged-in"_s);
+        QTRY_COMPARE(page.step(), WireGuardStep::Review);
+        QCOMPARE(page.review().endpoint, u"home.example.net:51820"_s);
+        QCOMPARE(app.route(), Route::WireGuardSettings);
+        QCOMPARE(page.errorText(), QString());
+    }
+
+    void waitsForAServiceOnlyIfItIsAway() {
+        SessionForTests app(u"logged-in"_s);
+        app::NetworkCalls calls(app.session.client, app.session.service, {},
+                                std::chrono::milliseconds(200));
+        // It is there, so the refusal was its own.
+        QCOMPARE(calls.serviceIsBack().result(), false);
+        app.service.kill();
+        QTRY_VERIFY(!app.session.client.isConnected());
+        const auto staysAway = calls.serviceIsBack();
+        QVERIFY(!staysAway.isFinished());
+        QTRY_VERIFY(staysAway.isFinished());
+        QCOMPARE(staysAway.result(), false);
+    }
+
     void saysWhenTheReviewIsTooOld() {
         SessionForTests app(u"logged-in"_s);
         app::WireGuardController page(app.session);
@@ -179,11 +215,41 @@ private slots:
         page.noteText(u"x"_s);
         page.reviewText(QString::fromUtf8(configuration));
         QTRY_COMPARE(page.step(), WireGuardStep::Review);
-        app.changePolicy({{u"enabled"_s, true}});
+        app.service.control(u"expire_draft"_s);
         page.save();
         QTRY_VERIFY(page.errorText().startsWith(u"This review expired."_s));
         QVERIFY(!page.canSave());
         QCOMPARE(page.step(), WireGuardStep::Review);
+    }
+
+    void savesAnImportAlthoughOtherSettingsHaveChanged() {
+        SessionForTests app(u"tunnel-saved"_s);
+        app::WireGuardController page(app.session);
+        page.paste();
+        page.noteText(u"x"_s);
+        page.reviewText(QString::fromUtf8(configuration));
+        QTRY_COMPARE(page.step(), WireGuardStep::Review);
+        // Turning the tunnel on during the review is no conflict either.
+        app.changePolicy({{u"enabled"_s, true}});
+        page.save();
+        QTRY_COMPARE(page.step(), WireGuardStep::Tunnel);
+        QCOMPARE(page.errorText(), QString());
+    }
+
+    void replacesATunnelThatChangedMeanwhileOnlyWithASecondSave() {
+        SessionForTests app(u"tunnel-saved"_s);
+        app::WireGuardController page(app.session);
+        page.paste();
+        page.noteText(u"x"_s);
+        page.reviewText(QString::fromUtf8(configuration));
+        QTRY_COMPARE(page.step(), WireGuardStep::Review);
+        app.changePolicy({{u"home_tunnels"_s, QJsonArray()}});
+        page.save();
+        QTRY_VERIFY(page.errorText().startsWith(u"This was also changed somewhere else."_s));
+        QCOMPARE(page.step(), WireGuardStep::Review);
+        QVERIFY(page.canSave());
+        page.save();
+        QTRY_COMPARE(page.step(), WireGuardStep::Tunnel);
     }
 
     void readsAFileOrAPictureOfACode_data() {
@@ -235,15 +301,16 @@ private slots:
         app::WireGuardController page(app.session);
         page.chooseFile();
         QTRY_COMPARE(page.step(), WireGuardStep::File);
-        QVERIFY(page.errorText().startsWith(u"Couldn’t read the file."_s));
+        QCOMPARE(page.errorText(), u"This file can’t be opened."_s);
         const QString path = m_folder.filePath(u"empty.png"_s);
         QImage picture(50, 50, QImage::Format_RGB32);
         picture.fill(Qt::white);
         QVERIFY(picture.save(path));
         portal.portal->file = path;
         QVERIFY(page.canSave());
-        page.save(); // "Try again"
+        page.save(); // "Choose another file"
         QTRY_VERIFY(!page.isReading() && page.canImport());
+        QTRY_COMPARE(page.errorText(), u"There is no QR code in this picture."_s);
         QCOMPARE(page.step(), WireGuardStep::File);
         page.cancel();
         QCOMPARE(page.step(), WireGuardStep::Choices);
@@ -363,7 +430,7 @@ private slots:
         // Somebody else is faster.
         app.changePolicy({{u"home_tunnels"_s, QJsonArray()}});
         page.save();
-        QTRY_COMPARE(page.errorText(), u"Could not save the rules. Try again."_s);
+        QTRY_COMPARE(page.errorText(), u"Not saved. The settings from before still apply."_s);
         QCOMPARE(app.route(), Route::WireGuardRanges);
         page.cancel();
         QVERIFY(page.question()->asking());

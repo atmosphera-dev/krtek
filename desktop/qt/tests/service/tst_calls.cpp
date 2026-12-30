@@ -355,14 +355,28 @@ private slots:
         QCOMPARE(problem(QByteArray(65 * 1024, 'x')).problem, ImportProblem::InputTooLarge);
         m_service->failNext(u"PreviewHomeImport"_s, u"UNAVAILABLE"_s, u"PrivateKey = canary"_s);
         QCOMPARE(problem(configuration), (networks::ImportError{ImportProblem::Unavailable, {}}));
+    }
 
-        // Somebody else changes the settings between preview and confirmation.
-        const auto preview = valueOf(m_client->previewImport(configuration));
+    // Somebody else changes the settings between preview and confirmation.
+    void keepsAnImportWhenTheSettingsChange() {
+        connectTo(u"tunnel-saved"_s);
+        auto draftId = valueOf(m_client->previewImport(configuration)).draftId;
         auto policy = readPolicy();
         policy.enabled = true;
         QVERIFY(waitFor(m_client->setPolicy(policy)));
-        QCOMPARE(waitFor(m_client->confirmImport({.draftId = preview.draftId})).error().problem,
+        QVERIFY(waitFor(m_client->confirmImport({.draftId = draftId})));
+
+        // The tunnel itself: a second try replaces the other change.
+        draftId = valueOf(m_client->previewImport(configuration)).draftId;
+        m_service->control(
+            u"change_settings"_s,
+            {{u"value"_s, QJsonObject{{u"local_network_access"_s,
+                                       QJsonObject{{u"home_tunnels"_s, QJsonArray()}}}}}});
+        QCOMPARE(waitFor(m_client->confirmImport({.draftId = draftId})).error().problem,
                  ImportProblem::PolicyChanged);
+        QVERIFY(waitFor(m_client->confirmImport({.draftId = draftId})));
+        QCOMPARE(waitFor(m_client->confirmImport({.draftId = draftId})).error().problem,
+                 ImportProblem::PreviewExpired);
     }
 
     void doesNotDeleteATunnelThatSplitDnsNeeds() {

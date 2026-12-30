@@ -28,12 +28,10 @@ export function ignoredSettings({ ignored }: Pick<ImportPreview, 'ignored'>): st
   return [...new Set(ignored.map(({ key }) => key))];
 }
 
-/** After these errors the daemon has dropped the import, so trying again can't work. */
+/** After this error the daemon has dropped the import, so saving again can't work. */
 export function reviewErrorText(
   failure: ImportError | undefined,
   errorText: string | undefined,
 ): string | undefined {
-  return failure === 'preview-expired' || failure === 'policy-changed'
-    ? importErrorText('preview-expired')
-    : errorText;
+  return failure === 'preview-expired' ? importErrorText('preview-expired') : errorText;
 }

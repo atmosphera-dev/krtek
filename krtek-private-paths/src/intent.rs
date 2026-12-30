@@ -213,12 +213,13 @@ impl WireGuardIntent {
     }
 }
 
-/// The tunnel that should run. An invalid policy counts as off.
+/// The tunnel that should run. A damaged one counts as off. Damaged rules or split DNS settings
+/// don't concern it.
 fn enabled_profile(policy: &LocalNetworkAccess) -> Option<&HomeTunnel> {
     policy
         .home_tunnels
         .first()
-        .filter(|profile| profile.enabled && policy.validate().is_ok())
+        .filter(|profile| profile.enabled && policy.tunnel_fault().is_none())
 }
 
 /// The split DNS server, if listed names may go through this tunnel.
@@ -342,10 +343,10 @@ mod tests {
                 "DNS of an unknown tunnel",
                 &with_dns(None),
                 RESTART,
-                false,
+                true,
                 false,
             ),
-            ("invalid route", &invalid, NOTHING, false, false),
+            ("invalid route", &invalid, RESTART, false, false),
             ("valid again", &policy(true), RESTART, true, false),
             ("removed", &removed, RESTART, false, false),
         ] {
@@ -431,7 +432,7 @@ mod tests {
             assert_eq!(intent.commit(policy), change, "{step}");
             assert_eq!(intent.target().profile.is_some(), runs, "{step}");
             assert_eq!(
-                intent.sample_status(|| true, || None).0.state,
+                intent.sample_status(|| true, || None, None).0.state,
                 state,
                 "{step}"
             );
@@ -454,7 +455,7 @@ mod tests {
         for input in inputs {
             assert_eq!(input(&mut intent), STATUS_ONLY);
             assert_eq!(
-                intent.sample_status(|| true, || None).0.state,
+                intent.sample_status(|| true, || None, None).0.state,
                 HomeTunnelState::CredentialsUnavailable
             );
         }

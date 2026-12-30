@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "private-networks/tunnel-texts.h"
 
+#include "private-networks/editor-texts.h"
 #include "private-networks/routed-ranges.h"
 #include "private-networks/wifi-name.h"
 
@@ -26,24 +27,55 @@ QString pausedOn(const TunnelStatus &status, const Catalog &catalog) {
 // The phases that read the same everywhere.
 QString phaseText(const std::optional<TunnelPhase> &phase, const Catalog &catalog) {
     switch (phase.value_or(TunnelPhase::Inactive)) {
-    case TunnelPhase::Connecting:
-        return catalog.text(translatable("wireguard-tunnel-feature", "Connecting..."));
     case TunnelPhase::WaitingForMullvad:
         return catalog.text(translatable("wireguard-tunnel-feature", "Waiting for Mullvad"));
     case TunnelPhase::WaitingForNetwork:
         return catalog.text(translatable("wireguard-tunnel-feature", "Waiting for network"));
     case TunnelPhase::Failed:
-        return catalog.text(
-            translatable("wireguard-tunnel-feature", "Couldn’t connect to the WireGuard tunnel."));
+        return catalog.text(translatable("wireguard-tunnel-feature",
+                                         "Can’t start the tunnel. Krtek keeps trying."));
     case TunnelPhase::KeysUnavailable:
         return catalog.text(
             translatable("wireguard-tunnel-feature",
-                         "Tunnel keys are unavailable. Import the configuration again."));
+                         "The keys of this tunnel are gone or damaged. Import the configuration "
+                         "again."));
+    // The service starts it, or has not answered yet and is asked again.
     case TunnelPhase::Inactive:
+    case TunnelPhase::Connecting:
     case TunnelPhase::Connected:
     case TunnelPhase::Paused:
+        return catalog.text(translatable("wireguard-tunnel-feature", "Connecting..."));
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
+// Why it doesn't connect yet, instead of the text of its phase.
+QString tunnelProblemText(TunnelProblem problem, TunnelPhase phase, const Catalog &catalog) {
+    switch (problem) {
+    case TunnelProblem::None:
+        return phaseText(phase, catalog);
+    case TunnelProblem::KeysUnreadable:
         return catalog.text(
-            translatable("wireguard-tunnel-feature", "WireGuard tunnel status is unavailable."));
+            translatable("wireguard-tunnel-feature",
+                         "The keys of this tunnel can’t be read now. Krtek keeps trying."));
+    case TunnelProblem::ServerNotFound:
+        return catalog.text(translatable("wireguard-tunnel-feature",
+                                         "The server’s name was not found. Krtek keeps trying."));
+    case TunnelProblem::NoNetwork:
+        return catalog.text(
+            translatable("wireguard-tunnel-feature", "There is no network. Krtek keeps trying."));
+    case TunnelProblem::NoAnswer:
+        return catalog.text(translatable("wireguard-tunnel-feature",
+                                         "No answer from the server. Krtek keeps trying."));
+    case TunnelProblem::SystemRefused:
+        return catalog.text(translatable("wireguard-tunnel-feature",
+                                         "The system refused the tunnel. Krtek keeps trying."));
+    case TunnelProblem::ConfigurationUnusable:
+        return catalog.text(
+            translatable("wireguard-tunnel-feature",
+                         "This configuration can’t be used here. Krtek keeps trying."));
+    case TunnelProblem::MullvadNotConnected:
+        return phaseText(TunnelPhase::WaitingForMullvad, catalog);
     }
     Q_UNREACHABLE_RETURN({});
 }
@@ -121,6 +153,10 @@ QString tunnelStatusText(const Tunnel &tunnel, const std::optional<TunnelStatus>
                    ? phaseText(phase, catalog)
                    : catalog.text(translatable("wireguard-tunnel-feature", "Off"));
     }
+    if (surroundings.isDamaged)
+        return catalog.text(translatable("wireguard-tunnel-feature",
+                                         "A damaged setting keeps this tunnel off. Check its "
+                                         "ranges and conditions."));
     if (surroundings.isUnprotected)
         return catalog.text(translatable("wireguard-tunnel-feature", "Not protected"));
     if (phase == TunnelPhase::Connected)
@@ -130,6 +166,8 @@ QString tunnelStatusText(const Tunnel &tunnel, const std::optional<TunnelStatus>
     if (phase == TunnelPhase::WaitingForNetwork && !surroundings.observesNetworks)
         return catalog.text(
             translatable("wireguard-tunnel-feature", "Waiting. Conditions are not available yet."));
+    if (phase == TunnelPhase::Connecting || phase == TunnelPhase::Failed)
+        return tunnelProblemText(status->problem, *phase, catalog);
     return phaseText(phase, catalog);
 }
 
@@ -240,10 +278,21 @@ QString deleteTunnelErrorText(DeleteTunnelError error, const Catalog &catalog) {
     case DeleteTunnelError::Unsupported:
         return catalog.text(
             translatable("wireguard-tunnel-feature", "This is not available in this version yet."));
+    case DeleteTunnelError::DiskFull:
+        return catalog.text(
+            translatable("wireguard-tunnel-feature", "Not deleted: the disk is full."));
+    case DeleteTunnelError::DiskNotWritable:
+        return catalog.text(
+            translatable("wireguard-tunnel-feature", "Not deleted: the disk can’t be written to."));
+    case DeleteTunnelError::RangeUsedTwice:
+        return problemText(EditorProblem::RangeUsedTwice, catalog);
+    case DeleteTunnelError::ServiceAway:
+        return catalog.text(
+            translatable("wireguard-tunnel-feature",
+                         "Krtek’s service does not answer. The tunnel may not be deleted."));
     case DeleteTunnelError::Failed:
-        return catalog.text(translatable("wireguard-tunnel-feature",
-                                         "The app could not finish deleting the WireGuard "
-                                         "tunnel."));
+        return catalog.text(
+            translatable("wireguard-tunnel-feature", "The tunnel was not deleted."));
     }
     Q_UNREACHABLE_RETURN({});
 }

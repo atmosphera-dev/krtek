@@ -170,6 +170,19 @@ enum class TunnelPhase {
 };
 Q_ENUM_NS(TunnelPhase)
 
+// Why the tunnel doesn't connect, while the service keeps trying.
+enum class TunnelProblem {
+    None,
+    KeysUnreadable,
+    ServerNotFound,
+    NoNetwork,
+    NoAnswer,
+    SystemRefused,
+    ConfigurationUnusable,
+    MullvadNotConnected,
+};
+Q_ENUM_NS(TunnelProblem)
+
 enum class PauseReason { Unknown, Wifi, Range, NoMatch };
 Q_ENUM_NS(PauseReason)
 
@@ -186,12 +199,14 @@ public:
     qint64 lastHandshake = 0;                       // with Connected, in seconds since 1970
     PauseReason pauseReason = PauseReason::Unknown; // with Paused
     QString pauseMatch{};                           // the Wi-Fi name or the range of the reason
+    TunnelProblem problem = TunnelProblem::None;    // with Connecting and Failed
     std::optional<CurrentNetwork> network{};
 
     bool operator==(const TunnelStatus &) const = default;
 };
 
-enum class Forwarding { NotAvailable, Off, Active, Paused, Failed };
+// Unknown: the service has said something that this version can't read.
+enum class Forwarding { NotAvailable, Off, Active, Paused, Failed, Unknown };
 Q_ENUM_NS(Forwarding)
 
 enum class WifiUnknown { PermissionMissing, LocationOff, NotOnWifi, MultipleWifi, Pending };
@@ -240,9 +255,28 @@ Q_ENUM_NS(Unprotected)
 enum class SplitDnsState { NotReported, Off, Changing, Active, PortInUse, Failed };
 Q_ENUM_NS(SplitDnsState)
 
+// Why systemd-resolved may not ask a DNS server: it would get names there that split DNS is for.
+enum class BlockedDnsReason { SameDomain, OneLabel, EarlierLookups };
+Q_ENUM_NS(BlockedDnsReason)
+
+struct BlockedDns {
+    BlockedDnsReason reason = BlockedDnsReason::SameDomain;
+    // That the server is also set for, or a name without a dot. Not with EarlierLookups.
+    QString domain{};
+
+    bool operator==(const BlockedDns &) const = default;
+};
+
 // What closes the local networks when this computer moves to another one.
 enum class LocalGuard { NotReported, Closed, System, BestEffort, SeveralCables };
 Q_ENUM_NS(LocalGuard)
+
+// Why nothing of what Mullvad should block is blocked, whatever its state says.
+enum class MullvadTableProblem {
+    Refused,        // by the system
+    OwnedByAnother, // another program holds the firewall table of this name
+};
+Q_ENUM_NS(MullvadTableProblem)
 
 struct LocalStatus {
     Q_GADGET
@@ -255,16 +289,25 @@ struct LocalStatus {
 public:
     quint64 revision = 0;
     bool observerAvailable = false;
-    Forwarding forwarding = Forwarding::NotAvailable;
+    Forwarding forwarding = Forwarding::Unknown;
     ConnectedWifi connectedWifi = WifiUnknown::Pending;
     QList<RuleStatus> rules{};
     // Also about the ranges of the WireGuard tunnel, even while it is off.
     std::optional<Unprotected> unprotected{};
     SplitDnsState splitDns = SplitDnsState::NotReported;
     LocalGuard localGuard = LocalGuard::NotReported;
+    QList<BlockedDns> blockedDns{}; // one for each server
+    std::optional<MullvadTableProblem> mullvadTable{};
 
     bool operator==(const LocalStatus &) const = default;
 };
+
+// The part of it about split DNS.
+struct SplitDnsReport {
+    SplitDnsState state = SplitDnsState::NotReported;
+    QList<BlockedDns> blocked{};
+};
+SplitDnsReport splitDnsReport(const std::optional<LocalStatus> &status);
 
 // Unknown until the service has answered.
 enum class Supported { Unknown, Yes, No };
@@ -286,10 +329,29 @@ public:
     bool operator==(const Support &) const = default;
 };
 
-enum class PolicyError { Conflict, Invalid, Unsupported, Failed };
+// With Failed, nobody knows whether it was saved.
+enum class PolicyError {
+    Conflict,
+    Invalid,
+    Unsupported,
+    Failed,
+    // Nothing was saved.
+    DiskFull,
+    DiskNotWritable,
+    RangeUsedTwice,
+};
 Q_ENUM_NS(PolicyError)
 
-enum class DeleteTunnelError { Conflict, InUseBySplitDns, Unsupported, Failed };
+enum class DeleteTunnelError {
+    Conflict,
+    InUseBySplitDns,
+    Unsupported,
+    Failed,
+    DiskFull,
+    DiskNotWritable,
+    RangeUsedTwice,
+    ServiceAway,
+};
 Q_ENUM_NS(DeleteTunnelError)
 
 // The form "Enter manually", as typed. Never store, log or show it anywhere else.
@@ -369,6 +431,11 @@ enum class ImportProblem {
     NoClientConfiguration,
     InvalidSetting,
     FileUnreadable,
+    NoQrCode,
+    PictureTooLarge,
+    DiskFull,
+    DiskNotWritable,
+    RangeUsedTwice,
     PreviewExpired,
     PolicyChanged,
     Unsupported,
@@ -376,6 +443,9 @@ enum class ImportProblem {
     Unexpected,
 };
 Q_ENUM_NS(ImportProblem)
+
+enum class SettingFault { Wrong, Missing, Twice };
+Q_ENUM_NS(SettingFault)
 
 struct ImportError {
     Q_GADGET
@@ -386,6 +456,7 @@ public:
     ImportProblem problem = ImportProblem::Unexpected;
     // With InvalidSetting: a fixed name of the service, never something from the configuration.
     QString setting{};
+    SettingFault fault = SettingFault::Wrong; // of that setting
 
     bool operator==(const ImportError &) const = default;
 };
@@ -479,8 +550,11 @@ enum class EditorProblem {
     Conflict,
     InvalidRule,
     SaveFailed,
+    ServiceAway, // so it may be saved or not
+    DiskFull,
+    DiskNotWritable,
+    RangeUsedTwice,
     Unsupported,
-    ConditionsSaveFailed,
     // Routed ranges
     RangeInvalid,
     DefaultRoute,

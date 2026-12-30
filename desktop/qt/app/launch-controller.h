@@ -13,14 +13,28 @@ class LaunchController : public QObject {
     QML_ELEMENT
     QML_UNCREATABLE("C++ makes it")
     Q_PROPERTY(bool isServiceOff READ isServiceOff NOTIFY changed)
+    Q_PROPERTY(bool isServiceFailing READ isServiceFailing NOTIFY changed)
     Q_PROPERTY(QString startCommand READ startCommand CONSTANT)
+    Q_PROPERTY(QString logCommand READ logCommand CONSTANT)
+    Q_PROPERTY(QString resetCommands READ resetCommands CONSTANT)
 
 public:
     explicit LaunchController(Session &session);
 
-    bool isServiceOff() const { return m_session.serviceSwitch.isTurnedOff(); }
+    bool isServiceOff() const {
+        return m_session.serviceSwitch.unit() == desktop::ServiceUnit::Off;
+    }
+    bool isServiceFailing() const {
+        return m_session.serviceSwitch.unit() == desktop::ServiceUnit::Failing;
+    }
     QString startCommand() const {
         return QStringLiteral("sudo systemctl enable --now krtek-daemon.service");
+    }
+    // As the krtek command says them.
+    QString logCommand() const { return QStringLiteral("journalctl --unit krtek-daemon"); }
+    QString resetCommands() const {
+        return QStringLiteral("sudo systemctl disable --now krtek-daemon\n"
+                              "sudo /opt/Krtek/resources/krtek-setup reset-firewall");
     }
     Q_INVOKABLE void sendProblemReport();
 

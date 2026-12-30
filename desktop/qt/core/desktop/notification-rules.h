@@ -37,10 +37,13 @@ public:
 
     // Whether it is shown, now or in a moment.
     bool notify(const Notification &notification);
-    // The service repeats a state when it learns more about it. That is no news.
-    bool notifyTunnel(tunnel::Phase phase, const std::optional<Notification> &notification);
-    // Once for each time that it begins. Without `isUnprotected` nobody knows.
-    bool notifyRanges(std::optional<bool> isUnprotected, const Notification &notification);
+    // The service repeats a state when it learns more about it. That is no news. Neither is an error that comes
+    // again, because the service goes on trying after it.
+    bool notifyTunnel(const tunnel::State &state, const std::optional<Notification> &notification);
+    // For a new connection to the service, or none: the next error is told again, even the same one.
+    void forgetTunnel();
+    // About something that lasts, once for each time that it begins. Without `isThere` nobody knows.
+    bool notifyWhile(std::optional<bool> isThere, const Notification &notification);
     // It doesn't apply any more.
     void withdraw(Subject subject);
     // The user looks at the window.
@@ -64,6 +67,8 @@ private:
     };
 
     bool mayShow(const Notification &notification);
+    // Whether this is a step of another try, or the same error after it.
+    bool isAnotherTry(const tunnel::State &state);
     void show(const Notification &notification);
     void replace(const Notification &notification, quint64 id);
     void close(quint64 id);
@@ -78,7 +83,10 @@ private:
     std::set<std::pair<Subject, Severity>> m_shownOnce;
     quint64 m_lastId = 0;
     tunnel::Phase m_lastPhase = tunnel::Phase::Unknown;
-    bool m_isUnprotected = false;
+    // What the user was told last, with every detail, since the text depends on them.
+    std::optional<tunnel::ErrorDetails> m_lastError;
+    // What `notifyWhile` was told to be there.
+    std::set<Subject> m_lasting;
     bool m_hasDot = false;
 };
 

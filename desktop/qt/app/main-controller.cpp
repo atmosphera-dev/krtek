@@ -26,10 +26,7 @@ void MainController::update() {
 }
 
 void MainController::switchMullvad(bool on) {
-    if (on)
-        m_session.connection.connectTunnel();
-    else
-        m_session.connection.disconnectTunnel(tunnel::DisconnectSource::DisconnectButton);
+    m_session.connection.run(on ? home::MullvadAction::Connect : home::MullvadAction::Disconnect);
 }
 
 void MainController::openLocation() {
@@ -37,7 +34,7 @@ void MainController::openLocation() {
 }
 
 void MainController::reconnect() {
-    m_session.connection.reconnectTunnel();
+    m_session.connection.run(home::MullvadAction::Reconnect);
 }
 
 void MainController::openFeatures() {

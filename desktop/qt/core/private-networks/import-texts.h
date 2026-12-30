@@ -9,9 +9,9 @@ namespace krtek::networks {
 // Why a configuration could not be read.
 QString importErrorText(const ImportError &error, const Catalog &catalog);
 
-// After these the service has dropped the draft, so only a new import can work.
+// The service has dropped the draft, so only a new import can work. After any other error it still has it.
 bool isDraftGone(const ImportError &error);
-// Why the reviewed import was not saved. Android has one text for that, whatever went wrong.
+// Why the reviewed import was not saved.
 QString importSaveErrorText(const ImportError &error, const Catalog &catalog);
 
 // Host and port. An IPv6 address needs brackets to tell them apart.

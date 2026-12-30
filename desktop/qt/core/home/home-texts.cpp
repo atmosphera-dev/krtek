@@ -60,6 +60,34 @@ QString noteText(TrafficNote note, const Catalog &catalog) {
     Q_UNREACHABLE_RETURN({});
 }
 
+QString tableProblemText(networks::MullvadTableProblem problem, const Catalog &catalog) {
+    switch (problem) {
+    case networks::MullvadTableProblem::Refused:
+        return catalog.text(translatable("home-view", "The system refused the firewall, so nothing "
+                                                      "is blocked. Krtek keeps trying."));
+    case networks::MullvadTableProblem::OwnedByAnother:
+        return catalog.text(translatable(
+            "home-view", "Another program has taken over Krtek’s firewall table, so nothing is "
+                         "blocked. Krtek blocks again when that program lets it go."));
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
+QString mullvadActionProblemText(MullvadAction action, const Catalog &catalog) {
+    switch (action) {
+    case MullvadAction::Connect:
+        return catalog.text(translatable(
+            "home-view", "Krtek’s service does not answer. Mullvad may still be off."));
+    case MullvadAction::Disconnect:
+        return catalog.text(
+            translatable("home-view", "Krtek’s service does not answer. Mullvad may still be on."));
+    case MullvadAction::Reconnect:
+        return catalog.text(translatable(
+            "home-view", "Krtek’s service does not answer. Mullvad may not have reconnected."));
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
 QString loginUnblocksText(const Catalog &catalog) {
     return catalog.text(translatable("device-management",
                                      "Going to login will unblock the Internet on this device."));

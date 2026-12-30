@@ -107,8 +107,17 @@ private slots:
         QCOMPARE(pingCountsText({}, catalog), u"0 sent"_s);
         QCOMPARE(pingAverageText({}, catalog), QString());
         QCOMPARE(pingAverageText({.sent = 1, .lossPercent = 100}, catalog), u"No replies"_s);
-        QCOMPARE(pingMessageText(PingMessage::NetworkChanged, catalog),
-                 u"Network changed. Ping again."_s);
+        QCOMPARE(pingMessageText(PingMessage::UnknownName, {}, catalog),
+                 u"The DNS server doesn’t know this name."_s);
+        QCOMPARE(pingMessageText(PingMessage::NotInstalled, {}, catalog),
+                 u"The program “ping” is not installed."_s);
+        QCOMPARE(pingMessageText(PingMessage::NotStarted, u"on purpose"_s, catalog),
+                 u"The program “ping” can’t be started: on purpose"_s);
+        QCOMPARE(routeChangeText({.route = {.kind = RouteKind::WireGuard}}, catalog),
+                 u"The network changed: WireGuard tunnel"_s);
+        QCOMPARE(pingLeftOutText(0, catalog), QString());
+        QCOMPARE(pingLeftOutText(1, catalog),
+                 u"1 more sent while the network changed, not counted"_s);
     }
 
     void hasTheIconsOfAndroid() {

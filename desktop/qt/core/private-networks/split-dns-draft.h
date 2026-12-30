@@ -55,8 +55,10 @@ MaybeProblem resolverProblem(const SplitDnsDraft &draft, const std::optional<Dns
 MaybeProblem splitDnsProblem(const SplitDnsDraft &draft, const QList<LocalRule> &rules,
                              const std::optional<DnsTunnel> &tunnel);
 
-// The settings with only split DNS replaced, or nothing if something has to be corrected.
-std::optional<Policy> withSplitDns(const Policy &policy, const SplitDnsDraft &draft);
+// The settings with only split DNS replaced, or nothing if something has to be corrected. `policy` can have
+// a rule that is not in `saved` yet.
+std::optional<Policy> withSplitDns(const Policy &policy, const SplitDnsDraft &draft,
+                                   const Policy &saved);
 // Split DNS to save together with an import. The service fills in the id of the new tunnel.
 std::optional<SplitDns> splitDnsForImport(const SplitDnsDraft &draft, const QList<LocalRule> &rules,
                                           const ImportPreview &preview);

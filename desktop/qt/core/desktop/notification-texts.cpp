@@ -2,6 +2,7 @@
 #include "desktop/notification-texts.h"
 
 #include "home/app-notices.h"
+#include "home/home-texts.h"
 #include "home/tunnel-error-texts.h"
 #include "time-left.h"
 
@@ -23,7 +24,7 @@ Notification aboutTunnel(const QString &text, Severity severity = Severity::Info
 } // namespace
 
 std::optional<Notification> tunnelNotification(const tunnel::State &state, bool hasExcludedApps,
-                                               const Catalog &catalog) {
+                                               bool blocks, const Catalog &catalog) {
     const QString server = serverName(state);
     const TextArguments place{{u"location"_s, server}};
     switch (state.phase) {
@@ -46,6 +47,8 @@ std::optional<Notification> tunnelNotification(const tunnel::State &state, bool 
         return aboutTunnel(
             catalog.text(translatable("notifications", "Disconnected and unsecure")));
     case Phase::Error:
+        if (!blocks && !state.error.blockingError)
+            return {};
         return aboutTunnel(home::tunnelErrorText(state.error, hasExcludedApps, catalog),
                            state.error.blockingError ? Severity::High : Severity::Low);
     case Phase::Disconnecting:
@@ -69,6 +72,12 @@ Notification unprotectedNotification(const Catalog &catalog) {
             .text = catalog.text(translatable("notifications",
                                               "Private ranges are not protected. The system "
                                               "refused Krtek’s firewall rules."))};
+}
+
+Notification tableNotification(networks::MullvadTableProblem problem, const Catalog &catalog) {
+    return {.subject = Subject::Firewall,
+            .severity = Severity::High,
+            .text = home::tableProblemText(problem, catalog)};
 }
 
 Notification outOfSyncNotification(const Catalog &catalog) {

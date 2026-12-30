@@ -92,14 +92,18 @@ bool loginUnblocksInternet(Status mullvad) {
     return mullvad != Status::Disconnected;
 }
 
-NoticeKind noticeKind(const HomeState &state, bool hasWireGuardProblem, bool hasNotification) {
+NoticeKind noticeKind(const HomeState &state, const NoticeReasons &reasons) {
     if (!state.known)
         return NoticeKind::Nothing;
-    if (state.mullvad == Status::Error && hasNotification)
+    if (state.tableProblem)
+        return NoticeKind::NothingBlocked;
+    if (state.mullvad == Status::Error && reasons.notification)
         return NoticeKind::Notification;
     if (state.unprotected)
         return NoticeKind::RangesUnprotected;
-    if (hasWireGuardProblem)
+    if (reasons.mullvadProblem)
+        return NoticeKind::MullvadProblem;
+    if (reasons.wireGuardProblem)
         return NoticeKind::WireGuardProblem;
     if (state.access == Access::DeviceRemoved)
         return NoticeKind::DeviceRemoved;
@@ -111,18 +115,27 @@ NoticeKind noticeKind(const HomeState &state, bool hasWireGuardProblem, bool has
         return NoticeKind::Blocked;
     if (state.note == TrafficNote::Lockdown)
         return NoticeKind::Traffic;
-    if (hasNotification)
+    if (reasons.notification)
         return NoticeKind::Notification;
     return state.note == TrafficNote::Nothing ? NoticeKind::Nothing : NoticeKind::Traffic;
 }
 
 NoticeContent noticeContent(const NoticeInput &input, const Catalog &catalog) {
     const auto &state = input.state;
-    switch (noticeKind(state, !input.wireGuardProblem.isEmpty(), input.notification.has_value())) {
+    switch (noticeKind(state, {.mullvadProblem = !input.mullvadProblem.isEmpty(),
+                               .wireGuardProblem = !input.wireGuardProblem.isEmpty(),
+                               .notification = input.notification.has_value()})) {
     case NoticeKind::Nothing:
         return {};
+    // The word above says "Not protected". There is nothing to press, also not "Unblock".
+    case NoticeKind::NothingBlocked:
+        return {.shape = NoticeShape::Plain,
+                .text = tableProblemText(*state.tableProblem, catalog),
+                .textLines = 7};
     case NoticeKind::RangesUnprotected:
         return unblockable(unprotectedNotice(catalog), input, catalog);
+    case NoticeKind::MullvadProblem:
+        return unblockable(box(mullvadName, input.mullvadProblem), input, catalog);
     case NoticeKind::WireGuardProblem:
         return unblockable(box(wireGuardName, input.wireGuardProblem), input, catalog);
     case NoticeKind::DeviceRemoved:

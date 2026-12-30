@@ -19,6 +19,8 @@ BaseRow {
     Accessible.role: Accessible.ListItem
     Accessible.selectable: true
     Accessible.selected: selected
+    // Qt has none for an item of a list.
+    Accessible.onPressAction: click()
 
     contentItem: OptionLabel {
         text: root.text

@@ -24,8 +24,11 @@ home::HomeState Home::state() const {
                                            m_wireGuard.isUnprotected()),
         .access = m_account.access(),
         .unprotected = m_wireGuard.isUnprotected()};
-    state.note =
-        home::trafficNote(state.mullvad, state.wireGuard, m_service.settings().lockdownMode);
+    if (const auto &local = m_service.networks().local)
+        state.tableProblem = local->mullvadTable;
+    state.note = home::trafficNote(
+        state.mullvad, state.wireGuard,
+        home::lockdownOf(m_connection.state(), m_service.settings().lockdownMode));
     return state;
 }
 

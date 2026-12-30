@@ -5,7 +5,10 @@ RUN useradd --create-home tester
 
 FROM bare
 RUN apt-get install --yes --no-install-recommends \
-    ca-certificates curl iproute2 iputils-ping nftables procps python3 wireguard-tools
+    ca-certificates curl iproute2 iputils-ping nftables openssl procps python3 systemd-resolved \
+    wireguard-tools
+# Only one of the tests uses it.
+RUN systemctl disable systemd-resolved
 RUN curl --fail --silent --show-error --location --output /mullvad.deb \
         https://github.com/mullvad/mullvadvpn-app/releases/download/2026.5/MullvadVPN-2026.5_amd64.deb \
     && echo "aa6bd00452588597f50e8ca2f02bb91e9c295c4f01b0ae907354552e7428e7ab  /mullvad.deb" | sha256sum --check

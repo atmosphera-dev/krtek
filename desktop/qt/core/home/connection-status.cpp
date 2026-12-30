@@ -139,10 +139,21 @@ Names connectionNames(Status mullvad, Status wireGuard) {
     return Names::Nothing;
 }
 
-TrafficNote trafficNote(Status mullvad, Status wireGuard, std::optional<bool> lockdown) {
-    if (mullvad != Status::Disconnected || wireGuard != Status::Connected || !lockdown)
+Lockdown lockdownOf(const tunnel::State &state, std::optional<bool> isOn) {
+    if (!isOn)
+        return Lockdown::Unknown;
+    if (!*isOn)
+        return Lockdown::Off;
+    const bool isThere = state.phase != tunnel::Phase::Disconnected || state.lockedDown;
+    return isThere ? Lockdown::Blocks : Lockdown::Unknown;
+}
+
+TrafficNote trafficNote(Status mullvad, Status wireGuard, Lockdown lockdown) {
+    if (mullvad != Status::Disconnected || wireGuard != Status::Connected)
         return TrafficNote::Nothing;
-    return *lockdown ? TrafficNote::Lockdown : TrafficNote::Direct;
+    if (lockdown == Lockdown::Blocks)
+        return TrafficNote::Lockdown;
+    return lockdown == Lockdown::Off ? TrafficNote::Direct : TrafficNote::Nothing;
 }
 
 Tone toneOf(Status status) {

@@ -31,14 +31,24 @@ TunnelPrediction::TunnelPrediction(QObject *parent, std::chrono::milliseconds pa
     });
 }
 
-void TunnelPrediction::expectConnecting() {
-    expect({.phase = Phase::Connecting});
+quint64 TunnelPrediction::expectConnecting() {
+    return expect({.phase = Phase::Connecting});
 }
 
-void TunnelPrediction::expectDisconnecting() {
-    expect({.phase = Phase::Disconnecting,
-            .location = m_ownLocation,
-            .afterDisconnect = tunnel::AfterDisconnect::Nothing});
+quint64 TunnelPrediction::expectDisconnecting() {
+    return expect({.phase = Phase::Disconnecting,
+                   .location = m_ownLocation,
+                   .afterDisconnect = tunnel::AfterDisconnect::Nothing});
+}
+
+void TunnelPrediction::settle(quint64 expectation, bool hasWorked) {
+    if (!m_before || expectation != m_expectation)
+        return;
+    if (hasWorked)
+        return m_patience.start();
+    const auto before = *m_before;
+    forget();
+    show(before);
 }
 
 void TunnelPrediction::take(tunnel::State state) {
@@ -61,12 +71,13 @@ void TunnelPrediction::forget() {
     m_before.reset();
 }
 
-void TunnelPrediction::expect(const tunnel::State &state) {
+quint64 TunnelPrediction::expect(const tunnel::State &state) {
+    m_patience.stop();
     // A second click before the service has answered: what is shown is not real.
     if (!m_before)
         m_before = m_state;
     show(state);
-    m_patience.start();
+    return ++m_expectation;
 }
 
 void TunnelPrediction::show(const tunnel::State &state) {

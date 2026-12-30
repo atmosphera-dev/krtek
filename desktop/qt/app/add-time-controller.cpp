@@ -57,7 +57,7 @@ void AddTimeController::disconnectMullvad() {
     m_isDisconnecting = true;
     emit changed();
     m_session.connection.disconnectTunnel(tunnel::DisconnectSource::ExpiredAccount)
-        .then(this, [this] {
+        .then(this, [this](bool) {
             m_isDisconnecting = false;
             emit changed();
         });

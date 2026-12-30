@@ -59,7 +59,8 @@ void WireGuardController::update() {
         m_tunnel = networks::tunnelPage(
             {.tunnel = *tunnel,
              .condition = m_session.policySaver.condition(),
-             .splitDnsOn = policy && policy->splitDns.enabled,
+             .isDamaged = networks::tunnelFault(*policy).has_value(),
+             .splitDnsOn = policy->splitDns.enabled,
              .status = networks.tunnel,
              .local = networks.local,
              .deletion = networks.support.deleteTunnel,
@@ -154,6 +155,9 @@ void WireGuardController::onImportChanged() {
         m_importStep.reset();
     if (!state.isReading && std::exchange(m_readsFile, false) && state.failure)
         m_importStep = WireGuardStep::File;
+    // Last, because without the service the page closes when it isn't kept any more.
+    const auto keptPage =
+        std::exchange(m_keptPage, state.isReading ? m_session.navigation.keepPage() : nullptr);
     update();
 }
 

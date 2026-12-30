@@ -31,8 +31,7 @@ bool WireGuard::isUnprotected() const {
 }
 
 bool WireGuard::canChange() const {
-    const auto &policy = m_service.settings().privateNetworks;
-    return tunnel() && !m_saver.isSaving() && !networks::policyFault(*policy);
+    return tunnel() && !m_saver.isSaving();
 }
 
 bool WireGuard::canSwitch() const {

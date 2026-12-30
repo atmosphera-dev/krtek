@@ -7,11 +7,20 @@ import { PreparedChange } from '../utils/prepared-change';
 import { EditorProblem } from '../utils/texts';
 import { useKeepPage } from './use-keep-page';
 
-const changeProblems: Record<Exclude<PolicyChangeError, 'conflict'>, EditorProblem> = {
-  invalid: 'invalid-rule',
-  unsupported: 'unsupported',
-  failed: 'save-failed',
-};
+/** What the user is told about a change that was not saved. */
+function changeProblem(
+  error: Exclude<PolicyChangeError, 'conflict'>,
+  away: boolean,
+): EditorProblem {
+  switch (error) {
+    case 'invalid':
+      return 'invalid-rule';
+    case 'failed':
+      return away ? 'service-away' : 'save-failed';
+    default:
+      return error;
+  }
+}
 
 /**
  * Saves one change at a time, see `makeChange`. The page stays open meanwhile. With `keepsEntries`
@@ -62,7 +71,7 @@ export function usePolicyChange({ keepsEntries = false } = {}) {
             onConflict?.(outcome.policy);
           }
         } else if (outcome.type === 'error') {
-          setProblem(changeProblems[outcome.error]);
+          setProblem(changeProblem(outcome.error, outcome.away));
           setIsDaemonAway(outcome.away);
         }
         return outcome.type === 'success';

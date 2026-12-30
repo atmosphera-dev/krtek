@@ -21,8 +21,15 @@ Status headline(Status mullvad, Status wireGuard, bool unprotected = false);
 
 Names connectionNames(Status mullvad, Status wireGuard);
 
-// Without a known lockdown setting nothing is claimed.
-TrafficNote trafficNote(Status mullvad, Status wireGuard, std::optional<bool> lockdown);
+// What Lockdown mode does while Mullvad is off.
+enum class Lockdown {
+    Unknown, // the setting isn't known, or the block isn't there yet: nothing is claimed
+    Off,
+    Blocks,
+};
+Lockdown lockdownOf(const tunnel::State &state, std::optional<bool> isOn);
+
+TrafficNote trafficNote(Status mullvad, Status wireGuard, Lockdown lockdown);
 
 Tone toneOf(Status status);
 

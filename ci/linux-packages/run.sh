@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
-# Installs, uses, updates and removes a package of Krtek on a real system in a container: alone, beside
-# another WireGuard VPN, beside Mullvad VPN, on a bare system, and as an update of the package with the
-# Electron app. Changes nothing outside of the container. Needs root, for the container.
+# Installs, uses, updates and removes a package of Krtek on a real system in a container: alone, with split
+# DNS, beside another WireGuard VPN, beside Mullvad VPN, on a bare system, and as an update of the package
+# with the Electron app. Changes nothing outside of the container. Needs root, for the container.
 #
 # Usage: run.sh <debian|fedora|arch> <package> [<package with the Electron app> [<folder of pages.sh>]]
+#        run.sh --going-back <debian|fedora|arch> <package> <older package>
+#
+# With --going-back, only going back to the older package is checked.
 set -euo pipefail
+
+older=
+if [[ $1 == --going-back ]]; then
+    older=$(realpath "$4")
+    set -- "$2" "$3"
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 distribution=$1
@@ -47,6 +56,14 @@ function start {
 podman build --quiet --tag "$name-bare" --target bare --file "$SCRIPT_DIR/$distribution.Containerfile" "$SCRIPT_DIR"
 podman build --quiet --tag "$name" --file "$SCRIPT_DIR/$distribution.Containerfile" "$SCRIPT_DIR"
 
+if [[ -n $older ]]; then
+    start "$name" --volume "$older:/older/$(basename "$older"):ro"
+    check prepare
+    check going_back
+    echo "Going back works on $distribution"
+    exit 0
+fi
+
 echo "== On a bare system"
 bare_options=()
 if [[ -n $pages ]]; then
@@ -66,8 +83,12 @@ echo "== Alone, and beside others"
 start "$name"
 check prepare
 check alone
+check broken_service
+restart
+check broken_service_after_reboot
 restart
 check alone_after_reboot
+check split_dns
 check beside_vpn
 check beside_mullvad
 restart

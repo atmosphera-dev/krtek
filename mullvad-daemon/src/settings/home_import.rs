@@ -1,17 +1,28 @@
 //! Hold one uncommitted, process-local draft of an imported tunnel.
+//!
+//! It is saved into the settings as they are then. Only a change of what it replaces is left to the
+//! user: that is refused once, and what was seen with the refusal can be replaced.
 
 use super::{
     SettingsPersister,
     home_tunnel::{Credentials, Vault},
 };
-use krtek_private_paths::import::{self, edited_routes};
-pub use krtek_private_paths::import::{Draft, IgnoredDirective, Refusal};
+pub use krtek_private_paths::import::{Draft, Fault, IgnoredDirective, Refusal};
 pub(crate) use krtek_private_paths::import::{Manual, manual, text};
+use krtek_private_paths::{
+    import::{self, edited_routes},
+    import_replaces_a_change,
+};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, PolicyError as LocalPolicyError, home_tunnel::HomeTunnel,
     split_dns::SplitDnsPolicy,
 };
+use std::time::Duration;
+use tokio::time::Instant;
 use uuid::Uuid;
+
+/// Its keys don't stay in memory for longer.
+const LONGEST_REVIEW: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Debug, Eq, PartialEq, thiserror::Error)]
 pub enum ImportError {
@@ -30,9 +41,11 @@ pub struct Preview {
 
 struct Pending {
     id: Uuid,
-    expected: LocalNetworkAccess,
+    /// The settings that the user has seen.
+    reviewed: LocalNetworkAccess,
     profile: HomeTunnel,
     credentials: Credentials,
+    ends: Instant,
 }
 
 #[derive(Default)]
@@ -50,16 +63,17 @@ impl Imports {
     pub(crate) fn preview(
         &mut self,
         draft: Draft,
-        expected: &LocalNetworkAccess,
+        current: &LocalNetworkAccess,
     ) -> Result<Preview, ImportError> {
         // Routes are editable in review. Validate the complete candidate at confirmation,
-        // against this exact expected policy, before staging credentials or persisting.
+        // before staging credentials or persisting.
         let id = Uuid::new_v4();
         self.0 = Some(Pending {
             id,
-            expected: expected.clone(),
+            reviewed: current.clone(),
             profile: draft.profile.clone(),
             credentials: draft.credentials,
+            ends: Instant::now() + LONGEST_REVIEW,
         });
         Ok(Preview {
             id,
@@ -75,6 +89,19 @@ impl Imports {
         }
     }
 
+    /// Returns when the import has waited for too long, and never if there is none.
+    pub(crate) async fn is_too_old(&self) {
+        match &self.0 {
+            Some(draft) => tokio::time::sleep_until(draft.ends).await,
+            None => std::future::pending().await,
+        }
+    }
+
+    /// Wipes the keys, too.
+    pub(crate) fn forget(&mut self) {
+        self.0 = None;
+    }
+
     pub(crate) async fn confirm(
         &mut self,
         id: Uuid,
@@ -83,14 +110,22 @@ impl Imports {
         settings: &mut SettingsPersister,
         vault: &dyn Vault,
     ) -> Result<(), ConfirmError> {
-        let pending = self
+        // The daemon can get here before it has forgotten it.
+        if self
             .0
             .as_ref()
+            .is_some_and(|draft| draft.ends <= Instant::now())
+        {
+            self.forget();
+        }
+        let pending = self
+            .0
+            .as_mut()
             .filter(|draft| draft.id == id)
             .ok_or(ImportError::NoDraft)?;
-        let current = &settings.local_network_access;
-        if pending.expected != *current {
-            self.0 = None;
+        let current = settings.local_network_access.clone();
+        if import_replaces_a_change(&pending.reviewed, &current, split_dns.is_some()) {
+            pending.reviewed = current;
             return Err(super::Error::UpdateFailed(Box::new(LocalPolicyError::Conflict)).into());
         }
 
@@ -101,13 +136,7 @@ impl Imports {
         // Keep the reviewed preview on failed writes or validation. The
         // persister checks the complete candidate and stages the secret once.
         settings
-            .save_home_tunnel(
-                vault,
-                profile,
-                &pending.credentials,
-                &pending.expected,
-                split_dns,
-            )
+            .save_home_tunnel(vault, profile, &pending.credentials, &current, split_dns)
             .await?;
         self.0 = None;
         Ok(())

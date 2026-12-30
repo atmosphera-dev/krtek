@@ -62,13 +62,14 @@ function within {
 function install_file {
     case $distribution in
         debian) dpkg --install "$1" ;;
-        fedora) rpm --upgrade --replacepkgs --verbose "$1" ;;
+        fedora) rpm --upgrade --replacepkgs --oldpackage --verbose "$1" ;;
         arch) pacman --upgrade --noconfirm "$1" ;;
     esac
 }
 
+# install_krtek [package]
 function install_krtek {
-    install_file "${package[0]}"
+    install_file "${1:-${package[0]}}"
 }
 
 # From the distribution, what a package needs.
@@ -196,6 +197,26 @@ function leaves_nothing {
         && ! ip link show krtek-wg \
         && ! find /etc/systemd /usr/lib/systemd/system -name '*krtek*' | grep . \
         && ! command -v krtek-daemon
+}
+
+# Whose the tables are that can outlive the service. Needs Linux 6.9.
+function owners {
+    local table
+    for table in $(nft list tables inet | grep -oE 'krtek(-private)?$'); do
+        nft list table inet "$table" | grep -oE 'flags [a-z,]+' || echo "flags none"
+    done | sort --unique
+}
+
+function can_own {
+    printf '%s\n' 6.9 "$(uname -r)" | sort --version-sort --check=quiet
+}
+
+function has_no_tables {
+    ! nft list tables | grep krtek
+}
+
+function is_online {
+    curl --fail --silent --output /dev/null --max-time 5 https://github.com
 }
 
 function is_connected {
@@ -342,6 +363,10 @@ function alone {
     expect "the settings are the same" cmp /etc/krtek/settings.json "$state/settings.json"
     expect "it connects again" within 20 is_connected
 
+    start_while_running
+    off_with_lockdown_mode
+    ordinary_ends
+
     systemctl kill --signal=SIGSTOP krtek-daemon
     packets=$(packets_outside install_krtek)
     [[ $packets == 0 ]] || fail "nothing gets out when the daemon hangs, but $packets packets did"
@@ -355,14 +380,285 @@ function alone {
     systemctl enable krtek-daemon > /dev/null 2>&1
 }
 
+# Damages the settings. After that there is every file that Krtek saves settings in.
+function damage_settings {
+    local settings=/etc/krtek/settings.json
+    systemctl stop krtek-daemon
+    echo damaged > "$settings"
+    systemctl start krtek-daemon
+    expect "the daemon runs with damaged settings" within 30 is_running
+    expect "the tunnel connects with the copy of them" within 30 is_connected
+    expect "home answers" within 10 reaches_home
+    expect "the damaged file is kept" grep damaged "$settings.damaged"
+    expect "there are good settings and a copy again" within 10 cmp "$settings" "$settings.copy"
+    expect "and room for a full disk" within 10 test -s "$settings.reserve/01"
+}
+
+# Only what was killed while it saved leaves these behind.
+function interrupt_saving {
+    local file
+    for file in settings.json settings.json.copy settings.json.damaged device.json; do
+        echo interrupted > "/etc/krtek/$file.new"
+    done
+    touch /etc/krtek/settings.json.forget
+}
+
+function has_no_files {
+    [[ ! -e /etc/krtek && ! -e /var/cache/krtek && ! -e /var/log/krtek ]]
+}
+
+# The block for the startup of the system is a unit of its own, which these commands start as well.
+function start_while_running {
+    local pid
+    pid=$(daemon_pid)
+    systemctl start krtek-daemon
+    systemctl enable --now krtek-daemon > /dev/null 2>&1
+    systemctl disable krtek-daemon > /dev/null 2>&1
+    systemctl enable --now krtek-daemon > /dev/null 2>&1
+    expect "starting and enabling it again doesn't block the internet" \
+        curl --fail --silent --output /dev/null --max-time 5 https://github.com
+    expect "nor home" within 10 reaches_home
+    expect "and it is still the same daemon" test "$(daemon_pid)" == "$pid"
+}
+
+function says_that_it_is_off {
+    ! krtek status 2> "$state/said" && grep 'systemctl enable --now krtek-daemon' "$state/said"
+}
+
+# Lockdown mode goes on blocking then, so there has to be a reason for the user.
+function off_with_lockdown_mode {
+    systemctl stop krtek-daemon
+    expect "the command line says that the service is off" says_that_it_is_off
+    expect_not "and nothing of Lockdown mode" grep 'Lockdown mode' "$state/said"
+    systemctl start krtek-daemon
+    within 30 is_running
+    krtek lockdown-mode set on > /dev/null
+    systemctl stop krtek-daemon
+    expect_not "Lockdown mode blocks the internet without the service" \
+        curl --fail --silent --output /dev/null --max-time 5 https://github.com
+    expect "the service is still said to be off" says_that_it_is_off
+    expect "and that this can be the reason" grep 'krtek lockdown-mode set off' "$state/said"
+    systemctl start krtek-daemon
+    within 30 is_running
+    krtek lockdown-mode set off > /dev/null
+    expect "what it says to do unblocks the internet" within 10 \
+        curl --fail --silent --output /dev/null --max-time 5 https://github.com
+    expect "it connects as before" within 30 is_connected
+}
+
+# Every version of Krtek and every other program can change what the service leaves.
+#
+# leaves_tables_to_all <after what>
+function leaves_tables_to_all {
+    expect "$1: the block stays" nft list table inet krtek
+    expect_not "$1: the internet is blocked" is_online
+    expect "$1: they belong to nobody" test "$(owners)" == "flags none"
+}
+
+# These tests start it more often than systemd allows within 20 seconds.
+function allow_starts {
+    systemctl reset-failed krtek-daemon 2> /dev/null || true
+}
+
+function starts_again {
+    allow_starts
+    systemctl start krtek-daemon
+    expect "$1: it runs again" within 30 is_running
+}
+
+# Each ordinary way to end the service, with the blocks in place.
+function ordinary_ends {
+    local kill_time
+    krtek lockdown-mode set on > /dev/null
+    expect "Lockdown mode blocks" within 10 sh -c '! curl --silent --max-time 2 https://github.com'
+    if can_own; then
+        expect "the tables belong to the service" test "$(owners)" == "flags owner,persist"
+        nft flush ruleset
+        expect "nobody else can remove them" sh -c \
+            'nft list table inet krtek && nft list table inet krtek-private'
+        expect_not "also not one by name" nft delete table inet krtek
+        expect_not "and the internet stays blocked" is_online
+    fi
+
+    systemctl stop krtek-daemon
+    leaves_tables_to_all "stopped"
+    expect "stopped: reset-firewall works" /opt/Krtek/resources/krtek-setup reset-firewall
+    expect "stopped: nothing is left of the firewall" has_no_tables
+    expect "stopped: the internet works" within 10 is_online
+    starts_again "after a stop"
+
+    allow_starts
+    expect "it can be updated in Lockdown mode" install_krtek
+    expect "after an update: it runs" within 30 is_running
+    expect_not "after an update: the internet is blocked" is_online
+
+    systemctl disable --now krtek-daemon > /dev/null 2>&1
+    leaves_tables_to_all "disabled"
+    systemctl enable krtek-daemon > /dev/null 2>&1
+    starts_again "after disabling"
+
+    # Not an ordinary one: nobody has time to let go. systemd starts it again a second later.
+    systemctl kill --signal=SIGKILL krtek-daemon
+    kill_time=$SECONDS
+    while [[ $SECONDS -lt $((kill_time + 4)) ]]; do
+        if is_online; then fail "killed: the internet is blocked"; fi
+    done
+    pass "killed: the internet is blocked"
+    expect "killed: it runs again" within 30 is_running
+    if can_own; then
+        expect "killed: the tables belong to the new one" test "$(owners)" == "flags owner,persist"
+    fi
+
+    krtek lockdown-mode set off > /dev/null
+    krtek disconnect --wait > /dev/null
+    expect_not "Mullvad and Lockdown mode are off: its table is gone" nft list table inet krtek
+    expect "Mullvad and Lockdown mode are off: the internet works" within 10 is_online
+    expect "it connects as before" within 30 is_connected
+}
+
+# Runs what the command line says, and nothing else.
+function do_what_it_says {
+    grep '^ *sudo ' "$state/said" | sed 's/^ *sudo //' > "$state/commands"
+    expect "it names two commands" test "$(wc -l < "$state/commands")" == 2
+    while read -r command; do
+        # Without quotes, because it is more than one word.
+        # shellcheck disable=SC2086
+        expect "$command" $command
+    done < "$state/commands"
+}
+
+function says_that_it_fails {
+    ! krtek status 2> "$state/said" && grep "can't be started" "$state/said"
+}
+
+# unstartable <how> <what the service does instead>
+function unstartable {
+    krtek lockdown-mode set on > /dev/null
+    mkdir -p /etc/systemd/system/krtek-daemon.service.d
+    printf '[Service]\nExecStart=\nExecStart=%s\n' "$2" \
+        > /etc/systemd/system/krtek-daemon.service.d/test.conf
+    systemctl daemon-reload
+    systemctl kill --signal=SIGKILL krtek-daemon
+    expect "$1: the command line says that it can't be started" within 60 says_that_it_fails
+    expect_not "$1: the internet is blocked" is_online
+    do_what_it_says
+    expect "$1: the internet works after that" within 10 is_online
+    expect "$1: nothing is left of the firewall" has_no_tables
+}
+
+function repaired {
+    rm -r /etc/systemd/system/krtek-daemon.service.d
+    systemctl daemon-reload
+    allow_starts
+    systemctl enable --now krtek-daemon > /dev/null 2>&1
+    expect "$1: it runs once that is repaired" within 30 is_running
+    krtek lockdown-mode set off > /dev/null
+}
+
+function broken_service {
+    expect "the daemon runs" within 30 is_running
+    unstartable "it ends at once" "/bin/false"
+    repaired "it ends at once"
+    unstartable "it ends after some seconds" "/bin/sh -c 'sleep 5; exit 1'"
+}
+
+function broken_service_after_reboot {
+    expect "still online after a reboot" within 20 is_online
+    expect "and nothing is left of the firewall" has_no_tables
+    repaired "after a reboot"
+}
+
+function unblocked_again {
+    expect "$1: the older version runs" within 30 is_running
+    expect "$1: it connects" within 30 is_connected
+    expect "$1: home answers" within 10 reaches_home
+    expect_not "$1: Lockdown mode still blocks" is_online
+    krtek lockdown-mode set off > /dev/null
+    expect "$1: the internet works" within 10 is_online
+    krtek lockdown-mode set on > /dev/null
+}
+
+function back_to_the_newer {
+    local packets
+    allow_starts
+    packets=$(packets_outside install_krtek)
+    [[ $packets == 0 ]] || fail "nothing gets out during the update, but $packets packets did"
+    pass "nothing gets out during the update"
+    expect "the newer version runs" within 30 is_running
+    expect "it connects" within 30 is_connected
+    expect_not "Lockdown mode still blocks" is_online
+}
+
+# Only with an older package, which can't replace a table that belongs to somebody.
+function going_back {
+    local older table
+    older=(/older/*)
+    expect "what the older package needs is there" install_what_it_needs "${older[0]}"
+    start_home
+    install_krtek "${older[0]}" > /dev/null 2>&1
+    systemctl enable --now krtek-daemon > /dev/null 2>&1
+    expect "the older version runs" within 30 is_running
+    krtek wireguard import - < /home-server/client.conf > /dev/null
+    krtek wireguard on > /dev/null
+    krtek lockdown-mode set on > /dev/null
+
+    back_to_the_newer
+    systemctl stop krtek-daemon
+    leaves_tables_to_all "stopped"
+    expect "the older version can be installed" install_krtek "${older[0]}"
+    systemctl start krtek-daemon
+    unblocked_again "after a stop"
+
+    back_to_the_newer
+    expect "the older version can be installed while the newer one runs" install_krtek "${older[0]}"
+    unblocked_again "without a stop"
+
+    # The one case where it can't: the newer one was killed and has not run again.
+    back_to_the_newer
+    systemctl kill --signal=SIGSTOP krtek-daemon
+    expect "the older version can be installed while the newer one hangs" install_krtek "${older[0]}"
+    expect "it runs" within 30 is_running
+    krtek lockdown-mode set off > /dev/null
+    if can_own; then
+        expect_not "it blocks instead of leaking" is_online
+        # As docs/architecture.md says.
+        for table in krtek krtek-private krtek-private-dns; do
+            nft delete table inet "$table" 2> /dev/null || true
+        done
+        expect "the tables can be deleted" test -z "$(nft list tables | grep -E 'krtek$')"
+    fi
+    expect "the internet works after that" within 10 is_online
+    expect "it can be removed" remove_krtek
+    expect "nothing is left" leaves_nothing
+}
+
+function blocked_the_startup {
+    journalctl --boot --no-pager --unit krtek-early-boot-blocking | grep 'Applying firewall policy: Blocked'
+}
+
 function alone_after_reboot {
     local packets
     expect "the daemon runs after a reboot" within 30 is_running
+    expect "the network was blocked until then" blocked_the_startup
     start_home
     expect "the tunnel connects by itself" within 60 is_connected
     expect "home answers" within 10 reaches_home
+    damage_settings
+    krtek lockdown-mode set on > /dev/null
+    systemctl stop krtek-daemon
+    interrupt_saving
     expect "it can be removed" remove_krtek
     expect "nothing is left" leaves_nothing
+    case $distribution in
+        debian)
+            expect "its settings stay" test -s /etc/krtek/settings.json
+            expect "they can be deleted" dpkg --purge krtek
+            expect "every file is gone" has_no_files
+            ;;
+        fedora) expect "every file is gone" has_no_files ;;
+        # Deletes no settings, and says where they are.
+        arch) expect "its settings stay" test -s /etc/krtek/settings.json ;;
+    esac
     # Which also shows that the counting above works.
     packets=$(packets_outside true)
     [[ $packets -gt 0 ]] || fail "the ranges are free again"
@@ -714,5 +1010,8 @@ function from_electron {
     [[ $distribution != debian ]] || expect "can be purged" purge_krtek
     if [[ $distribution != arch ]]; then expect_not "no file is left" finds_files; fi
 }
+
+# shellcheck source=split-dns.sh
+source /test/split-dns.sh
 
 "$2"

@@ -51,7 +51,7 @@ QList<OverviewRow> wireGuardRows(const OverviewInput &input, const Catalog &cata
     const auto &policy = input.settings.privateNetworks;
     const auto tunnel = policy ? networks::tunnelOf(*policy) : std::nullopt;
     QString splitDns;
-    if (networks::splitDnsNeedsAttention(input.condition, input.splitDnsState))
+    if (networks::splitDnsNeedsAttention(input.condition, input.splitDns))
         splitDns = catalog.text(translatable("split-dns-feature", "Needs attention"));
     else if (policy)
         splitDns = onOrOffText(policy->splitDns.enabled, catalog);

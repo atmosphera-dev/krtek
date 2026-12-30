@@ -68,6 +68,9 @@ package has to bring everything, and the app has to open. With a package of the 
 updates from that one while its app is running. With the program that `ci/linux-packages/pages.sh` builds,
 it also opens every page of the app.
 
+With split DNS, it compares which servers are asked with and without Krtek in 20 setups of
+systemd-resolved, and looks for listed names at every other server while everything changes under load.
+
 `ci/linux-packages/lint.sh` compares what `lintian`, `rpmlint` or `namcap` say about both packages.
 
 The workflow `linux-packages.yml` builds the packages and runs all of it for Debian, Fedora and Arch. It

@@ -16,7 +16,7 @@ const QString excluded = u"Excluded apps skip local rules"_s;
 const QString range = u"Local range"_s;
 const QString wifiName = u"Wi-Fi name"_s;
 const QString saveRule = u"Save rule"_s;
-const QString notSaved = u"Could not save the rules. Try again."_s;
+const QString notSaved = u"Not saved. The settings from before still apply."_s;
 const QString changedElsewhere = u"This was also changed somewhere else. Your changes are still "
                                  "here. Save replaces the other change."_s;
 const QString firstRule = u"00000000-0000-4000-8000-000000000001"_s;
@@ -136,16 +136,40 @@ private slots:
         }
     }
 
+    void saysWhyASwitchDidNotChange_data() {
+        QTest::addColumn<QByteArray>("word");
+        QTest::addColumn<QString>("text");
+        QTest::newRow("no word") << QByteArray() << notSaved;
+        QTest::newRow("disk full")
+            << "not_saved_disk_full"_ba
+            << u"Not saved: the disk is full. The settings from before still apply."_s;
+        QTest::newRow("disk not writable")
+            << "not_saved_disk_not_writable"_ba
+            << u"Not saved: the disk can’t be written to. The settings from before still apply."_s;
+        QTest::newRow("range used twice")
+            << "range_used_twice"_ba
+            << u"A routed range is already used by a local network rule."_s;
+    }
+
     void saysWhyASwitchDidNotChange() {
+        QFETCH(const QByteArray, word);
+        QFETCH(const QString, text);
         NetworkApp app(u"rules"_s);
         app.open(Route::LocalNetworkSharing);
-        const auto before = app.positions();
-        app.service.failNext(u"SetLocalNetworkAccess"_s, u"INTERNAL"_s);
-        app.click(app.onPage(excluded));
-        QTRY_VERIFY(app.pageText().contains(notSaved));
-        QVERIFY(app.isOn(excluded));
-        app.scroll(0);
-        QCOMPARE(app.positions(), before);
+        for (const auto &size : bothSizes) {
+            app.resize(size);
+            app.scroll(0);
+            const auto before = app.positions();
+            app.service.control(u"fail"_s, {{u"call"_s, u"SetLocalNetworkAccess"_s},
+                                            {u"code"_s, u"INTERNAL"_s},
+                                            {u"details"_s, QString::fromLatin1(word.toBase64())}});
+            app.click(app.onPage(excluded));
+            QTRY_VERIFY(app.pageText().contains(text));
+            QVERIFY(app.isOn(excluded));
+            app.scroll(0);
+            QCOMPARE(app.positions(), before);
+            QCOMPARE(app.stickingOut(), QStringList());
+        }
     }
 
     void deletesARuleAfterAQuestion() {
@@ -176,6 +200,45 @@ private slots:
         app.answer(u"Cancel"_s);
         QTRY_COMPARE(app.dialogText(), QString());
         QVERIFY(!app.pageText().contains(notSaved));
+    }
+
+    // One damaged rule doesn't lock the page, and can be repaired.
+    void repairsADamagedRule() {
+        NetworkApp app(u"invalid-policy"_s);
+        app.open(Route::LocalNetworkSharing);
+        const QString damaged = u"Damaged, so it is off. Edit or delete it."_s;
+        QCOMPARE(app.pageText().count(damaged), 1);
+        app.push(excluded);
+        QTRY_VERIFY(!app.isOn(excluded));
+        QVERIFY(app.pageText().contains(damaged));
+        app.push(u"Edit"_s);
+        QTRY_COMPARE(app.route(), Route::LocalNetworkRule);
+        app.enter(u"Local range"_s, u"192.168.1.0/24"_s);
+        app.push(saveRule);
+        QTRY_COMPARE(app.route(), Route::LocalNetworkSharing);
+        QTRY_VERIFY(!app.pageText().contains(damaged));
+        QCOMPARE(app.policy().rules.first().ranges, QStringList{u"192.168.1.0/24"_s});
+    }
+
+    void deletesTheSecondOfTwoRulesWithOneId() {
+        NetworkApp app(u"rule-twice"_s);
+        app.open(Route::LocalNetworkSharing);
+        const QString damaged = u"Damaged, so it is off. Delete it."_s;
+        QCOMPARE(app.pageText().count(damaged), 1);
+        QVERIFY(app.onPage(u"Edit"_s, 1)->isEnabled());
+        QVERIFY(!app.onPage(u"Edit"_s, 3)->isEnabled());
+        app.push(u"Delete"_s, 3);
+        QVERIFY(app.dialogText().contains(u"Copy"_s));
+        app.answer(u"Delete"_s);
+        QTRY_COMPARE(app.policy().rules.size(), 2);
+        QCOMPARE(app.policy().rules.first().name, u"Home"_s);
+        QTRY_VERIFY(!app.pageText().contains(damaged));
+        // The first one has the id for itself now, and can still be deleted.
+        app.push(u"Delete"_s);
+        QTRY_VERIFY(app.dialogText().contains(u"Home"_s));
+        app.answer(u"Delete"_s);
+        QTRY_COMPARE(app.policy().rules.size(), 1);
+        QCOMPARE(app.policy().rules.first().name, u"Shed"_s);
     }
 
     void keepsAskingAboutAnotherRule() {
@@ -348,7 +411,8 @@ private slots:
         QCOMPARE(app.dialogText(), QString());
         QCOMPARE(app.route(), Route::LocalNetworkRule);
         app.service.kill();
-        QTRY_COMPARE_WITH_TIMEOUT(app.errorText(), notSaved, 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(
+            app.errorText(), u"Krtek’s service does not answer. This may not be saved."_s, 30000);
         QCOMPARE(app.valueOf(u"Name"_s), u"Den"_s);
         app.push(u"Cancel"_s);
         app.answer(u"Discard"_s);

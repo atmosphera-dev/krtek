@@ -12,7 +12,7 @@ WireGuardStep {
         controller.save();
     }
 
-    saveText: Tr.now.text("", "Try again")
+    saveText: Tr.now.text("wireguard-tunnel-feature", "Choose another file")
 
     PlainHeading {
         text: Tr.now.text("wireguard-tunnel-feature", "Choose .conf or .vpn file")

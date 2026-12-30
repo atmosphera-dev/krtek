@@ -14,6 +14,12 @@ inline const QString splitTunnelingName = QStringLiteral("Split tunneling");
 QString statusText(Status status, const Catalog &catalog);
 QString namesText(Names names);
 QString noteText(TrafficNote note, const Catalog &catalog);
+// That nothing is blocked, and why.
+QString tableProblemText(networks::MullvadTableProblem problem, const Catalog &catalog);
+
+enum class MullvadAction { Connect, Disconnect, Reconnect };
+// Nothing but a service that is away can fail to do one of these. It may still do it later.
+QString mullvadActionProblemText(MullvadAction action, const Catalog &catalog);
 // The warning before a removed device gives up its connection.
 QString loginUnblocksText(const Catalog &catalog);
 

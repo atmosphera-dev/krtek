@@ -76,8 +76,7 @@ void ImportSession::previewText(const QString &text) {
 void ImportSession::previewManual(const ManualTunnel &typed) {
     if (!begin())
         return;
-    const SecretTunnel tunnel(typed);
-    await(m_calls.previewManualImport(tunnel));
+    read([this, tunnel = SecretTunnel(typed)] { return m_calls.previewManualImport(tunnel); });
 }
 
 void ImportSession::previewFile(const QString &path) {
@@ -90,10 +89,27 @@ void ImportSession::previewFile(const QString &path) {
 }
 
 void ImportSession::send(const ImportContents &contents) {
-    if (contents)
-        await(m_calls.previewImport(contents.value()));
-    else
-        fail(contents.error());
+    if (!contents)
+        return fail(contents.error());
+    read([this, utf8 = contents.value()] { return m_calls.previewImport(utf8); });
+}
+
+void ImportSession::read(const Read &ask) {
+    m_sendAgain = ask;
+    await(ask());
+}
+
+// Reading changes nothing, so it can be repeated. Only once: the service may have gone away because of it.
+void ImportSession::readAgain() {
+    m_calls.serviceIsBack().then(this, [this, attempt = m_attempt](bool isBack) {
+        if (attempt != m_attempt)
+            return;
+        const Read ask = std::exchange(m_sendAgain, nullptr);
+        if (isBack)
+            await(ask());
+        else
+            fail({ImportProblem::Unavailable});
+    });
 }
 
 // Also when the page is gone by then: the draft has to be released all the same.
@@ -109,13 +125,17 @@ void ImportSession::await(const ImportCalls::Answer<ImportPreview> &answer) {
 }
 
 void ImportSession::takePreview(const Result<ImportPreview, ImportError> &result) {
+    if (!result && result.error().problem == ImportProblem::Unavailable && m_sendAgain)
+        return readAgain();
     if (!result)
         return fail(result.error());
+    m_sendAgain = nullptr;
     m_state = {.preview = result.value(), .ranges = initialRanges(result.value())};
     emit changed();
 }
 
 void ImportSession::fail(const ImportError &error) {
+    m_sendAgain = nullptr;
     m_state = {.failure = error};
     emit changed();
 }
@@ -178,6 +198,7 @@ void ImportSession::takeConfirmation(const Result<Done, ImportError> &result) {
 
 void ImportSession::cancel() {
     ++m_attempt;
+    m_sendAgain = nullptr;
     const auto preview = std::exchange(m_state, {}).preview;
     if (preview)
         release(preview->draftId);

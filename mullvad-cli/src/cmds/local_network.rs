@@ -103,6 +103,7 @@ impl LocalNetwork {
     }
 
     fn change(self, policy: &mut LocalNetworkAccess) -> Result<()> {
+        let saved = policy.clone();
         match self {
             LocalNetwork::List => (),
             LocalNetwork::Add { name, ranges, wifi } => {
@@ -140,11 +141,13 @@ impl LocalNetwork {
                 }
             }
             LocalNetwork::Remove { rule } => {
-                let id = find_rule(policy, &rule)?.id;
-                if policy.split_dns.enabled && policy.split_dns.local_rule_id == Some(id) {
+                let id = policy.rules.remove(rule_index(policy, &rule)?).id;
+                let is_used =
+                    policy.split_dns.enabled && policy.split_dns.local_rule_id == Some(id);
+                // A damaged file can have another one with this ID.
+                if is_used && !policy.rules.iter().any(|rule| rule.id == id) {
                     bail!("Split DNS uses this rule. Change it first, with \"split-dns through\"");
                 }
-                policy.rules.retain(|rule| rule.id != id);
             }
             LocalNetwork::On { rule: Some(rule) } => rule_mut(policy, &rule)?.enabled = true,
             LocalNetwork::Off { rule: Some(rule) } => rule_mut(policy, &rule)?.enabled = false,
@@ -154,7 +157,8 @@ impl LocalNetwork {
                 policy.skip_local_rules_for_excluded_apps = *skip;
             }
         }
-        match policy.validate_local_rules() {
+        // Another rule that is damaged already is not in the way.
+        match policy.validate_replacement(&saved) {
             Err(PolicyError::EmptyEnabledRule) => bail!("The rule has no ranges"),
             result => result.context("The rule can't be saved"),
         }
@@ -165,10 +169,16 @@ fn rule_mut<'a>(
     policy: &'a mut LocalNetworkAccess,
     wanted: &str,
 ) -> Result<&'a mut LocalBypassRule> {
-    let id = find_rule(policy, wanted)?.id;
-    let mut rules = policy.rules.iter_mut();
-    let rule = rules.find(|rule| rule.id == id);
-    rule.context("The rule is gone")
+    let index = rule_index(policy, wanted)?;
+    Ok(&mut policy.rules[index])
+}
+
+/// Not its ID, which two rules of a damaged file can have.
+fn rule_index(policy: &LocalNetworkAccess, wanted: &str) -> Result<usize> {
+    let found = find_rule(policy, wanted)?;
+    let mut rules = policy.rules.iter();
+    let index = rules.position(|rule| std::ptr::eq(rule, found));
+    index.context("The rule is gone")
 }
 
 async fn list() -> Result<()> {
@@ -191,7 +201,7 @@ fn describe(policy: &LocalNetworkAccess, status: &LocalNetworkStatus) -> String 
     text += describe_unprotected(status.unprotected);
     text += describe_guard(status.local_guard);
     text += &format!("Excluded apps skip local rules: {skip}\n");
-    for rule in &policy.rules {
+    for (index, rule) in policy.rules.iter().enumerate() {
         let state = status.rules.iter().find(|state| state.id == rule.id);
         let ranges: Vec<_> = rule.cidrs.iter().map(LocalCidr::to_string).collect();
         let networks: Vec<_> = rule.ssid_ids.iter().map(wifi_name).collect();
@@ -200,7 +210,14 @@ fn describe(policy: &LocalNetworkAccess, status: &LocalNetworkStatus) -> String 
             names => names.join(", "),
         };
         text += &format!("\n{}\n", rule.name);
-        text += &line("  State", describe_rule(state.map(|rule| &rule.state)));
+        let state = match policy.rule_fault(index) {
+            None => describe_rule(state.map(|rule| &rule.state)),
+            Some(PolicyError::DuplicateRuleId | PolicyError::TooManyRules) => {
+                "Damaged, so it is off. Remove it"
+            }
+            Some(_) => "Damaged, so it is off. Change or remove it",
+        };
+        text += &line("  State", state);
         text += &line("  Ranges", &list_or_none(&ranges));
         text += &line("  Wi-Fi", &networks);
         text += &line("  ID", &rule.id.to_string());
@@ -332,6 +349,32 @@ mod tests {
         policy.split_dns.enabled = true;
         policy.split_dns.local_rule_id = Some(policy.rules[0].id);
         assert!(run(&mut policy, &["remove Printer"]).is_err());
+    }
+
+    #[test]
+    fn of_two_rules_with_one_id_only_the_named_one_changes() {
+        let mut policy = LocalNetworkAccess::default();
+        run(&mut policy, &["add First 192.168.1.0/24"]).unwrap();
+        let mut twin = policy.rules[0].clone();
+        twin.name = "Twin".into();
+        policy.rules.push(twin);
+        let damaged = policy.clone();
+
+        let id = policy.rules[0].id;
+        assert!(run(&mut policy, &[&format!("remove {id}")]).is_err());
+        assert!(policy == damaged);
+        // It keeps the ID, so changing it can't repair it.
+        assert!(run(&mut policy, &["change Twin --name Other"]).is_err());
+        policy = damaged.clone();
+        run(&mut policy, &["off Twin"]).unwrap();
+        assert!(policy.rules[0].enabled && !policy.rules[1].enabled);
+        run(&mut policy, &["change First --name Other"]).unwrap();
+        assert_eq!(policy.rules[0].name, "Other");
+        assert_eq!(policy.rules[1].name, "Twin");
+        run(&mut policy, &["remove Twin"]).unwrap();
+        assert_eq!(policy.rules.len(), 1);
+        assert_eq!(policy.rules[0].name, "Other");
+        assert!(policy.validate().is_ok());
     }
 
     #[test]

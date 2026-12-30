@@ -154,7 +154,7 @@ private slots:
         app.open(toAdd);
         paste(app, u"[Interface]"_s);
         app.push(review);
-        QTRY_COMPARE(app.errorText(), u"Check your WireGuard configuration and try again."_s);
+        QTRY_COMPARE(app.errorText(), u"This is not a WireGuard or AmneziaWG configuration."_s);
         QCOMPARE(app.valueOf(pasteField), u"[Interface]"_s);
         app.enter(pasteField, configuration());
         app.push(review);
@@ -176,6 +176,25 @@ private slots:
         // The late answer opens nothing, and its draft is given back.
         app.waitForRequest(u"CancelHomeImport"_s);
         QVERIFY(app.has(pasteRow));
+    }
+
+    void closesThePageWithItsKeyWhenTheServiceStaysAway() {
+        NetworkApp app;
+        app.service.holdNext(u"PreviewHomeImport"_s);
+        app.open(toAdd);
+        paste(app, configuration());
+        const QPointer<QQuickItem> field = app.onPage(pasteField);
+        app.push(review);
+        app.waitForRequest(u"PreviewHomeImport"_s);
+        app.service.kill();
+        // It waits for the service to come back first.
+        QTRY_VERIFY(app.session.service.contact() != service::ServiceState::Contact::Connected);
+        QCOMPARE(app.route(), Route::WireGuardSettings);
+        QVERIFY(app.pageText().contains(u"Reading configuration..."_s));
+        QTRY_COMPARE_WITH_TIMEOUT(app.route(), Route::Launch, 30000);
+        QTRY_VERIFY(!field);
+        QCOMPARE(app.objectsWith(key), QStringList());
+        QVERIFY(!logged.contains(key));
     }
 
     void addsATunnelThatIsTyped() {
@@ -330,9 +349,21 @@ private slots:
                 {u"tunnel-waits-for-mullvad"_s, u"Waiting for Mullvad"_s},
                 {u"tunnel-without-network"_s, u"Waiting for network"_s},
                 {u"tunnel-paused"_s, u"Paused on Burrow"_s},
-                {u"tunnel-failed"_s, u"Couldn’t connect to the WireGuard tunnel."_s},
+                {u"tunnel-failed"_s, u"Can’t start the tunnel. Krtek keeps trying."_s},
+                {u"tunnel-problem-keys-unreadable"_s,
+                 u"The keys of this tunnel can’t be read now. Krtek keeps trying."_s},
+                {u"tunnel-problem-server-not-found"_s,
+                 u"The server’s name was not found. Krtek keeps trying."_s},
+                {u"tunnel-problem-no-network"_s, u"There is no network. Krtek keeps trying."_s},
+                {u"tunnel-problem-no-answer"_s,
+                 u"No answer from the server. Krtek keeps trying."_s},
+                {u"tunnel-problem-system-refused"_s,
+                 u"The system refused the tunnel. Krtek keeps trying."_s},
+                {u"tunnel-problem-configuration-unusable"_s,
+                 u"This configuration can’t be used here. Krtek keeps trying."_s},
+                {u"tunnel-problem-mullvad-not-connected"_s, u"Waiting for Mullvad"_s},
                 {u"tunnel-without-keys"_s,
-                 u"Tunnel keys are unavailable. Import the configuration again."_s},
+                 u"The keys of this tunnel are gone or damaged. Import the configuration again."_s},
                 {u"unprotected"_s, u"Not protected"_s},
             };
             for (const auto &[scene, text] : states.asKeyValueRange()) {
@@ -344,6 +375,21 @@ private slots:
             }
             QVERIFY(app.pageText().contains(u"can go out directly"_s));
         }
+    }
+
+    void saysThatADamagedSettingKeepsTheTunnelOff() {
+        NetworkApp app(u"damaged-tunnel"_s);
+        app.open(toTunnel);
+        for (const auto &size : bothSizes) {
+            app.resize(size);
+            QCOMPARE(
+                app.description(useTunnel),
+                u"A damaged setting keeps this tunnel off. Check its ranges and conditions."_s);
+            QCOMPARE(app.stickingOut(), QStringList());
+        }
+        app.push(useTunnel);
+        QTRY_VERIFY(!app.isOn(useTunnel));
+        QCOMPARE(app.description(useTunnel), u"Off"_s);
     }
 
     void showsLongNamesInside() {
@@ -399,7 +445,7 @@ private slots:
         const auto expected = app.positions();
         app.service.failNext(u"SetLocalNetworkAccess"_s, u"INTERNAL"_s);
         app.push(useTunnel);
-        app.waitFor(u"Could not save the rules. Try again."_s);
+        app.waitFor(u"Not saved. The settings from before still apply."_s);
         QVERIFY(!app.isOn(useTunnel));
         // The notice brings its own button.
         const auto now = app.positions();

@@ -46,18 +46,37 @@ Page {
                 look: Theme.strongText
                 text: root.controller.isServiceOff
                     ? Tr.now.text("launch-view", "Krtek’s system service is off. To turn it on:")
+                    : root.controller.isServiceFailing
+                    ? Tr.now.text("launch-view", "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:")
                     : Tr.now.text("launch-view", "Unable to contact the Krtek system service, your connection might be unsecure. Please troubleshoot or send a problem report by clicking the \"Learn more\" button.")
                 wrapMode: Text.Wrap
-                Accessible.role: root.controller.isServiceOff ? Accessible.AlertMessage : Accessible.StaticText
+                Accessible.role: root.controller.isServiceOff || root.controller.isServiceFailing ? Accessible.AlertMessage : Accessible.StaticText
                 Accessible.name: text
             }
 
             // To be copied into a terminal.
             SelectableText {
                 Layout.fillWidth: true
-                visible: root.controller.isServiceOff
+                visible: root.controller.isServiceOff || root.controller.isServiceFailing
                 look: Theme.strongText
-                text: root.controller.startCommand
+                text: root.controller.isServiceOff ? root.controller.startCommand : root.controller.logCommand
+            }
+
+            UiText {
+                Layout.fillWidth: true
+                visible: root.controller.isServiceFailing
+                look: Theme.strongText
+                text: Tr.now.text("launch-view", "To get back online without Krtek:")
+                wrapMode: Text.Wrap
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
+            }
+
+            SelectableText {
+                Layout.fillWidth: true
+                visible: root.controller.isServiceFailing
+                look: Theme.strongText
+                text: root.controller.resetCommands
             }
 
             ActionButton {

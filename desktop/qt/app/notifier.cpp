@@ -61,7 +61,7 @@ Notifier::~Notifier() {
 // What was said about the tunnel is old as soon as the service goes or answers again.
 void Notifier::onContactChanged() {
     if (m_service.contact() != Contact::Connected)
-        m_rules.withdraw(Subject::Tunnel);
+        m_rules.forgetTunnel();
 }
 
 // Nothing was lost while Mullvad was off, or when the app itself has left because the computer sleeps.
@@ -75,14 +75,27 @@ void Notifier::onTunnelChanged() {
     const auto &excluded = m_service.settings().splitTunnel;
     const bool hasExcludedApps =
         excluded.enabled && !excluded.apps.isEmpty() && m_service.isSplitTunnelSupported();
-    m_rules.notifyTunnel(state.phase,
-                         desktop::tunnelNotification(state, hasExcludedApps, m_catalog));
+    const auto &local = m_service.networks().local;
+    const bool blocks = !local || !local->mullvadTable;
+    m_rules.notifyTunnel(state,
+                         desktop::tunnelNotification(state, hasExcludedApps, blocks, m_catalog));
 }
 
 void Notifier::onNetworksChanged() {
     const auto &local = m_service.networks().local;
-    m_rules.notifyRanges(local ? std::optional(local->unprotected.has_value()) : std::nullopt,
-                         desktop::unprotectedNotification(m_catalog));
+    if (!local)
+        return;
+    m_rules.notifyWhile(local->unprotected.has_value(),
+                        desktop::unprotectedNotification(m_catalog));
+    // While there is none, the text only names the subject.
+    const auto problem = local->mullvadTable;
+    const bool isNews = m_rules.notifyWhile(
+        problem.has_value(),
+        desktop::tableNotification(problem.value_or(networks::MullvadTableProblem::Refused),
+                                   m_catalog));
+    // It may just have said that Mullvad blocks.
+    if (isNews)
+        m_rules.withdraw(Subject::Tunnel);
 }
 
 QString Notifier::accountNumber() const {

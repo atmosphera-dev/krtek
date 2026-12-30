@@ -19,6 +19,7 @@ import {
 } from '../../../lib/krtek';
 import { generateRoutePath } from '../../../lib/routeHelpers';
 import { useLocalRules } from '../../private-networks/hooks';
+import { canChangePolicy } from '../../private-networks/utils/policy';
 import { ruleName } from '../../private-networks/utils/texts';
 
 // Four lines, which is what the longest of these texts takes in the smallest window. The rules below
@@ -52,7 +53,7 @@ export function LocalRules() {
   );
   const deletion = useRuleDeletion(rules, focusAddButton);
 
-  const canChange = condition === 'ready';
+  const canChange = canChangePolicy(condition);
   // The question about deleting shows its own errors.
   const problem = conditionText ?? (deletion.open ? undefined : errorText);
 
@@ -129,8 +130,14 @@ export function LocalRules() {
       </Section>
       {rules.rules.length > 0 ? (
         <StyledRules>
-          {rules.rules.map((item) => (
-            <RuleItem key={item.rule.id} {...item} canChange={canChange} onDelete={deletion.ask} />
+          {rules.rules.map((item, index) => (
+            // A damaged file can have an ID twice.
+            <RuleItem
+              key={`${item.rule.id}-${index}`}
+              {...item}
+              canChange={canChange}
+              onDelete={deletion.ask}
+            />
           ))}
         </StyledRules>
       ) : (
@@ -184,15 +191,18 @@ function useRuleDeletion({ deleteRule, clearError }: LocalRules, onDeleted: () =
   const [open, setOpen] = React.useState(false);
   // Stays when the question closes, so that its text doesn't change while it fades away.
   const [rule, setRule] = React.useState<LocalRule>();
+  // As it was when the user was asked. After a try whose answer was lost, only the other one is left.
+  const [hadTwin, setHadTwin] = React.useState(false);
   const deleted = React.useRef(false);
   // Deleting can still be going on when the user cancels and asks about another rule.
   const question = React.useRef(0);
 
   const ask = React.useCallback(
-    (rule: LocalRule) => {
+    (rule: LocalRule, hasTwin: boolean) => {
       question.current++;
       clearError();
       setRule(rule);
+      setHadTwin(hasTwin);
       setOpen(true);
     },
     [clearError],
@@ -204,11 +214,11 @@ function useRuleDeletion({ deleteRule, clearError }: LocalRules, onDeleted: () =
   }, [clearError]);
   const confirm = React.useCallback(async () => {
     const answered = question.current;
-    if (rule && (await deleteRule(rule)) && answered === question.current) {
+    if (rule && (await deleteRule(rule, hadTwin)) && answered === question.current) {
       deleted.current = true;
       setOpen(false);
     }
-  }, [rule, deleteRule]);
+  }, [rule, hadTwin, deleteRule]);
 
   // Nothing behind the question can have the focus before it has closed.
   React.useEffect(() => {
@@ -252,7 +262,7 @@ const StyledRuleActions = styled.div({
 
 type RuleItemProps = LocalRules['rules'][number] & {
   canChange: boolean;
-  onDelete: (rule: LocalRule) => void;
+  onDelete: (rule: LocalRule, hasTwin: boolean) => void;
 };
 
 function RuleItem({
@@ -262,6 +272,8 @@ function RuleItem({
   networkText,
   stateText,
   canChange,
+  canEdit,
+  hasTwin,
   onDelete,
 }: RuleItemProps) {
   const history = useHistory();
@@ -270,7 +282,7 @@ function RuleItem({
     () => history.push(generateRoutePath(RoutePath.localNetworkRule, { id: rule.id })),
     [history, rule.id],
   );
-  const deleteRule = React.useCallback(() => onDelete(rule), [onDelete, rule]);
+  const deleteRule = React.useCallback(() => onDelete(rule, hasTwin), [onDelete, rule, hasTwin]);
 
   return (
     <StyledRule data-testid="local-rule">
@@ -281,7 +293,7 @@ function RuleItem({
         {stateText}
       </StyledRuleState>
       <StyledRuleActions>
-        <TextAction disabled={!canChange} aria-describedby={nameId} onClick={editRule}>
+        <TextAction disabled={!canChange || !canEdit} aria-describedby={nameId} onClick={editRule}>
           {messages.pgettext('local-network-rules-feature', 'Edit')}
         </TextAction>
         <TextAction disabled={!canChange} aria-describedby={nameId} onClick={deleteRule}>

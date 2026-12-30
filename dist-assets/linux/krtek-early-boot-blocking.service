@@ -15,6 +15,9 @@ After=local-fs.target nftables.service
 
 [Service]
 Type=oneshot
+# Starting or enabling the daemon starts this too, also when the daemon is running. Nobody would take the
+# block back then.
+ExecCondition=/bin/sh -c '! systemctl --quiet is-active krtek-daemon.service'
 ExecStart=/usr/bin/krtek-daemon -v --initialize-early-boot-firewall
 
 [Install]

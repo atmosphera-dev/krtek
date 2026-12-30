@@ -114,6 +114,19 @@ private slots:
         QVERIFY(!app.service.takeCalls().contains(u"ConnectTunnel"_s));
     }
 
+    void saysThatItCouldNotConnect() {
+        AppForTests app;
+        open(app);
+        app.service.control(
+            u"fail"_s,
+            {{u"call"_s, u"ConnectTunnel"_s}, {u"code"_s, u"UNAVAILABLE"_s}, {u"times"_s, 99}});
+        app.click(u"Connect to Germany"_s);
+        waitForPage(app, Route::Main);
+        // The app tries for ten seconds.
+        QTRY_VERIFY_WITH_TIMEOUT(
+            app.has(u"Krtek’s service does not answer. Mullvad may still be off."_s), 20'000);
+    }
+
     void choosesAnEntryWithoutConnecting() {
         AppForTests app(u"multihop"_s);
         change(

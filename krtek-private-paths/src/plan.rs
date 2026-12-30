@@ -4,7 +4,9 @@ use crate::{
 };
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess,
-    home_tunnel::{HomeConditionDecision, HomePauseReason, HomeTunnel, HomeTunnelState},
+    home_tunnel::{
+        HomeConditionDecision, HomePauseReason, HomeTunnel, HomeTunnelProblem, HomeTunnelState,
+    },
     split_dns::{SplitDnsPathMode, SuffixMatcher, resolve_effective_split_dns_mode},
     status::LocalGuard,
 };
@@ -183,6 +185,8 @@ pub struct ImplementationStatus {
     pub dns: Applied,
     /// `None`: no tunnel is running, or it is being prepared.
     pub wireguard: Option<HomeTunnelState>,
+    /// What keeps that tunnel from connecting.
+    pub wireguard_problem: Option<HomeTunnelProblem>,
     pub local: LocalGuard,
 }
 
@@ -192,6 +196,14 @@ impl ImplementationStatus {
         match self.ranges {
             Applied::Failed(_) => Some(HomeTunnelState::CarrierFailed),
             _ => self.wireguard.clone(),
+        }
+    }
+
+    /// Why that is so.
+    pub fn problem(&self) -> Option<HomeTunnelProblem> {
+        match self.ranges {
+            Applied::Failed(_) => Some(HomeTunnelProblem::SystemRefused),
+            _ => self.wireguard_problem,
         }
     }
 }
@@ -311,10 +323,13 @@ mod tests {
     fn a_tunnel_without_its_ranges_has_failed() {
         let mut status = ImplementationStatus {
             wireguard: Some(HomeTunnelState::Connecting),
+            wireguard_problem: Some(HomeTunnelProblem::NoAnswer),
             ..Default::default()
         };
         assert_eq!(status.carrier(), Some(HomeTunnelState::Connecting));
+        assert_eq!(status.problem(), Some(HomeTunnelProblem::NoAnswer));
         status.ranges = Applied::Failed("on purpose".into());
         assert_eq!(status.carrier(), Some(HomeTunnelState::CarrierFailed));
+        assert_eq!(status.problem(), Some(HomeTunnelProblem::SystemRefused));
     }
 }

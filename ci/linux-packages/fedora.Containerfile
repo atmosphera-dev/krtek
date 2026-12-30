@@ -6,8 +6,10 @@ RUN useradd --create-home tester
 
 FROM bare
 RUN dnf install --assumeyes --setopt install_weak_deps=False \
-    curl diffutils dbus-libs findutils iproute iputils libXScrnSaver libnotify nftables procps-ng python3 \
-    wireguard-tools
+    curl diffutils dbus-libs findutils iproute iputils libXScrnSaver libnotify nftables openssl p11-kit-trust \
+    procps-ng python3 systemd-resolved wireguard-tools
+# Only one of the tests uses it.
+RUN systemctl disable systemd-resolved
 RUN curl --fail --silent --show-error --location --output /mullvad.rpm \
         https://github.com/mullvad/mullvadvpn-app/releases/download/2026.5/MullvadVPN-2026.5_x86_64.rpm \
     && echo "6cd0de1c42527b67870e2991f9c0a0399ed6a565f866476536a4d240b289af74  /mullvad.rpm" | sha256sum --check

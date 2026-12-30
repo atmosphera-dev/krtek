@@ -12,6 +12,7 @@ ColumnLayout {
     required property string ranges
     required property string network
     required property string status
+    required property bool canEdit
     property bool canChange: true
 
     signal editRequested
@@ -57,7 +58,7 @@ ColumnLayout {
             leftPadding: 0
             text: Tr.now.text("local-network-rules-feature", "Edit")
             description: root.name
-            enabled: root.canChange
+            enabled: root.canChange && root.canEdit
             onClicked: root.editRequested()
         }
 

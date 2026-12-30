@@ -194,6 +194,13 @@ std::optional<Stored> findStored(const QList<Stored> &all, const QString &id) {
     return found == all.end() ? std::nullopt : std::optional(*found);
 }
 
+// Of several with one id in a damaged file, the one that still looks like this rule.
+rpc::LocalBypassRule storedRule(const QList<rpc::LocalBypassRule> &all, const LocalRule &rule) {
+    const auto same = std::ranges::find_if(
+        all, [&rule](const rpc::LocalBypassRule &stored) { return readRule(stored) == rule; });
+    return same == all.end() ? findStored(all, rule.id).value_or(rpc::LocalBypassRule()) : *same;
+}
+
 rpc::LocalBypassRule writeRule(rpc::LocalBypassRule rule, const LocalRule &from) {
     rule.setId_proto(from.id);
     rule.setName(from.name);
@@ -358,6 +365,12 @@ std::optional<RuleStatus> readRuleStatus(const rpc::LocalRuleStatus &from) {
     return rule;
 }
 
+std::optional<BlockedDns> readBlockedDns(const rpc::BlockedDnsServer &from) {
+    const auto reason = sameValue(from.reason(), BlockedDnsReason::EarlierLookups);
+    return reason ? std::optional(BlockedDns{.reason = *reason, .domain = from.domain()})
+                  : std::nullopt;
+}
+
 ImportError readRefusal(const rpc::HomeImportRefusal &refusal) {
     using From = rpc::HomeImportRefusal::Reason;
     switch (refusal.reason()) {
@@ -379,7 +392,8 @@ ImportError readRefusal(const rpc::HomeImportRefusal &refusal) {
         return {ImportProblem::NoClientConfiguration, {}};
     case From::INVALID_FIELD:
         if (!refusal.field().isEmpty())
-            return {ImportProblem::InvalidSetting, refusal.field()};
+            return {ImportProblem::InvalidSetting, refusal.field(),
+                    sameValue(refusal.fault(), SettingFault::Twice).value_or(SettingFault::Wrong)};
         break;
     case From::UNRECOGNIZED:
         break;
@@ -458,8 +472,7 @@ std::optional<rpc::LocalNetworkAccess> writePolicy(const rpc::LocalNetworkAccess
 
     QList<rpc::LocalBypassRule> rules;
     for (const LocalRule &rule : policy.rules)
-        rules << writeRule(findStored(stored.rules(), rule.id).value_or(rpc::LocalBypassRule()),
-                           rule);
+        rules << writeRule(storedRule(stored.rules(), rule), rule);
     changed.setRules(rules);
 
     QList<rpc::HomeTunnel> tunnels;
@@ -474,7 +487,10 @@ std::optional<rpc::LocalNetworkAccess> writePolicy(const rpc::LocalNetworkAccess
 }
 
 std::optional<TunnelStatus> readTunnelStatus(const rpc::HomeTunnelStatus &from) {
-    TunnelStatus status{.revision = from.revision()};
+    TunnelStatus status{.revision = from.revision(),
+                        // One that only a newer service knows is none.
+                        .problem = sameValue(from.problem(), TunnelProblem::MullvadNotConnected)
+                                       .value_or(TunnelProblem::None)};
     if (status.revision == 0 || !readPhase(status, from))
         return {};
     if (from.hasNetwork()) {
@@ -498,13 +514,20 @@ LocalStatus readLocalStatus(const rpc::LocalNetworkStatus &from) {
     if (from.hasUnprotected())
         status.unprotected = sameValue(from.unprotected(), Unprotected::VpnPermissionMissing)
                                  .value_or(Unprotected::Interrupted);
+    if (from.hasMullvadTable())
+        status.mullvadTable = sameValue(from.mullvadTable(), MullvadTableProblem::OwnedByAnother)
+                                  .value_or(MullvadTableProblem::Refused);
     const bool isReadable =
         take(status.forwarding, sameValue(from.forwarding(), Forwarding::Failed)) &&
         take(status.connectedWifi,
              readConnectedWifi(valueOf(from, &rpc::LocalNetworkStatus::hasCurrentWifi,
                                        &rpc::LocalNetworkStatus::currentWifi))) &&
-        take(status.rules, readAll<RuleStatus>(from.rules(), readRuleStatus));
-    return isReadable ? status : LocalStatus{.revision = from.revision()};
+        take(status.rules, readAll<RuleStatus>(from.rules(), readRuleStatus)) &&
+        take(status.blockedDns, readAll<BlockedDns>(from.blockedDns(), readBlockedDns));
+    // That nothing is blocked is too important to go with the rest.
+    return isReadable
+               ? status
+               : LocalStatus{.revision = from.revision(), .mullvadTable = status.mullvadTable};
 }
 
 rpc::HomeImportRequest writeImportText(const QByteArray &utf8) {
@@ -586,7 +609,25 @@ QList<DnsAnswer> readDnsAnswers(const rpc::DnsCheckResponse &response) {
     return answers;
 }
 
+namespace {
+
+// The word that the service puts beside the code when nothing was saved. They are in
+// mullvad-management-interface/src/lib.rs.
+template <typename Error> std::optional<Error> saveProblem(const CallError &error) {
+    if (error.details == "not_saved_disk_full")
+        return Error::DiskFull;
+    if (error.details == "not_saved_disk_not_writable")
+        return Error::DiskNotWritable;
+    if (error.details == "range_used_twice")
+        return Error::RangeUsedTwice;
+    return {};
+}
+
+} // namespace
+
 PolicyError policyError(const CallError &error) {
+    if (const auto problem = saveProblem<PolicyError>(error))
+        return *problem;
     switch (error.code) {
     case StatusCode::Aborted:
         return PolicyError::Conflict;
@@ -600,6 +641,8 @@ PolicyError policyError(const CallError &error) {
 }
 
 DeleteTunnelError deleteTunnelError(const CallError &error) {
+    if (const auto problem = saveProblem<DeleteTunnelError>(error))
+        return *problem;
     switch (error.code) {
     case StatusCode::Aborted:
         return DeleteTunnelError::Conflict;
@@ -613,6 +656,8 @@ DeleteTunnelError deleteTunnelError(const CallError &error) {
 }
 
 ImportError importError(const CallError &error) {
+    if (const auto problem = saveProblem<ImportProblem>(error))
+        return {*problem, {}};
     switch (error.code) {
     case StatusCode::InvalidArgument:
         return {ImportProblem::InvalidInput, {}};
@@ -622,6 +667,7 @@ ImportError importError(const CallError &error) {
         return {ImportProblem::PolicyChanged, {}};
     case StatusCode::Unimplemented:
         return {ImportProblem::Unsupported, {}};
+    case StatusCode::NoConnection:
     case StatusCode::Unavailable:
     case StatusCode::DeadlineExceeded:
         return {ImportProblem::Unavailable, {}};

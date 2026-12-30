@@ -271,21 +271,34 @@ void ServiceState::setPerformingPostUpgrade(bool isPerforming) {
     emit isPerformingPostUpgradeChanged();
 }
 
-// None of this may hold up the rest. A status that can't be read is not worth a message: what the
-// service says about these calls must not get into the log.
+// Until there is an answer, or an event has brought the status meanwhile. The service may only be busy for a
+// moment, so the first pauses are short. What it says about these calls must not get into the log.
+template <typename Status>
+void ServiceState::askForStatus(DaemonClient::Answer<Status> (DaemonClient::*ask)(),
+                                std::optional<Status> Networks::*place, GrowingPause pause) {
+    const quint64 before = eventsOf<Status>();
+    (m_client.*ask)().then(this, [=, this](const Result<Status, CallError> &result) mutable {
+        // See stepUnlessTold(). The revision doesn't tell, because the service repeats it.
+        if (result && eventsOf<Status>() == before)
+            return takeEvent(result.value());
+        const auto isMissing = [this, place, era = m_client.era()] {
+            return m_client.isConnected() && m_client.era() == era && !(m_networks.*place);
+        };
+        if (!isMissing())
+            return;
+        const auto wait = pause.next();
+        QTimer::singleShot(wait, this, [=, this] {
+            if (isMissing())
+                askForStatus(ask, place, pause);
+        });
+    });
+}
+
+// None of this may hold up the rest.
 void ServiceState::readNetworks() {
-    m_client.getTunnelStatus().then(
-        this, [this](const Result<networks::TunnelStatus, CallError> &result) {
-            if (result)
-                takeEvent(result.value());
-        });
-    // See stepUnlessTold(). The revision doesn't tell, because the service repeats it.
-    m_client.getLocalStatus().then(
-        this, [this, before = eventsOf<networks::LocalStatus>()](
-                  const Result<networks::LocalStatus, CallError> &result) {
-            if (m_client.isConnected() && eventsOf<networks::LocalStatus>() == before)
-                takeEvent(result ? result.value() : networks::LocalStatus());
-        });
+    const GrowingPause pause(std::chrono::milliseconds(500), std::chrono::seconds(30));
+    askForStatus(&DaemonClient::getTunnelStatus, &Networks::tunnel, pause);
+    askForStatus(&DaemonClient::getLocalStatus, &Networks::local, pause);
     using enum NetworkFeature;
     for (const auto feature : {ImportTunnel, DeleteTunnel, Ping, DnsCheck})
         probe(feature);

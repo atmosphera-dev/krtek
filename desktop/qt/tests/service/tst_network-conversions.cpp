@@ -338,6 +338,66 @@ private slots:
         QCOMPARE(connected->lastHandshake, 123);
     }
 
+    void readsWhatKeepsTheTunnelFromConnecting() {
+        const auto problem = [](int number) {
+            return readTunnelStatus(with(statusOf(1),
+                                         [number](auto &s) {
+                                             s.setConnecting({});
+                                             s.setProblem(rpc::HomeTunnelStatus::Problem(number));
+                                         }))
+                .value()
+                .problem;
+        };
+        for (int number = 0; number <= int(TunnelProblem::MullvadNotConnected); ++number)
+            QCOMPARE(problem(number), TunnelProblem(number));
+        // One that only a newer service knows is none.
+        QCOMPARE(problem(99), TunnelProblem::None);
+    }
+
+    void readsWhyDnsServersAreBlocked() {
+        using Reason = rpc::BlockedDnsServer::Reason;
+        rpc::ConnectedWifi wifi;
+        wifi.setUnknown(rpc::ConnectedWifi::UnknownReason::NOT_ON_WIFI);
+        rpc::LocalNetworkStatus status;
+        status.setRevision(3);
+        status.setCurrentWifi(wifi);
+        const auto server = [](Reason reason, const QString &domain) {
+            rpc::BlockedDnsServer server;
+            server.setAddress(u"192.0.2.53:53"_s);
+            server.setReason(reason);
+            server.setDomain(domain);
+            return server;
+        };
+        status.setBlockedDns({server(Reason::SAME_DOMAIN, u"lab.home"_s),
+                              server(Reason::ONE_LABEL, u"nas"_s),
+                              server(Reason::EARLIER_LOOKUPS, {})});
+        QCOMPARE(readLocalStatus(status).blockedDns,
+                 (QList<BlockedDns>{{BlockedDnsReason::SameDomain, u"lab.home"_s},
+                                    {BlockedDnsReason::OneLabel, u"nas"_s},
+                                    {BlockedDnsReason::EarlierLookups, {}}}));
+        status.setBlockedDns({server(Reason(99), {})});
+        QCOMPARE(readLocalStatus(status), LocalStatus{.revision = 3});
+    }
+
+    void readsThatNothingIsBlocked() {
+        using Problem = rpc::LocalNetworkStatus::MullvadTableProblem;
+        rpc::ConnectedWifi wifi;
+        wifi.setUnknown(rpc::ConnectedWifi::UnknownReason::NOT_ON_WIFI);
+        rpc::LocalNetworkStatus status;
+        status.setRevision(3);
+        status.setCurrentWifi(wifi);
+        QVERIFY(!readLocalStatus(status).mullvadTable);
+        status.setMullvadTable(Problem::MULLVAD_TABLE_PROBLEM_REFUSED);
+        QCOMPARE(readLocalStatus(status).mullvadTable, MullvadTableProblem::Refused);
+        status.setMullvadTable(Problem::MULLVAD_TABLE_PROBLEM_OWNED_BY_ANOTHER);
+        QCOMPARE(readLocalStatus(status).mullvadTable, MullvadTableProblem::OwnedByAnother);
+        // Another reason is no less serious, and it counts even if the rest can't be read.
+        status.setMullvadTable(Problem(99));
+        status.setForwarding(rpc::LocalNetworkStatus::ForwardingAvailability(99));
+        QCOMPARE(readLocalStatus(status),
+                 (LocalStatus{.revision = 3, .mullvadTable = MullvadTableProblem::Refused}));
+    }
+
     void readsWhyTheTunnelIsPausedAndWhere() {
         const auto paused = [](auto change) {
             rpc::HomeConditionPause pause;
@@ -534,6 +594,19 @@ private slots:
         QCOMPARE(problems.size(), 10);
         QCOMPARE(refuse(Reason::INVALID_FIELD, u"Jmin/Jmax"_s),
                  (ImportError{ImportProblem::InvalidSetting, u"Jmin/Jmax"_s}));
+        const auto fault = [](int number) {
+            rpc::HomeImportRefusal refusal;
+            refusal.setReason(Reason::INVALID_FIELD);
+            refusal.setField(u"MTU"_s);
+            refusal.setFault(rpc::HomeImportRefusal::Fault(number));
+            rpc::HomeImportResult result;
+            result.setRefusal(refusal);
+            return readImportResult(result).error().fault;
+        };
+        QCOMPARE(fault(0), SettingFault::Wrong);
+        QCOMPARE(fault(1), SettingFault::Missing);
+        QCOMPARE(fault(2), SettingFault::Twice);
+        QCOMPARE(fault(99), SettingFault::Wrong);
         // No promise of a name or a reason that isn't there.
         QCOMPARE(refuse(Reason::INVALID_FIELD, {}).problem, ImportProblem::InvalidInput);
         QCOMPARE(refuse(Reason(99), {}).problem, ImportProblem::InvalidInput);
@@ -590,6 +663,28 @@ private slots:
         QCOMPARE(readDnsAnswers(response)[0].server, u"10.4.200.53"_s);
     }
 
+    // The word beside the code is worth more than the code.
+    void readsWhyNothingWasSaved() {
+        const QList<std::tuple<QByteArray, PolicyError, DeleteTunnelError, ImportProblem>> words{
+            {"not_saved_disk_full"_ba, PolicyError::DiskFull, DeleteTunnelError::DiskFull,
+             ImportProblem::DiskFull},
+            {"not_saved_disk_not_writable"_ba, PolicyError::DiskNotWritable,
+             DeleteTunnelError::DiskNotWritable, ImportProblem::DiskNotWritable},
+            {"range_used_twice"_ba, PolicyError::RangeUsedTwice, DeleteTunnelError::RangeUsedTwice,
+             ImportProblem::RangeUsedTwice},
+            {"something_newer"_ba, PolicyError::Failed, DeleteTunnelError::Failed,
+             ImportProblem::Unexpected}};
+        for (const auto &[details, saving, deleting, importing] : words) {
+            const CallError error{.code = StatusCode::Internal, .details = details};
+            QCOMPARE(policyError(error), saving);
+            QCOMPARE(deleteTunnelError(error), deleting);
+            QCOMPARE(importError(error).problem, importing);
+        }
+        const CallError refused{.code = StatusCode::InvalidArgument,
+                                .details = "range_used_twice"_ba};
+        QCOMPARE(policyError(refused), PolicyError::RangeUsedTwice);
+    }
+
     void namesWhatWentWrongWithoutTheMessage() {
         using enum StatusCode;
         QCOMPARE(policyError(refusedWith(Aborted)), PolicyError::Conflict);
@@ -608,7 +703,8 @@ private slots:
         QCOMPARE(problem(Unavailable), ImportProblem::Unavailable);
         QCOMPARE(problem(DeadlineExceeded), ImportProblem::Unavailable);
         QCOMPARE(problem(Unimplemented), ImportProblem::Unsupported);
-        QCOMPARE(problem(NoConnection), ImportProblem::Unexpected);
+        QCOMPARE(problem(NoConnection), ImportProblem::Unavailable);
+        QCOMPARE(problem(Internal), ImportProblem::Unexpected);
         QCOMPARE(importError(refusedWith(InvalidArgument)).setting, QString());
         QCOMPARE(toolError(refusedWith(Unavailable)), ToolError::Failed);
         QCOMPARE(toolError(refusedWith(Unimplemented)), ToolError::Unsupported);

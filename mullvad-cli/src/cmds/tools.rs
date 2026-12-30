@@ -1,7 +1,7 @@
 //! Ping and DNS check, in the words of the app.
 
 use super::wireguard::line;
-use anyhow::{Result, bail};
+use anyhow::{Result, anyhow, bail};
 use mullvad_management_interface::{
     MullvadProxyClient,
     types::{
@@ -10,7 +10,7 @@ use mullvad_management_interface::{
         tool_route_info::{BlockReason, Kind},
     },
 };
-use std::{net::IpAddr, process::Command};
+use std::{io, net::IpAddr, process::Command, time::Duration};
 
 // The DNS response codes that have a name here.
 const NO_ERROR: u32 = 0;
@@ -31,7 +31,7 @@ pub async fn ping(host: String, count: u32) -> Result<()> {
         Err(_) => {
             let answers = rpc.run_dns_check(host).await?;
             let Some(address) = first_address(&answers) else {
-                bail!("Could not resolve the hostname.");
+                bail!("{}", describe_unresolved(&answers));
             };
             println!("Resolved IP: {address}");
             address
@@ -42,23 +42,93 @@ pub async fn ping(host: String, count: u32) -> Result<()> {
     if route.kind() == Kind::Blocked {
         bail!("{}", describe_reason(&route));
     }
-    let mut times = vec![];
-    for _ in 0..count {
-        if rpc.inspect_ping_route(address).await? != route {
-            bail!("Network changed. Ping again.");
-        }
-        let echo = tokio::task::spawn_blocking(move || send_echo(address)).await??;
-        if rpc.inspect_ping_route(address).await? != route {
-            bail!("Network changed. Ping again.");
-        }
-        println!("{}", describe_echo(echo));
-        times.push(echo.time());
+    let look = async || Ok(rpc.inspect_ping_route(address).await?);
+    let send = async || tokio::task::spawn_blocking(move || send_echo(address)).await?;
+    let mut pings = Pings::new(route);
+    let done = pings
+        .run(count, look, send, |line| println!("{line}"))
+        .await;
+    println!("{}", summarize(&pings.times));
+    if pings.left_out > 0 {
+        println!("{}", describe_left_out(pings.left_out));
     }
-    println!("{}", summarize(&times));
-    if times.iter().all(Option::is_none) {
+    done?;
+    if pings.times.iter().all(Option::is_none) {
         bail!("No replies");
     }
     Ok(())
+}
+
+/// Between two looks at the way, while nothing can be sent.
+const PAUSE: Duration = Duration::from_secs(1);
+/// After a change, for example until the tunnel has connected again.
+const LONGEST_WAIT: usize = 60;
+
+/// One run of `krtek ping`. It goes on over another network.
+struct Pings {
+    route: ToolRouteInfo,
+    times: Vec<Option<f64>>,
+    /// Sent while the network changed. Nobody knows which way they took.
+    left_out: usize,
+}
+
+impl Pings {
+    fn new(route: ToolRouteInfo) -> Self {
+        Self {
+            route,
+            times: vec![],
+            left_out: 0,
+        }
+    }
+
+    /// Ends after `count` packets, or if nothing could be sent for a while.
+    async fn run(
+        &mut self,
+        count: u32,
+        mut look: impl AsyncFnMut() -> Result<ToolRouteInfo>,
+        mut send: impl AsyncFnMut() -> Result<Echo>,
+        mut say: impl FnMut(String),
+    ) -> Result<()> {
+        let mut waited = 0;
+        while self.times.len() < count as usize {
+            self.follow(look().await?, &mut say);
+            if self.route.kind() == Kind::Blocked {
+                if waited == LONGEST_WAIT {
+                    bail!("{}", describe_reason(&self.route));
+                }
+                waited += 1;
+                tokio::time::sleep(PAUSE).await;
+                continue;
+            }
+            let echo = send().await?;
+            if !self.follow(look().await?, &mut say) {
+                waited = 0;
+                say(describe_echo(echo));
+                self.times.push(echo.time());
+            } else {
+                self.left_out += 1;
+                waited += 1;
+                if waited > LONGEST_WAIT {
+                    bail!("The network changes all the time");
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Tells the new way, and whether it is one.
+    fn follow(&mut self, route: ToolRouteInfo, say: &mut impl FnMut(String)) -> bool {
+        let has_changed = route != self.route;
+        if has_changed {
+            let mut text = format!("The network changed\n{}", describe_route(&route));
+            if route.kind() == Kind::Blocked {
+                text += &describe_reason(&route);
+            }
+            say(text.trim_end().to_owned());
+            self.route = route;
+        }
+        has_changed
+    }
 }
 
 pub async fn dns_check(domain: String) -> Result<()> {
@@ -88,6 +158,32 @@ fn first_address(response: &DnsCheckResponse) -> Option<IpAddr> {
         .find_map(|address| address.parse().ok())
 }
 
+/// Why there is no address for a name.
+fn describe_unresolved(response: &DnsCheckResponse) -> &'static str {
+    let is = |outcome| {
+        response
+            .answers
+            .iter()
+            .any(|answer| answer.outcome() == outcome)
+    };
+    let is_code = |code| {
+        let mut answers = response.answers.iter();
+        answers.any(|answer| {
+            answer.outcome() == Outcome::Response && answer.response_code == Some(code)
+        })
+    };
+    // Without records of one kind, the other one can still have some.
+    if is_code(NO_SUCH_DOMAIN) {
+        "The DNS server doesn't know this name"
+    } else if is(Outcome::Timeout) {
+        "The DNS server did not answer"
+    } else if is_code(NO_ERROR) && !is_code(SERVER_FAILURE) {
+        "This name has no address"
+    } else {
+        "Could not resolve the hostname"
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Echo {
     /// After this many milliseconds.
@@ -110,12 +206,17 @@ fn send_echo(address: IpAddr) -> Result<Echo> {
     let done = Command::new("ping")
         .args(["-c", "1", "-W", "2", &address.to_string()])
         .env("LC_ALL", "C")
-        .output();
-    let Ok(done) = done else {
-        bail!("The program \"ping\" is not installed");
-    };
+        .output()
+        .map_err(|error| anyhow!("{}", describe_failed_start(&error)))?;
     let said = [done.stdout, done.stderr].concat();
     Ok(read_echo(&String::from_utf8_lossy(&said)))
+}
+
+fn describe_failed_start(error: &io::Error) -> String {
+    match error.kind() {
+        io::ErrorKind::NotFound => "The program \"ping\" is not installed".to_owned(),
+        _ => format!("The program \"ping\" can't be started: {error}"),
+    }
 }
 
 fn read_echo(said: &str) -> Echo {
@@ -151,6 +252,10 @@ fn summarize(times: &[Option<f64>]) -> String {
     }
     let average = times.iter().flatten().sum::<f64>() / received as f64;
     format!("{counts}, avg {average:.1} ms")
+}
+
+fn describe_left_out(count: usize) -> String {
+    format!("{count} more sent while the network changed, not counted")
 }
 
 /// The way, what it was chosen for, and the network that carries it.
@@ -297,6 +402,118 @@ mod tests {
             "1:net_cls:/mullvad-exclusions\n0::/krtek-exclusions-2\n",
         ] {
             assert!(!is_excluded(other), "{other}");
+        }
+    }
+
+    fn on(network: i64) -> ToolRouteInfo {
+        ToolRouteInfo {
+            network_handle: network,
+            ..route(Kind::DirectNoVpn)
+        }
+    }
+
+    /// Each packet takes a look before and one after it.
+    async fn ping_over(
+        count: u32,
+        looks: &[ToolRouteInfo],
+    ) -> (Result<()>, Pings, Vec<String>, u32) {
+        let mut looks = looks.iter();
+        let mut last = on(1);
+        let look = async || {
+            last = looks.next().cloned().unwrap_or(last.clone());
+            Ok(last.clone())
+        };
+        let (mut said, mut sent) = (vec![], 0);
+        let mut pings = Pings::new(on(1));
+        let send = async || {
+            sent += 1;
+            Ok(Echo::Reply(1.0))
+        };
+        let done = pings.run(count, look, send, |line| said.push(line)).await;
+        (done, pings, said, sent)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_ping_goes_on_over_another_network() {
+        let changed = "The network changed\nRoute:           Direct (no VPN)";
+        // Before a packet, and while one is on its way. That one doesn't count.
+        let (done, pings, said, sent) =
+            ping_over(3, &[on(1), on(1), on(2), on(2), on(2), on(3)]).await;
+        done.unwrap();
+        assert_eq!(said, ["1.0 ms", changed, "1.0 ms", changed, "1.0 ms"]);
+        assert_eq!((pings.times.len(), pings.left_out, sent), (3, 1, 4));
+        let text = "1 more sent while the network changed, not counted";
+        assert_eq!(describe_left_out(pings.left_out), text);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn nothing_is_sent_while_the_way_is_blocked() {
+        let mut blocked = route(Kind::Blocked);
+        blocked.block_reason = BlockReason::WireguardUnavailable as i32;
+        let looks = [vec![on(1), on(1)], vec![blocked.clone(); 5], vec![on(1)]].concat();
+        let (done, pings, said, sent) = ping_over(2, &looks).await;
+        done.unwrap();
+        assert_eq!((pings.times.len(), sent), (2, 2));
+        assert_eq!(said.len(), 4, "{said:?}");
+        assert!(said[1].ends_with("Nothing sent. WireGuard is unavailable."));
+        // It doesn't wait forever.
+        let (done, _, _, sent) = ping_over(2, &[blocked]).await;
+        assert_eq!(
+            done.unwrap_err().to_string(),
+            "Nothing sent. WireGuard is unavailable."
+        );
+        assert_eq!(sent, 0);
+    }
+
+    #[test]
+    fn a_missing_program_is_told_apart_from_an_unreachable_address() {
+        let of = |kind: io::ErrorKind| describe_failed_start(&kind.into());
+        assert_eq!(
+            of(io::ErrorKind::NotFound),
+            "The program \"ping\" is not installed"
+        );
+        assert!(
+            of(io::ErrorKind::PermissionDenied)
+                .starts_with("The program \"ping\" can't be started")
+        );
+    }
+
+    #[test]
+    fn a_name_without_an_address_says_why() {
+        let of = |outcomes: &[(Outcome, Option<u32>)]| {
+            describe_unresolved(&DnsCheckResponse {
+                answers: outcomes
+                    .iter()
+                    .map(|(outcome, response_code)| DnsCheckAnswer {
+                        outcome: *outcome as i32,
+                        response_code: *response_code,
+                        ..Default::default()
+                    })
+                    .collect(),
+            })
+        };
+        let unknown = "The DNS server doesn't know this name";
+        assert_eq!(of(&[(Outcome::Response, Some(NO_SUCH_DOMAIN)); 2]), unknown);
+        assert_eq!(
+            of(&[
+                (Outcome::Timeout, None),
+                (Outcome::Response, Some(NO_ERROR))
+            ]),
+            "The DNS server did not answer"
+        );
+        assert_eq!(
+            of(&[(Outcome::Response, Some(NO_ERROR)); 2]),
+            "This name has no address"
+        );
+        assert_eq!(
+            of(&[(Outcome::Timeout, None); 2]),
+            "The DNS server did not answer"
+        );
+        for other in [
+            (Outcome::Unavailable, None),
+            (Outcome::Response, Some(SERVER_FAILURE)),
+        ] {
+            assert_eq!(of(&[other; 2]), "Could not resolve the hostname");
         }
     }
 

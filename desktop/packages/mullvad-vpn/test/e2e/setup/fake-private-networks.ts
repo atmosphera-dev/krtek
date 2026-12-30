@@ -89,10 +89,12 @@ export class FakePrivateNetworks {
       if (draft?.preview.draftId !== draftId) {
         return Promise.resolve({ type: 'error', error: 'preview-expired' });
       }
-      this.draft = undefined;
+      // Like the daemon, which saves it when asked again.
       if (draft.snapshot !== this.policy.snapshot) {
+        draft.snapshot = this.policy.snapshot;
         return Promise.resolve({ type: 'error', error: 'policy-changed' });
       }
+      this.draft = undefined;
       const [replaced] = this.policy.tunnels;
       const tunnel = importedTunnel(draft.preview, replaced?.id ?? randomUUID(), routedPrefixes);
       this.save({

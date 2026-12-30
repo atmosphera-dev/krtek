@@ -6,18 +6,19 @@ use super::{
     system_plan::{Mullvad, or_off, system_plan},
 };
 use crate::settings::home_tunnel::into_runtime;
+use keys::KeyTries;
 use krtek_native_paths::{
-    self as native_paths, AppGroup, DnsPlan, Error, Guard, HookError, InterfaceIndex, NativePaths,
-    Network, Networks, Path, Status, SystemPlan, Transport,
+    self as native_paths, AppGroup, DnsManager, DnsPlan, DnsRedirect, Error, Guard, HookError,
+    InterfaceIndex, NativePaths, Network, Networks, Path, Status, SystemPlan, Transport,
     names::{DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK, TUNNEL_INTERFACE},
 };
 use krtek_private_paths::{
-    Applied, Cause, CredentialRef, ImplementationStatus, Plan, PrivatePaths, TunnelPhase, Vault,
-    WireGuardSpec,
+    Applied, Cause, CredentialRef, ImplementationStatus, KeyError, Plan, PrivatePaths, TunnelPhase,
+    Vault, WireGuardSpec,
 };
 use mullvad_types::settings::local_network_access::{
-    home_tunnel::HomeTunnelState,
-    status::{LocalGuard, SplitDnsState},
+    home_tunnel::{HomeTunnelProblem, HomeTunnelState},
+    status::{BlockedDnsServer, LocalGuard, SplitDnsState},
 };
 use std::{
     io,
@@ -31,14 +32,16 @@ use talpid_routing::RouteManagerHandle;
 use talpid_types::net::wireguard::TunnelParameters;
 use talpid_wireguard::{
     home_carrier::HomeCarrierStatus,
-    home_native::{HomeLink, HomeNative, HomeSystem, MullvadTunnel, NativeNames},
+    home_native::{HomeLink, HomeNative, HomeSystem, MullvadTunnel, NativeNames, Problem},
 };
 use tokio::{
     sync::{Notify, watch},
     task::JoinHandle,
+    time::Instant,
 };
 
 mod forwarder;
+mod keys;
 
 /// Mullvad waits this long for its addresses to be free before it connects anyway.
 const LONGEST_PREPARATION: Duration = Duration::from_secs(2);
@@ -111,6 +114,8 @@ struct State {
     engine: Engine,
     /// No tunnel may run any more.
     stopped: bool,
+    /// Listed names have no answer until there is another process, instead of another server.
+    keeps_names: bool,
     /// The system stays as it is, whatever is still seen or decided. Whoever is late would
     /// otherwise put blocks back that have been removed.
     closed: bool,
@@ -120,14 +125,19 @@ struct State {
 enum Engine {
     None,
     Running(u64, HomeNative),
+    /// They are gone, or not usable.
     WithoutKeys(u64),
+    /// They are read again.
+    UnreadableKeys(u64, KeyTries),
 }
 
 impl Engine {
     fn generation(&self) -> Option<u64> {
         match self {
             Self::None => None,
-            Self::Running(generation, _) | Self::WithoutKeys(generation) => Some(*generation),
+            Self::Running(generation, _)
+            | Self::WithoutKeys(generation)
+            | Self::UnreadableKeys(generation, _) => Some(*generation),
         }
     }
 
@@ -136,6 +146,39 @@ impl Engine {
             Self::None => None,
             Self::Running(_, engine) => Some(tunnel_state(engine.status())),
             Self::WithoutKeys(_) => Some(HomeTunnelState::CredentialsUnavailable),
+            Self::UnreadableKeys(..) => Some(HomeTunnelState::Connecting),
+        }
+    }
+
+    fn problem(&self) -> Option<HomeTunnelProblem> {
+        match self {
+            Self::UnreadableKeys(_, tries) if tries.is_lasting() => {
+                Some(HomeTunnelProblem::KeysUnreadable)
+            }
+            Self::Running(_, engine) => engine.problem().map(tunnel_problem),
+            _ => None,
+        }
+    }
+
+    /// When its keys are read again, if nothing else happens before.
+    fn next_try(&self) -> Option<Instant> {
+        match self {
+            Self::UnreadableKeys(_, tries) => Some(tries.next()),
+            _ => None,
+        }
+    }
+
+    /// The keys for `generation` could not be used.
+    fn without_keys(self, generation: u64, error: KeyError, now: Instant) -> Self {
+        match (error, self) {
+            (KeyError::Missing | KeyError::Damaged, _) => Self::WithoutKeys(generation),
+            (KeyError::Unreadable, Self::UnreadableKeys(before, mut tries))
+                if before == generation =>
+            {
+                tries.failed(now);
+                Self::UnreadableKeys(generation, tries)
+            }
+            (KeyError::Unreadable, _) => Self::UnreadableKeys(generation, KeyTries::new(now)),
         }
     }
 }
@@ -172,19 +215,39 @@ impl State {
         let mut next = system_plan(revision, &self.plan, link, networks, &self.mullvad, apps);
         let connection = self.mullvad.connection.as_ref();
         let asks = dns_plan(&self.plan, &next, connection, &self.networks);
-        self.dns
-            .want(self.wants_split_dns() || self.hides_dns_of_network());
+        if self.keeps_names {
+            // Neither the names nor what is refused because of them.
+            let dns = self.system.dns.clone();
+            next.dns = dns.map(|dns| DnsRedirect {
+                is_answered: false,
+                ..dns
+            });
+            return self.replace(next);
+        }
+        let is_wanted = self.wants_split_dns() || self.hides_dns_of_network();
+        let names = self.claimed_names();
+        self.dns.want(is_wanted, names);
         if self.dns.is_redirecting() {
             let is_system_dns = self.dns.is_active();
-            next.dns = Some(dns_redirect(
+            let redirect = dns_redirect(
                 &asks,
                 connection,
                 &self.networks,
                 is_system_dns,
-            ));
+                self.dns.has_forwarder(),
+                self.dns.gate(&asks.listed, &self.networks),
+            );
+            next.dns = Some(DnsRedirect {
+                is_left: self.dns.is_waiting(&self.networks),
+                ..redirect
+            });
         }
         // It stops asking a server before the way there is closed, and may ask one too early.
         self.dns.set_plan(asks);
+        self.replace(next)
+    }
+
+    fn replace(&mut self, next: SystemPlan) -> bool {
         let next = or_off(next);
         let same = SystemPlan {
             revision: self.system.revision,
@@ -218,6 +281,11 @@ impl LinuxPaths {
                 }
             },
         )?;
+        let listed = plan.dns.matcher.clone().unwrap_or_default();
+        let dns = match native_paths::has_left_dns() {
+            true => forwarder::State::after_another(&listed),
+            false => forwarder::State::default(),
+        };
         let shared = Arc::new(Shared {
             system,
             state: Mutex::new(State {
@@ -225,11 +293,12 @@ impl LinuxPaths {
                 system: SystemPlan::off(first_revision()),
                 mullvad: Mullvad::default(),
                 networks: Networks::default(),
-                dns: forwarder::State::default(),
+                dns,
                 excluded_apps: None,
                 link: None,
                 engine: Engine::None,
                 stopped: false,
+                keeps_names: false,
                 closed: false,
             }),
             vault,
@@ -288,6 +357,14 @@ impl LinuxPaths {
         self.shared.restrict_to_state(&mut state);
     }
 
+    pub fn blocked_dns_servers(&self) -> Vec<BlockedDnsServer> {
+        let state = self.shared.lock();
+        match state.dns.is_redirecting() {
+            true => state.dns.blocked_servers(&state.plan, &state.networks),
+            false => vec![],
+        }
+    }
+
     pub fn split_dns_state(&self) -> SplitDnsState {
         let state = self.shared.lock();
         let redirect = state.system.dns.as_ref();
@@ -300,6 +377,19 @@ impl LinuxPaths {
         let mut state = self.shared.lock();
         state.mullvad.observe(phase);
         self.shared.restrict_to_state(&mut state);
+    }
+
+    /// This process is ending, and the next one will be there soon. Until then systemd-resolved goes
+    /// on asking for listed names here, and nobody else. Where something else manages DNS, every name
+    /// would be without an answer, so nothing is kept there.
+    pub fn keep_names(&self) {
+        let mut state = self.shared.lock();
+        let is_resolved = matches!(state.networks.dns_manager, DnsManager::Resolved(_));
+        if is_resolved && state.dns.is_redirecting() {
+            state.keeps_names = true;
+            self.shared.hooks.keep_forwarder();
+            self.shared.dns_wanted.notify_one();
+        }
     }
 
     /// Stop the tunnel and split DNS, and wait until they are gone. The private ranges stay
@@ -331,6 +421,9 @@ impl LinuxPaths {
         self.shared.settle_and_report().await;
         self.shared.lock().closed = true;
         self.shared.guard().set_needed(false);
+        if let Err(error) = self.shared.system.let_go() {
+            log::error!("The private ranges stay blocked by a table that is not let go: {error}");
+        }
     }
 }
 
@@ -392,6 +485,11 @@ impl Shared {
         state.plan = plan.clone();
         if let Some(networks) = networks {
             state.networks = networks.clone();
+            state.look_at_claims();
+            if state.has_lost_names() {
+                state.dns.renew();
+                self.dns_wanted.notify_one();
+            }
         }
         if let Some(running) = state.engine.generation()
             && !state.is_wanted(running)
@@ -419,6 +517,7 @@ impl Shared {
             is_unprotected: is_unprotected(&system),
             dns: state.dns.applied(),
             wireguard: state.engine.state(),
+            wireguard_problem: state.engine.problem(),
         }
     }
 
@@ -535,14 +634,20 @@ impl Shared {
     /// One engine at a time, joined before the next: two with one key confuse the server.
     async fn replace_engines(self: Arc<Self>) {
         loop {
-            self.wanted.notified().await;
+            let next_try = self.lock().engine.next_try();
+            tokio::select! {
+                () = self.wanted.notified() => (),
+                () = until(next_try) => (),
+            }
             let previous = {
                 let mut state = self.lock();
                 let running = state.engine.generation();
-                if running.is_some_and(|running| state.is_wanted(running)) {
-                    continue;
+                match running.is_some_and(|running| state.is_wanted(running)) {
+                    // It stays as it is until the keys were read again.
+                    true if next_try.is_some() => Engine::None,
+                    true => continue,
+                    false => std::mem::replace(&mut state.engine, Engine::None),
                 }
-                std::mem::replace(&mut state.engine, Engine::None)
             };
             if let Engine::Running(_, engine) = previous
                 && let Err(error) = engine.stop().await
@@ -568,16 +673,17 @@ impl Shared {
         let profile = spec.profile.clone();
         let config = tokio::task::spawn_blocking(move || {
             let credentials = vault.read(CredentialRef::from(&profile))?;
-            into_runtime(credentials, profile)
+            Ok(into_runtime(credentials, profile)?)
         });
-        let config = config.await;
+        // Nothing was read if it was stopped.
+        let config = config.await.unwrap_or(Err(KeyError::Unreadable));
         let mut state = self.lock();
         if !state.is_wanted(spec.generation) {
             // Whoever changed that has asked for the next one already.
             return;
         }
         state.engine = match config {
-            Ok(Ok(config)) => {
+            Ok(config) => {
                 let engine = HomeNative::spawn(
                     config,
                     names(),
@@ -590,9 +696,10 @@ impl Shared {
                 );
                 Engine::Running(spec.generation, engine)
             }
-            _ => {
-                log::warn!("The keys of the WireGuard tunnel are unavailable");
-                Engine::WithoutKeys(spec.generation)
+            Err(error) => {
+                log::warn!("The WireGuard tunnel can't start: {error}");
+                let previous = std::mem::replace(&mut state.engine, Engine::None);
+                previous.without_keys(spec.generation, error, Instant::now())
             }
         };
     }
@@ -695,6 +802,13 @@ fn names() -> NativeNames {
     }
 }
 
+async fn until(time: Option<Instant>) {
+    match time {
+        Some(time) => tokio::time::sleep_until(time).await,
+        None => std::future::pending().await,
+    }
+}
+
 fn replaced() -> io::Error {
     io::Error::new(io::ErrorKind::Interrupted, "another tunnel is wanted")
 }
@@ -740,6 +854,17 @@ fn tunnel_state(status: HomeCarrierStatus) -> HomeTunnelState {
             last_handshake_unix_seconds,
         },
         HomeCarrierStatus::Failed => HomeTunnelState::CarrierFailed,
+    }
+}
+
+fn tunnel_problem(problem: Problem) -> HomeTunnelProblem {
+    match problem {
+        Problem::NoNetwork => HomeTunnelProblem::NoNetwork,
+        Problem::ServerNotFound => HomeTunnelProblem::ServerNotFound,
+        Problem::NoAnswer => HomeTunnelProblem::NoAnswer,
+        Problem::SystemRefused => HomeTunnelProblem::SystemRefused,
+        Problem::Unusable => HomeTunnelProblem::ConfigurationUnusable,
+        Problem::NoMullvad => HomeTunnelProblem::MullvadNotConnected,
     }
 }
 
@@ -866,6 +991,7 @@ mod tests {
             link: None,
             engine: Engine::None,
             stopped: false,
+            keeps_names: false,
             closed: false,
         };
         for (with_counts, is_open) in [(false, false), (true, true)] {

@@ -306,6 +306,22 @@ describe('WireGuard status', () => {
     });
   });
 
+  it('should read what keeps the tunnel from connecting', () => {
+    const problem = (value: number) =>
+      convertFromWireGuardStatus(
+        status((status) => {
+          status.setConnecting(new Empty());
+          status.setProblem(value as grpcTypes.HomeTunnelStatus.Problem);
+        }),
+      )?.problem;
+    expect(problem(grpcTypes.HomeTunnelStatus.Problem.NO_PROBLEM)).toBeUndefined();
+    expect(problem(grpcTypes.HomeTunnelStatus.Problem.KEYS_UNREADABLE)).toBe('keys-unreadable');
+    expect(problem(grpcTypes.HomeTunnelStatus.Problem.MULLVAD_NOT_CONNECTED)).toBe(
+      'mullvad-not-connected',
+    );
+    expect(problem(99)).toBeUndefined();
+  });
+
   it('should read why it is paused and on which network', () => {
     const paused = status((status) => {
       const pause = new grpcTypes.HomeConditionPause();
@@ -405,6 +421,27 @@ describe('Local network status', () => {
     expect(read()[0]).toBe('interrupted');
   });
 
+  it('should read why DNS servers are blocked', () => {
+    const { Reason } = grpcTypes.BlockedDnsServer;
+    const wifi = new grpcTypes.ConnectedWifi();
+    wifi.setUnknown(grpcTypes.ConnectedWifi.UnknownReason.NOT_ON_WIFI);
+    const status = new grpcTypes.LocalNetworkStatus();
+    status.setCurrentWifi(wifi);
+    for (const reason of [Reason.SAME_DOMAIN, Reason.ONE_LABEL, Reason.EARLIER_LOOKUPS]) {
+      const server = new grpcTypes.BlockedDnsServer();
+      server.setAddress('192.0.2.1:853');
+      server.setReason(reason);
+      server.setDomain('nas');
+      status.addBlockedDns(server);
+    }
+    const sent = grpcTypes.LocalNetworkStatus.deserializeBinary(status.serializeBinary());
+    expect(convertFromLocalNetworkStatus(sent).blockedDns).toEqual([
+      { type: 'same-domain', domain: 'nas' },
+      { type: 'one-label', entry: 'nas' },
+      { type: 'earlier-lookups' },
+    ]);
+  });
+
   it('should keep the revision of a status that it does not understand', () => {
     const status = new grpcTypes.LocalNetworkStatus();
     status.setRevision(7);
@@ -412,7 +449,7 @@ describe('Local network status', () => {
     expect(convertFromLocalNetworkStatus(status)).toEqual({
       revision: 7,
       observerAvailable: false,
-      forwarding: 'not-available',
+      forwarding: 'unknown',
       connectedWifi: { type: 'unknown', reason: 'pending' },
       rules: [],
     });
@@ -497,10 +534,16 @@ describe('AmneziaWG', () => {
 
 describe('Refused imports', () => {
   const { Reason } = grpcTypes.HomeImportRefusal;
-  const readRefusal = (reason: grpcTypes.HomeImportRefusal.Reason, field = '') => {
+  const { Fault } = grpcTypes.HomeImportRefusal;
+  const readRefusal = (
+    reason: grpcTypes.HomeImportRefusal.Reason,
+    field = '',
+    fault: grpcTypes.HomeImportRefusal.Fault = Fault.WRONG,
+  ) => {
     const refusal = new grpcTypes.HomeImportRefusal();
     refusal.setReason(reason);
     refusal.setField(field);
+    refusal.setFault(fault);
     const result = new grpcTypes.HomeImportResult();
     result.setRefusal(refusal);
     try {
@@ -517,7 +560,15 @@ describe('Refused imports', () => {
     });
     expect(texts).toHaveLength(10);
     expect(new Set(texts).size).toBe(texts.length);
-    expect(texts[Reason.INVALID_FIELD]).toBe('Check Jmin/Jmax in your configuration.');
+    expect(texts[Reason.INVALID_FIELD]).toBe('Jmin/Jmax has a wrong value.');
+  });
+
+  it('should say what is wrong with a setting', () => {
+    const text = (fault: grpcTypes.HomeImportRefusal.Fault) =>
+      importErrorText(readRefusal(Reason.INVALID_FIELD, 'MTU', fault) as ImportError);
+    expect(text(Fault.MISSING)).toBe('MTU is missing.');
+    expect(text(Fault.TWICE)).toBe('MTU is there twice.');
+    expect(text(99 as grpcTypes.HomeImportRefusal.Fault)).toBe('MTU has a wrong value.');
   });
 
   it('should not promise a name or a reason that it does not have', () => {
@@ -590,6 +641,25 @@ describe('Errors', () => {
     expect(convertToImportError(error(status.UNAVAILABLE))).toBe('unavailable');
     expect(convertToImportError(new Error('no code'))).toBe('unexpected');
     expect(convertToToolError(error(status.UNAVAILABLE))).toBe('failed');
+  });
+
+  it('should read why nothing was saved', () => {
+    const refused = (details: string, code = status.INTERNAL) => {
+      const metadata = new grpc.Metadata();
+      metadata.set('grpc-status-details-bin', Buffer.from(details));
+      return Object.assign(new Error(), { code, metadata });
+    };
+    for (const [details, problem] of [
+      ['not_saved_disk_full', 'disk-full'],
+      ['not_saved_disk_not_writable', 'disk-not-writable'],
+      ['range_used_twice', 'range-used-twice'],
+    ]) {
+      expect(convertToPolicyChangeError(refused(details))).toBe(problem);
+      expect(convertToDeleteTunnelError(refused(details))).toBe(problem);
+      expect(convertToImportError(refused(details))).toBe(problem);
+    }
+    // One that only a newer daemon knows.
+    expect(convertToPolicyChangeError(refused('else', status.ABORTED))).toBe('conflict');
   });
 
   it('should treat a call that the daemon does not know as unsupported', () => {

@@ -5,3 +5,15 @@
 	Select All
 	Unknown
 api-access-methods-view	Failed to open method
+tools-feature	The DNS server doesn’t know this name.
+tools-feature	This name has no address.
+tools-feature	The DNS server did not answer.
+tools-feature	The network changes all the time.
+tools-feature	The program “ping” is not installed.
+tools-feature	The program “ping” can’t be started: %(reason)s
+tools-feature	The network changed: %(route)s
+tools-feature	%(count)d more sent while the network changed, not counted	%(count)d more sent while the network changed, not counted
+home-view	The system refused the firewall, so nothing is blocked. Krtek keeps trying.
+home-view	Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go.
+launch-view	Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:
+launch-view	To get back online without Krtek:

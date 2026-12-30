@@ -7,6 +7,6 @@ RUN useradd --create-home tester
 
 FROM bare
 RUN pacman --sync --noconfirm --needed \
-    curl diffutils iproute2 iputils nftables procps-ng python wireguard-tools
+    curl diffutils iproute2 iputils nftables openssl p11-kit procps-ng python wireguard-tools
 # Not installed yet: that is a part of the test.
 RUN pacman --sync --noconfirm --downloadonly mullvad-vpn-daemon

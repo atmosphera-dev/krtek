@@ -379,7 +379,7 @@ fn evaluate_for_rule(
     association: Option<Uuid>,
 ) -> Result<NetworkLease, DeliveryRefusal> {
     use DeliveryRefusal::*;
-    if !policy.enabled || policy.validate_local_rules().is_err() {
+    if !policy.enabled {
         return Err(PolicyOff);
     }
     if !unicast(destination) {
@@ -390,7 +390,7 @@ fn evaluate_for_rule(
         .filter(|facts| facts.local_network)
         .ok_or(LocalPermissionMissing)?;
     let rules: Vec<_> = policy
-        .matching_rules(destination)
+        .permitting_rules(destination)
         .filter(|rule| association.is_none_or(|id| rule.id == id))
         .collect();
     if rules.is_empty() {
@@ -690,12 +690,13 @@ mod tests {
             Err(DeliveryRefusal::PolicyOff)
         );
         configured.enabled = true;
-        configured.rules.push(configured.rules[0].clone());
+        // A damaged rule permits nothing.
+        let name = std::mem::replace(&mut configured.rules[0].name, "n".repeat(65));
         assert_eq!(
             result(&configured, &observed, "10.0.2.2"),
-            Err(DeliveryRefusal::PolicyOff)
+            Err(DeliveryRefusal::NoMatchingRule)
         );
-        configured.rules.pop();
+        configured.rules[0].name = name;
         for ip in [
             "0.0.0.0",
             "127.0.0.1",

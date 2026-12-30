@@ -98,6 +98,9 @@ describe('Notice', () => {
         expect(getNotice(input), `${mullvad} ${access}`).toEqual({ type: 'ranges-unprotected' });
       }
     }
+    const both = { ...base, mullvadProblem: 'Mullvad', wireGuardProblem: 'WireGuard' };
+    expect(getNotice(both)).toEqual({ type: 'mullvad-problem', text: 'Mullvad' });
+    expect(getNotice({ ...both, unprotected: true })).toEqual({ type: 'ranges-unprotected' });
     expect(getNotice({ ...unprotected, mullvad: 'error', hasNotification: true })).toEqual({
       type: 'notification',
     });
