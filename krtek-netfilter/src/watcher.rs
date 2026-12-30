@@ -1,9 +1,8 @@
 //! Noticing when somebody else changes a table.
 
 use super::MOST_ROOM;
-use netlink_sys::{
-    AsyncSocket, AsyncSocketExt, SocketAddr, TokioSocket, protocols::NETLINK_NETFILTER,
-};
+use krtek_netlink::Listener;
+use netlink_sys::protocols::NETLINK_NETFILTER;
 use nix::sys::socket::{setsockopt, sockopt};
 use std::{
     io,
@@ -21,7 +20,7 @@ pub const REPAIR_PAUSE: Duration = Duration::from_millis(100);
 /// did not fit either, this would go on for ever. So each time there is more room than before.
 pub struct Watcher {
     tables: &'static [&'static str],
-    socket: TokioSocket,
+    listener: Listener,
     /// Bytes that can wait here. The kernel only uses them while something does.
     room: usize,
 }
@@ -33,13 +32,9 @@ impl Watcher {
     pub fn new(tables: &'static [&'static str]) -> io::Result<Self> {
         /// `NFNLGRP_NFTABLES`, as a bit.
         const NFTABLES_GROUP: u32 = 1 << (7 - 1);
-        let mut socket = TokioSocket::new(NETLINK_NETFILTER)?;
-        socket
-            .socket_mut()
-            .bind(&SocketAddr::new(0, NFTABLES_GROUP))?;
         let mut watcher = Watcher {
             tables,
-            socket,
+            listener: Listener::new(NETLINK_NETFILTER, NFTABLES_GROUP)?,
             room: 0,
         };
         watcher.make_more_room()?;
@@ -48,8 +43,8 @@ impl Watcher {
 
     fn make_more_room(&mut self) -> io::Result<()> {
         let room = more_room(self.room);
-        // SAFETY: The descriptor belongs to `socket`, which outlives this function.
-        let descriptor = unsafe { BorrowedFd::borrow_raw(self.socket.as_raw_fd()) };
+        // SAFETY: The descriptor belongs to `listener`, which outlives this function.
+        let descriptor = unsafe { BorrowedFd::borrow_raw(self.listener.socket_mut().as_raw_fd()) };
         setsockopt(&descriptor, sockopt::RcvBufForce, &room)?;
         self.room = room;
         Ok(())
@@ -59,13 +54,13 @@ impl Watcher {
     ///
     /// An error means that changes may have been missed.
     pub async fn changed_from(&mut self) -> io::Result<Vec<u32>> {
-        let received = self.socket.recv_from_full().await;
+        let received = self.listener.receive().await;
         if let Err(error) = &received
             && error.raw_os_error() == Some(libc::ENOBUFS)
         {
             self.make_more_room()?;
         }
-        let (datagram, _) = received?;
+        let datagram = received?;
         let tables = self.tables.iter();
         Ok(tables
             .flat_map(|table| changes_to_table(&datagram, table))

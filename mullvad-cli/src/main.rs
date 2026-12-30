@@ -253,9 +253,22 @@ async fn main() -> Result<()> {
     #[cfg(unix)]
     handle_sigpipe().unwrap();
 
-    let result = run(Cli::parse()).await;
+    let command = Cli::parse();
+    // Trying a way to Mullvad's servers keeps the service busy for longer than any other command.
     #[cfg(target_os = "linux")]
-    let result = result.map_err(service::explain);
+    let may_take_long = matches!(command, Cli::ApiAccess(_));
+    let command = run(command);
+    #[cfg(target_os = "linux")]
+    let result = tokio::select! {
+        result = command => result.map_err(service::explain),
+        hanging = service::hangs(), if !may_take_long => {
+            // Returning would wait for a question to the user that is still open.
+            eprintln!("Error: {hanging}");
+            std::process::exit(1);
+        }
+    };
+    #[cfg(not(target_os = "linux"))]
+    let result = command.await;
     result
 }
 

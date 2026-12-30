@@ -87,7 +87,9 @@ old one is stopped and joined first.
 Both ask a server that does not answer in pauses of one minute at first and 15 minutes at most
 (`home_carrier::patience`), and one that nobody has used for 15 minutes whether it is still there.
 An app that uses the tunnel is not kept waiting for the end of a pause. On Linux, neither is a
-network that comes back or a system that wakes up (`home_native::search`).
+network that comes back or a system that wakes up (`home_native::search`). Two clocks tell
+a sleep, because one of them stands still. In a light sleep both can go on, so systemd-logind is asked
+too, if it is there (`SleepWatch`, `talpid_dbus::logind`). Whoever tells it first, a sleep counts once.
 
 On Linux the WireGuard keys are in `wireguard-keys` in the settings directory, in files that
 only root can read (`FileVault`), not in `settings.json`. Resetting the settings deletes them.
@@ -165,6 +167,12 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
   Meanwhile `Status` is `NotApplied` without a reason, and the log has a warning. The app and
   the command line don't call this "not protected": they do so once writing it has failed.
   Then it is tried again every second.
+- **Asking the kernel and hearing about changes are two connections** (`krtek-netlink`, also used
+  by the route manager in `talpid-routing`). The kernel drops what doesn't fit into a connection's
+  buffer. An answer among the changes would be lost, and whoever waits for it would wait for ever.
+  A request without an answer for ten seconds is an error, and it is tried again like any other.
+  When changes were dropped, those from before are thrown away and the receiver gets `Missed`: then
+  the crate compares everything with the plan, and the route manager reads the interfaces again.
 - **"Not protected"** is what the status says when the system refuses the firewall table, so that
   ranges are not blocked (`ranges_held` in `Status`, `unprotected` in `LocalNetworkStatus`). The
   routes don't count. A change that fails leaves the old table in place. So the ranges in it
@@ -400,9 +408,9 @@ A high-level overview of the tunnel state machine can be seen in the diagram bel
 The state machine stays in its error state until it is told to connect. On Linux the daemon does that
 by itself (`keep_trying`) if the firewall, the system's DNS or the start of the tunnel failed: after 5
 seconds, then after pauses that double up to 5 minutes. The pauses begin from the start again after a
-connection, a change of the settings or of the network, or a click. A try is the same `Connect`
-command as a click, so the firewall goes from blocking to connecting in one transaction and nothing
-else is opened. Once the user disconnects there is no next try.
+connection, a change of the settings or of the network, a click, or when the system wakes up. A try is
+the same `Connect` command as a click, so the firewall goes from blocking to connecting in one
+transaction and nothing else is opened. Once the user disconnects there is no next try.
 
 If even blocking failed, traffic goes out directly until a try works. So it tries again after any
 error: first after one second, and never later than five seconds after the last try, for as long as
@@ -413,6 +421,29 @@ In the disconnected state, the state machine says that Lockdown mode blocks beca
 also if the system has refused the firewall. On Linux the daemon therefore asks the one who writes
 the table (`SharedOpenings::status`) and only says "locked down" if the table is there. While the
 system refuses it, the daemon (`lockdown`) tries again after the same pauses.
+
+#### When the service hangs
+
+On Linux the daemon tells systemd every ten seconds that it still answers (`watchdog`). For that, a
+question goes to its main loop, and from there to the state machine as `AllowLan` with the value that
+it has already. That changes nothing in any state and is only confirmed. So systemd is told only while
+both of them work off what comes in. After a minute without that, systemd kills the service and starts
+it again (`WatchdogSec=` in the unit). It is like a crash: what is blocked stays blocked. The log says
+after half a minute who doesn't answer.
+
+Work may take long, but not a minute: with 2,048 local ranges it is a few seconds. The lookup of the
+hostname of a custom relay is given up after 35 seconds, like one that fails. In a light sleep of
+the computer the clock can go on. So systemd-logind waits before each sleep until the daemon has turned
+the watchdog off, and after it the minute starts again. An ordinary end takes about one second, and up to
+seven with that many ranges. So systemd waits 15 seconds for it (`TimeoutStopSec=`).
+
+`krtek` asks for the state of the tunnel once beside a command that takes longer than three seconds.
+Without an answer within twelve more, it says that the service doesn't answer, and names the command
+that restarts it.
+
+If the service hangs again after every start, systemd goes on starting it: that takes a minute each time,
+and its limit is for five starts within 20 seconds. The block stays all the time. From the third time on,
+`krtek` names the two commands that bring the user back online without Krtek.
 
 #### State machine inputs
 

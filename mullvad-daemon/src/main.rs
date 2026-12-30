@@ -214,6 +214,8 @@ async fn run_standalone(
 
     #[cfg(target_os = "linux")]
     mullvad_daemon::shutdown::install_sigusr1_shutdown_handler(&daemon)?;
+    #[cfg(target_os = "linux")]
+    mullvad_daemon::watchdog::start(daemon.watched());
 
     let shutdown_handle = daemon.shutdown_handle();
     #[cfg(any(target_os = "linux", target_os = "macos"))]

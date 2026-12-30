@@ -233,12 +233,25 @@ async fn prepare_restart() -> Result<(), Error> {
     Ok(())
 }
 
+/// systemd starts it before each start of the service. When that one was starting again and again, and
+/// has just been turned off, the block can still be on its way and would come after the reset.
+#[cfg(target_os = "linux")]
+fn end_block_for_startup() {
+    // Waits until it is over. Without systemd there is none.
+    let _ = std::process::Command::new("systemctl")
+        .args(["stop", "krtek-early-boot-blocking.service"])
+        .stderr(std::process::Stdio::null())
+        .status();
+}
+
 async fn reset_firewall() -> Result<(), Error> {
     // Ensure that the daemon isn't running
     if MullvadProxyClient::new().await.is_ok() {
         return Err(Error::DaemonIsRunning);
     }
 
+    #[cfg(target_os = "linux")]
+    end_block_for_startup();
     let mullvad = reset_mullvads_firewall();
     // Whatever happened to the other one.
     #[cfg(target_os = "linux")]

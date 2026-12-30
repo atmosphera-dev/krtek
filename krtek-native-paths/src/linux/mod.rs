@@ -234,8 +234,7 @@ pub fn boot_block(ranges: &[IpNetwork]) -> Result<()> {
 /// firewall. While there is a [`NativePaths`], use [`NativePaths::clear`]: it would otherwise
 /// put everything back.
 pub async fn clear() -> Result<()> {
-    let (connection, handle, _) = rtnetlink::new_connection().map_err(Error::Watch)?;
-    let connection = tokio::spawn(connection);
+    let handle = krtek_netlink::connection_for_requests().map_err(Error::Watch)?;
     let result = clear_system(&Routing::new(handle), || {
         if let Err(error) = reverse_path::answer_arp(&[]) {
             log::warn!("The firewall table for hardware addresses was not removed: {error}");
@@ -245,7 +244,6 @@ pub async fn clear() -> Result<()> {
             .map_err(Error::Firewall)
     })
     .await;
-    connection.abort();
     let dns = dns::forget_dns();
     result.and(dns)
 }

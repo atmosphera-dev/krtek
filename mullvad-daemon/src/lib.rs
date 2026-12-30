@@ -54,6 +54,8 @@ mod target_state;
 mod tools;
 mod tunnel;
 pub mod version;
+#[cfg(target_os = "linux")]
+pub mod watchdog;
 
 /// Default-off private native observation custody for Android test barriers.
 #[cfg(all(feature = "public-dns-diagnostics", target_os = "android"))]
@@ -558,6 +560,9 @@ pub enum DaemonCommand {
 
 /// All events that can happen in the daemon. Sent from various threads and exposed interfaces.
 pub(crate) enum InternalDaemonEvent {
+    /// Not a command, since nobody uses Krtek because of it.
+    #[cfg(target_os = "linux")]
+    AreYouThere(watchdog::AreYouThere),
     /// Tunnel has changed state.
     TunnelStateTransition(TunnelStateTransition),
     /// A command sent to the daemon.
@@ -598,6 +603,13 @@ pub(crate) enum ExcludedPathsUpdate {
 impl From<TunnelStateTransition> for InternalDaemonEvent {
     fn from(tunnel_state_transition: TunnelStateTransition) -> Self {
         InternalDaemonEvent::TunnelStateTransition(tunnel_state_transition)
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl From<watchdog::AreYouThere> for InternalDaemonEvent {
+    fn from(question: watchdog::AreYouThere) -> Self {
+        InternalDaemonEvent::AreYouThere(question)
     }
 }
 
@@ -808,6 +820,8 @@ pub struct Daemon {
     tx: DaemonEventSender<InternalDaemonEvent>,
     reconnection_job: Option<AbortHandle>,
     keep_trying: keep_trying::KeepTrying,
+    #[cfg(target_os = "linux")]
+    sleep: talpid_wireguard::home_native::SleepWatch,
     #[cfg(target_os = "linux")]
     firewall: lockdown::Firewall,
     management_interface: ManagementInterfaceServer,
@@ -1298,6 +1312,8 @@ impl Daemon {
             reconnection_job: None,
             keep_trying: keep_trying::KeepTrying::default(),
             #[cfg(target_os = "linux")]
+            sleep: talpid_wireguard::home_native::SleepWatch::start(),
+            #[cfg(target_os = "linux")]
             firewall,
             management_interface,
             migration_complete,
@@ -1338,6 +1354,12 @@ impl Daemon {
         }
 
         Ok(daemon)
+    }
+
+    /// For [`watchdog::start`].
+    #[cfg(target_os = "linux")]
+    pub fn watched(&self) -> DaemonEventSender<watchdog::AreYouThere> {
+        self.tx.to_specialized_sender()
     }
 
     /// Get a [`DaemonCommand`] message sender.
@@ -1471,6 +1493,7 @@ impl Daemon {
             Broker,
             Home,
             Network,
+            Slept,
             Try,
             ImportTooOld,
             Firewall,
@@ -1492,6 +1515,10 @@ impl Daemon {
                 #[cfg(not(target_os = "linux"))]
                 let (firewall, firewall_try) =
                     (std::future::pending::<()>(), std::future::pending::<()>());
+                #[cfg(target_os = "linux")]
+                let slept = self.sleep.woke(self.keep_trying.is_waiting());
+                #[cfg(not(target_os = "linux"))]
+                let slept = std::future::pending::<()>();
                 let (feed, owner, broker) = self.local_network.notifications();
                 tokio::select! {
                     event = self.rx.next() => Wake::Event(event),
@@ -1511,6 +1538,7 @@ impl Daemon {
                         }
                     } => Wake::Network,
                     _ = self.keep_trying.is_due() => Wake::Try,
+                    () = slept => Wake::Slept,
                     _ = import_too_old => Wake::ImportTooOld,
                     _ = firewall => Wake::Firewall,
                     _ = firewall_try => Wake::TryFirewall,
@@ -1532,7 +1560,9 @@ impl Daemon {
                 Wake::Home => {
                     self.home_tunnel_status();
                 }
-                Wake::Network => self.keep_trying.start_over(tokio::time::Instant::now()),
+                Wake::Network | Wake::Slept => {
+                    self.keep_trying.start_over(tokio::time::Instant::now());
+                }
                 Wake::Try => self.try_mullvad_again(),
                 Wake::ImportTooOld => {
                     #[cfg(any(target_os = "android", target_os = "linux"))]
@@ -1649,6 +1679,11 @@ impl Daemon {
         use self::InternalDaemonEvent::*;
         let mut should_stop = false;
         match event {
+            #[cfg(target_os = "linux")]
+            AreYouThere(question) => question.answer_and_pass_on(
+                self.tunnel_state_machine_handle.command_tx(),
+                self.settings.allow_lan,
+            ),
             TunnelStateTransition(transition) => {
                 self.handle_tunnel_state_transition(transition).await;
             }
