@@ -253,9 +253,14 @@ async fn main() -> Result<()> {
     #[cfg(unix)]
     handle_sigpipe().unwrap();
 
-    let result = run(Cli::parse()).await;
+    let command = run(Cli::parse());
     #[cfg(target_os = "linux")]
-    let result = result.map_err(service::explain);
+    let result = tokio::select! {
+        result = command => result.map_err(service::explain),
+        hanging = service::hangs() => Err(hanging),
+    };
+    #[cfg(not(target_os = "linux"))]
+    let result = command.await;
     result
 }
 
