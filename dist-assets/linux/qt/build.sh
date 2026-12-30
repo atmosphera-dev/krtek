@@ -54,7 +54,7 @@ function build_debian {
     mv "$root/usr/share/zsh/site-functions" "$root/usr/share/zsh/vendor-completions"
     doc=$root/usr/share/doc/krtek
     install -D --mode 644 --target-directory "$doc" "$SCRIPT_DIR/debian/copyright"
-    printf 'krtek (%s) ; urgency=medium\n\n  * See /opt/Krtek/resources/CHANGELOG.md\n\n -- %s  %s\n' \
+    printf 'krtek (%s) unstable; urgency=medium\n\n  * See /opt/Krtek/resources/CHANGELOG.md\n\n -- %s  %s\n' \
         "$linux_version" "$(sed -n 's/^Maintainer: //p' "$SCRIPT_DIR/debian/control")" \
         "$(date --utc --rfc-email --date "@$SOURCE_DATE_EPOCH")" | gzip --best --no-name > "$doc/changelog.gz"
 
