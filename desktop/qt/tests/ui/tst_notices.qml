@@ -71,8 +71,8 @@ ControlCase {
 
     function test_aLinkCanSayMoreThanItsText() {
         const box = make(notice, { title: "Update", marked: true, text: "<a href=\"a\">Click here</a>", linkName: "Opens the download page" });
-        const message = parts(box, "MarkedText")[0];
-        compare([message.Accessible.name, message.Accessible.description], ["Click here", "Opens the download page"]);
+        const link = findChild(box, "link");
+        compare([link.Accessible.name, link.Accessible.description], ["Click here", "Opens the download page"]);
         compare(box.spokenText, "Click here");
     }
 
@@ -80,7 +80,7 @@ ControlCase {
         const box = make(notice, { title: "Blocking", marked: true, text: "Turn off <a href=\"a\">Lockdown mode</a> &amp; go on.", actionText: "Go" });
         const action = spy(box, "actionRequested");
         const link = spy(box, "linkActivated");
-        const message = parts(box, "MarkedText")[0];
+        const message = findChild(box, "link");
         compare(message.Accessible.name, "Turn off Lockdown mode & go on.");
         message.forceActiveFocus(Qt.TabFocusReason);
         verify(ringOf(message).visible);
@@ -97,7 +97,7 @@ ControlCase {
     function test_aLinkThatIsGoneCanNotBePressed() {
         const box = make(notice, { title: "Blocking", marked: true, text: "<a href=\"a\">Lockdown mode</a>" });
         const link = spy(box, "linkActivated");
-        const message = parts(box, "MarkedText")[0];
+        const message = findChild(box, "link");
         message.forceActiveFocus(Qt.TabFocusReason);
         box.text = "Connected";
         verify(message.activeFocus);
@@ -115,7 +115,7 @@ ControlCase {
         const box = make(notice, { title: "<b>Bold</b>", text: "<a href=\"a\">Link</a>" });
         const message = parts(box, "MarkedText")[0];
         compare(message.textFormat, Text.PlainText);
-        verify(!message.activeFocusOnTab);
+        verify(!findChild(message, "link").activeFocusOnTab);
         compare(message.Accessible.name, "<a href=\"a\">Link</a>");
         compare(parts(box, "LineText")[0].textFormat, Text.PlainText);
     }
