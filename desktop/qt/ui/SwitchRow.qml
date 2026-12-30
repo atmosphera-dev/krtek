@@ -11,9 +11,7 @@ BaseRow {
     property string iconName: ""
     property string subtitle: ""
     property color subtitleColor: Theme.value
-    // For the explanation of a setting. What says the state of a connection stays on one line, and it
-    // stays readable while the switch is off limits.
-    property bool wraps: false
+    // What says the state of a connection stays readable while the switch is off limits.
     property bool dims: wraps
     // In front of the switch, such as a button that explains the setting.
     property alias actions: actions.data
@@ -22,8 +20,6 @@ BaseRow {
 
     text: title
     description: subtitle
-    implicitHeight: wraps ? Math.max(Theme.rowHeight, implicitContentHeight + topPadding + bottomPadding) : Theme.rowHeight
-    verticalSpace: wraps ? 6 : 0
     holdsState: true
     checked: on
     Accessible.role: Accessible.CheckBox

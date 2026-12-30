@@ -56,8 +56,8 @@ ColumnLayout {
             id: turnOn
 
             title: root.title
+            wraps: true
             description: help.spokenText
-            dims: true
             on: root.controller.customDns
             enabled: root.controller.canUseCustomDns
             onChangeRequested: on => root.controller.setCustomDns(on)

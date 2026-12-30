@@ -16,6 +16,7 @@ PageFrame {
 
         SwitchRow {
             title: Tr.now.text("user-interface-settings-view", "Notifications")
+            wraps: true
             description: notifications.footer
             on: root.controller.notifies
             onChangeRequested: on => root.controller.setNotifies(on)
@@ -29,6 +30,7 @@ PageFrame {
 
         SwitchRow {
             title: Tr.now.text("user-interface-settings-view", "Monochromatic tray icon")
+            wraps: true
             description: trayIcon.footer
             on: root.controller.hasPlainIcon
             onChangeRequested: on => root.controller.setPlainIcon(on)
@@ -41,6 +43,7 @@ PageFrame {
             iconSize: Qt.size(16, 19)
             iconGap: 8
             title: Tr.now.text("user-interface-settings-view", "Language")
+            wraps: true
             value: root.controller.languageName
             opensPage: true
             onClicked: root.controller.openLanguages()
@@ -55,6 +58,7 @@ PageFrame {
 
         SwitchRow {
             title: Tr.now.text("user-interface-settings-view", "Start minimized")
+            wraps: true
             description: minimized.footer
             on: root.controller.startsMinimized
             onChangeRequested: on => root.controller.setStartsMinimized(on)

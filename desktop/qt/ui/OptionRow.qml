@@ -7,10 +7,11 @@ BaseRow {
 
     property bool selected: false
     property string subtitle: ""
-    // Without this every row has the same height, whatever the width is.
-    property bool wraps: true
 
     level: 1
+    // Without this every row has the same height, whatever the width is.
+    wraps: true
+    verticalSpace: 0
     leftPadding: 33
     rightPadding: 17
     implicitHeight: Math.max(Theme.rowHeight, implicitContentHeight + 10)

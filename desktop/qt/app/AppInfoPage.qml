@@ -15,6 +15,7 @@ PageFrame {
 
         ActionRow {
             title: Tr.now.text("app-info-view", "What’s new")
+            wraps: true
             opensPage: true
             onClicked: root.controller.openChanges()
         }
@@ -36,6 +37,7 @@ PageFrame {
 
         ActionRow {
             title: Tr.now.text("support-view", "Report a problem")
+            wraps: true
             opensPage: true
             onClicked: root.controller.openReport()
         }
@@ -47,8 +49,8 @@ PageFrame {
 
         SwitchRow {
             title: Tr.now.text("app-info-view", "Beta program")
+            wraps: true
             description: betaHelp.text
-            dims: true
             on: root.controller.state.joinsBeta
             enabled: root.controller.state.canJoinBeta
             onChangeRequested: on => root.controller.setJoinsBeta(on)
@@ -67,6 +69,7 @@ PageFrame {
             Layout.topMargin: 11
             visible: root.controller.state.update !== ""
             title: Tr.now.text("app-info-view", "Update available")
+            wraps: true
             subtitle: root.controller.state.update
             description: subtitle + ", " + Tr.now.text("accessibility", "Opens externally")
             iconGap: 8

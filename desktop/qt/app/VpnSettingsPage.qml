@@ -24,6 +24,7 @@ PageFrame {
     SettingRows {
         SwitchRow {
             title: Tr.now.text("vpn-settings-view", "Launch app on start-up")
+            wraps: true
             on: root.controller.launchesApp
             onChangeRequested: on => root.controller.setLaunchesApp(on)
         }
@@ -60,6 +61,7 @@ PageFrame {
                     required property string help
 
                     required title
+                    wraps: true
                     on: isOn
                     level: 1
                     onChangeRequested: on => root.controller.setBlocker(index, on)
@@ -100,6 +102,7 @@ PageFrame {
 
         SwitchRow {
             title: Tr.now.text("vpn-settings-view", "In-tunnel IPv6")
+            wraps: true
             description: ipv6.footer
             on: root.controller.state.ipv6
             onChangeRequested: on => root.controller.setIpv6(on)
@@ -141,6 +144,7 @@ PageFrame {
     SettingRows {
         ActionRow {
             title: Tr.now.text("vpn-settings-view", "Anti-censorship")
+            wraps: true
             value: root.controller.state.antiCensorship
             opensPage: true
             onClicked: root.controller.openAntiCensorship()
@@ -152,6 +156,7 @@ PageFrame {
             id: quantum
 
             title: Tr.now.text("wireguard-settings-view", "Quantum-resistant tunnel")
+            wraps: true
             on: root.controller.state.quantumResistant
             onChangeRequested: on => root.controller.setQuantumResistant(on)
 
@@ -222,6 +227,7 @@ PageFrame {
     SettingRows {
         ActionRow {
             title: Tr.now.text("vpn-settings-view", "Server IP override")
+            wraps: true
             opensPage: true
             onClicked: root.controller.openOverrides()
         }

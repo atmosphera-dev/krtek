@@ -50,8 +50,8 @@ PageFrame {
                 id: enable
 
                 title: Tr.now.text("", "Enable")
+                wraps: true
                 on: root.controller.daita
-                dims: true
                 enabled: root.controller.canChange
                 onChangeRequested: on => root.controller.setDaita(on)
             }

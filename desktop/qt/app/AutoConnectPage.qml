@@ -16,9 +16,9 @@ PageFrame {
 
         SwitchRow {
             title: Tr.now.text("vpn-settings-view", "Auto-connect")
+            wraps: true
             on: root.controller.connects
             description: autoConnect.footer
-            dims: true
             enabled: root.controller.canConnect
             onChangeRequested: on => root.controller.setConnects(on)
         }
@@ -27,6 +27,7 @@ PageFrame {
     SettingRows {
         SwitchRow {
             title: Tr.now.text("vpn-settings-view", "Lockdown mode")
+            wraps: true
             on: root.controller.lockdownMode
             onChangeRequested: on => root.controller.setLockdownMode(on)
 

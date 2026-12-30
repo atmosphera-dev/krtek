@@ -48,6 +48,7 @@ BaseRow {
             title: root.title
             subtitle: root.subtitle
             subtitleColor: root.subtitleColor
+            wraps: root.wraps
         }
 
         // Takes all of the space that is left, so that the title starts where it does in other rows.
