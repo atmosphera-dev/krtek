@@ -42,11 +42,13 @@ struct Rules {
         return tunnel(state);
     }
     bool tunnel(const tunnel::State &state) {
-        return rules.notifyTunnel(state, tunnelNotification(state, false, true, catalog));
+        return rules.notifyTunnel(state, tunnelNotification(state, false, blocks, catalog));
     }
 
     NotificationRules::Situation situation;
     NotificationRules rules;
+    // Whether Mullvad's firewall rules are there.
+    bool blocks = true;
     QMap<quint64, QString> visible;
     quint64 lastId = 0;
     int shown = 0;
@@ -109,6 +111,31 @@ private slots:
         QVERIFY(refused(tunnel::AuthFailure::TooManyConnections));
         QVERIFY(!refused(tunnel::AuthFailure::TooManyConnections));
         QVERIFY(refused(tunnel::AuthFailure::ExpiredAccount));
+    }
+
+    void showsAnErrorOnceItIsTrue() {
+        using enum tunnel::Phase;
+        Rules test;
+        test.blocks = false;
+        QVERIFY(!test.tunnel(Error));
+        // Nothing is told about the tries either.
+        for (const auto phase : {Connecting, Error, Disconnecting, Error, Connecting})
+            QVERIFY(!test.tunnel(phase));
+        test.blocks = true;
+        QVERIFY(test.tunnel(Error));
+        QVERIFY(!test.tunnel(Error));
+        QCOMPARE(test.visible.size(), 1);
+
+        // The same if it was told before the rules were gone.
+        test.blocks = false;
+        QVERIFY(!test.tunnel(Error));
+        QVERIFY(test.visible.isEmpty());
+        test.blocks = true;
+        QVERIFY(test.tunnel(Error));
+        // As when the service says first that the rules are gone.
+        test.rules.withdraw(Subject::Tunnel);
+        QVERIFY(!test.tunnel(Connecting));
+        QVERIFY(test.tunnel(Error));
     }
 
     void showsSomeOnlyOnce() {

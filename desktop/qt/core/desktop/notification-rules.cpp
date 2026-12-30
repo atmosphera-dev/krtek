@@ -52,7 +52,7 @@ bool NotificationRules::notifyTunnel(const tunnel::State &state,
     const bool isRepeated = std::exchange(m_lastPhase, state.phase) == state.phase &&
                             (state.phase == Connected || state.phase == Disconnected);
     // With lockdown mode there is nothing to tell any more, and what was told is wrong.
-    if (isAnotherTry(state) || (isRepeated && notification))
+    if (isAnotherTry(state, notification.has_value()) || (isRepeated && notification))
         return false;
     if (notification)
         return notify(*notification);
@@ -60,13 +60,15 @@ bool NotificationRules::notifyTunnel(const tunnel::State &state,
     return false;
 }
 
-bool NotificationRules::isAnotherTry(const tunnel::State &state) {
+bool NotificationRules::isAnotherTry(const tunnel::State &state, bool isToTell) {
     switch (state.phase) {
     case tunnel::Phase::Connecting:
     case tunnel::Phase::Disconnecting:
         return m_lastError.has_value();
-    case tunnel::Phase::Error:
-        return std::exchange(m_lastError, state.error) == state.error;
+    case tunnel::Phase::Error: {
+        const bool isSame = std::exchange(m_lastError, state.error) == state.error;
+        return std::exchange(m_isErrorTold, isToTell) && isSame && isToTell;
+    }
     case tunnel::Phase::Connected:
     case tunnel::Phase::Disconnected:
     case tunnel::Phase::Unknown:
@@ -92,6 +94,8 @@ bool NotificationRules::notifyWhile(std::optional<bool> isThere, const Notificat
 }
 
 void NotificationRules::withdraw(Subject subject) {
+    if (subject == Subject::Tunnel)
+        m_isErrorTold = false;
     ++m_newest[subject];
     if (const auto current = m_current.extract(subject))
         close(current.mapped().id);

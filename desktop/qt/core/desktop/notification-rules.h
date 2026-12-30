@@ -67,8 +67,8 @@ private:
     };
 
     bool mayShow(const Notification &notification);
-    // Whether this is a step of another try, or the same error after it.
-    bool isAnotherTry(const tunnel::State &state);
+    // Whether this is a step of another try, or the same error after it, and the user knows about that one.
+    bool isAnotherTry(const tunnel::State &state, bool isToTell);
     void show(const Notification &notification);
     void replace(const Notification &notification, quint64 id);
     void close(quint64 id);
@@ -83,8 +83,10 @@ private:
     std::set<std::pair<Subject, Severity>> m_shownOnce;
     quint64 m_lastId = 0;
     tunnel::Phase m_lastPhase = tunnel::Phase::Unknown;
-    // What the user was told last, with every detail, since the text depends on them.
+    // The one that the service goes on trying after, with every detail, since the text depends on them.
     std::optional<tunnel::ErrorDetails> m_lastError;
+    // Not if there was nothing to tell about it, or if that was withdrawn.
+    bool m_isErrorTold = false;
     // What `notifyWhile` was told to be there.
     std::set<Subject> m_lasting;
     bool m_hasDot = false;
