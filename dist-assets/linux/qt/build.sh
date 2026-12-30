@@ -17,7 +17,8 @@ distribution=$(. /etc/os-release && echo "$ID")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-app_build=${KRTEK_APP_BUILD:-"$work/app"}
+# The packaging tools go into other folders.
+app_build=$(realpath --canonicalize-missing "${KRTEK_APP_BUILD:-$work/app}")
 SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(tr -d '[:space:]' < "$REPO_DIR/dist-assets/desktop-source-date-epoch.txt")}
 export SOURCE_DATE_EPOCH
 umask 022
