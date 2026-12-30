@@ -257,7 +257,11 @@ async fn main() -> Result<()> {
     #[cfg(target_os = "linux")]
     let result = tokio::select! {
         result = command => result.map_err(service::explain),
-        hanging = service::hangs() => Err(hanging),
+        hanging = service::hangs() => {
+            // Returning would wait for a question to the user that is still open.
+            eprintln!("Error: {hanging}");
+            std::process::exit(1);
+        }
     };
     #[cfg(not(target_os = "linux"))]
     let result = command.await;
