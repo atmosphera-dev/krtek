@@ -19,6 +19,9 @@ pub fn explain(error: anyhow::Error) -> anyhow::Error {
 
 /// Ends when the service is there and doesn't answer. Commands can take long, so it is asked something
 /// else beside them.
+///
+/// Only once, because it takes every question for a sign that somebody uses it. If it hangs later,
+/// systemd kills it, and that ends the command.
 pub async fn hangs() -> anyhow::Error {
     let is_answered = || async {
         // An error is an answer, too. The command itself reports it.
@@ -33,16 +36,14 @@ pub async fn hangs() -> anyhow::Error {
     })
 }
 
-async fn until_no_answer<F: Future<Output = ()>>(ask: impl Fn() -> F) {
-    /// Between two questions. Nearly every command is done by then.
+async fn until_no_answer<F: Future<Output = ()>>(ask: impl FnOnce() -> F) {
+    /// Nearly every command is done by then.
     const PAUSE: Duration = Duration::from_secs(3);
     /// The service can be busy, for example while Mullvad connects with very many local ranges.
     const PATIENCE: Duration = Duration::from_secs(7);
-    loop {
-        tokio::time::sleep(PAUSE).await;
-        if tokio::time::timeout(PATIENCE, ask()).await.is_err() {
-            return;
-        }
+    tokio::time::sleep(PAUSE).await;
+    if tokio::time::timeout(PATIENCE, ask()).await.is_ok() {
+        std::future::pending().await
     }
 }
 

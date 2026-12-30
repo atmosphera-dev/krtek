@@ -430,7 +430,7 @@ the computer the clock can go on. So systemd-logind waits before each sleep unti
 the watchdog off, and after it the minute starts again. An ordinary end takes about one second, and up to
 seven with that many ranges. So systemd waits 15 seconds for it (`TimeoutStopSec=`).
 
-`krtek` asks for the state of the tunnel beside every command that takes longer than three seconds.
+`krtek` asks for the state of the tunnel once beside a command that takes longer than three seconds.
 Without an answer within seven more, it says that the service doesn't answer, and names the command
 that restarts it.
 
