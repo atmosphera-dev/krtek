@@ -79,6 +79,22 @@ function install_krtek {
     install_file "${1:-${package[0]}}"
 }
 
+# What runs before the files of a package are installed.
+function script_before_installing {
+    case $distribution in
+        debian) dpkg-deb --ctrl-tarfile "$1" | tar --extract --to-stdout ./preinst ;;
+        fedora) rpm --query --package --scripts "$1" ;;
+        arch) bsdtar -xOf "$1" .INSTALL ;;
+    esac
+}
+
+# The first builds had no limit of time for the answer of the service.
+function waits_for_ever {
+    script_before_installing "$1" > "$state/script"
+    grep --quiet 'krtek-setup prepare-restart' "$state/script" \
+        && ! grep --quiet 'timeout .*krtek-setup prepare-restart' "$state/script"
+}
+
 # From the distribution, what a package needs.
 function install_what_it_needs {
     local needs
@@ -596,9 +612,26 @@ function back_to_the_newer {
     expect_not "Lockdown mode still blocks" is_online
 }
 
+# The one case where it can't take over: the newer one was killed and has not run again.
+function while_the_newer_hangs {
+    local table
+    systemctl kill --signal=SIGSTOP krtek-daemon
+    expect "the older version can be installed while the newer one hangs" install_krtek "$1"
+    expect "it runs" within 30 is_running
+    krtek lockdown-mode set off > /dev/null
+    if can_own; then
+        expect_not "it blocks instead of leaking" is_online
+        # As docs/architecture.md says.
+        for table in krtek krtek-private krtek-private-dns; do
+            nft delete table inet "$table" 2> /dev/null || true
+        done
+        expect "the tables can be deleted" test -z "$(nft list tables | grep -E 'krtek$')"
+    fi
+}
+
 # Only with an older package, which can't replace a table that belongs to somebody.
 function going_back {
-    local older table
+    local older
     older=(/older/*)
     expect "what the older package needs is there" install_what_it_needs "${older[0]}"
     start_home
@@ -620,19 +653,12 @@ function going_back {
     expect "the older version can be installed while the newer one runs" install_krtek "${older[0]}"
     unblocked_again "without a stop"
 
-    # The one case where it can't: the newer one was killed and has not run again.
     back_to_the_newer
-    systemctl kill --signal=SIGSTOP krtek-daemon
-    expect "the older version can be installed while the newer one hangs" install_krtek "${older[0]}"
-    expect "it runs" within 30 is_running
-    krtek lockdown-mode set off > /dev/null
-    if can_own; then
-        expect_not "it blocks instead of leaking" is_online
-        # As docs/architecture.md says.
-        for table in krtek krtek-private krtek-private-dns; do
-            nft delete table inet "$table" 2> /dev/null || true
-        done
-        expect "the tables can be deleted" test -z "$(nft list tables | grep -E 'krtek$')"
+    if waits_for_ever "${older[0]}"; then
+        echo "LEFT OUT: while the newer version hangs. The older package waits for its answer for ever."
+        krtek lockdown-mode set off > /dev/null
+    else
+        while_the_newer_hangs "${older[0]}"
     fi
     expect "the internet works after that" within 10 is_online
     expect "it can be removed" remove_krtek
