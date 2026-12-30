@@ -58,11 +58,18 @@ QString deletionProblemText(DeletionProblem problem, const Catalog &catalog) {
 DeletionWarning deletionWarning(const Catalog &catalog) {
     const auto text = [&](const Message &message) { return withoutBold(catalog.text(message)); };
     return {
-        .title = text(translatable("", "<b>Warning:</b>")),
+        .title = text(translatable("", "<b>Warning:</b>")) + u' ' +
+                 text(translatable("", "<b>This action cannot be undone.</b>")),
         .consequences = {
-            text(translatable("", "<b>This action cannot be undone.</b>")),
             text(translatable("", "<b>You will lose access to this account on all devices.</b>")),
             text(translatable("", "<b>Account recovery will not be possible.</b>"))}};
+}
+
+QStringList deletionProblems(const Catalog &catalog) {
+    return {deletionProblemText(DeletionProblem::NumberUnknown, catalog),
+            deletionProblemText(DeletionProblem::Unreachable, catalog),
+            deletionProblemText(DeletionProblem::MayBeDeleted, catalog),
+            deletionProblemText(DeletionProblem::Failed, catalog)};
 }
 
 QString farewellText(const Catalog &catalog) {

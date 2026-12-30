@@ -11,6 +11,7 @@ ColumnLayout {
     required property list<string> texts
     property TextStyle look: Theme.dialogText
     property color color: Theme.value
+    property color pointColor: color
     // The space in front of a sentence, with its point.
     property int indent: 20
     // Where the point is in that space: in the middle of the small letters of the first line, as Chromium
@@ -42,7 +43,7 @@ ColumnLayout {
                     width: 5
                     height: 5
                     radius: 2.5
-                    color: root.color
+                    color: root.pointColor
                 }
             }
 

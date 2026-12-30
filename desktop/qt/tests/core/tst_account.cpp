@@ -149,11 +149,15 @@ private slots:
 
     void explainsWhatDeletingMeans() {
         const auto warning = deletionWarning(catalog);
-        QCOMPARE(warning.title, u"Warning:"_s);
+        QCOMPARE(warning.title, u"Warning: This action cannot be undone."_s);
         QCOMPARE(warning.consequences,
-                 (QStringList{u"This action cannot be undone."_s,
-                              u"You will lose access to this account on all devices."_s,
+                 (QStringList{u"You will lose access to this account on all devices."_s,
                               u"Account recovery will not be possible."_s}));
+        const auto footer = deletionProblems(catalog);
+        QVERIFY(!footer.contains(deletionProblemText(DeletionProblem::NumberDiffers, catalog)));
+        for (const auto problem : {DeletionProblem::NumberUnknown, DeletionProblem::Unreachable,
+                                   DeletionProblem::MayBeDeleted, DeletionProblem::Failed})
+            QVERIFY(footer.contains(deletionProblemText(problem, catalog)));
         QCOMPARE(farewellText(catalog),
                  u"Thanks for being part of our community.\nPrivacy is for the people!"_s);
     }
