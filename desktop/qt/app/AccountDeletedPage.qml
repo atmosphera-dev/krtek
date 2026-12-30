@@ -33,8 +33,6 @@ PageFrame {
             Note {
                 text: root.controller.text
                 horizontalAlignment: Text.AlignHCenter
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
             }
 
             Item {

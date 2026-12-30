@@ -25,8 +25,6 @@ PageFrame {
                 visible: root.controller.state.isNewAccount
                 color: Theme.ink
                 text: Tr.now.text("connect-view", "Here’s your account number. Save it!")
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
             }
 
             RowLayout {
@@ -55,8 +53,6 @@ PageFrame {
 
                 UiText {
                     text: root.controller.state.deviceName
-                    Accessible.role: Accessible.StaticText
-                    Accessible.name: text
                 }
 
                 IconButton {
@@ -69,8 +65,6 @@ PageFrame {
 
             Note {
                 text: root.controller.state.message
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
             }
         }
 

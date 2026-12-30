@@ -22,14 +22,10 @@ PageFrame {
 
             Note {
                 text: Tr.now.text("connect-view", "Go ahead and start using the app to begin reclaiming your online privacy.")
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
             }
 
             Note {
                 text: Tr.now.text("connect-view", "To continue your journey as a privacy ninja, visit our website to pick up other privacy-friendly habits and tools.")
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
             }
         }
 

@@ -31,8 +31,6 @@ PageFrame {
         Note {
             visible: root.controller.changes.length === 0
             text: Tr.now.text("changelog-view", "No updates or changes were made in this release for this platform.")
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
         }
     }
 }

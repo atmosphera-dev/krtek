@@ -7,6 +7,4 @@ UiText {
     look: Theme.dialogText
     color: Theme.value
     wrapMode: Text.Wrap
-    Accessible.role: Accessible.StaticText
-    Accessible.name: text
 }

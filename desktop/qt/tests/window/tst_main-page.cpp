@@ -48,7 +48,7 @@ private slots:
         QTRY_COMPARE(headline(app), u"Connected"_s);
         QVERIFY(app.isChecked(u"Mullvad"_s));
         QVERIFY(!app.isChecked(u"WireGuard"_s));
-        QCOMPARE(app.description(u"Mullvad"_s), u"Connected"_s);
+        QCOMPARE(app.description(u"Mullvad"_s, QAccessible::CheckBox), u"Connected"_s);
         QVERIFY(app.service.takeCalls().contains(u"ConnectTunnel"_s));
         app.click(u"Mullvad"_s, QAccessible::CheckBox);
         QTRY_COMPARE(headline(app), u"Disconnected"_s);
@@ -112,7 +112,7 @@ private slots:
         app.service.takeCalls();
         app.click(u"WireGuard"_s, QAccessible::CheckBox);
         QTRY_VERIFY(app.isChecked(u"WireGuard"_s));
-        QTRY_COMPARE(app.description(u"WireGuard"_s), u"Connected"_s);
+        QTRY_COMPARE(app.description(u"WireGuard"_s, QAccessible::CheckBox), u"Connected"_s);
         QVERIFY(!app.isChecked(u"Mullvad"_s));
         QCOMPARE(app.service.takeCalls().count(u"SetLocalNetworkAccess"_s), 1);
         app.click(u"WireGuard"_s, QAccessible::CheckBox);

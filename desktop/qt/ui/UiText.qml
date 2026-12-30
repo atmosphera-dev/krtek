@@ -26,6 +26,9 @@ Text {
     lineHeight: look.lineHeight
     topPadding: look.leading - sunk
     bottomPadding: -topPadding
+    // A control that says it in its own name takes it out with `Accessible.ignored`.
+    Accessible.role: Accessible.StaticText
+    Accessible.name: text
     onBaselineOffsetChanged: {
         if (Math.abs(sinks() - sunk) > 0.01)
             Qt.callLater(raise);

@@ -166,7 +166,5 @@ PageFrame {
     }
 
     component ReportNote: Note {
-        Accessible.role: Accessible.StaticText
-        Accessible.name: text
     }
 }

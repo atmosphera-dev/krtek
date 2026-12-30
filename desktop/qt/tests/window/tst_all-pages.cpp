@@ -1,97 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What holds for every page, whoever made it.
-#include "account/account-routes.h"
-#include "app-for-tests.h"
+#include "every-route.h"
 
-#include <QMetaEnum>
 #include <QRegularExpression>
 
 using namespace Qt::StringLiterals;
 using namespace krtek;
 
 namespace {
-
-QString nameOf(Route route) {
-    return QString::fromLatin1(QMetaEnum::fromType<Route>().valueToKey(int(route)));
-}
-
-QList<Route> allPages() {
-    QList<Route> routes;
-    const auto known = QMetaEnum::fromType<Route>();
-    for (int i = 0; i < known.keyCount(); ++i)
-        routes << Route(known.value(i));
-    return routes;
-}
-
-// What can be read below an item, and what a screen reader is told about it. What was announced is over.
-void collectTexts(QQuickItem *item, QStringList &texts) {
-    if (!item->isVisible() || QByteArray(item->metaObject()->className()).startsWith("Announcer_"))
-        return;
-    if (const QString text = item->property("text").toString(); !text.isEmpty())
-        texts << text;
-    if (auto *interface = QAccessible::queryAccessibleInterface(item)) {
-        for (const auto kind : {QAccessible::Name, QAccessible::Description}) {
-            if (const QString text = interface->text(kind); !text.isEmpty())
-                texts << text;
-        }
-    }
-    for (auto *child : item->childItems())
-        collectTexts(child, texts);
-}
-
-QStringList textsOf(AppForTests &app) {
-    QStringList texts;
-    collectTexts(app.window.contentItem(), texts);
-    texts.sort();
-    return texts;
-}
-
-// Answers of the service are still on their way when a page opens.
-QStringList settledTexts(AppForTests &app) {
-    auto texts = textsOf(app);
-    for (int same = 0; same < 3; ++same) {
-        QTest::qWait(10);
-        if (const auto next = textsOf(app); next != texts) {
-            texts = next;
-            same = 0;
-        }
-    }
-    return texts;
-}
-
-// Opens it from the main page. False if there is nothing to see on it in this state, so the app leaves it.
-bool openPage(AppForTests &app, Route route) {
-    auto &navigation = app.session.navigation;
-    // Not always at once, but with the next news about the account.
-    if (!app.session.account.isLoggedIn() && account::isForgottenWithAccount(route))
-        return false;
-    navigation.reset(Route::Main);
-    if (route != Route::Main)
-        navigation.push(route);
-    const auto isStill = [&app] {
-        return app.session.navigation.shown().id == app.session.navigation.current().id &&
-               app.items(u"Page"_s).size() == 1;
-    };
-    // The app can leave it again as soon as it is open.
-    QTest::qWait(20);
-    if (!QTest::qWaitFor(isStill))
-        qFatal("%ls does not open", qUtf16Printable(nameOf(route)));
-    if (app.route() != route)
-        return false;
-    // Its list is read in the background.
-    if (route == Route::SplitTunneling &&
-        !QTest::qWaitFor([&app] { return !app.items(u"AppRow"_s).isEmpty(); }))
-        qFatal("The apps are not shown");
-    return true;
-}
-
-// Instead of what this computer has.
-app::Apps::Options oneApp() {
-    return {.read = [](const QString &) {
-        return QList<desktop::App>{
-            {.path = u"/usr/share/applications/shovel.desktop"_s, .name = u"Shovel"_s}};
-    }};
-}
 
 // As the user does it, on the page with the languages.
 void chooseLanguage(AppForTests &app, const QString &language) {

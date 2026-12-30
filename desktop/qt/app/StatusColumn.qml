@@ -72,8 +72,6 @@ Item {
             text: root.frame.hero.headline
             color: Theme.toneColors[root.frame.hero.tone]
             horizontalAlignment: Text.AlignHCenter
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
             onTextChanged: {
                 if (root.frame.hero.headline !== "")
                     Accessible.announce(root.frame.hero.headline);

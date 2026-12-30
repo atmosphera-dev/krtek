@@ -40,15 +40,11 @@ PageFrame {
             text: Tr.now.text("app-upgrade-view", "You are using the latest version")
             wrapMode: Text.Wrap
             horizontalAlignment: Text.AlignHCenter
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
         }
 
         Note {
             text: root.controller.state.versionText
             horizontalAlignment: Text.AlignHCenter
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
         }
     }
 

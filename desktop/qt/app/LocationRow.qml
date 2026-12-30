@@ -72,8 +72,6 @@ FocusScope {
                 visible: text !== ""
                 text: root.detail
                 color: Theme.value
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
             }
 
             IconButton {
@@ -93,8 +91,6 @@ FocusScope {
         Note {
             leftPadding: 16 * root.level
             text: root.text
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
         }
     }
 
@@ -119,8 +115,6 @@ FocusScope {
                 color: Theme.value
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
             }
         }
     }

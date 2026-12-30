@@ -28,8 +28,6 @@ PageFrame {
             width: parent.width
             text: Tr.now.text("split-tunneling-view", "Click on an app to launch it. Its traffic will bypass the VPN tunnel until you close it.")
             opacity: root.controller.state.isSupported ? 1 : 0
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
             Accessible.ignored: !root.controller.state.isSupported
         }
 
@@ -53,8 +51,6 @@ PageFrame {
                     width: Math.min(implicitWidth, parent.width)
                     rightPadding: 4
                     text: root.controller.state.unsupportedText
-                    Accessible.role: Accessible.StaticText
-                    Accessible.name: text
                     Accessible.ignored: root.controller.state.isSupported
                 }
 
@@ -98,8 +94,6 @@ PageFrame {
             Layout.bottomMargin: 8
             text: Tr.now.text("", "Try a different search.")
             horizontalAlignment: Text.AlignHCenter
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
         }
     }
 

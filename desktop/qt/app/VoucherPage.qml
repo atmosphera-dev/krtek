@@ -65,8 +65,6 @@ PageFrame {
                 Layout.topMargin: 12
                 visible: text !== ""
                 text: root.controller.state.hint
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
             }
         }
 

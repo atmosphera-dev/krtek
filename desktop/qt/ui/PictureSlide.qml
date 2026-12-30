@@ -33,8 +33,6 @@ ColumnLayout {
             visible: text !== ""
             look: Theme.strongText
             text: root.warning
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
         }
 
         Repeater {
@@ -44,8 +42,6 @@ ColumnLayout {
                 required property string modelData
 
                 text: modelData
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
             }
         }
     }

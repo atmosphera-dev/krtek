@@ -212,8 +212,8 @@ bool AppForTests::isChecked(const QString &name) {
     return state.checked;
 }
 
-QString AppForTests::description(const QString &name) {
-    auto *interface = QAccessible::queryAccessibleInterface(control(name));
+QString AppForTests::description(const QString &name, QAccessible::Role role) {
+    auto *interface = QAccessible::queryAccessibleInterface(control(name, role));
     return interface->text(QAccessible::Description);
 }
 

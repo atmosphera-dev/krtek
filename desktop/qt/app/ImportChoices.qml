@@ -47,8 +47,6 @@ WireGuardStep {
         Note {
             visible: text !== ""
             text: root.controller.note
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
         }
     }
 }

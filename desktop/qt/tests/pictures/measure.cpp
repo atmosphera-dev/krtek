@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "measure.h"
 
+#include "hearing.h"
 #include "plain-text.h"
 
 #include <QAccessible>
@@ -206,5 +207,7 @@ QJsonObject measure(QQuickWindow &window) {
     return {{u"window"_s, QJsonObject{{u"width"_s, window.width()},
                                       {u"height"_s, window.height()},
                                       {u"scale"_s, window.effectiveDevicePixelRatio()}}},
+            {u"unheard"_s, QJsonArray::fromStringList(unheardTexts(window))},
+            {u"twice"_s, QJsonArray::fromStringList(textsHeardTwice(window))},
             {u"elements"_s, elements}};
 }

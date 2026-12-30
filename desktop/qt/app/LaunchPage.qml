@@ -68,8 +68,6 @@ Page {
                 look: Theme.strongText
                 text: Tr.now.text("launch-view", "To get back online without Krtek:")
                 wrapMode: Text.Wrap
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
             }
 
             SelectableText {

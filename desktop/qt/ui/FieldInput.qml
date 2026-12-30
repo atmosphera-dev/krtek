@@ -80,7 +80,8 @@ T.TextField {
     clip: true
     // Qt doesn't tell the name of a password field.
     Accessible.name: label
-    Accessible.description: [secret ? label : "", problemText !== "" ? problemText : hint].join(" ").trim()
+    // What is in the empty field says how a value looks, or that there need not be one.
+    Accessible.description: [secret ? label : "", problemText !== "" ? problemText : hint, length === 0 && placeholderText !== label ? placeholderText : ""].join(" ").trim()
 
     onValueChanged: showValue()
     onTextEdited: takeTyped()

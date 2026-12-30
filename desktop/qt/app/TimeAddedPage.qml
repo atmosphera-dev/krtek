@@ -23,8 +23,6 @@ PageFrame {
 
         Note {
             text: root.controller.text
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
         }
 
         Item {

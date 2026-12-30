@@ -128,8 +128,6 @@ EditorPage {
     // Read out when it changes.
     component LiveLine: LineText {
         Layout.fillWidth: true
-        Accessible.role: Accessible.StaticText
-        Accessible.name: text
         onTextChanged: {
             if (text !== "")
                 Accessible.announce(text);

@@ -25,8 +25,6 @@ ColumnLayout {
         Layout.rightMargin: 16
         visible: text !== ""
         text: root.footer
-        Accessible.role: Accessible.StaticText
-        Accessible.name: text
     }
 
     RowPlaces {

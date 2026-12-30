@@ -85,7 +85,7 @@ public:
     // A switch or a checkbox, as a screen reader hears it.
     bool isChecked(const QString &name);
     // What is said about it besides its name, for example the state of a connection.
-    QString description(const QString &name);
+    QString description(const QString &name, QAccessible::Role role = QAccessible::NoRole);
     // An item without a name for screen readers.
     QQuickItem *item(const QString &objectName);
     // The shown items of a QML type, in the order of the tree.
