@@ -81,6 +81,8 @@ pub struct Worker {
     local: Vec<LocalInterface>,
     next_check: Instant,
     last_repair: Option<Instant>,
+    /// What devices have told may have been missed, and they were not asked again yet.
+    ask_devices: bool,
 }
 
 impl Worker {
@@ -107,6 +109,7 @@ impl Worker {
             local: vec![],
             next_check: Instant::now() + CHECK_INTERVAL,
             last_repair: None,
+            ask_devices: false,
         })
     }
 
@@ -137,10 +140,17 @@ impl Worker {
 
     /// Everything is compared with the plan, and devices are asked again for what they may have told.
     fn changes_missed(&mut self) {
-        if let Err(error) = self.firewall.ask_devices_again() {
-            log::warn!("A device stays blocked: {}", describe(&error));
-        }
+        self.ask_devices = true;
         self.check_soon();
+    }
+
+    fn ask_devices_again(&mut self) {
+        let asked = self.firewall.ask_devices_again();
+        self.ask_devices = asked.is_err();
+        if let Err(error) = asked {
+            log::warn!("A device stays blocked: {}", describe(&error));
+            self.next_check = Instant::now() + RETRY_PAUSE;
+        }
     }
 
     fn network_changed(&mut self, change: &RouteNetlinkMessage) {
@@ -272,6 +282,9 @@ impl Worker {
     /// Look whether everything is still as it should be, and put it right.
     async fn repair(&mut self) {
         self.next_check = Instant::now() + CHECK_INTERVAL;
+        if self.ask_devices {
+            self.ask_devices_again();
+        }
         let plan = match self.target.clone() {
             Target::Any => {
                 self.finish_restriction();

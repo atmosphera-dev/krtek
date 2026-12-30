@@ -191,8 +191,8 @@ fn changes_are_heard_however_often_there_are_too_many() {
         let (started, mut losses, mut is_deaf) = (Instant::now(), 0, false);
         while started.elapsed() < Duration::from_secs(20) && !is_deaf {
             match tokio::time::timeout(Duration::from_secs(3), changes.next()).await {
-                Ok(change) => losses += u32::from(matches!(change, Some(Change::Missed))),
-                Err(_) => is_deaf = true,
+                Ok(Some(change)) => losses += u32::from(matches!(change, Change::Missed)),
+                Ok(None) | Err(_) => is_deaf = true,
             }
         }
         stop.store(true, Ordering::Relaxed);

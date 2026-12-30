@@ -260,11 +260,12 @@ impl Firewall {
         let state = self.lock();
         let permissions = state.permissions.as_ref();
         let connections = permissions.map(Permissions::connections);
-        for connection in connections.unwrap_or_default() {
-            neighbours::forget_unknown_devices(connection.interface, &self.guard)
-                .map_err(Error::WaitingPackets)?;
-        }
-        Ok(())
+        let asked = connections.unwrap_or_default().into_iter().map(|one| {
+            neighbours::forget_unknown_devices(one.interface, &self.guard)
+                .map_err(Error::WaitingPackets)
+        });
+        // One that fails is no reason to leave out the others.
+        asked.fold(Ok(()), Result::and)
     }
 
     /// Approve the local networks, before anything lets packets through to where that is asked.
