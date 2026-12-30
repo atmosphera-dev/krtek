@@ -27,6 +27,7 @@ service::ClientOptions clientOptions(const FakeService &service, bool isImpatien
     auto options = optionsFor(service);
     if (isImpatient) {
         options.answerWithin = 2s;
+        options.hangsAfter = 2s;
         options.askEvery = 100ms;
     }
     return options;

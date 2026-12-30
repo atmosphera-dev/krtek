@@ -25,8 +25,11 @@ struct ClientOptions {
     // Who has to own the socket. Nobody in particular with --ignore-socket-uid-check.
     std::optional<uint> owner = 0;
     std::chrono::milliseconds retryAfter = std::chrono::seconds(3);
-    // How long the service may stay silent, on a new connection and after a question.
+    // How long a new connection may stay silent before another one is tried.
     std::chrono::milliseconds answerWithin = std::chrono::seconds(10);
+    // A service that has been silent for so long hangs. One that is only busy waits up to 10 s for an
+    // answer of the kernel that got lost, and has been silent for 16 s on a computer with too much to do.
+    std::chrono::milliseconds hangsAfter = std::chrono::seconds(30);
     // The pause before an open connection is asked again whether the service still answers.
     std::chrono::milliseconds askEvery = std::chrono::seconds(10);
 };
@@ -64,8 +67,8 @@ public:
     void giveUp(const QString &reason);
 
     bool isConnected() const;
-    // The service is there, but the last connection has ended because it didn't answer.
-    bool isSilent() const { return m_isSilent; }
+    // The service is there, but hangs.
+    bool isSilent() const { return m_silentFor >= m_options.hangsAfter; }
     // Goes up with each connection. Tells whether an answer belongs to the present one.
     quint64 era() const { return m_era; }
 
@@ -177,8 +180,10 @@ private:
     void connectNow();
     void fail(const QString &reason);
     void drop(bool planned);
-    void onAnswer();
+    void onHeard();
+    void onSilence();
     void askWhetherItAnswers();
+    void onAnswer();
 
     const ClientOptions m_options;
     const std::unique_ptr<Calls> m_calls;
@@ -187,7 +192,8 @@ private:
     QTimer m_silence;
     QTimer m_nextQuestion;
     bool m_isAsking = false;
-    bool m_isSilent = false;
+    // Since its last answer to that question, on all connections together.
+    std::chrono::milliseconds m_silentFor{0};
     QString m_lastProblem; // so that the log has each only once
 };
 

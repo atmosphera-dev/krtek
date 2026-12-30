@@ -132,7 +132,7 @@ private slots:
     void givesUpOnAServiceThatStopsAnswering() {
         m_service->start();
         auto options = optionsFor(*m_service);
-        options.answerWithin = 2s;
+        options.hangsAfter = 2s;
         options.askEvery = 50ms;
         DaemonClient client(options);
         QSignalSpy closed(&client, &DaemonClient::closed);
@@ -157,6 +157,67 @@ private slots:
         QVERIFY(client.isConnected() && !client.isSilent());
     }
 
+    // With many local ranges, on a computer with too much to do. It was taken for one that hangs.
+    void staysWithAServiceThatIsSilentBecauseItWorks() {
+        QVERIFY(ClientOptions().hangsAfter > 17s); // the longest silence that was measured
+        m_service->start();
+        auto options = optionsFor(*m_service);
+        options.answerWithin = 500ms;
+        options.askEvery = 50ms;
+        DaemonClient client(options);
+        client.open();
+        QTRY_VERIFY(client.isConnected() && waitFor(client.getCurrentVersion()));
+        QSignalSpy closed(&client, &DaemonClient::closed);
+        m_service->control(u"freeze"_s);
+        const auto change = client.setLockdownMode(true);
+        QTest::qWait(1500); // it is asked meanwhile, and gets more time than a new connection
+        QCOMPARE(closed.size(), 0);
+        m_service->control(u"thaw"_s);
+        QVERIFY(waitFor(change));
+        QCOMPARE(closed.size(), 0);
+    }
+
+    // The app has started while it works. Other connections are tried, but nobody says that it hangs.
+    void addsUpTheSilenceOfNewConnections() {
+        m_service->start();
+        m_service->control(u"freeze"_s);
+        auto options = optionsFor(*m_service);
+        options.answerWithin = 100ms;
+        options.hangsAfter = 300ms;
+        DaemonClient client(options);
+        QList<bool> isSilent;
+        connect(&client, &DaemonClient::closed, this, [&] { isSilent << client.isSilent(); });
+        client.open();
+        QTRY_VERIFY(isSilent.size() >= 4);
+        QCOMPARE(isSilent.first(4), (QList{false, false, true, true}));
+        m_service->control(u"thaw"_s);
+        QTRY_VERIFY(client.isConnected() && waitFor(client.getCurrentVersion()));
+        QTRY_VERIFY(!client.isSilent());
+    }
+
+    // As it was seen: some calls are answered by a part that doesn't hang.
+    void isNotDeceivedByAPartThatStillAnswers() {
+        m_service->start();
+        m_service->holdNext(u"GetHomeTunnelStatus"_s, 1000);
+        auto options = optionsFor(*m_service);
+        options.hangsAfter = 1s;
+        options.askEvery = 50ms;
+        DaemonClient client(options);
+        QSignalSpy closed(&client, &DaemonClient::closed);
+        // The log has it once, not with each connection.
+        QTest::ignoreMessage(QtWarningMsg,
+                             "No connection to the service: The service does not answer");
+        QTest::failOnWarning();
+        client.open();
+        // Each time something is heard, and it still hangs.
+        for (int round = 1; round <= 3; ++round) {
+            QTRY_VERIFY(client.isConnected() && waitFor(client.getCurrentVersion()));
+            QCOMPARE(client.isSilent(), round > 1);
+            QTRY_COMPARE(closed.size(), round);
+            QVERIFY(client.isSilent());
+        }
+    }
+
     // An older one doesn't know the question.
     void takesARefusalForAnAnswer() {
         m_service->start();
@@ -164,7 +225,7 @@ private slots:
                                        {u"code"_s, u"UNIMPLEMENTED"_s},
                                        {u"times"_s, 1000}});
         auto options = optionsFor(*m_service);
-        options.answerWithin = 2s;
+        options.hangsAfter = 2s;
         options.askEvery = 50ms;
         DaemonClient client(options);
         QSignalSpy closed(&client, &DaemonClient::closed);

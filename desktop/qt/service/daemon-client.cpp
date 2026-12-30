@@ -14,6 +14,7 @@
 #include <QLoggingCategory>
 
 using namespace Qt::StringLiterals;
+using namespace std::chrono_literals;
 
 namespace krtek::service {
 namespace {
@@ -90,13 +91,8 @@ DaemonClient::DaemonClient(ClientOptions options, QObject *parent)
     m_retry.setInterval(m_options.retryAfter);
     connect(&m_retry, &QTimer::timeout, this, &DaemonClient::connectNow);
     m_silence.setSingleShot(true);
-    m_silence.setInterval(m_options.answerWithin);
-    connect(&m_silence, &QTimer::timeout, this, [this] {
-        m_isSilent = true;
-        giveUp(u"The service does not answer"_s);
-    });
+    connect(&m_silence, &QTimer::timeout, this, &DaemonClient::onSilence);
     m_nextQuestion.setSingleShot(true);
-    m_nextQuestion.setInterval(m_options.askEvery);
     connect(&m_nextQuestion, &QTimer::timeout, this, &DaemonClient::askWhetherItAnswers);
 }
 
@@ -132,20 +128,16 @@ void DaemonClient::fail(const QString &reason) {
 void DaemonClient::connectNow() {
     const QString socket = QFileInfo(m_options.socket).canonicalFilePath();
     if (const auto problem = socketProblem(socket, m_options.owner)) {
-        m_isSilent = false;
+        m_silentFor = 0ms;
         return fail(*problem);
     }
 
     ++m_era;
     auto *connection = new Connection(socket, this);
     m_calls->connection = connection;
-    connect(connection, &Connection::heard, this, [this] {
-        m_lastProblem.clear();
-        if (!m_isAsking)
-            onAnswer();
-    });
+    connect(connection, &Connection::heard, this, &DaemonClient::onHeard);
     connect(connection, &Connection::ended, this, [this](const CallError &error) {
-        m_isSilent = false;
+        m_silentFor = 0ms;
         giveUp(error.message);
     });
     connect(connection, &Connection::upgradeEvent, this, [this](const rpc::AppUpgradeEvent &event) {
@@ -157,18 +149,26 @@ void DaemonClient::connectNow() {
         else
             qCWarning(log) << "Skipped an event of kind" << int(event.eventField());
     });
-    m_silence.start();
+    m_silence.start(m_options.answerWithin);
     connection->listen();
     if (m_calls->connection == connection)
         emit opened();
 }
 
-void DaemonClient::onAnswer() {
-    m_isAsking = false;
-    m_isSilent = false;
+void DaemonClient::onHeard() {
+    if (m_isAsking || m_nextQuestion.isActive())
+        return;
     m_silence.stop();
-    if (!m_nextQuestion.isActive())
-        m_nextQuestion.start();
+    // A service that hangs can still answer in parts. Only the question shows that all of it is back.
+    const bool wasSilent = m_silentFor > 0ms;
+    if (!wasSilent)
+        m_lastProblem.clear();
+    m_nextQuestion.start(wasSilent ? 0ms : m_options.askEvery);
+}
+
+void DaemonClient::onSilence() {
+    m_silentFor += m_silence.intervalAsDuration();
+    giveUp(u"The service does not answer"_s);
 }
 
 // A service that hangs keeps its connections open, and what it said last would look like the present
@@ -176,11 +176,19 @@ void DaemonClient::onAnswer() {
 // answer will do, also that of an older service that doesn't know the question.
 void DaemonClient::askWhetherItAnswers() {
     m_isAsking = true;
-    m_silence.start();
+    m_silence.start(m_options.hangsAfter);
     getTunnelStatus().then(this, [this, era = m_era](const auto &) {
         if (isConnected() && era == m_era)
             onAnswer();
     });
+}
+
+void DaemonClient::onAnswer() {
+    m_isAsking = false;
+    m_silentFor = 0ms;
+    m_lastProblem.clear();
+    m_silence.stop();
+    m_nextQuestion.start(m_options.askEvery);
 }
 
 void DaemonClient::drop(bool planned) {
