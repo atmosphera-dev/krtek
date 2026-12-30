@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include <QDBusConnection>
-#include <QDBusMessage>
-#include <QDBusServiceWatcher>
-#include <QObject>
-#include <QVariantMap>
+#include "portal-request.h"
 
 #include <functional>
 
@@ -26,25 +22,19 @@ public:
     enum class Outcome { Chosen, Cancelled, NoPortal };
     using Finished = std::function<void(Outcome outcome, const QString &path)>;
 
-    explicit FileChooser(const QDBusConnection &bus, QObject *parent = nullptr);
+    FileChooser(const QDBusConnection &bus, ClaimWindow claimWindow, QObject *parent = nullptr);
 
-    bool isOpen() const { return m_finished != nullptr; }
+    bool isOpen() const { return m_request != nullptr; }
     // Asks for one file. False while another question is open.
     bool open(const Finished &finished, const FileQuestion &question = {});
 
-private slots:
-    void onResponse(uint code, const QVariantMap &results, const QDBusMessage &message);
-
 private:
-    void listenTo(const QString &request);
     void finish(Outcome outcome, const QString &path = {});
 
     QDBusConnection m_bus;
-    QDBusServiceWatcher m_portal;
-    bool m_isAccepted = false; // the portal has the question and owes the answer
-    QString m_request;         // its object path
+    const ClaimWindow m_claimWindow;
+    PortalRequest *m_request = nullptr; // while it is open
     Finished m_finished;
-    int m_count = 0;
 };
 
 } // namespace krtek::app

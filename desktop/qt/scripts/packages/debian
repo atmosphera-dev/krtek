@@ -26,3 +26,6 @@ qml6-module-qtquick-window
 qml6-module-qttest
 qml6-module-qtqml-workerscript
 libzxing-dev
+pkgconf
+libwayland-dev
+wayland-protocols

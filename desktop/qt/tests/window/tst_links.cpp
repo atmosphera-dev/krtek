@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "client-for-tests.h"
 #include "links.h"
+#include "window-for-tests.h"
 
 #include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDBusObjectPath>
 
 using namespace Qt::StringLiterals;
@@ -14,10 +16,13 @@ class Portal : public QObject {
 
 public:
     QStringList opened;
+    QString window;
 
 public slots:
-    Q_SCRIPTABLE QDBusObjectPath OpenURI(const QString &, const QString &url, const QVariantMap &) {
+    Q_SCRIPTABLE QDBusObjectPath OpenURI(const QString &parentWindow, const QString &url,
+                                         const QVariantMap &) {
         opened << url;
+        window = parentWindow;
         return QDBusObjectPath(u"/request"_s);
     }
 };
@@ -30,10 +35,13 @@ private slots:
         auto bus = QDBusConnection::sessionBus();
         service::DaemonClient client;
         QList<QUrl> withProgram;
-        app::Links links(client, bus, [&](const QUrl &url) { withProgram << url; });
+        WindowForTests window;
+        app::Links links(client, bus, window.claimWindow(),
+                         [&](const QUrl &url) { withProgram << url; });
         const QUrl page(u"https://mullvad.net/account/"_s);
         links.open(page);
         QTRY_COMPARE(withProgram, QList{page});
+        QTRY_COMPARE(window.claims, 0);
 
         Portal portal;
         QVERIFY(bus.registerObject(u"/org/freedesktop/portal/desktop"_s, &portal,
@@ -42,10 +50,19 @@ private slots:
         links.open(page);
         QTRY_COMPARE(portal.opened, QStringList{page.toString()});
         QCOMPARE(withProgram.size(), 1);
+        // The user can still be asked with which program.
+        QCOMPARE(portal.window, window.name);
+        QCOMPARE(window.claims, 1);
         // Without a login the page still opens.
         links.openWithLogin(page);
         QTRY_COMPARE(portal.opened.size(), 2);
         QCOMPARE(portal.opened.last(), u"https://mullvad.net/account/?token="_s);
+
+        auto answer = QDBusMessage::createSignal(u"/request"_s, u"org.freedesktop.portal.Request"_s,
+                                                 u"Response"_s);
+        answer << 0u << QVariantMap();
+        QCOMPARE(window.claims, 2);
+        QTRY_VERIFY(bus.send(answer) && window.claims == 0);
 
         links.openFile(u"/tmp/a #1.log"_s);
         QCOMPARE(withProgram.last(), QUrl(u"file:///tmp/a %231.log"_s));

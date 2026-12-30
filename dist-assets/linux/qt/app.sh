@@ -22,8 +22,9 @@ function build_app {
     flags+=" -Wno-error=maybe-uninitialized"
     cmake -S "$REPO_DIR/desktop/qt" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_PROJECT_INCLUDE="$SCRIPT_DIR/bytecode.cmake" \
-        -DCMAKE_CXX_FLAGS="$flags" -DCMAKE_EXE_LINKER_FLAGS="${LDFLAGS:-}" \
-        -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_SKIP_INSTALL_RPATH=ON -DCMAKE_CXX_COMPILER_LAUNCHER= \
+        -DCMAKE_C_FLAGS="$flags" -DCMAKE_CXX_FLAGS="$flags" -DCMAKE_EXE_LINKER_FLAGS="${LDFLAGS:-}" \
+        -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_SKIP_INSTALL_RPATH=ON \
+        -DCMAKE_C_COMPILER_LAUNCHER= -DCMAKE_CXX_COMPILER_LAUNCHER= \
         -DBUILD_TESTING=OFF -DKRTEK_PRODUCT_VERSION="$version"
     cmake --build "$build"
 }

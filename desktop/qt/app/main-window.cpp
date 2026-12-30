@@ -23,6 +23,7 @@ void MainWindow::setReducedMotion(bool isReduced) {
 }
 
 void MainWindow::follow(Session &session) {
+    session.parentWindow.setWindow(m_window);
     QObject::connect(m_window, &QWindow::visibleChanged, &session.navigation,
                      [&session](bool visible) { session.navigation.setWindowHidden(!visible); });
     QObject::connect(m_window, &QWindow::activeChanged, &session.navigation, [this, &session] {
