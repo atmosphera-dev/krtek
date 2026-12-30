@@ -12,8 +12,7 @@ Transition {
         from: 0
         to: 1
         duration: root.duration
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: Theme.ease
+        easing: Theme.curves.ease
     }
 
     NumberAnimation {
@@ -21,7 +20,6 @@ Transition {
         from: 0.9
         to: 1
         duration: root.duration
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: Theme.ease
+        easing: Theme.curves.ease
     }
 }

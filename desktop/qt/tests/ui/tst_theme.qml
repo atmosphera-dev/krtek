@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
+import QtQuick.Templates as T
 import QtTest
 import Krtek.Ui
 
@@ -23,6 +24,36 @@ ControlCase {
     function cleanup() {
         Theme.windowSize = Qt.size(Theme.windowWidth, Theme.windowHeight);
         Theme.reducedMotion = false;
+    }
+
+    Component {
+        id: popups
+
+        T.Popup {
+            enter: PopupEntering {}
+            exit: PopupLeaving {}
+        }
+    }
+
+    Component { id: inOut; NumberAnimation { easing: Theme.curves.easeInOut } }
+
+    function test_theCurvesOfABrowserReachTheAnimations() {
+        const pointsOf = animation => {
+            compare(animation.easing.type, Easing.BezierSpline);
+            return Array.from(animation.easing.bezierCurve);
+        };
+        const popup = createTemporaryObject(popups, test);
+        // Qt makes the animations when they run for the first time.
+        popup.open();
+        tryVerify(() => popup.opened);
+        popup.close();
+        tryVerify(() => !popup.visible);
+        for (const transition of [popup.enter, popup.exit]) {
+            compare(transition.animations.length, 2);
+            for (const animation of transition.animations)
+                compare(pointsOf(animation), [0.25, 0.1, 0.25, 1, 1, 1]);
+        }
+        compare(pointsOf(createTemporaryObject(inOut, test)), [0.42, 0, 0.58, 1, 1, 1]);
     }
 
     function test_smallestWindowIsNotLargerThanTheFirst() {

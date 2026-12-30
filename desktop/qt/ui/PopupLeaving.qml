@@ -11,15 +11,13 @@ Transition {
         property: "opacity"
         to: 0
         duration: root.duration
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: Theme.ease
+        easing: Theme.curves.ease
     }
 
     NumberAnimation {
         property: "scale"
         to: 0.9
         duration: root.duration
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: Theme.ease
+        easing: Theme.curves.ease
     }
 }

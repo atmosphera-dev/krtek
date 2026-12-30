@@ -74,8 +74,7 @@ T.Popup {
         Behavior on opacity {
             NumberAnimation {
                 duration: Theme.dialogMotion
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Theme.ease
+                easing: Theme.curves.ease
             }
         }
     }

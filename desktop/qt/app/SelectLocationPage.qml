@@ -55,8 +55,7 @@ Page {
         target: root.controller
         property: "part"
         duration: Theme.dialogMotion
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: Theme.easeInOut
+        easing: Theme.curves.easeInOut
     }
 
     ColumnLayout {

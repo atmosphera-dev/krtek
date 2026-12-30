@@ -26,8 +26,7 @@ Item {
     Behavior on part {
         NumberAnimation {
             duration: Theme.dialogMotion
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: Theme.easeInOut
+            easing: Theme.curves.easeInOut
         }
     }
 
