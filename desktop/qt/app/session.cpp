@@ -27,8 +27,8 @@ Session::Session(const Catalog &catalog, Preferences &preferences, SessionOption
       quit(service, connection, policySaver, options.endApp),
       startUp(client, service, preferences, autostart),
       versions(service, preferences, options.version, options.changes),
-      links(client, QDBusConnection::sessionBus(), options.openLink),
-      fileChooser(QDBusConnection::sessionBus()), apps(options.apps),
+      links(client, QDBusConnection::sessionBus(), claimWindow(), options.openLink),
+      fileChooser(QDBusConnection::sessionBus(), claimWindow()), apps(options.apps),
       problemReport(options.reportProgram), serviceSwitch(options.serviceCommand),
       options(std::move(options)) {
     using Service = service::ServiceState;
@@ -48,6 +48,10 @@ Session::Session(const Catalog &catalog, Preferences &preferences, SessionOption
     });
     serviceSwitch.check();
     client.open();
+}
+
+ClaimWindow Session::claimWindow() const {
+    return [this](const WindowNamed &named) { return parentWindow.claim(named); };
 }
 
 void Session::onWindowActive() {

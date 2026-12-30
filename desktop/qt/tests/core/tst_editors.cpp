@@ -164,11 +164,23 @@ private slots:
         // There is nothing to lose on this page.
         QCOMPARE(access.keptPages, 0);
         auto editor = std::make_unique<RuleEditor>(access, rule);
+        QCOMPARE(access.keptPages, 0);
+        // Also before anybody has tried to save.
+        editor->setName(u"Mine"_s);
+        QCOMPARE(access.keptPages, 1);
+        editor->setName(rule.name);
+        QCOMPARE(access.keptPages, 0);
         editor->setName(u"Mine"_s);
         editor->save();
         QCOMPARE(editor->problem(), EditorProblem::ServiceAway);
+        QCOMPARE(access.keptPages, 1);
         editor->setName(u"Mine too"_s);
         QCOMPARE(editor->problem(), MaybeProblem());
+        QCOMPARE(access.keptPages, 1);
+        access.isAway = false;
+        editor->save();
+        QCOMPARE(access.keptPages, 0);
+        editor->setName(u"Mine again"_s);
         QCOMPARE(access.keptPages, 1);
         editor.reset();
         QCOMPARE(access.keptPages, 0);

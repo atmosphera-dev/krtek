@@ -17,6 +17,28 @@ target_include_directories(krtek-app INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(krtek-app PUBLIC krtek-core krtek-service krtek-ui krtek-uiplugin Qt6::DBus
     Qt6::Quick PRIVATE krtek-options ZXing::ZXing)
 
+# How a window gets a name for other programs on Wayland. Qt has no public way.
+pkg_get_variable(scanner wayland-scanner wayland_scanner)
+pkg_get_variable(protocols wayland-protocols pkgdatadir)
+set(protocol xdg-foreign-unstable-v2)
+set(protocol_file "${protocols}/unstable/xdg-foreign/${protocol}.xml")
+foreach(kind IN ITEMS client-header private-code)
+    set(result "${CMAKE_CURRENT_BINARY_DIR}/wayland/${protocol}-client.h")
+    if(kind STREQUAL "private-code")
+        set(result "${CMAKE_CURRENT_BINARY_DIR}/wayland/${protocol}.c")
+    endif()
+    add_custom_command(OUTPUT "${result}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/wayland"
+        COMMAND "${scanner}" ${kind} "${protocol_file}" "${result}"
+        DEPENDS "${protocol_file}" VERBATIM)
+endforeach()
+add_library(krtek-wayland STATIC "${CMAKE_CURRENT_BINARY_DIR}/wayland/${protocol}-client.h"
+    "${CMAKE_CURRENT_BINARY_DIR}/wayland/${protocol}.c")
+set_target_properties(krtek-wayland PROPERTIES AUTOMOC OFF)
+target_include_directories(krtek-wayland PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/wayland")
+target_link_libraries(krtek-wayland PUBLIC PkgConfig::WAYLAND_CLIENT)
+target_link_libraries(krtek-app PRIVATE krtek-wayland)
+
 # What is new in this version, from where it is written for every release.
 qt_add_resources(krtek-app "krtek-changes" PREFIX "/krtek"
     BASE "${KRTEK_REPOSITORY}/desktop/packages/mullvad-vpn"

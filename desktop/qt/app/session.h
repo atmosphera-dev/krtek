@@ -13,6 +13,7 @@
 #include "mullvad-settings.h"
 #include "network-calls.h"
 #include "overrides-import.h"
+#include "parent-window.h"
 #include "problem-report.h"
 #include "quit.h"
 #include "service-switch.h"
@@ -78,6 +79,7 @@ struct Session {
     AutostartFile autostart;
     StartUp startUp;
     Versions versions;
+    ParentWindow parentWindow;
     Links links;
     FileChooser fileChooser;
     Apps apps;
@@ -90,6 +92,7 @@ struct Session {
     const SessionOptions options;
 
 private:
+    ClaimWindow claimWindow() const;
     void connectAtStart();
 };
 

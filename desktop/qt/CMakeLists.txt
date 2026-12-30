@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.28)
-project(KrtekDesktop LANGUAGES CXX)
+project(KrtekDesktop LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,6 +15,10 @@ set(KRTEK_SANITIZE "" CACHE STRING "Sanitizers to build with: address (with UBSa
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core DBus Gui Quick Svg Protobuf
     ProtobufWellKnownTypes Grpc)
 find_package(ZXing REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
+pkg_check_modules(WAYLAND_SCANNER REQUIRED wayland-scanner)
+pkg_check_modules(WAYLAND_PROTOCOLS REQUIRED wayland-protocols)
 qt_standard_project_setup(REQUIRES 6.8)
 
 # How our own code is compiled. The code that Qt generates from the protos doesn't link this.

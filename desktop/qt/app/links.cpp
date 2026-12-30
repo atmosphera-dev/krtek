@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "links.h"
 
-#include <QDBusMessage>
-#include <QDBusPendingCallWatcher>
+#include "portal-request.h"
+
 #include <QLoggingCategory>
 #include <QProcess>
 
@@ -15,21 +15,22 @@ Q_LOGGING_CATEGORY(log, "krtek.links")
 
 } // namespace
 
-Links::Links(service::DaemonClient &client, const QDBusConnection &bus, Fallback fallback,
-             QObject *parent)
-    : QObject(parent), m_client(client), m_bus(bus), m_fallback(std::move(fallback)) {}
+Links::Links(service::DaemonClient &client, const QDBusConnection &bus, ClaimWindow claimWindow,
+             Fallback fallback, QObject *parent)
+    : QObject(parent), m_client(client), m_bus(bus), m_claimWindow(std::move(claimWindow)),
+      m_fallback(std::move(fallback)) {}
 
 void Links::open(const QUrl &url) {
-    auto question = QDBusMessage::createMethodCall(
-        u"org.freedesktop.portal.Desktop"_s, u"/org/freedesktop/portal/desktop"_s,
-        u"org.freedesktop.portal.OpenURI"_s, u"OpenURI"_s);
-    question << QString() << url.toString(QUrl::FullyEncoded) << QVariantMap();
-    auto *answer = new QDBusPendingCallWatcher(m_bus.asyncCall(question), this);
-    connect(answer, &QDBusPendingCallWatcher::finished, this, [this, answer, url] {
-        answer->deleteLater();
-        if (answer->isError())
-            m_fallback(url);
-    });
+    // The portal may ask with which program.
+    auto *request = new PortalRequest(m_bus, m_claimWindow,
+                                      {.portal = u"OpenURI"_s,
+                                       .method = u"OpenURI"_s,
+                                       .subject = url.toString(QUrl::FullyEncoded)},
+                                      this);
+    connect(request, &PortalRequest::refused, this, [this, url] { m_fallback(url); });
+    connect(request, &PortalRequest::refused, request, &QObject::deleteLater);
+    connect(request, &PortalRequest::answered, request, &QObject::deleteLater);
+    connect(request, &PortalRequest::lost, request, &QObject::deleteLater);
 }
 
 QFuture<void> Links::openWithLogin(const QUrl &url) {

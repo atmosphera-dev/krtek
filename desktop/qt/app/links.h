@@ -2,6 +2,7 @@
 #pragma once
 
 #include "daemon-client.h"
+#include "parent-window.h"
 
 #include <QDBusConnection>
 #include <QUrl>
@@ -16,8 +17,8 @@ class Links : public QObject {
 public:
     using Fallback = std::function<void(const QUrl &)>;
 
-    Links(service::DaemonClient &client, const QDBusConnection &bus, Fallback fallback = xdgOpen,
-          QObject *parent = nullptr);
+    Links(service::DaemonClient &client, const QDBusConnection &bus, ClaimWindow claimWindow,
+          Fallback fallback = xdgOpen, QObject *parent = nullptr);
 
     void open(const QUrl &url);
     // Mullvad's page then knows the account. Finished once the browser was asked to open it.
@@ -31,6 +32,7 @@ public:
 private:
     service::DaemonClient &m_client;
     QDBusConnection m_bus;
+    const ClaimWindow m_claimWindow;
     Fallback m_fallback;
 };
 

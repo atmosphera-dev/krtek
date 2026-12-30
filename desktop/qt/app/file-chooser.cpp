@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "file-chooser.h"
 
-#include <QCoreApplication>
 #include <QDBusArgument>
 #include <QDBusMetaType>
-#include <QDBusPendingCallWatcher>
-#include <QDBusPendingReply>
 #include <QDir>
 #include <QFile>
 #include <QUrl>
@@ -16,10 +13,6 @@ using namespace Qt::StringLiterals;
 
 namespace krtek::app {
 namespace {
-
-const QString portalName = u"org.freedesktop.portal.Desktop"_s;
-const QString portalPath = u"/org/freedesktop/portal/desktop"_s;
-const QString requestInterface = u"org.freedesktop.portal.Request"_s;
 
 // The types that a dialog offers, as the portal wants them: a name with its patterns.
 struct FilePattern {
@@ -73,71 +66,38 @@ QVariantMap portalOptions(const FileQuestion &question) {
 
 } // namespace
 
-FileChooser::FileChooser(const QDBusConnection &bus, QObject *parent)
-    : QObject(parent), m_bus(bus), m_portal(portalName, bus) {
+FileChooser::FileChooser(const QDBusConnection &bus, ClaimWindow claimWindow, QObject *parent)
+    : QObject(parent), m_bus(bus), m_claimWindow(std::move(claimWindow)) {
     qDBusRegisterMetaType<FilePattern>();
     qDBusRegisterMetaType<QList<FilePattern>>();
     qDBusRegisterMetaType<FileType>();
     qDBusRegisterMetaType<QList<FileType>>();
-    // A portal that ends takes its dialog and the answer along.
-    connect(&m_portal, &QDBusServiceWatcher::serviceOwnerChanged, this,
-            [this](const QString &, const QString &oldOwner) {
-                if (m_isAccepted && !oldOwner.isEmpty())
-                    finish(Outcome::Cancelled);
-            });
 }
 
 bool FileChooser::open(const Finished &finished, const FileQuestion &question) {
     if (isOpen())
         return false;
     m_finished = finished;
-    const QString token = u"krtek%1_%2"_s.arg(QCoreApplication::applicationPid()).arg(++m_count);
-    // Listens before it asks, so that no answer is missed.
-    const QString sender = m_bus.baseService().mid(1).replace(u'.', u'_');
-    listenTo(portalPath + u"/request/%1/%2"_s.arg(sender, token));
-
-    auto options = portalOptions(question);
-    options.insert(u"handle_token"_s, token);
-    auto call = QDBusMessage::createMethodCall(
-        portalName, portalPath, u"org.freedesktop.portal.FileChooser"_s, u"OpenFile"_s);
-    call << QString() << QString() << options;
-    auto *answer = new QDBusPendingCallWatcher(m_bus.asyncCall(call), this);
-    connect(answer, &QDBusPendingCallWatcher::finished, this, [this, answer, count = m_count] {
-        answer->deleteLater();
-        const QDBusPendingReply<QDBusObjectPath> reply = *answer;
-        if (!isOpen() || count != m_count)
-            return;
-        if (reply.isError())
-            return finish(Outcome::NoPortal);
-        m_isAccepted = true;
-        if (reply.value().path() != m_request)
-            listenTo(reply.value().path()); // an old portal chooses its own path
-    });
+    m_request = new PortalRequest(
+        m_bus, m_claimWindow,
+        {.portal = u"FileChooser"_s, .method = u"OpenFile"_s, .options = portalOptions(question)},
+        this);
+    connect(m_request, &PortalRequest::refused, this, [this] { finish(Outcome::NoPortal); });
+    connect(m_request, &PortalRequest::lost, this, [this] { finish(Outcome::Cancelled); });
+    connect(m_request, &PortalRequest::answered, this,
+            [this](uint code, const QVariantMap &results) {
+                const auto uris = qdbus_cast<QStringList>(results.value(u"uris"_s));
+                if (code == 0 && !uris.isEmpty())
+                    finish(Outcome::Chosen, QUrl(uris.first(), QUrl::StrictMode).toLocalFile());
+                else
+                    finish(Outcome::Cancelled);
+            });
     return true;
 }
 
-void FileChooser::listenTo(const QString &request) {
-    const auto slot = SLOT(onResponse(uint, QVariantMap, QDBusMessage));
-    if (!m_request.isEmpty())
-        m_bus.disconnect(portalName, m_request, requestInterface, u"Response"_s, this, slot);
-    m_request = request;
-    if (!m_request.isEmpty())
-        m_bus.connect(portalName, m_request, requestInterface, u"Response"_s, this, slot);
-}
-
-void FileChooser::onResponse(uint code, const QVariantMap &results, const QDBusMessage &message) {
-    if (message.path() != m_request)
-        return;
-    const auto uris = qdbus_cast<QStringList>(results.value(u"uris"_s));
-    if (code == 0 && !uris.isEmpty())
-        finish(Outcome::Chosen, QUrl(uris.first(), QUrl::StrictMode).toLocalFile());
-    else
-        finish(Outcome::Cancelled);
-}
-
 void FileChooser::finish(Outcome outcome, const QString &path) {
-    listenTo({});
-    m_isAccepted = false;
+    m_request->disconnect(this);
+    std::exchange(m_request, nullptr)->deleteLater();
     std::exchange(m_finished, nullptr)(outcome, path);
     if (outcome != Outcome::NoPortal)
         emit closed();

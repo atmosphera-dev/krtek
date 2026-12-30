@@ -22,9 +22,20 @@ void listen(QAccessibleEvent *event) {
         announcements << static_cast<QAccessibleAnnouncementEvent *>(event)->message();
 }
 
+service::ClientOptions clientOptions(const FakeService &service, bool isImpatient) {
+    using namespace std::chrono_literals;
+    auto options = optionsFor(service);
+    if (isImpatient) {
+        options.answerWithin = 2s;
+        options.hangsAfter = 2s;
+        options.askEvery = 100ms;
+    }
+    return options;
+}
+
 app::SessionOptions sessionOptions(const FakeService &service, const AppForTests::Options &options,
                                    QList<QUrl> &openedLinks, int &timesEnded) {
-    return {.client = optionsFor(service),
+    return {.client = clientOptions(service, options.isImpatient),
             .serviceCommand = options.serviceCommand,
             .openLink = [&openedLinks](const QUrl &url) { openedLinks << url; },
             .endApp = [&timesEnded] { ++timesEnded; },

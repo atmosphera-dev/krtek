@@ -10,12 +10,7 @@ class ChangeSession : public QObject {
     Q_OBJECT
 
 public:
-    // With Kept the page has entries to lose: it also stays when the service stays away, until the user
-    // closes it.
-    enum class Entries { None, Kept };
-
-    explicit ChangeSession(PolicyAccess &access, Entries entries = Entries::None,
-                           QObject *parent = nullptr);
+    explicit ChangeSession(PolicyAccess &access, QObject *parent = nullptr);
 
     bool isSaving() const { return m_isSaving; }
     const MaybeProblem &problem() const { return m_problem; }
@@ -36,14 +31,12 @@ private:
     void finish(const PolicyChange &change);
 
     PolicyAccess &m_access;
-    const Entries m_entries;
     bool m_isSaving = false;
     MaybeProblem m_problem;
     // What the last conflict was with, and the settings that were shown then. It only counts while those
     // are still shown.
     std::optional<Policy> m_conflict;
     quint64 m_shownThen = 0;
-    std::shared_ptr<void> m_keptPage;
 };
 
 } // namespace krtek::networks

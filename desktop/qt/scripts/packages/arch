@@ -15,3 +15,6 @@ python-protobuf
 qt6-imageformats
 qt6-svg
 zxing-cpp
+pkgconf
+wayland
+wayland-protocols
