@@ -8,6 +8,7 @@ members = [
   "krtek-dns",
   "krtek-native-paths",
   "krtek-netfilter",
+  "krtek-netlink",
   "krtek-private-paths",
   "mullvad-api",
   "mullvad-api/mullvad-api-constants",

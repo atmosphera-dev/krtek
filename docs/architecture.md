@@ -167,6 +167,12 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
   Meanwhile `Status` is `NotApplied` without a reason, and the log has a warning. The app and
   the command line don't call this "not protected": they do so once writing it has failed.
   Then it is tried again every second.
+- **Asking the kernel and hearing about changes are two connections** (`krtek-netlink`, also used
+  by the route manager in `talpid-routing`). The kernel drops what doesn't fit into a connection's
+  buffer. An answer among the changes would be lost, and whoever waits for it would wait for ever.
+  A request without an answer for ten seconds is an error, and it is tried again like any other.
+  When changes were dropped, those from before are thrown away and the receiver gets `Missed`: then
+  the crate compares everything with the plan, and the route manager reads the interfaces again.
 - **"Not protected"** is what the status says when the system refuses the firewall table, so that
   ranges are not blocked (`ranges_held` in `Status`, `unprotected` in `LocalNetworkStatus`). The
   routes don't count. A change that fails leaves the old table in place. So the ranges in it

@@ -167,6 +167,9 @@ pub enum DefaultRouteEvent {
 pub enum CallbackMessage {
     NewRoute(Route),
     DelRoute(Route),
+    /// Krtek's change: there were more changes than could be told. Whatever was asked before can be
+    /// different now.
+    Missed,
 }
 
 /// Route manager applies a set of routes to the route table.

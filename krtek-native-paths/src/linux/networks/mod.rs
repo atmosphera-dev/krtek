@@ -18,14 +18,12 @@ use crate::{
 };
 use dns::DnsServers;
 use dns_files::DnsFiles;
+use krtek_netlink::Listener;
 use netlink_packet_core::NLM_F_DUMP;
 use netlink_packet_route::{
     RouteNetlinkMessage, address::AddressMessage, link::LinkMessage, route::RouteMessage,
 };
-use netlink_sys::{
-    AsyncSocket, AsyncSocketExt, SocketAddr, TokioSocket,
-    protocols::{NETLINK_GENERIC, NETLINK_ROUTE},
-};
+use netlink_sys::protocols::{NETLINK_GENERIC, NETLINK_ROUTE};
 use snapshot::{Listed, candidates};
 use std::{
     io,
@@ -363,8 +361,8 @@ fn is_change(error: &io::Error) -> bool {
 
 /// Hears from the kernel that something has changed. What it was is looked up.
 struct Changes {
-    routing: TokioSocket,
-    wifi: TokioSocket,
+    routing: Listener,
+    wifi: Listener,
     /// The group that `wifi` listens to.
     wifi_group: Option<u32>,
 }
@@ -382,13 +380,9 @@ impl Changes {
             | bit(libc::RTNLGRP_IPV6_IFADDR)
             | bit(libc::RTNLGRP_IPV6_ROUTE)
             | bit(libc::RTNLGRP_IPV6_RULE);
-        let mut routing = TokioSocket::new(NETLINK_ROUTE)?;
-        routing.socket_mut().bind(&SocketAddr::new(0, GROUPS))?;
-        let mut wifi = TokioSocket::new(NETLINK_GENERIC)?;
-        wifi.socket_mut().bind(&SocketAddr::new(0, 0))?;
         Ok(Changes {
-            routing,
-            wifi,
+            routing: Listener::new(NETLINK_ROUTE, GROUPS)?,
+            wifi: Listener::new(NETLINK_GENERIC, 0)?,
             wifi_group: None,
         })
     }
@@ -414,8 +408,8 @@ impl Changes {
     /// An error means that messages were dropped, and so that something has changed.
     async fn changed(&self) {
         tokio::select! {
-            _ = self.routing.recv_from_full() => (),
-            _ = self.wifi.recv_from_full() => (),
+            _ = self.routing.receive() => (),
+            _ = self.wifi.receive() => (),
         }
     }
 }
