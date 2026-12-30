@@ -99,6 +99,20 @@ ControlCase {
 
     Component { id: areas; ScrollArea { width: 100; height: 100 } }
 
+    function test_readingWithPageKeys() {
+        const area = make(areas, { contentHeight: 214 });
+        verify(!area.pageKey(Qt.Key_Down, Qt.NoModifier));
+        verify(!area.pageKey(Qt.Key_PageDown, Qt.ControlModifier));
+        compare(area.contentY, 0);
+        verify(area.pageKey(Qt.Key_PageDown, Qt.NoModifier));
+        verify(area.contentY > 0 && area.contentY < area.height);
+        verify(area.pageKey(Qt.Key_PageDown, Qt.NoModifier));
+        compare(area.contentY, 114);
+        verify(area.pageKey(Qt.Key_PageUp, Qt.NoModifier));
+        verify(area.pageKey(Qt.Key_PageUp, Qt.NoModifier));
+        compare(area.contentY, 0);
+    }
+
     function test_aPixelTooMuchIsNotScrolled_data() {
         return [{ tag: "fits", height: 100, scrolls: false }, { tag: "a pixel", height: 101, scrolls: false }, { tag: "more", height: 102, scrolls: true }];
     }

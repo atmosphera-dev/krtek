@@ -132,7 +132,8 @@ void takeLaunchPictures(const Target &target, const QString &only) {
                                                {u"failed"_s, u"launch-service-fails"_s}};
     for (const auto &[state, name] : states) {
         const QString dialog = state == u"active" ? u"dialog-launch"_s : name;
-        if (!isWanted(name, only) && !isWanted(dialog, only))
+        const bool longCommands = state == u"failed" && isWanted(u"launch-long"_s, only);
+        if (!isWanted(name, only) && !isWanted(dialog, only) && !longCommands)
             continue;
         AppForTests app({.startService = false,
                          .serviceCommand = {u"echo"_s, u"ActiveState="_s + state},
@@ -146,6 +147,14 @@ void takeLaunchPictures(const Target &target, const QString &only) {
             app.click(u"Learn more"_s);
             for (const auto &size : sizes)
                 save(app, target, dialog, size);
+        }
+        if (longCommands) {
+            const auto commands = app.items(u"SelectableText"_s);
+            if (commands.size() != 2)
+                qFatal("Expected the log and recovery commands");
+            commands.last()->setProperty("text", u"first\nsecond\nthird /"_s + QString(480, u'x'));
+            for (const auto &size : sizes)
+                save(app, target, u"launch-long"_s, size);
         }
     }
 }

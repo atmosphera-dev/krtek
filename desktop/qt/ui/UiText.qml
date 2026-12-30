@@ -26,7 +26,7 @@ Text {
 
     function tell() {
         if (visible && text !== "")
-            Accessible.announce(text, alert ? Accessible.Assertive : Accessible.Polite);
+            Accessible.announce(alert ? Accessible.name : text, alert ? Accessible.Assertive : Accessible.Polite);
     }
 
     onTextChanged: {

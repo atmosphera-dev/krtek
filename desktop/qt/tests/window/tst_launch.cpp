@@ -2,6 +2,7 @@
 // From test/e2e/mocked/launch.
 #include "app-for-tests.h"
 
+#include <QClipboard>
 #include <QTemporaryDir>
 
 using namespace Qt::StringLiterals;
@@ -13,7 +14,21 @@ const auto cannotContact =
     u"Unable to contact the Krtek system service, your connection might be unsecure. Please "
     "troubleshoot or send a problem report by clicking the \"Learn more\" button."_s;
 const auto isOff = u"Krtek’s system service is off. To turn it on:"_s;
+const auto failed = u"Krtek’s system service can’t be started. The network can stay "
+                    "blocked until it runs again. To see why it fails:"_s;
 const auto command = u"sudo systemctl enable --now krtek-daemon.service"_s;
+const auto logCommand = u"journalctl --unit krtek-daemon"_s;
+const auto resetCommands = u"sudo systemctl disable --now krtek-daemon\n"
+                           "sudo /opt/Krtek/resources/krtek-setup reset-firewall"_s;
+
+void copyNext(AppForTests &app, const QString &text) {
+    QVERIFY(app.has(text, QAccessible::StaticText));
+    app.press(Qt::Key_Tab);
+    QTRY_COMPARE(app.focusName(), text);
+    app.press(Qt::Key_A, Qt::ControlModifier);
+    app.press(Qt::Key_C, Qt::ControlModifier);
+    QCOMPARE(QGuiApplication::clipboard()->text(), text);
+}
 
 } // namespace
 
@@ -42,24 +57,69 @@ private slots:
     void saysHowToTurnTheServiceOn() {
         AppForTests app(
             {.startService = false, .serviceCommand = {u"echo"_s, u"ActiveState=inactive"_s}});
-        QTRY_VERIFY(app.has(isOff));
+        QTRY_VERIFY(app.has(isOff, QAccessible::AlertMessage));
         QVERIFY(app.has(command));
         QVERIFY(!app.has(cannotContact));
         QVERIFY(!app.has(u"Learn more"_s));
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), u"Settings"_s);
+        copyNext(app, command);
     }
 
     void saysHowToGetOnlineWithoutAServiceThatFails() {
         AppForTests app(
             {.startService = false, .serviceCommand = {u"echo"_s, u"ActiveState=failed"_s}});
-        QTRY_VERIFY(app.has(u"Krtek’s system service can’t be started. The network can stay "
-                            "blocked until it runs again. To see why it fails:"_s));
-        QVERIFY(app.has(u"journalctl --unit krtek-daemon"_s));
+        QTRY_VERIFY(app.has(failed, QAccessible::AlertMessage));
+        QVERIFY(app.has(logCommand));
         QVERIFY(app.has(u"To get back online without Krtek:"_s));
-        QVERIFY(app.has(u"sudo systemctl disable --now krtek-daemon\n"
-                        "sudo /opt/Krtek/resources/krtek-setup reset-firewall"_s));
+        QVERIFY(app.has(resetCommands));
         QVERIFY(!app.has(isOff));
         QVERIFY(!app.has(cannotContact));
         QVERIFY(app.has(u"Learn more"_s));
+    }
+
+    void copiesTheCommandsWithTheKeyboard() {
+        AppForTests app(
+            {.startService = false, .serviceCommand = {u"echo"_s, u"ActiveState=failed"_s}});
+        app.resize({640, 480});
+        app.waitFor(logCommand);
+        QVERIFY(app.has(u"Connecting to Krtek system service..."_s, QAccessible::AlertMessage));
+        QVERIFY(!app.items(u"ScrollArea"_s).isEmpty());
+        auto *area = app.items(u"ScrollArea"_s).last();
+        auto *help = app.control(u"Learn more"_s, QAccessible::Button);
+        const auto position = help->mapRectToScene(help->boundingRect());
+        auto *reset = app.control(resetCommands);
+        QVERIFY(position.top() > reset->mapToScene(QPointF(0, reset->height())).y());
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), u"Settings"_s);
+        copyNext(app, logCommand);
+        copyNext(app, resetCommands);
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), u"Learn more"_s);
+        app.press(Qt::Key_Return);
+        app.waitFor(u"Restarting your computer"_s);
+        app.press(Qt::Key_Escape);
+        QTRY_COMPARE(app.focusName(), u"Learn more"_s);
+
+        // The replacement commands may include long paths with no word breaks.
+        const QString line = u"command /"_s + QString(420, u'x');
+        for (int count : {1, 2, 3}) {
+            const auto text = QStringList(count, line).join(u'\n');
+            QVERIFY(reset->setProperty("text", text));
+            QTRY_VERIFY(area->property("overflows").toBool());
+            QVERIFY(reset->property("contentWidth").toReal() <= reset->width() + 1);
+            QCOMPARE(help->mapRectToScene(help->boundingRect()), position);
+            app.press(Qt::Key_PageDown);
+            QVERIFY(area->property("contentY").toReal() > 0);
+            app.press(Qt::Key_PageUp);
+            app.press(Qt::Key_Backtab, Qt::ShiftModifier);
+            QTRY_COMPARE(app.focusName(), text);
+            app.press(Qt::Key_A, Qt::ControlModifier);
+            app.press(Qt::Key_C, Qt::ControlModifier);
+            QCOMPARE(QGuiApplication::clipboard()->text(), text);
+            app.press(Qt::Key_Tab);
+            QCOMPARE(app.focusName(), u"Learn more"_s);
+        }
     }
 
     // systemd gives up only after some time.
@@ -74,8 +134,12 @@ private slots:
         AppForTests app({.startService = false, .serviceCommand = {u"cat"_s, file}});
         QTest::qWait(100);
         QVERIFY(app.has(cannotContact));
+        auto *help = app.control(u"Learn more"_s, QAccessible::Button);
+        const auto position = help->mapRectToScene(help->boundingRect());
         write("ActiveState=failed\nNRestarts=5\n");
         QTRY_VERIFY_WITH_TIMEOUT(app.has(u"To get back online without Krtek:"_s), 20'000);
+        QVERIFY(QTest::qWaitFor([&] { return app.takeAnnouncements().contains(failed); }));
+        QCOMPARE(help->mapRectToScene(help->boundingRect()), position);
     }
 
     void doesNotCallAServiceThatStartsTurnedOff() {

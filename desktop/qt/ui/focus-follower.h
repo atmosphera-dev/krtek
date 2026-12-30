@@ -25,6 +25,7 @@ public:
     // As far as there is something to scroll.
     Q_INVOKABLE void showInMiddle(QQuickItem *item);
     Q_INVOKABLE void showAtTop(QQuickItem *item);
+    Q_INVOKABLE bool pageKey(int key, int modifiers);
 
 signals:
     void viewChanged();

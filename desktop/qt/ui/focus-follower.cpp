@@ -69,6 +69,15 @@ void FocusFollower::show(QQuickItem *item) {
                             box.height() + 2 * space));
 }
 
+bool FocusFollower::pageKey(int key, int modifiers) {
+    if (!m_view || modifiers || (key != Qt::Key_PageUp && key != Qt::Key_PageDown))
+        return false;
+    // Leave some of the previous page in view so a line across the edge stays readable.
+    const auto step = m_view->height() * 0.9;
+    scrollTo(m_view->property("contentY").toReal() + (key == Qt::Key_PageDown ? step : -step));
+    return true;
+}
+
 void FocusFollower::scrollTo(qreal position) {
     // A long list can start somewhere else than at 0.
     const qreal first = m_view->property("originY").toReal();
