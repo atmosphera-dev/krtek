@@ -14,13 +14,7 @@ class PolicySaverTest : public QObject {
     Q_OBJECT
 
 private slots:
-    void init() {
-        m_parts = std::make_unique<Parts>();
-        m_parts->service.start(u"tunnel-saved"_s);
-        m_parts->client.open();
-        QTRY_COMPARE(m_parts->state.contact(), Contact::Connected);
-        QVERIFY(!isOn());
-    }
+    void init() { connectToService(patience); }
     void cleanup() { m_parts.reset(); }
 
     void saves() {
@@ -47,6 +41,8 @@ private slots:
 
     // Nobody knows whether it was saved, so the settings are read over the new connection.
     void savesAgainWhenTheServiceIsBack() {
+        // However long the start of the next service takes.
+        connectToService(std::chrono::minutes(1));
         fake().holdNext(u"SetLocalNetworkAccess"_s);
         switchOn();
         waitForCall(fake(), u"SetLocalNetworkAccess"_s);
@@ -103,12 +99,23 @@ private:
     static constexpr std::chrono::milliseconds patience{1000};
 
     struct Parts {
+        explicit Parts(std::chrono::milliseconds saverPatience)
+            : saver(client, state, navigation, saverPatience) {}
+
         FakeService service;
         service::DaemonClient client{optionsFor(service)};
         service::ServiceState state{client};
         Navigation navigation;
-        PolicySaver saver{client, state, navigation, patience};
+        PolicySaver saver;
     };
+
+    void connectToService(std::chrono::milliseconds saverPatience) {
+        m_parts = std::make_unique<Parts>(saverPatience);
+        m_parts->service.start(u"tunnel-saved"_s);
+        m_parts->client.open();
+        QTRY_COMPARE(m_parts->state.contact(), Contact::Connected);
+        QVERIFY(!isOn());
+    }
 
     FakeService &fake() { return m_parts->service; }
     PolicySaver &saver() { return m_parts->saver; }
