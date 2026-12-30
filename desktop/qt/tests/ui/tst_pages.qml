@@ -81,6 +81,39 @@ ControlCase {
             fuzzyCompare(row.mapToItem(area, 0, row.height / 2).y, area.height / 2, 1);
     }
 
+    Component {
+        id: growing
+
+        ScrollArea {
+            id: growingArea
+
+            property alias added: added
+            property alias answer: answer
+            width: 300
+            height: 200
+
+            ColumnLayout {
+                width: growingArea.viewWidth
+
+                Repeater { id: added; model: 0; Item { implicitHeight: 100 } }
+                Item { implicitHeight: 150 }
+                Note { id: answer; text: "Filled in" }
+            }
+        }
+    }
+
+    // Before the next frame, as after a button that adds a field above its answer.
+    function test_whatIsShownIsSeenAlsoWhenARowHasJustBeenAdded() {
+        const area = make(growing);
+        area.show(area.answer);
+        compare(area.contentY, 0);
+        area.added.model = 2;
+        area.show(area.answer);
+        verify(area.contentY > 100);
+        waitForRendering(area);
+        verifyInside(area.answer, area);
+    }
+
     function test_aTextBetweenRowsIsNoRow() {
         const rows = make(notedRows).switches;
         compare(rows.map(row => [row.background.topLeftRadius > 0, row.background.bottomLeftRadius > 0]), [[true, true]]);

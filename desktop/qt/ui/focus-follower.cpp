@@ -22,6 +22,15 @@ QRectF boxToShow(const QQuickItem &item) {
     return hasLines(item) ? item.property("cursorRectangle").toRectF() : QRectF({}, item.size());
 }
 
+// A page that has just been made or changed only places its rows for the next frame.
+void placeRowsAround(const QQuickItem &item) {
+    QList<QQuickItem *> outside;
+    for (auto *parent = item.parentItem(); parent; parent = parent->parentItem())
+        outside.prepend(parent);
+    for (auto *parent : outside)
+        parent->ensurePolished();
+}
+
 } // namespace
 
 void FocusFollower::setView(QQuickItem *view) {
@@ -40,12 +49,7 @@ void FocusFollower::setView(QQuickItem *view) {
 }
 
 qreal FocusFollower::placeOf(QQuickItem &item) const {
-    // A page that is just being made has not placed its rows yet, and would only do so for the next frame.
-    QList<QQuickItem *> outside;
-    for (auto *parent = item.parentItem(); parent; parent = parent->parentItem())
-        outside.prepend(parent);
-    for (auto *parent : outside)
-        parent->ensurePolished();
+    placeRowsAround(item);
     return m_view->property("contentY").toReal() + item.mapToItem(m_view, QPointF()).y();
 }
 
@@ -63,6 +67,7 @@ void FocusFollower::showAtTop(QQuickItem *item) {
 void FocusFollower::show(QQuickItem *item) {
     if (!m_view || !item)
         return;
+    placeRowsAround(*item);
     const qreal scrolled = m_view->property("contentY").toReal();
     const QRectF box = item->mapRectToItem(m_view, boxToShow(*item));
     scrollTo(scrolledToShow(scrolled, m_view->height(), scrolled + box.top() - space,
