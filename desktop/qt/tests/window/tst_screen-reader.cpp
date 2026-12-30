@@ -30,6 +30,15 @@ class ScreenReaderTest : public QObject {
     Q_OBJECT
 
 private slots:
+    void tellsWordsFromPartsOfWords() {
+        QVERIFY(saysWords(u"Mullvad, connected to Sweden"_s, u"Connected"_s));
+        QVERIFY(!saysWords(u"Disconnected"_s, u"Connected"_s));
+        QVERIFY(saysWords(u"Disconnected or connected"_s, u"Connected"_s));
+        QVERIFY(!saysWords(u"10 ms"_s, u"0 ms"_s));
+        QVERIFY(saysWords(u"What (really)?"_s, u"(really)?"_s));
+        QVERIFY(!saysWords(QString(), u"Connected"_s));
+    }
+
     void tellsEveryTextOnce_data() {
         QTest::addColumn<QString>("scene");
         for (const char *scene : {"both-connected", "logged-out", "out-of-time", "tunnel-failed",

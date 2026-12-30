@@ -3,6 +3,8 @@
 
 #include <QSet>
 
+#include <algorithm>
+
 using namespace Qt::StringLiterals;
 
 QString describe(QQuickItem *item) {
@@ -17,6 +19,31 @@ QRectF sceneRect(const QQuickItem *item) {
     return item->mapRectToScene(QRectF({}, item->size()));
 }
 
+bool hasControls(AppForTests &app) {
+    const auto isControl = [](QQuickItem *item) {
+        const auto *interface = QAccessible::queryAccessibleInterface(item);
+        if (!interface || !item->isVisible() || interface->state().disabled)
+            return false;
+        switch (interface->role()) {
+        case QAccessible::Button:
+        case QAccessible::CheckBox:
+        case QAccessible::ComboBox:
+        case QAccessible::EditableText:
+        case QAccessible::Link:
+        case QAccessible::RadioButton:
+            return true;
+        default:
+            return false;
+        }
+    };
+    const auto inside = [&](const auto &again, QQuickItem *item) -> bool {
+        return isControl(item) || std::ranges::any_of(item->childItems(), [&](QQuickItem *child) {
+                   return again(again, child);
+               });
+    };
+    return inside(inside, app.items(u"Page"_s).first());
+}
+
 QStringList keyboardProblems(AppForTests &app, qsizetype &reached) {
     QStringList problems;
     const auto column = sceneRect(app.item(u"page-host"_s));
@@ -26,8 +53,12 @@ QStringList keyboardProblems(AppForTests &app, qsizetype &reached) {
         app.press(Qt::Key_Tab);
         auto *item = app.window.activeFocusItem();
         reached = visited.size();
-        if (!item || !page->isAncestorOf(item))
+        if (!item || !page->isAncestorOf(item)) {
+            // Where nothing has the focus from the start, it comes from the frame around the page.
+            if (visited.isEmpty())
+                continue;
             return problems;
+        }
         if (visited.contains(item))
             return problems << u"the focus goes back to %1"_s.arg(describe(item));
         visited << item;
@@ -42,5 +73,5 @@ QStringList keyboardProblems(AppForTests &app, qsizetype &reached) {
         if (!isField && app.items(u"FocusRing"_s).size() != 1)
             problems << u"%1 doesn't show that it has the focus"_s.arg(describe(item));
     }
-    return problems << u"the focus never leaves the page"_s;
+    return visited.isEmpty() ? problems : problems << u"the focus never leaves the page"_s;
 }

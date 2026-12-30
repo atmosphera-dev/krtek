@@ -28,6 +28,9 @@ private slots:
             qsizetype reached = 0;
             for (const auto &problem : keyboardProblems(app, reached))
                 problems << nameOf(route) + u": "_s + problem;
+            // On some there is only text to read.
+            if (reached == 0 && hasControls(app))
+                problems << nameOf(route) + u": nothing can be reached"_s;
         }
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join(u'\n')));
     }

@@ -64,6 +64,10 @@ bool openPage(AppForTests &app, Route route) {
     // Not always at once, but with the next news about the account.
     if (!app.session.account.isLoggedIn() && account::isForgottenWithAccount(route))
         return false;
+    // The answer changes texts of several pages.
+    if (app.session.account.isLoggedIn() &&
+        !QTest::qWaitFor([&app] { return app.session.account.expiry().has_value(); }))
+        qFatal("The time of the account is not known");
     navigation.reset(Route::Main);
     if (route != Route::Main)
         navigation.push(route);

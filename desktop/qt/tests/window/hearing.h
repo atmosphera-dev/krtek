@@ -5,6 +5,9 @@
 
 class QQuickWindow;
 
+// Whether these words are in what is said, and not only as a part of other words.
+bool saysWords(const QString &said, const QString &words);
+
 // The texts in a window that a screen reader is not told about, by the text itself or by the control that it
 // belongs to. Pictures and what is hidden don't count.
 QStringList unheardTexts(QQuickWindow &window);

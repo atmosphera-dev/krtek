@@ -23,7 +23,7 @@ struct Told {
     QString value;
 
     bool says(const QString &text) const {
-        return (name + u'\n' + description + u'\n' + value).contains(text, Qt::CaseInsensitive);
+        return saysWords(name + u'\n' + description + u'\n' + value, text);
     }
     bool isControl() const {
         switch (role) {
@@ -124,6 +124,20 @@ Tree treeOf(QQuickWindow &window) {
 }
 
 } // namespace
+
+bool saysWords(const QString &said, const QString &words) {
+    const auto isInWord = [&](qsizetype outside, QChar inside) {
+        return inside.isLetterOrNumber() && outside >= 0 && outside < said.size() &&
+               said[outside].isLetterOrNumber();
+    };
+    if (words.isEmpty())
+        return true;
+    for (qsizetype at = 0; (at = said.indexOf(words, at, Qt::CaseInsensitive)) >= 0; ++at) {
+        if (!isInWord(at - 1, words.front()) && !isInWord(at + words.size(), words.back()))
+            return true;
+    }
+    return false;
+}
 
 QStringList unheardTexts(QQuickWindow &window) {
     const Tree tree = treeOf(window);
