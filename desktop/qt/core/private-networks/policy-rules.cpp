@@ -282,6 +282,12 @@ std::optional<Policy> withoutRule(const Policy &policy, const LocalRule &rule, b
     return changed;
 }
 
+RuleCopies copiesOf(const QList<LocalRule> &rules, const LocalRule &rule) {
+    return {.withId = std::ranges::count(rules, rule.id, &LocalRule::id),
+            .alike = std::ranges::count_if(
+                rules, [&rule](const LocalRule &stored) { return sameRule(stored, rule); })};
+}
+
 bool sameRule(const std::optional<LocalRule> &a, const std::optional<LocalRule> &b) {
     return withoutDoubles(a) == withoutDoubles(b);
 }

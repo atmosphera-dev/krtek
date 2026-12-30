@@ -60,9 +60,9 @@ private:
     Session &m_session;
     networks::ChangeSession m_changes;
     networks::DeletionQuestion m_deletion;
-    // As it was shown, and whether another one had its id then.
+    // As it was shown, and how many there were then.
     networks::LocalRule m_ruleToDelete;
-    bool m_hadTwin = false;
+    networks::RuleCopies m_copies;
     QString m_deletionText;
     networks::RulesPage m_state;
     RowsOf<networks::RuleRow> m_rules;

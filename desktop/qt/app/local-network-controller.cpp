@@ -95,7 +95,7 @@ void LocalNetworkController::askToDelete(const QString &key) {
     // As the rule was shown, whatever it is called later.
     m_deletionText = networks::deleteRuleText(*rule, m_session.catalog);
     m_ruleToDelete = *rule;
-    m_hadTwin = networks::hasTwin(policy->rules, rule->id);
+    m_copies = networks::copiesOf(policy->rules, *rule);
     m_deletion.ask(key);
 }
 
@@ -108,8 +108,8 @@ void LocalNetworkController::confirmDeletion() {
     if (m_changes.isSaving() || !m_deletion.confirm())
         return;
     const bool isStarted = m_changes.save(
-        [rule = m_ruleToDelete, hadTwin = m_hadTwin](const Policy &policy) {
-            return networks::prepareRuleDeletion(policy, rule, hadTwin);
+        [rule = m_ruleToDelete, copies = m_copies](const Policy &policy) {
+            return networks::prepareRuleDeletion(policy, rule, copies);
         },
         [this](const networks::PolicyChange &change) { m_deletion.finish(!change.problem()); });
     if (!isStarted)

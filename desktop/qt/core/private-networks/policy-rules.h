@@ -98,6 +98,12 @@ std::optional<Policy> withRule(const Policy &policy, const std::optional<LocalRu
 // `hadTwin`: that was so when the user was asked. If one is left, it can be the other one.
 std::optional<Policy> withoutRule(const Policy &policy, const LocalRule &rule,
                                   bool hadTwin = false);
+// How many rules have the id of this one, and how many of them also look like it.
+struct RuleCopies {
+    qsizetype withId = 1;
+    qsizetype alike = 1;
+};
+RuleCopies copiesOf(const QList<LocalRule> &rules, const LocalRule &rule);
 // The service stores a range or a Wi-Fi name that a rule has twice only once.
 bool sameRule(const std::optional<LocalRule> &a, const std::optional<LocalRule> &b);
 

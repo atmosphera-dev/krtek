@@ -24,10 +24,10 @@ PreparedChange prepareSplitDnsSwitch(const Policy &policy, bool on);
 // one in its place is a conflict, also after an import that kept the id. The policy of the change is
 // the one to delete it from.
 PreparedChange prepareTunnelDeletion(const Policy &policy, const Tunnel &confirmed);
-// The user confirmed to delete this rule, whatever has been changed in it since. `hadTwin`: another one had
-// the same id then.
+// The user confirmed to delete this rule, whatever has been changed in it since. `asked` is how many there
+// were then: it goes only once, also if the answer of the service was lost.
 PreparedChange prepareRuleDeletion(const Policy &policy, const LocalRule &rule,
-                                   bool hadTwin = false);
+                                   const RuleCopies &asked = {});
 
 // `shown` is the tunnel that the editor was opened for, or the one of the last conflict.
 PreparedChange prepareRanges(const Policy &policy, const Tunnel &shown, const QStringList &ranges);

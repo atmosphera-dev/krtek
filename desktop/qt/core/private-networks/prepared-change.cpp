@@ -21,6 +21,17 @@ PreparedChange changeTo(const Policy &policy, const Policy &saved) {
     return {.kind = Kind::Change, .policy = policy};
 }
 
+// Split DNS uses the first rule with the id. Without it, another one would take its place that nobody has chosen.
+bool movesSplitDns(const Policy &policy, const Policy &changed, const QString &ruleId) {
+    return policy.splitDns.enabled && policy.splitDns.localRuleId == ruleId &&
+           ruleOf(changed, ruleId) && !sameRule(ruleOf(policy, ruleId), ruleOf(changed, ruleId));
+}
+
+// A damaged rule can have so many doubles that they are what is wrong with it.
+bool isStored(const std::optional<LocalRule> &stored, const LocalRule &rule) {
+    return stored && (*stored == rule || (sameRule(stored, rule) && !ruleFault(*stored)));
+}
+
 std::optional<DnsTunnel> dnsTunnelOf(const Policy &policy) {
     const auto tunnel = tunnelOf(policy);
     return tunnel ? std::optional(dnsTunnel(*tunnel)) : std::nullopt;
@@ -73,12 +84,17 @@ PreparedChange prepareTunnelDeletion(const Policy &policy, const Tunnel &confirm
     return {.kind = Kind::Change, .policy = policy};
 }
 
-PreparedChange prepareRuleDeletion(const Policy &policy, const LocalRule &rule, bool hadTwin) {
-    const auto changed = withoutRule(policy, rule, hadTwin);
+PreparedChange prepareRuleDeletion(const Policy &policy, const LocalRule &rule,
+                                   const RuleCopies &asked) {
+    if (asked.alike > 1 && copiesOf(policy.rules, rule).alike < asked.alike)
+        return {.kind = Kind::Unchanged};
+    const auto changed = withoutRule(policy, rule, asked.withId > 1);
     // Of two with one id, none looks like the one that was shown. If only one is left, that is the other
     // one: this one is gone already.
     if (!changed && hasTwin(policy.rules, rule.id))
         return {.kind = Kind::Conflict};
+    if (changed && movesSplitDns(policy, *changed, rule.id))
+        return refused(EditorProblem::InvalidRule);
     return prepareSwitch(policy, changed.value_or(policy));
 }
 
@@ -118,7 +134,7 @@ PreparedChange prepareRule(const Policy &policy, const std::optional<LocalRule> 
     const auto rule = ruleFromDraft(draft);
     if (!rule)
         return refused(EditorProblem::InvalidRule);
-    if (sameRule(ruleOf(policy, rule->id), rule))
+    if (isStored(ruleOf(policy, rule->id), *rule))
         return {.kind = Kind::Unchanged};
     const auto changed = withRule(policy, original, *rule);
     return changed ? changeTo(*changed, policy) : PreparedChange{.kind = Kind::Conflict};

@@ -178,7 +178,52 @@ private slots:
         const auto renamed = with(rule, [](auto &rule) { rule.name = u"Den"_s; });
         QCOMPARE(prepareRuleDeletion(damaged, renamed), conflict);
         // The one that was shown is gone already, after a try whose answer was lost.
-        QCOMPARE(prepareRuleDeletion(policyWith({rule}), renamed, true), unchanged);
+        QCOMPARE(prepareRuleDeletion(policyWith({rule}), renamed, {.withId = 2}), unchanged);
+    }
+
+    // The answer to the first try was lost, and the settings show that it has worked.
+    void deletesOneOfSeveralEqualRulesOnlyOnce() {
+        const auto doubled = with(rule, [](auto &rule) { rule.ranges << rule.ranges.first(); });
+        for (const auto &rules :
+             {QList{rule, rule}, QList{rule, doubled}, QList{rule, rule, rule}}) {
+            const auto asked = copiesOf(rules, rule);
+            const auto first = prepareRuleDeletion(policyWith(rules), rule, asked);
+            QCOMPARE(first.kind, Kind::Change);
+            QCOMPARE(first.policy.rules.size(), rules.size() - 1);
+            QCOMPARE(prepareRuleDeletion(first.policy, rule, asked), unchanged);
+        }
+        // The other one was deleted somewhere else meanwhile.
+        const auto edited = with(rule, [](auto &rule) { rule.name = u"Den"_s; });
+        QCOMPARE(prepareRuleDeletion(policyWith({rule}), rule, copiesOf({rule, edited}, rule)),
+                 changeTo(policyWith({})));
+    }
+
+    // The service takes the first rule with the id for split DNS.
+    void leavesSplitDnsTheRuleThatItUses() {
+        const auto edited = with(rule, [](auto &rule) { rule.name = u"Den"_s; });
+        const auto used = with(policyWith({rule, edited}), [](auto &policy) {
+            policy.splitDns = {.enabled = true,
+                               .suffixes = {u"home."_s},
+                               .resolver = u"192.168.1.1"_s,
+                               .localRuleId = rule.id};
+        });
+        const RuleCopies asked = copiesOf(used.rules, rule);
+        QCOMPARE(prepareRuleDeletion(used, rule, asked).kind, Kind::Refused);
+        QCOMPARE(prepareRuleDeletion(used, edited, asked),
+                 changeTo(with(used, [](auto &policy) { policy.rules.removeLast(); })));
+        const auto off = with(used, [](auto &policy) { policy.splitDns.enabled = false; });
+        QCOMPARE(prepareRuleDeletion(off, rule, asked),
+                 changeTo(with(off, [](auto &policy) { policy.rules.removeFirst(); })));
+    }
+
+    // The doubles are all that is wrong with it.
+    void repairsARuleWithTooManyDoubles() {
+        const auto damaged =
+            with(rule, [](auto &rule) { rule.ranges = QStringList(33, rule.ranges.first()); });
+        QCOMPARE(prepareRule(policyWith({damaged}), damaged, ruleDraft(rule)),
+                 changeTo(policyWith({rule})));
+        // The service has cleaned it up.
+        QCOMPARE(prepareRule(policyWith({rule}), rule, ruleDraft(rule)), unchanged);
     }
 
     void saysWhenARuleTakesARangeOfTheTunnel() {
