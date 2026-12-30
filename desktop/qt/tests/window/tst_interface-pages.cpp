@@ -117,7 +117,7 @@ private slots:
         app.press(Qt::Key_Space);
         QCOMPARE(chosen(), u"zh-CN"_s);
         // With the letters as they are written there, whatever the language of the system is.
-        QCOMPARE(QFontDatabase::applicationFallbackFontFamilies(QChar::Script_Han).first(),
+        QCOMPARE(QFontDatabase::applicationFallbackFontFamilies(QChar::Script_Han).value(0),
                  u"Noto Sans CJK SC"_s);
         // The list is one stop.
         app.press(Qt::Key_Tab);

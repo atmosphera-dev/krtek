@@ -136,6 +136,7 @@ ControlCase {
         compare(still.rotation, 0);
         Theme.reducedMotion = false;
         tryVerify(() => still.rotation !== 0);
+        verify(still.smooth, "it would jump from pixel to pixel");
     }
 
     function test_theProgressIsReadAndDrawn() {

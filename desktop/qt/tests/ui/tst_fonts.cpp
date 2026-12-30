@@ -122,7 +122,7 @@ private slots:
         };
         const auto after = qScopeGuard([] { krtek::ui::useLettersOf(u"en"_s); });
         krtek::ui::useLettersOf(language);
-        QCOMPARE(families().first(), family);
+        QCOMPARE(families().value(0), family);
         if (QFontDatabase::families().contains(family)) {
             for (const auto &[isDisplay, weight] : {std::pair(false, 400), std::pair(true, 600)}) {
                 const auto used = usedFonts(u"\u76f4"_s, styleFont(isDisplay, weight, 16));

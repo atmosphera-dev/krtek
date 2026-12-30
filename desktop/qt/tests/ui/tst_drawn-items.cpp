@@ -5,8 +5,11 @@
 #include "soft-shadow.h"
 
 #include <QQuickWindow>
+#include <QSGImageNode>
 #include <QSignalSpy>
 #include <QTest>
+
+#include <memory>
 
 using namespace Qt::StringLiterals;
 using namespace krtek;
@@ -30,6 +33,12 @@ QImage still(Picture picture) {
     item.setParentItem(nullptr);
     return image;
 }
+
+// Shows what an icon gives to the graphics card.
+class IconForScene : public ui::Icon {
+public:
+    using ui::Icon::updatePaintNode;
+};
 
 // Counts how often the timers of an item fire.
 class TimerEvents : public QObject {
@@ -89,7 +98,25 @@ private slots:
                 QVERIFY(middle > 0.4 && middle < 0.495);
             }
         }
-        QVERIFY(!ui::Icon().smooth());
+    }
+
+    void onlyAnIconThatTurnsIsBlurred() {
+        QQuickWindow window;
+        IconForScene icon;
+        icon.setGlyph(u"check"_s);
+        icon.setSize({24, 24});
+        icon.setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(!window.grabWindow().isNull());
+        const std::unique_ptr<QSGNode> node(icon.updatePaintNode(nullptr, nullptr));
+        const auto *image = static_cast<QSGImageNode *>(node.get());
+        QVERIFY(image);
+        QCOMPARE(image->filtering(), QSGTexture::Nearest);
+        QCOMPARE(image->rect(), ui::rectOnScreenPixels({24, 24}, 1));
+        icon.setSmooth(true);
+        QCOMPARE(icon.updatePaintNode(node.get(), nullptr), node.get());
+        QCOMPARE(image->filtering(), QSGTexture::Linear);
+        QCOMPARE(image->rect(), icon.boundingRect());
     }
 
     void aPictureHasRoundCorners() {
