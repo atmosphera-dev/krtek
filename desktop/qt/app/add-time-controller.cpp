@@ -9,8 +9,6 @@ using namespace Qt::StringLiterals;
 namespace krtek::app {
 namespace {
 
-const QString privacyGuide = u"https://mullvad.net/help/first-steps-towards-online-privacy/"_s;
-
 const QString voucherArgument = u"voucher"_s;
 
 std::optional<account::Voucher> voucherOf(const PageEntry &entry) {
@@ -174,10 +172,6 @@ void TimeAddedController::goOn() {
         m_session.navigation.push(Route::SetupFinished);
     else
         leaveSetup(m_session);
-}
-
-void SetupFinishedController::openPrivacyGuide() {
-    m_session.links.open(QUrl(privacyGuide));
 }
 
 void SetupFinishedController::start() {
