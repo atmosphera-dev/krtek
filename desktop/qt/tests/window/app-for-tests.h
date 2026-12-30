@@ -29,6 +29,8 @@ public:
         // The user has seen the changes in this version, so there is no notice about them.
         bool changesSeen = true;
         QStringList serviceCommand{QStringLiteral("echo"), QStringLiteral("ActiveState=active")};
+        // Then a service that has stopped answering is noticed soon.
+        bool isImpatient = false;
         krtek::app::Account::Clock clock = &QDateTime::currentDateTimeUtc;
         // The clocks of the app and the service stand still at this moment.
         QDateTime now{};

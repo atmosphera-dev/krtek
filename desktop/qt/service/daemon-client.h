@@ -25,8 +25,10 @@ struct ClientOptions {
     // Who has to own the socket. Nobody in particular with --ignore-socket-uid-check.
     std::optional<uint> owner = 0;
     std::chrono::milliseconds retryAfter = std::chrono::seconds(3);
-    // How long a new connection may stay silent.
+    // How long the service may stay silent, on a new connection and after a question.
     std::chrono::milliseconds answerWithin = std::chrono::seconds(10);
+    // The pause before an open connection is asked again whether the service still answers.
+    std::chrono::milliseconds askEvery = std::chrono::seconds(10);
 };
 
 // What the service reports on its own.
@@ -62,6 +64,8 @@ public:
     void giveUp(const QString &reason);
 
     bool isConnected() const;
+    // The service is there, but the last connection has ended because it didn't answer.
+    bool isSilent() const { return m_isSilent; }
     // Goes up with each connection. Tells whether an answer belongs to the present one.
     quint64 era() const { return m_era; }
 
@@ -173,12 +177,17 @@ private:
     void connectNow();
     void fail(const QString &reason);
     void drop(bool planned);
+    void onAnswer();
+    void askWhetherItAnswers();
 
     const ClientOptions m_options;
     const std::unique_ptr<Calls> m_calls;
     quint64 m_era = 0;
     QTimer m_retry;
     QTimer m_silence;
+    QTimer m_nextQuestion;
+    bool m_isAsking = false;
+    bool m_isSilent = false;
     QString m_lastProblem; // so that the log has each only once
 };
 

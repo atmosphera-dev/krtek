@@ -57,9 +57,9 @@ Page {
             // To be copied into a terminal.
             SelectableText {
                 Layout.fillWidth: true
-                visible: root.controller.isServiceOff || root.controller.isServiceFailing
+                visible: root.controller.isServiceOff || root.controller.isServiceFailing || root.controller.isServiceSilent
                 look: Theme.strongText
-                text: root.controller.isServiceOff ? root.controller.startCommand : root.controller.logCommand
+                text: root.controller.isServiceOff ? root.controller.startCommand : root.controller.isServiceFailing ? root.controller.logCommand : root.controller.restartCommand
             }
 
             UiText {

@@ -91,8 +91,13 @@ DaemonClient::DaemonClient(ClientOptions options, QObject *parent)
     connect(&m_retry, &QTimer::timeout, this, &DaemonClient::connectNow);
     m_silence.setSingleShot(true);
     m_silence.setInterval(m_options.answerWithin);
-    connect(&m_silence, &QTimer::timeout, this,
-            [this] { giveUp(u"The service does not answer"_s); });
+    connect(&m_silence, &QTimer::timeout, this, [this] {
+        m_isSilent = true;
+        giveUp(u"The service does not answer"_s);
+    });
+    m_nextQuestion.setSingleShot(true);
+    m_nextQuestion.setInterval(m_options.askEvery);
+    connect(&m_nextQuestion, &QTimer::timeout, this, &DaemonClient::askWhetherItAnswers);
 }
 
 DaemonClient::~DaemonClient() = default;
@@ -126,18 +131,23 @@ void DaemonClient::fail(const QString &reason) {
 
 void DaemonClient::connectNow() {
     const QString socket = QFileInfo(m_options.socket).canonicalFilePath();
-    if (const auto problem = socketProblem(socket, m_options.owner))
+    if (const auto problem = socketProblem(socket, m_options.owner)) {
+        m_isSilent = false;
         return fail(*problem);
+    }
 
     ++m_era;
     auto *connection = new Connection(socket, this);
     m_calls->connection = connection;
     connect(connection, &Connection::heard, this, [this] {
-        m_silence.stop();
         m_lastProblem.clear();
+        if (!m_isAsking)
+            onAnswer();
     });
-    connect(connection, &Connection::ended, this,
-            [this](const CallError &error) { giveUp(error.message); });
+    connect(connection, &Connection::ended, this, [this](const CallError &error) {
+        m_isSilent = false;
+        giveUp(error.message);
+    });
     connect(connection, &Connection::upgradeEvent, this, [this](const rpc::AppUpgradeEvent &event) {
         emit upgradeProgressed(readUpgradeEvent(event));
     });
@@ -153,7 +163,29 @@ void DaemonClient::connectNow() {
         emit opened();
 }
 
+void DaemonClient::onAnswer() {
+    m_isAsking = false;
+    m_isSilent = false;
+    m_silence.stop();
+    if (!m_nextQuestion.isActive())
+        m_nextQuestion.start();
+}
+
+// A service that hangs keeps its connections open, and what it said last would look like the present
+// state for ever. This question goes through all of the service, and leaves nothing in its log. Any
+// answer will do, also that of an older service that doesn't know the question.
+void DaemonClient::askWhetherItAnswers() {
+    m_isAsking = true;
+    m_silence.start();
+    getTunnelStatus().then(this, [this, era = m_era](const auto &) {
+        if (isConnected() && era == m_era)
+            onAnswer();
+    });
+}
+
 void DaemonClient::drop(bool planned) {
+    m_isAsking = false;
+    m_nextQuestion.stop();
     m_silence.stop();
     if (planned)
         m_retry.stop();

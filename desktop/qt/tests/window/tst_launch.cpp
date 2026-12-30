@@ -13,6 +13,7 @@ const auto cannotContact =
     u"Unable to contact the Krtek system service, your connection might be unsecure. Please "
     "troubleshoot or send a problem report by clicking the \"Learn more\" button."_s;
 const auto isOff = u"Krtek’s system service is off. To turn it on:"_s;
+const auto restart = u"sudo systemctl restart krtek-daemon"_s;
 const auto command = u"sudo systemctl enable --now krtek-daemon.service"_s;
 
 } // namespace
@@ -98,6 +99,31 @@ private slots:
         QVERIFY(!app.isEnabled(u"Account settings"_s));
         app.service.start();
         QTRY_COMPARE_WITH_TIMEOUT(app.route(), Route::Main, 20'000);
+    }
+
+    // As one that hangs: its connections stay open.
+    void doesNotShowAnOldStateWhenTheServiceStopsAnswering() {
+        AppForTests app({.scene = u"connected"_s, .isImpatient = true});
+        QCOMPARE(app.route(), Route::Main);
+        app.service.control(u"freeze"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(app.route(), Route::Launch, 20'000);
+        QCOMPARE(app.item(u"headline"_s)->property("text").toString(), QString());
+        QVERIFY(app.has(cannotContact));
+        QVERIFY(app.has(restart));
+        QVERIFY(app.has(u"Learn more"_s));
+        app.service.control(u"thaw"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(app.route(), Route::Main, 20'000);
+    }
+
+    void saysHowToRestartAServiceThatHangsFromTheStart() {
+        AppForTests app({.startService = false, .isImpatient = true});
+        QVERIFY(!app.has(restart));
+        app.service.start();
+        app.service.control(u"freeze"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(app.has(restart), 20'000);
+        // Nobody is there any more.
+        app.service.kill();
+        QTRY_VERIFY_WITH_TIMEOUT(!app.has(restart), 20'000);
     }
 
     void explainsWhatToTry() {

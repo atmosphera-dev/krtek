@@ -129,7 +129,54 @@ private slots:
                     waitFor(client.getCurrentVersion()));
     }
 
-    // It is there and has answered before, so its silence is only long. As the old app does.
+    void givesUpOnAServiceThatStopsAnswering() {
+        m_service->start();
+        auto options = optionsFor(*m_service);
+        options.answerWithin = 2s;
+        options.askEvery = 50ms;
+        DaemonClient client(options);
+        QSignalSpy closed(&client, &DaemonClient::closed);
+        client.open();
+        QVERIFY(waitFor(client.getCurrentVersion()));
+        // While it answers, it is asked again and again on the same connection.
+        qsizetype asked = 0;
+        QTRY_VERIFY((asked += m_service->takeCalls().count(u"GetHomeTunnelStatus"_s)) >= 3);
+        QCOMPARE(closed.size(), 0);
+        QVERIFY(!client.isSilent());
+
+        m_service->control(u"freeze"_s);
+        const auto change = client.setLockdownMode(true);
+        QTRY_VERIFY_WITH_TIMEOUT(client.isSilent(), 20'000);
+        QCOMPARE(closed[0][0].toBool(), false);
+        // Nobody claims that it was done.
+        QTRY_VERIFY(change.isFinished());
+        QCOMPARE(change.result().error().code, StatusCode::NoConnection);
+
+        m_service->control(u"thaw"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(waitFor(client.getCurrentVersion()), 20'000);
+        QVERIFY(client.isConnected() && !client.isSilent());
+    }
+
+    // An older one doesn't know the question.
+    void takesARefusalForAnAnswer() {
+        m_service->start();
+        m_service->control(u"fail"_s, {{u"call"_s, u"GetHomeTunnelStatus"_s},
+                                       {u"code"_s, u"UNIMPLEMENTED"_s},
+                                       {u"times"_s, 1000}});
+        auto options = optionsFor(*m_service);
+        options.answerWithin = 2s;
+        options.askEvery = 50ms;
+        DaemonClient client(options);
+        QSignalSpy closed(&client, &DaemonClient::closed);
+        client.open();
+        QVERIFY(waitFor(client.getCurrentVersion()));
+        // The next question comes only after an answer.
+        qsizetype asked = 0;
+        QTRY_VERIFY((asked += m_service->takeCalls().count(u"GetHomeTunnelStatus"_s)) >= 3);
+        QCOMPARE(closed.size(), 0);
+    }
+
+    // Less than the limit is only slow.
     void waitsForAServiceThatIsBusy() {
         connectToService();
         m_service->control(u"freeze"_s);

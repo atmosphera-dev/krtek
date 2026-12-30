@@ -12,7 +12,11 @@
 // only saves waiting.
 inline krtek::service::ClientOptions optionsFor(const FakeService &service) {
     using namespace std::chrono_literals;
-    return {.socket = service.socket(), .owner = getuid(), .retryAfter = 50ms, .answerWithin = 10s};
+    return {.socket = service.socket(),
+            .owner = getuid(),
+            .retryAfter = 50ms,
+            .answerWithin = 10s,
+            .askEvery = 1h};
 }
 
 // Until the fake service has got this call. Forgets the calls before it.
