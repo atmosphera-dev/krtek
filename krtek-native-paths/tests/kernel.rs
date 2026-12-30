@@ -2766,3 +2766,106 @@ fn without_the_routes_strangers_in_the_same_range_are_not_reached() {
         });
     }
 }
+
+/// Room for a few dozen changes in every new socket of the whole system, for as long as this lives.
+struct SmallBuffers(String);
+
+/// Only the first network namespace can change it.
+fn buffer_setting(arguments: &str) -> String {
+    let namespace = "nsenter --net=/proc/1/ns/net";
+    sh(&format!("{namespace} sysctl -n {arguments}"))
+}
+
+impl SmallBuffers {
+    fn new() -> Self {
+        let before = buffer_setting("net.core.rmem_default");
+        buffer_setting("-w net.core.rmem_default=8000");
+        SmallBuffers(before)
+    }
+}
+
+impl Drop for SmallBuffers {
+    fn drop(&mut self) {
+        buffer_setting(&format!("-w net.core.rmem_default={}", self.0));
+    }
+}
+
+/// Routes of somebody else that come and go all the time, until this is dropped.
+struct ManyChanges(Arc<AtomicBool>, Option<std::thread::JoinHandle<()>>);
+
+impl ManyChanges {
+    fn new() -> Self {
+        let lines = |what: &'static str| {
+            let line = move |n| {
+                format!(
+                    "route {what} 10.{}.{}.0/24 dev lan table 4000\n",
+                    n / 250,
+                    n % 250
+                )
+            };
+            (0..1000).map(line).collect::<String>()
+        };
+        let file = std::env::temp_dir().join(format!("many-changes-{}", std::process::id()));
+        std::fs::write(&file, lines("add") + &lines("del")).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
+        // In the namespace of the thread that starts it.
+        let thread = std::thread::spawn(move || {
+            while !stopped.load(Ordering::Relaxed) {
+                sh(&format!("ip -batch {}", file.display()));
+            }
+            std::fs::remove_file(&file).unwrap();
+        });
+        ManyChanges(stop, Some(thread))
+    }
+}
+
+impl Drop for ManyChanges {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+        self.1.take().unwrap().join().unwrap();
+    }
+}
+
+async fn soon<F: Future>(what: &str, work: F) -> F::Output {
+    let done = tokio::time::timeout(Duration::from_secs(60), work).await;
+    done.unwrap_or_else(|_| panic!("{what}: no answer"))
+}
+
+/// The kernel drops what doesn't fit, and an answer among it would never come.
+#[test]
+#[ignore = "needs root"]
+fn the_route_manager_answers_while_more_changes_than_fit_arrive() {
+    in_namespace(|| async {
+        let _small = SmallBuffers::new();
+        let (fwmark, table_id) = (mullvad_types::TUNNEL_FWMARK, mullvad_types::TUNNEL_TABLE_ID);
+        let routes = RouteManagerHandle::spawn(fwmark, table_id).await.unwrap();
+        let many = ManyChanges::new();
+        for round in 0..200 {
+            let what = format!("round {round}");
+            soon(&what, routes.create_routing_rules(true))
+                .await
+                .unwrap();
+            assert!(sh("ip rule").contains("suppress_prefixlength"));
+            soon(&what, routes.clear_routing_rules()).await.unwrap();
+        }
+        // A change that is missed is known all the same.
+        sh(
+            "ip link add late type dummy && ip link set late up && ip route add 203.0.113.0/24 dev late",
+        );
+        drop(many);
+        let destination = "203.0.113.7".parse().unwrap();
+        let mut found = None;
+        for _ in 0..50 {
+            found = soon("late", routes.get_destination_route(destination, None))
+                .await
+                .ok();
+            if found.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let found = found.flatten().expect("a route over the new link");
+        assert_eq!(found.get_node().get_device(), Some("late"));
+    });
+}

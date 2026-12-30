@@ -6342,6 +6342,7 @@ dependencies = [
  "futures",
  "ipnetwork",
  "jnix",
+ "krtek-netlink",
  "libc",
  "log",
  "netlink-packet-core",

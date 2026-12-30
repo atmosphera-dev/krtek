@@ -6,8 +6,9 @@
 
 use super::{Error, Result, RouteManagerImpl};
 use crate::imp::{Error as HandleError, RouteManagerCommand, RouteManagerHandle};
-use futures::{StreamExt, channel::oneshot};
-use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_REQUEST, NetlinkMessage, NetlinkPayload};
+use futures::channel::oneshot;
+use krtek_netlink::{answer, confirmation};
+use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_REQUEST, NetlinkMessage};
 use netlink_packet_route::{
     AddressFamily, RouteNetlinkMessage,
     rule::{RuleAttribute, RuleFlags, RuleMessage},
@@ -107,7 +108,7 @@ impl RouteManagerImpl {
     async fn remove_first_rules(&mut self) -> Result<()> {
         let existing = self.get_rules().await?;
         for rule in matching(&existing, &self.first_rules.known()) {
-            match self.handle.rule().del(rule.clone()).execute().await {
+            match answer(self.handle.rule().del(rule.clone()).execute()).await {
                 Err(rtnetlink::Error::NetlinkError(error)) if error.raw_code() == -libc::ENOENT => {
                 }
                 result => result.map_err(Error::Netlink)?,
@@ -131,13 +132,8 @@ impl RouteManagerImpl {
         let mut request = NetlinkMessage::from(RouteNetlinkMessage::NewRule(rule.clone()));
         request.header.flags = NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE;
         let mut handle = self.handle.clone();
-        let mut response = handle.request(request).map_err(Error::Netlink)?;
-        while let Some(message) = response.next().await {
-            if let NetlinkPayload::Error(error) = message.payload {
-                return Err(Error::Netlink(rtnetlink::Error::NetlinkError(error)));
-            }
-        }
-        Ok(())
+        let response = handle.request(request).map_err(Error::Netlink)?;
+        confirmation(response).await.map_err(Error::Netlink)
     }
 }
 
