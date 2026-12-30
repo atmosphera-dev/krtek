@@ -58,6 +58,8 @@ public:
     bool isSplitTunnelSupported() const { return m_isSplitTunnelSupported; }
     bool isPerformingPostUpgrade() const { return m_isPerformingPostUpgrade; }
     const Networks &networks() const { return m_networks; }
+    // Between the questions for a status in there, while there is no answer.
+    static GrowingPause pauseForStatus();
 
     // Also asked for by the app itself, for example when its window gets the focus.
     void readVersionInfo();

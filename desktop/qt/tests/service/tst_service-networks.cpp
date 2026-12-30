@@ -7,6 +7,7 @@
 #include <QSignalSpy>
 
 using namespace Qt::StringLiterals;
+using namespace std::chrono_literals;
 using namespace krtek;
 using namespace krtek::service;
 using Contact = ServiceState::Contact;
@@ -124,9 +125,14 @@ private slots:
         QTRY_VERIFY(m_state->networks().tunnel);
         // One may have been on its way.
         QVERIFY(waitFor(m_client->getCurrentVersion()));
-        m_service->takeCalls();
-        // Longer than the first pause.
-        QTest::qWait(700);
+        const auto asked = m_service->takeCalls().count(u"GetHomeTunnelStatus"_s);
+        QCOMPARE_GE(asked, 1);
+        // The next one would come after this pause. Each one that has failed made it longer.
+        auto pause = ServiceState::pauseForStatus();
+        for (qsizetype failed = 1; failed < asked; ++failed)
+            pause.next();
+        QTest::qWait(pause.next() + 200ms);
+        QVERIFY(waitFor(m_client->getCurrentVersion()));
         QCOMPARE(m_service->takeCalls().count(u"GetHomeTunnelStatus"_s), 0);
         QCOMPARE(m_state->networks().tunnel->revision, 20u);
     }

@@ -294,11 +294,14 @@ void ServiceState::askForStatus(DaemonClient::Answer<Status> (DaemonClient::*ask
     });
 }
 
+GrowingPause ServiceState::pauseForStatus() {
+    return {std::chrono::milliseconds(500), std::chrono::seconds(30)};
+}
+
 // None of this may hold up the rest.
 void ServiceState::readNetworks() {
-    const GrowingPause pause(std::chrono::milliseconds(500), std::chrono::seconds(30));
-    askForStatus(&DaemonClient::getTunnelStatus, &Networks::tunnel, pause);
-    askForStatus(&DaemonClient::getLocalStatus, &Networks::local, pause);
+    askForStatus(&DaemonClient::getTunnelStatus, &Networks::tunnel, pauseForStatus());
+    askForStatus(&DaemonClient::getLocalStatus, &Networks::local, pauseForStatus());
     using enum NetworkFeature;
     for (const auto feature : {ImportTunnel, DeleteTunnel, Ping, DnsCheck})
         probe(feature);
