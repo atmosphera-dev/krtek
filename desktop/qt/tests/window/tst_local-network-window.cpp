@@ -104,6 +104,54 @@ private slots:
         QVERIFY(!app.pageText().contains(u"fe80::/10"_s));
     }
 
+    void readsTheRangesInPairsWithTheKeyboard() {
+        const auto help = u"How it works"_s;
+        const auto bypass = u"Bypass while connected"_s;
+        const QStringList ranges{u"10.0.0.0/8"_s,     u"172.16.0.0/12"_s, u"192.168.0.0/16"_s,
+                                 u"169.254.0.0/16"_s, u"fe80::/10"_s,     u"fc00::/7"_s};
+        for (const auto &size : bothSizes) {
+            NetworkApp app(u"rules"_s);
+            app.resize(size);
+            app.open(Route::LocalNetworkSharing);
+            QVERIFY(app.has(help, QAccessible::Button));
+            QVERIFY(app.tabTo(help));
+            auto *button = app.control(help);
+            const auto header = button->mapToScene(QPointF());
+            app.press(Qt::Key_Space);
+            QTRY_VERIFY(app.has(u"Private IP ranges"_s, QAccessible::StaticText));
+            QCOMPARE(app.focusName(), help);
+            QCOMPARE(button->mapToScene(QPointF()), header);
+            QList<QRectF> cells;
+            for (const auto &range : ranges) {
+                auto *item = app.control(range, QAccessible::StaticText);
+                cells << item->mapRectToScene(item->boundingRect());
+            }
+            for (int row = 0; row < 3; ++row) {
+                const auto &left = cells.at(2 * row);
+                const auto &right = cells.at(2 * row + 1);
+                QCOMPARE(left.top(), right.top());
+                QCOMPARE(left.left(), cells.first().left());
+                QCOMPARE(right.left(), cells.at(1).left());
+                QVERIFY(left.right() < right.left());
+                if (row)
+                    QVERIFY(left.top() > cells.at(2 * row - 2).bottom());
+            }
+            app.press(Qt::Key_Tab);
+            QTRY_COMPARE(app.focusName(), bypass);
+            QVERIFY(app.has(bypass, QAccessible::CheckBox));
+            const auto places = app.positions();
+            app.press(Qt::Key_Space);
+            QTRY_VERIFY(app.isOn(bypass));
+            QCOMPARE(app.positions(), places);
+            QCOMPARE(app.stickingOut(), QStringList());
+            app.press(Qt::Key_Backtab);
+            QTRY_COMPARE(app.focusName(), help);
+            app.press(Qt::Key_Space);
+            for (const auto &range : ranges)
+                QVERIFY(!app.has(range));
+        }
+    }
+
     void movesNothingWhenTheStateChanges() {
         NetworkApp app(u"rules"_s);
         app.open(Route::LocalNetworkSharing);
