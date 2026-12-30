@@ -67,7 +67,7 @@ public:
     void giveUp(const QString &reason);
 
     bool isConnected() const;
-    // The service is there, but hangs.
+    // The service is there, but hangs. See `silentChanged()`.
     bool isSilent() const { return m_silentFor >= m_options.hangsAfter; }
     // Goes up with each connection. Tells whether an answer belongs to the present one.
     quint64 era() const { return m_era; }
@@ -168,6 +168,8 @@ signals:
     void opened();
     // Also after each attempt that failed. `planned` only after close().
     void closed(bool planned);
+    // What isSilent() says. It answers again a while before all is read that the first page needs.
+    void silentChanged();
     void received(const krtek::service::DaemonEvent &event);
     void upgradeProgressed(const krtek::versions::UpgradeEvent &event);
     // A real call showed whether the service knows it.
@@ -184,6 +186,7 @@ private:
     void onSilence();
     void askWhetherItAnswers();
     void onAnswer();
+    void setSilentFor(std::chrono::milliseconds time);
 
     const ClientOptions m_options;
     const std::unique_ptr<Calls> m_calls;

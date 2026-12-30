@@ -128,7 +128,7 @@ void DaemonClient::fail(const QString &reason) {
 void DaemonClient::connectNow() {
     const QString socket = QFileInfo(m_options.socket).canonicalFilePath();
     if (const auto problem = socketProblem(socket, m_options.owner)) {
-        m_silentFor = 0ms;
+        setSilentFor(0ms);
         return fail(*problem);
     }
 
@@ -137,7 +137,7 @@ void DaemonClient::connectNow() {
     m_calls->connection = connection;
     connect(connection, &Connection::heard, this, &DaemonClient::onHeard);
     connect(connection, &Connection::ended, this, [this](const CallError &error) {
-        m_silentFor = 0ms;
+        setSilentFor(0ms);
         giveUp(error.message);
     });
     connect(connection, &Connection::upgradeEvent, this, [this](const rpc::AppUpgradeEvent &event) {
@@ -167,7 +167,7 @@ void DaemonClient::onHeard() {
 }
 
 void DaemonClient::onSilence() {
-    m_silentFor += m_silence.intervalAsDuration();
+    setSilentFor(m_silentFor + m_silence.intervalAsDuration());
     giveUp(u"The service does not answer"_s);
 }
 
@@ -185,10 +185,17 @@ void DaemonClient::askWhetherItAnswers() {
 
 void DaemonClient::onAnswer() {
     m_isAsking = false;
-    m_silentFor = 0ms;
+    setSilentFor(0ms);
     m_lastProblem.clear();
     m_silence.stop();
     m_nextQuestion.start(m_options.askEvery);
+}
+
+void DaemonClient::setSilentFor(std::chrono::milliseconds time) {
+    const bool wasSilent = isSilent();
+    m_silentFor = time;
+    if (isSilent() != wasSilent)
+        emit silentChanged();
 }
 
 void DaemonClient::drop(bool planned) {

@@ -126,6 +126,19 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!app.has(restart), 20'000);
     }
 
+    // The first page needs more answers than the one that shows that the service is back.
+    void doesNotNameTheRestartAnyMoreWhenTheServiceIsBack() {
+        AppForTests app({.startService = false, .isImpatient = true});
+        app.service.start();
+        app.service.holdNext(u"GetSettings"_s, 1000);
+        app.service.control(u"freeze"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(app.has(restart), 20'000);
+        app.service.control(u"thaw"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(!app.has(restart), 20'000);
+        QCOMPARE(app.route(), Route::Launch);
+        QVERIFY(app.has(cannotContact));
+    }
+
     void explainsWhatToTry() {
         AppForTests app({.startService = false});
         app.click(u"Learn more"_s);

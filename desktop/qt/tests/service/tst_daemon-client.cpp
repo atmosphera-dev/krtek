@@ -187,12 +187,15 @@ private slots:
         DaemonClient client(options);
         QList<bool> isSilent;
         connect(&client, &DaemonClient::closed, this, [&] { isSilent << client.isSilent(); });
+        const QSignalSpy changes(&client, &DaemonClient::silentChanged);
         client.open();
         QTRY_VERIFY(isSilent.size() >= 4);
+        QCOMPARE(changes.size(), 1);
         QCOMPARE(isSilent.first(4), (QList{false, false, true, true}));
         m_service->control(u"thaw"_s);
         QTRY_VERIFY(client.isConnected() && waitFor(client.getCurrentVersion()));
         QTRY_VERIFY(!client.isSilent());
+        QCOMPARE(changes.size(), 2);
     }
 
     // As it was seen: some calls are answered by a part that doesn't hang.
