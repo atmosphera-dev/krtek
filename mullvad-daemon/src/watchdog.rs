@@ -15,7 +15,10 @@ use std::{
         linux::net::SocketAddrExt,
         unix::net::{SocketAddr, UnixDatagram},
     },
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
     time::Duration,
 };
 use talpid_core::{mpsc::Sender, tunnel_state_machine::TunnelCommand};
@@ -50,11 +53,9 @@ pub fn start(daemon: impl Sender<AreYouThere> + Send + 'static) {
     let limit = systemd.limit;
     let systemd = Arc::new(systemd);
     let around_sleep = systemd.clone();
-    talpid_dbus::logind::around_sleep(move |is_before| {
-        around_sleep.say(&around_a_sleep(is_before, limit));
-    });
+    talpid_dbus::logind::around_sleep(move |is_before| around_sleep.tell_around_sleep(is_before));
     let ask = move |question| daemon.send(question).is_ok();
-    tokio::spawn(watch(limit, ask, move || systemd.say(WORKS)));
+    tokio::spawn(watch(limit, ask, move || systemd.tell()));
 }
 
 /// Ends when nobody is left who could answer.
@@ -76,7 +77,7 @@ async fn watch(limit: Duration, ask: impl Fn(AreYouThere) -> bool, tell: impl Fn
             return;
         }
         tell();
-        tokio::time::sleep(limit / 6).await;
+        tokio::time::sleep(limit / ROUNDS).await;
     }
 }
 
@@ -92,22 +93,16 @@ async fn has_answered(who: &str, mut answer: oneshot::Receiver<()>, patience: Du
     answer.await.is_ok()
 }
 
-const WORKS: &str = "WATCHDOG=1";
-
-/// Without a limit it doesn't watch. The first part counts before the second one, so the time starts
-/// again after the sleep.
-fn around_a_sleep(is_before: bool, limit: Duration) -> String {
-    let limit = match is_before {
-        true => u64::MAX.into(),
-        false => limit.as_micros(),
-    };
-    format!("{WORKS}\nWATCHDOG_USEC={limit}")
-}
+/// How often systemd is told within the limit.
+const ROUNDS: u32 = 6;
 
 struct Systemd {
     socket: UnixDatagram,
     /// Without a word for that long, it kills the service.
     limit: Duration,
+    /// For so many rounds more, the system is about to sleep. None pass while it does. If nobody tells
+    /// that it is awake again, it is after these.
+    before_sleep: AtomicU32,
 }
 
 impl Systemd {
@@ -134,7 +129,37 @@ impl Systemd {
         let socket = UnixDatagram::unbound()?;
         socket.connect_addr(&address)?;
         socket.set_nonblocking(true)?;
-        Ok(Systemd { socket, limit })
+        Ok(Systemd {
+            socket,
+            limit,
+            before_sleep: AtomicU32::new(0),
+        })
+    }
+
+    /// That the service works.
+    fn tell(&self) {
+        let one_less = |rounds: u32| rounds.checked_sub(1);
+        let (set, fetch) = (Ordering::SeqCst, Ordering::SeqCst);
+        match self.before_sleep.fetch_update(set, fetch, one_less) {
+            Ok(_) => self.say("WATCHDOG=1"),
+            // Each time, in case that was lost once.
+            Err(_) => self.say_with_limit(self.limit.as_micros()),
+        }
+    }
+
+    fn tell_around_sleep(&self, is_before: bool) {
+        let (rounds, limit) = match is_before {
+            // Without a limit it doesn't watch.
+            true => (ROUNDS, u64::MAX.into()),
+            false => (0, self.limit.as_micros()),
+        };
+        self.before_sleep.store(rounds, Ordering::SeqCst);
+        self.say_with_limit(limit);
+    }
+
+    /// The first part counts before the second one, so the time starts again.
+    fn say_with_limit(&self, microseconds: u128) {
+        self.say(&format!("WATCHDOG=1\nWATCHDOG_USEC={microseconds}"));
     }
 
     fn say(&self, message: &str) {
@@ -158,6 +183,14 @@ mod tests {
     use std::{cell::Cell, rc::Rc};
 
     const LIMIT: Duration = Duration::from_secs(60);
+    const WATCHES: &str = "WATCHDOG=1\nWATCHDOG_USEC=60000000";
+    const DOES_NOT_WATCH: &str = "WATCHDOG=1\nWATCHDOG_USEC=18446744073709551615";
+
+    fn heard(socket: &UnixDatagram) -> String {
+        let mut heard = [0; 64];
+        let length = socket.recv(&mut heard).unwrap();
+        String::from_utf8(heard[..length].to_vec()).unwrap()
+    }
 
     /// How often systemd is told within ten minutes, when `daemon` gets the questions.
     async fn told_in_ten_minutes(daemon: impl Fn(AreYouThere) -> bool) -> u32 {
@@ -240,20 +273,35 @@ mod tests {
             (path.to_str().unwrap(), at_path),
             (&format!("@{name}"), at_name),
         ] {
-            Systemd::at(address, LIMIT).unwrap().say(WORKS);
-            let mut heard = [0; 32];
-            let length = socket.recv(&mut heard).unwrap();
-            assert_eq!(&heard[..length], b"WATCHDOG=1");
+            Systemd::at(address, LIMIT).unwrap().tell();
+            assert_eq!(heard(&socket), WATCHES);
         }
         std::fs::remove_file(path).unwrap();
     }
 
     #[test]
     fn systemd_does_not_watch_during_a_sleep() {
-        let before = around_a_sleep(true, LIMIT);
-        assert_eq!(before, "WATCHDOG=1\nWATCHDOG_USEC=18446744073709551615");
-        let after = around_a_sleep(false, LIMIT);
-        assert_eq!(after, "WATCHDOG=1\nWATCHDOG_USEC=60000000");
+        let name = format!("krtek-watchdog-sleep-{}", std::process::id());
+        let socket = UnixDatagram::bind_addr(&SocketAddr::from_abstract_name(&name).unwrap());
+        let socket = socket.unwrap();
+        let systemd = Systemd::at(&format!("@{name}"), LIMIT).unwrap();
+        let said = |tell: &dyn Fn()| {
+            tell();
+            heard(&socket)
+        };
+        assert_eq!(said(&|| systemd.tell()), WATCHES);
+        assert_eq!(said(&|| systemd.tell_around_sleep(true)), DOES_NOT_WATCH);
+        // The system can take a while until it sleeps.
+        assert_eq!(said(&|| systemd.tell()), "WATCHDOG=1");
+        assert_eq!(said(&|| systemd.tell_around_sleep(false)), WATCHES);
+        assert_eq!(said(&|| systemd.tell()), WATCHES);
+
+        // Nobody tells that it is awake again.
+        assert_eq!(said(&|| systemd.tell_around_sleep(true)), DOES_NOT_WATCH);
+        for _ in 0..ROUNDS {
+            assert_eq!(said(&|| systemd.tell()), "WATCHDOG=1");
+        }
+        assert_eq!(said(&|| systemd.tell()), WATCHES);
     }
 
     #[test]
