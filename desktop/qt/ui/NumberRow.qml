@@ -32,6 +32,17 @@ StackHeader {
         chosen(draft);
     }
 
+    // Tab goes on from here after the typing, and doesn't stop at the field again.
+    activeFocusOnTab: activeFocus
+
+    // Enter ends the typing.
+    function submit() {
+        if (!isValid(draft))
+            return;
+        choose();
+        forceActiveFocus(Qt.OtherFocusReason);
+    }
+
     // The last one was not saved, so the same one can be chosen again.
     function onNotSaved() {
         sent = value;
@@ -52,6 +63,7 @@ StackHeader {
 
         Layout.fillWidth: false
         implicitWidth: 102
+        activeFocusOnTab: !root.activeFocus
         label: root.title
         hint: root.hint
         placeholderText: root.placeholder
@@ -59,7 +71,7 @@ StackHeader {
         value: root.draft
         invalid: !root.isValid(root.draft)
         onEdited: text => root.draft = root.cleaned(text)
-        onAccepted: root.choose()
+        onAccepted: root.submit()
         onActiveFocusChanged: {
             if (activeFocus)
                 return;

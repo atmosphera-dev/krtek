@@ -103,6 +103,8 @@ private slots:
             const auto *first = QAccessible::queryAccessibleInterface(app.window.activeFocusItem());
             QVERIFY2(first && first->role() == role, qPrintable(nameOf(route)));
             QVERIFY2(!first->text(QAccessible::Name).isEmpty(), qPrintable(nameOf(route)));
+            // A frame is only for what was reached with the keyboard.
+            QVERIFY2(app.items(u"FocusRing"_s).isEmpty(), qPrintable(nameOf(route)));
         }
     }
 };

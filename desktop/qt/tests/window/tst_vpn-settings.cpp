@@ -206,8 +206,16 @@ private slots:
         QCOMPARE(text(), u"1300"_s);
         app.press(Qt::Key_Return);
         QTRY_COMPARE(options(app).mtu, 1300u);
-        // A wrong one goes back.
+        // Enter ends the typing, and Tab goes on from there.
+        QVERIFY(!field->hasActiveFocus());
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), u"Server IP override"_s);
+        app.press(Qt::Key_Backtab);
+        QVERIFY(field->hasActiveFocus());
+        // A wrong one stays to be corrected, and goes back when the user goes elsewhere.
         app.press(Qt::Key_Backspace);
+        app.press(Qt::Key_Return);
+        QVERIFY(field->hasActiveFocus());
         QVERIFY(field->property("invalid").toBool());
         app.press(Qt::Key_Tab);
         QTRY_COMPARE(text(), u"1300"_s);
@@ -226,10 +234,12 @@ private slots:
 
         // What was refused can be sent again.
         app.service.failNext(u"SetWireguardMtu"_s, u"INTERNAL"_s);
+        app.click(field);
         app.type(u"1300"_s);
         app.press(Qt::Key_Return);
         waitForCall(app.service, u"SetWireguardMtu"_s);
         QTRY_COMPARE(app.items(u"NumberRow"_s).first()->property("sent").toString(), QString());
+        app.click(field);
         app.press(Qt::Key_Return);
         QTRY_COMPARE(options(app).mtu, 1300u);
     }
@@ -238,8 +248,8 @@ private slots:
         AppForTests app;
         openVpnSettings(app);
         auto *field = app.control(u"MTU"_s, QAccessible::EditableText);
-        field->forceActiveFocus(Qt::TabFocusReason);
         const auto choose = [&](const QString &mtu) {
+            field->forceActiveFocus(Qt::TabFocusReason);
             while (!field->property("text").toString().isEmpty())
                 app.press(Qt::Key_Backspace);
             app.type(mtu);

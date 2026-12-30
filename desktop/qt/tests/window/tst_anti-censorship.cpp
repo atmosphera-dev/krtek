@@ -123,6 +123,8 @@ private slots:
         QTRY_VERIFY(isChosen(app, u"Custom"_s));
 
         // A wrong one is marked, not saved, and goes back when the user goes elsewhere.
+        app.click(customField(app));
+        app.press(Qt::Key_End);
         app.press(Qt::Key_Backspace);
         QVERIFY(customField(app)->property("invalid").toBool());
         app.press(Qt::Key_Return);
@@ -142,6 +144,40 @@ private slots:
         goBack(app, Route::AntiCensorship);
         // The other ports and the method are as they were.
         QCOMPARE(stored(app), Obfuscation());
+    }
+
+    void showsNoFocusToWhoUsesTheMouse_data() { choosesPorts_data(); }
+
+    // As in the old app: not when the page opens, not at what was clicked, and no longer at the field after Enter.
+    void showsNoFocusToWhoUsesTheMouse() {
+        QFETCH(QString, button);
+        QFETCH(Route, route);
+        AppForTests app;
+        openMethods(app);
+        const auto seen = [&app] {
+            QStringList kinds(app.items(u"FocusRing"_s).size(), u"ring"_s);
+            for (const auto *box : app.items(u"FieldBox"_s)) {
+                if (box->property("focused").toBool())
+                    kinds << u"field"_s;
+            }
+            return kinds;
+        };
+        app.click(button);
+        waitForPage(app, route);
+        QCOMPARE(app.focusName(), app.items(u"Page"_s).first()->property("title").toString());
+        QCOMPARE(seen(), QStringList());
+        app.click(u"51820"_s);
+        QTRY_VERIFY(isChosen(app, u"51820"_s));
+        QCOMPARE(seen(), QStringList());
+        app.fill(u"Custom"_s, u"5000"_s);
+        QCOMPARE(seen(), QStringList{u"field"_s});
+        app.press(Qt::Key_Return);
+        QTRY_VERIFY(isChosen(app, u"Custom"_s));
+        QCOMPARE(seen(), QStringList());
+        // But the keyboard shows where it is.
+        app.press(Qt::Key_Up);
+        QCOMPARE(app.focusName(), u"53"_s);
+        QCOMPARE(seen(), QStringList{u"ring"_s});
     }
 
     void choosesAPortOnlyWithTheRow_data() { choosesPorts_data(); }

@@ -40,6 +40,14 @@ FocusScope {
             chosen(draft);
     }
 
+    // Enter ends the typing. The row keeps the focus, so that the keys go on from here.
+    function submit() {
+        if (!valid)
+            return;
+        choose();
+        field.focus = false;
+    }
+
     // With the mouse or by a screen reader.
     function press() {
         focusInput();
@@ -63,6 +71,8 @@ FocusScope {
     onActiveFocusChanged: {
         if (activeFocus)
             return;
+        // For the next time that the keyboard comes here.
+        field.focus = true;
         if (valid)
             lastValid = draft;
         else
@@ -116,7 +126,7 @@ FocusScope {
             maximumLength: root.maximumLength
             invalid: !root.valid && root.draft !== root.value
             onEdited: text => root.draft = root.cleaned(text)
-            onAccepted: root.choose()
+            onAccepted: root.submit()
         }
     }
 }
