@@ -52,8 +52,9 @@ void LocationChoice::setMultihop(Multihop multihop) {
 }
 
 void LocationChoice::removeFilter(const QString &chip) {
-    m_settings.changeRelays(
-        [chip](const RelayChoice &newest) { return locations::withoutFilter(newest, chip); });
+    m_settings.changeRelays([hop = hop(), chip](const RelayChoice &newest) {
+        return locations::withoutFilter(newest, hop, chip);
+    });
 }
 
 } // namespace krtek::app

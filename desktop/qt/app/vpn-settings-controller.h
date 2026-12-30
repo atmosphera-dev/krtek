@@ -73,6 +73,7 @@ public:
 signals:
     void changed();
     void dnsChanged();
+    // About the last one that was chosen.
     void mtuNotSaved();
 
 private:
@@ -83,6 +84,7 @@ private:
     const quint64 m_pageId;
     settings::VpnPage m_state;
     settings::DnsEditing m_dns;
+    int m_lastMtu = 0; // which change of it was the last one
     RowsOf<settings::BlockerRow> m_blockers;
     RowsOf<settings::AddressRow> m_addresses;
     bool m_showsBlockers;

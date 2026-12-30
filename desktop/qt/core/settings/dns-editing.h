@@ -3,7 +3,10 @@
 
 #include "settings/dns-options.h"
 
+#include <QHash>
 #include <QObject>
+
+#include <memory>
 
 namespace krtek::settings {
 
@@ -23,6 +26,18 @@ public:
     bool isInvalid = false; // what is typed in its field
 
     bool operator==(const AddressRow &) const = default;
+};
+
+// Which address has taken the place of another one. A page can still show the old one when the next change of the
+// same row is made.
+class ReplacedAddresses {
+public:
+    void add(const QString &old, const QString &address);
+    // What `address` is called in `stored` by now.
+    QString currentOf(QString address, const QStringList &stored) const;
+
+private:
+    QHash<QString, QString> m_next;
 };
 
 // The servers of "Use custom DNS server" while the user changes them. One field at a time is open: for a new
@@ -82,6 +97,10 @@ private:
     QString m_question;
     int m_lastSave = 0;
     int m_openSave = 0; // the one that the open field waits for, or 0
+    // Saves an address that the settings don't have yet, or 0. The field can be closed meanwhile.
+    int m_addingSave = 0;
+    // For the changes, which are made later and can outlive the page.
+    std::shared_ptr<ReplacedAddresses> m_replaced = std::make_shared<ReplacedAddresses>();
     // An address was added, and the settings with it have not arrived. The list stays open until then.
     bool m_isAwaited = false;
 };

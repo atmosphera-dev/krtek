@@ -9,6 +9,16 @@ namespace krtek::locations {
 
 relays::LocationChoice chosenFor(Hop hop, const settings::RelayChoice &choice);
 
+// Who may own and run the servers of a hop. The app only changes those of the exit. The entry has its own, from
+// the command line or from an older version, and the service uses them as soon as an entry is chosen.
+struct HopFilter {
+    QStringList providers{}; // empty: all
+    relays::Ownership ownership = relays::Ownership::Any;
+
+    bool operator==(const HopFilter &) const = default;
+};
+HopFilter filterFor(Hop hop, const settings::RelayChoice &choice);
+
 // Whether the traffic enters at this hop. The filters for what the first server has to be able to do are only
 // about that one.
 bool isFirst(Hop hop, settings::Multihop multihop);

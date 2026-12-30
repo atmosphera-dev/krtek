@@ -17,6 +17,7 @@ SelectLocationController::SelectLocationController(Session &session, const PageE
     connect(&session.matchingServers, &MatchingServers::changed, this, update);
     connect(&session.catalog, &Catalog::languageChanged, this, update);
     connect(&session.locationChoice, &LocationChoice::hopChanged, this, update);
+    session.matchingServers.neededBy(this);
     this->update();
 }
 
@@ -33,6 +34,11 @@ void SelectLocationController::update() {
     // News are shown at once, and end the motion.
     m_motion.reset();
     m_rows.setRows(m_shown.rows);
+    // The list has to have the row before it can scroll there.
+    if (m_waitsForChosen && m_shown.chosen >= 0) {
+        m_waitsForChosen = false;
+        emit middleRequested(m_shown.chosen);
+    }
 }
 
 void SelectLocationController::refresh() {
@@ -40,7 +46,8 @@ void SelectLocationController::refresh() {
     const auto &settings = stored();
     const auto choice = settings::relayChoiceOf(settings.relay);
     const auto &answer = m_session.matchingServers.answerFor(hop());
-    const auto chosen = locations::chosenPlaces(hop(), choice);
+    auto chosen = locations::chosenPlaces(hop(), choice);
+    chosen.taken = locations::takenServers(answer);
     forgetGone();
 
     const auto countries = locations::countryPlaces(
@@ -95,7 +102,10 @@ void SelectLocationController::showStart() {
 }
 
 void SelectLocationController::scrollToStart() {
-    if (const auto position = m_scroll.of(hop()))
+    const auto position = m_scroll.of(hop());
+    m_waitsForChosen = !position && !hasRecents() &&
+                       m_session.matchingServers.answerFor(hop()) == relays::Partitions();
+    if (position)
         emit positionRequested(rowOf(position->row), position->hidden);
     else if (m_shown.chosen >= 0 && !hasRecents())
         emit middleRequested(m_shown.chosen);
@@ -109,6 +119,8 @@ void SelectLocationController::rememberPosition(int row, qreal hidden) {
         return;
     const locations::ListPosition position{
         row >= 0 && row < m_rows.rowCount() ? m_rows.rows().at(row).key : QString(), hidden};
+    if (row >= 0)
+        m_waitsForChosen = false;
     m_scroll.remember(hop(), position);
     m_session.locationChoice.leftAt = {m_pageId, position};
 }
@@ -240,8 +252,11 @@ QString SelectLocationController::newListName() const {
 }
 
 bool SelectLocationController::canMoveTo(Hop target) const {
-    const auto reason = target == Hop::Entry ? Off::Entry : Off::Exit;
-    return hasEntry() && canChange() && hop() != target && m_menuTarget.place.off != reason;
+    const auto &place = m_menuTarget.place;
+    return hasEntry() && canChange() && hop() != target && place.off == Off::No &&
+           locations::canMoveTo(target, place.id, settings::relayChoiceOf(stored().relay),
+                                m_session.service.relayList(),
+                                m_session.matchingServers.answerFor(target));
 }
 
 void SelectLocationController::move(Hop hop) {
@@ -356,8 +371,10 @@ void SelectLocationController::saveName() {
             if (dialog != m_dialog)
                 return;
             m_isSavingName = false;
-            if (problem)
+            if (problem == settings::NameError::AlreadyExists)
                 m_name.refuse();
+            else if (problem)
+                m_name.fail();
             else
                 m_namesList = false;
             emit dialogChanged();

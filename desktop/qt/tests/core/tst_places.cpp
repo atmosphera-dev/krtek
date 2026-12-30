@@ -152,12 +152,26 @@ private slots:
         QCOMPARE(entry.other, sweden);
         QCOMPARE(entry.otherReason, Off::Exit);
         auto other = choice;
-        other.multihop = Multihop::WhenNeeded;
-        QCOMPARE(chosenPlaces(Hop::Exit, other).otherReason, Off::Entry);
-        other.multihop = Multihop::Never;
-        QCOMPARE(chosenPlaces(Hop::Exit, other).other, std::nullopt);
+        // The entry stays in the settings, but the service doesn't use it.
+        for (const auto multihop : {Multihop::WhenNeeded, Multihop::Never}) {
+            other.multihop = multihop;
+            QCOMPARE(chosenPlaces(Hop::Exit, other).other, std::nullopt);
+            QCOMPARE(chosenPlaces(Hop::Exit, other).otherReason, Off::No);
+        }
         other = {.multihop = Multihop::Always};
-        QCOMPARE(chosenPlaces(Hop::Exit, other).otherReason, Off::No);
+        // The service can need the only server that fits, also when no place is chosen.
+        QCOMPARE(chosenPlaces(Hop::Exit, other).other, std::nullopt);
+        QCOMPARE(chosenPlaces(Hop::Exit, other).otherReason, Off::Entry);
+    }
+
+    void turnsOffWhatTheServiceNeedsForTheOtherHop() {
+        // The entry is a list with Santiago in it.
+        auto chosen = otherIs({.customList = u"1"_s});
+        chosen.taken = {u"cl-san-wg-001"_s};
+        const auto places = countries(chosen);
+        QCOMPARE(places.first().off, Off::Entry);
+        QCOMPARE(placeAt(places, santiago).off, Off::Entry);
+        QCOMPARE(placeAt(places, sanJose).off, Off::No);
     }
 
     void takesListsWithPlacesThatAreGone() {
@@ -197,8 +211,6 @@ private slots:
                 .first();
         };
         QCOMPARE(offWith({santiago}, otherIs(id)).off, Off::Entry);
-        // What is in it can still be chosen by itself.
-        QCOMPARE(offWith({santiago}, otherIs(id)).places.first().off, Off::No);
         QCOMPARE(offWith({santiago, sanJose}, otherIs(id)).off, Off::No);
         // The same server twice is one server.
         const relays::LocationId server{

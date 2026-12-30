@@ -112,11 +112,17 @@ private slots:
         auto expected = stored;
         expected.providers.clear();
         QCOMPARE(started().applied(stored), expected);
-        QCOMPARE(withoutFilter(stored, u"providers"_s), expected);
+        QCOMPARE(withoutFilter(stored, Hop::Exit, u"providers"_s), expected);
         expected = stored;
         expected.ownership = Ownership::Rented;
-        QCOMPARE(withoutFilter(expected, u"ownership"_s), stored);
-        QCOMPARE(withoutFilter(stored, u"daita"_s), stored);
+        QCOMPARE(withoutFilter(expected, Hop::Exit, u"ownership"_s), stored);
+        QCOMPARE(withoutFilter(stored, Hop::Exit, u"daita"_s), stored);
+        expected = stored;
+        expected.entryProviders.clear();
+        QCOMPARE(withoutFilter(stored, Hop::Entry, u"providers"_s), expected);
+        expected = stored;
+        expected.entryOwnership = Ownership::Any;
+        QCOMPARE(withoutFilter(stored, Hop::Entry, u"ownership"_s), expected);
     }
 
     void followsNewServers() {
@@ -125,6 +131,23 @@ private slots:
         list.countries.removeFirst();
         filter.setRelays(list);
         QCOMPARE(shown(filter), (QStringList{u"+All providers"_s, u"+Own"_s, u"+Rented B"_s}));
+        QCOMPARE(filter.applied({}).providers, QStringList());
+    }
+
+    void waitsForTheServers() {
+        ServerFilter filter;
+        filter.start({.providers = {rentedB}, .ownership = Ownership::Rented}, {});
+        QVERIFY(!filter.canApply());
+        filter.setRelays(servers());
+        QCOMPARE(shown(filter), (QStringList{u"-All providers"_s, u"-Rented A"_s, u"+Rented B"_s}));
+        // What the user has changed stays.
+        filter.toggle(rentedA);
+        filter.setRelays(servers());
+        QCOMPARE(filter.applied({}).providers, (QStringList{rentedA, rentedB}));
+        // All of them are also those that come later.
+        filter.start({}, {});
+        filter.setRelays(servers());
+        QCOMPARE(shown(filter).first(), u"+All providers"_s);
         QCOMPARE(filter.applied({}).providers, QStringList());
     }
 
@@ -150,6 +173,16 @@ private slots:
         // Every provider by name is no filter.
         settings.relay = RelayChoice{.providers = {rentedA, rentedB, u"Own"_s}};
         QCOMPARE(chips(Hop::Exit, settings), QStringList());
+    }
+
+    void showsTheFiltersOfTheHop() {
+        settings::Settings settings;
+        settings.relay = RelayChoice{.providers = {rentedA},
+                                     .multihop = Multihop::Always,
+                                     .entryProviders = {rentedA, rentedB},
+                                     .entryOwnership = Ownership::Rented};
+        QCOMPARE(chips(Hop::Exit, settings), QStringList{u"Providers: 1"_s});
+        QCOMPARE(chips(Hop::Entry, settings), (QStringList{u"Rented"_s, u"Providers: 2"_s}));
     }
 
     void showsWhatTheFirstServerHasToDo() {

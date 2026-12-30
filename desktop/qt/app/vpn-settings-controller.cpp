@@ -67,8 +67,8 @@ void VpnSettingsController::setMtu(const QString &text) {
     const auto mtu = settings::mtuOf(text);
     if (!mtu)
         return;
-    m_session.mullvadSettings.setMtu(*mtu).then(this, [this](bool worked) {
-        if (!worked)
+    m_session.mullvadSettings.setMtu(*mtu).then(this, [this, change = ++m_lastMtu](bool worked) {
+        if (!worked && change == m_lastMtu)
             emit mtuNotSaved();
     });
 }

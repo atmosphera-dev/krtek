@@ -37,8 +37,10 @@ private:
     // What the service should have, until it has taken it. Kept over a lost connection.
     std::optional<bool> m_wanted;
     bool m_isSending = false;
-    // What the service has taken, until its settings with it arrive.
-    std::optional<bool> m_taken;
+    bool m_hasNews = false; // settings have arrived since then
+    // What the service has, or nothing if that can't be told: while a change was sent, its settings came too, and
+    // they can be older or newer than the change. Then the next choice is always sent.
+    std::optional<bool> m_stored;
 };
 
 } // namespace krtek::app

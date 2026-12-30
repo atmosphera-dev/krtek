@@ -74,13 +74,13 @@ Steps searched(const QString &text) {
     };
 }
 
-// A new list, with what is typed as its name.
+// A new list with a name that is there already.
 Steps named(const QString &text) {
     return [text](App &app) {
         locations({u"Add a new custom list"_s})(app);
         app.type(text);
         app.press(Qt::Key_Return);
-        QTest::qWait(300);
+        app.waitFor(u"List names must be unique"_s);
     };
 }
 

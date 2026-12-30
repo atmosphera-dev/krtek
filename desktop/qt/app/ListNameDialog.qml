@@ -36,6 +36,8 @@ Dialog {
             hint: help.text
             maximumLength: root.controller.longestName
             invalid: root.controller.isNameWrong
+            // What is typed now would be lost.
+            readOnly: root.controller.isSavingName
             onEdited: text => root.controller.typeName(text)
             onAccepted: root.controller.saveName()
         }

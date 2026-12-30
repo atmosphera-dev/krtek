@@ -27,7 +27,9 @@ settings::Settings settingsWith(Multihop multihop, const relays::LocationChoice 
                                  .providers = {u"A"_s},
                                  .ownership = relays::Ownership::Rented,
                                  .multihop = multihop,
-                                 .ipVersion = relays::IpVersion::V6};
+                                 .ipVersion = relays::IpVersion::V6,
+                                 .entryProviders = {u"B"_s},
+                                 .entryOwnership = relays::Ownership::MullvadOwned};
     settings.tunnelOptions.daita = true;
     settings.obfuscation = {.mode = settings::ObfuscationMode::Quic, .lwoPort = 53};
     return settings;
@@ -71,15 +73,40 @@ private slots:
         for (const auto &question : {entry, exit}) {
             QCOMPARE(question->exit.providers, QStringList{u"A"_s});
             QCOMPARE(question->exit.ownership, relays::Ownership::Rented);
-            QCOMPARE(question->entry.general.providers, QStringList{u"A"_s});
+            QCOMPARE(question->entry.general.providers, QStringList{u"B"_s});
+            QCOMPARE(question->entry.general.ownership, relays::Ownership::MullvadOwned);
             QVERIFY(question->entry.daita);
         }
     }
 
-    void takesAListAsAnyPlace() {
-        const auto settings = settingsWith(Multihop::Always, list, list);
-        QCOMPARE(questionFor(Hop::Entry, settings)->exit.location, std::nullopt);
-        QCOMPARE(questionFor(Hop::Exit, settings)->entry.general.location, std::nullopt);
+    // As RelayQuery::from(Settings) in mullvad-relay-selector.
+    void usesTheFilterOfTheEntryOnlyForAChosenOne() {
+        const auto settings = settingsWith(Multihop::Always, sweden, std::nullopt);
+        QCOMPARE(questionFor(Hop::Exit, settings)->entry.general, relays::ExitQuery());
+        // Whatever is chosen here gets the filter.
+        QCOMPARE(questionFor(Hop::Entry, settings)->entry.general.providers, QStringList{u"B"_s});
+    }
+
+    // The old app took a list as any place. The service knows what is in it.
+    void asksWithTheListOfTheOtherHop() {
+        auto settings = settingsWith(Multihop::Always, list, list);
+        settings.customLists = {{.id = u"2"_s}, {.id = u"1"_s, .locations = {berlin}}};
+        const auto entry = questionFor(Hop::Entry, settings);
+        const auto exit = questionFor(Hop::Exit, settings);
+        QCOMPARE(entry->exit.location, list);
+        QCOMPARE(exit->entry.general.location, list);
+        for (const auto &question : {entry, exit})
+            QCOMPARE(listsIn(*question, settings), QList{settings.customLists.last()});
+        const auto withoutList = settingsWith(Multihop::Always);
+        QVERIFY(listsIn(*questionFor(Hop::Exit, withoutList), settings).isEmpty());
+    }
+
+    void knowsTheServersThatTheOtherHopNeeds() {
+        const relays::Partitions answer{
+            .matches = {{.hostname = u"fits"_s}},
+            .discards = {{.hostname = u"off"_s, .inactive = true},
+                         {.hostname = u"other-hop"_s, .conflictWithOtherHop = true}}};
+        QCOMPARE(takenServers(answer), QSet<QString>{u"other-hop"_s});
     }
 
     void asksWithTheDefaultsForAServerOfTheUsersOwn() {
@@ -87,6 +114,36 @@ private slots:
         settings.relay = settings::CustomRelay{u"host"_s};
         QCOMPARE(questionFor(Hop::Exit, settings)->kind, QueryKind::AutoHop);
         QVERIFY(!questionFor(Hop::Entry, settings));
+    }
+
+    void movesOnlyWhatFitsTheOtherHop() {
+        const relays::RelayList relays{
+            .countries = {
+                {.code = u"de"_s,
+                 .cities = {{.code = u"ber"_s,
+                             .relays = {{.hostname = u"de-ber-1"_s}, {.hostname = u"de-ber-2"_s}}},
+                            {.code = u"fra"_s, .relays = {{.hostname = u"de-fra-1"_s}}}}},
+                {.code = u"se"_s,
+                 .cities = {{.code = u"ber"_s, .relays = {{.hostname = u"se-1"_s}}}}}}};
+        const relays::LocationId germany{.country = u"de"_s};
+        const relays::LocationId server2{
+            .country = u"de"_s, .city = u"ber"_s, .hostname = u"de-ber-2"_s};
+        const auto fits = [&relays](const relays::LocationId &place,
+                                    const relays::Partitions &answer,
+                                    const relays::LocationChoice &exit = {}) {
+            return canMoveTo(Hop::Entry, place, {.location = exit}, relays, answer);
+        };
+        const relays::Partitions onlySecond{
+            .matches = {{.hostname = u"de-ber-2"_s}},
+            .discards = {{.hostname = u"de-ber-1"_s, .daita = true}}};
+        QVERIFY(fits(germany, onlySecond) && fits(berlin, onlySecond) && fits(server2, onlySecond));
+        QVERIFY(!fits(server, onlySecond) && !fits(sweden, onlySecond));
+        QVERIFY(!fits(germany, {}));
+        // The exit gives up its server, but not a city.
+        const relays::Partitions taken{
+            .discards = {{.hostname = u"de-ber-1"_s, .conflictWithOtherHop = true}}};
+        QVERIFY(fits(server, taken, server));
+        QVERIFY(!fits(server, taken, berlin) && !fits(berlin, taken, berlin));
     }
 
     void listsServersThatAreOnlyOffNow() {

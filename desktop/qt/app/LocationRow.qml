@@ -161,6 +161,8 @@ FocusScope {
                         leftPadding: 17 + 16 * root.level
                         text: root.chooseName
                         description: root.detail
+                        holdsState: true
+                        checked: root.isChosen
                         onClicked: root.chosen()
 
                         contentItem: OptionLabel {

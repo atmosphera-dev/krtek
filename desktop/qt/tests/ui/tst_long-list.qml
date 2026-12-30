@@ -121,6 +121,18 @@ ControlCase {
         verify(topOf(list, "new") >= 0 && topOf(list, "new") < list.height);
     }
 
+    function test_theKeyboardGoesOverManyRowsThatAreOff() {
+        for (let i = 1; i <= 40; ++i)
+            names.setProperty(i, "name", "off " + i);
+        const list = make(lists);
+        button(list, "row 0").forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Tab);
+        compare(focused(list), "row 41");
+        verify(topOf(list, "row 41") >= 0 && topOf(list, "row 41") + 50 <= list.height + 1);
+        keyClick(Qt.Key_Backtab);
+        compare(focused(list), "row 0");
+    }
+
     function test_theFocusGoesToTheNextRowWhenItsOwnIsRemoved() {
         const list = make(lists);
         button(list, "row 2").forceActiveFocus(Qt.TabFocusReason);

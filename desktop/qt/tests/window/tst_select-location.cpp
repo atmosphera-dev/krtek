@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // "Select location" and "Filter". The cases of select-location.spec.ts, and what it leaves out.
+#include "filter-controller.h"
 #include "page-steps.h"
 
 #include <QJsonArray>
@@ -55,9 +56,9 @@ void openFilter(AppForTests &app) {
     waitForPage(app, Route::Filter);
 }
 
-// Entry or Exit.
-bool isShown(AppForTests &app, const QString &hop) {
-    return QAccessible::queryAccessibleInterface(app.control(hop, QAccessible::Button))
+// The hop that is shown, or the location that is chosen.
+bool isMarked(AppForTests &app, const QString &name) {
+    return QAccessible::queryAccessibleInterface(app.control(name, QAccessible::Button))
         ->state()
         .checked;
 }
@@ -137,7 +138,7 @@ private slots:
         QTRY_COMPARE(choice(app).ipVersion, relays::IpVersion::V4);
         const auto before = choice(app);
         open(app);
-        QVERIFY(isShown(app, u"Exit"_s) && !isShown(app, u"Entry"_s));
+        QVERIFY(isMarked(app, u"Exit"_s) && !isMarked(app, u"Entry"_s));
         app.click(u"Entry"_s);
         QTRY_VERIFY(rows(app).contains(u">>de-ber-wg-001"_s));
         app.service.takeCalls();
@@ -160,6 +161,32 @@ private slots:
         QTRY_COMPARE(choice(app).location, berlin1);
     }
 
+    void marksTheOnlyServerInTheListOfTheOtherHop() {
+        AppForTests app(u"multihop"_s);
+        auto &settings = app.session.mullvadSettings;
+        const auto lists = [&app] { return app.session.service.settings().customLists; };
+        auto berlin2 = berlin1;
+        berlin2.hostname = u"de-ber-wg-002"_s;
+        waitFor(settings.createList({.name = u"Mine"_s, .locations = {berlin2}}));
+        QTRY_COMPARE(lists().size(), 1);
+        const auto id = lists().first().id;
+        waitFor(settings.changeRelays([id](RelayChoice newest) {
+            newest.entryLocation = LocationId{.customList = id};
+            return newest;
+        }));
+        open(app, {u"Germany"_s, u"Berlin"_s});
+        app.waitFor(u"Connect to de-ber-wg-002 (Entry)"_s);
+        QVERIFY(!app.isEnabled(u"Connect to de-ber-wg-002 (Entry)"_s));
+        QVERIFY(app.isEnabled(u"Connect to de-ber-wg-001"_s));
+        // Another server is in the list now.
+        waitFor(settings.changeList(id, [](relays::CustomList newest) {
+            newest.locations = {berlin1};
+            return newest;
+        }));
+        app.waitFor(u"Connect to de-ber-wg-001 (Entry)"_s);
+        QVERIFY(app.isEnabled(u"Connect to de-ber-wg-002"_s));
+    }
+
     void swapsTheHopsFromTheMenu() {
         AppForTests app(u"multihop"_s);
         open(app);
@@ -173,6 +200,25 @@ private slots:
         QTRY_COMPARE(choice(app).location, LocationId{.country = u"jp"_s});
         QCOMPARE(app.route(), Route::SelectLocation);
         QVERIFY(!app.service.takeCalls().contains(u"ConnectTunnel"_s));
+    }
+
+    void offersOnlyPlacesThatCanBeTheOtherHop() {
+        AppForTests app(u"multihop"_s);
+        // Stockholm doesn't run, and Los Angeles has DAITA, which only the entry needs. Tokyo hasn't.
+        waitFor(app.session.mullvadSettings.setDaita(true));
+        open(app);
+        const auto offers = [&app](const QString &place, const QString &option) {
+            pressRow(app, u"Open menu for "_s + place);
+            const auto last = u"Add %1 to new list"_s.arg(place);
+            app.waitFor(last);
+            const bool isThere = app.has(option);
+            app.press(Qt::Key_Escape);
+            [&] { QTRY_VERIFY(!app.has(last)); }();
+            return isThere;
+        };
+        QTRY_VERIFY(offers(u"USA"_s, u"Set as entry"_s));
+        QVERIFY(!offers(u"Japan"_s, u"Set as entry"_s));
+        QVERIFY(!offers(u"Stockholm"_s, u"Set as entry"_s));
     }
 
     void showsTheLastPlacesOfEachHop() {
@@ -252,6 +298,12 @@ private slots:
         app.click(u"Create list"_s, QAccessible::EditableText);
         app.press(Qt::Key_End);
         app.type(u"3"_s);
+        // Any other failure can be over the next time.
+        app.service.failNext(u"CreateCustomList"_s, u"INTERNAL"_s);
+        app.click(u"Create"_s);
+        QTRY_VERIFY(
+            app.control(u"Create list"_s, QAccessible::EditableText)->property("invalid").toBool());
+        QTRY_VERIFY(app.isEnabled(u"Create"_s));
         app.click(u"Create"_s);
         QTRY_VERIFY(rows(app).contains(u"Meadow23"_s));
         QCOMPARE(app.session.service.settings().customLists.last().locations,
@@ -281,10 +333,26 @@ private slots:
         QTRY_COMPARE(lists().last().name, u"Empty now"_s);
         QCOMPARE(lists().last().locations, QList<LocationId>{germany});
 
-        // The whole list, and a place in it without the list.
-        app.click(u"Expand Empty now"_s);
+        // Nothing can be typed that would be lost when the dialog closes.
+        chooseInMenu(app, u"Open menu for Empty now"_s, u"Edit name"_s);
+        app.waitFor(u"Enter a new name for the list"_s);
+        app.service.takeCalls();
+        app.service.holdNext(u"UpdateCustomList"_s);
+        app.press(Qt::Key_Backspace);
+        app.press(Qt::Key_Return);
+        waitForCall(app.service, u"UpdateCustomList"_s);
+        app.type(u"adays"_s);
+        QCOMPARE(app.control(u"Edit list name"_s, QAccessible::EditableText)
+                     ->property("text")
+                     .toString(),
+                 u"Empty no"_s);
+        app.service.release(u"UpdateCustomList"_s);
+        QTRY_COMPARE(lists().last().name, u"Empty no"_s);
+        QTRY_VERIFY(!app.has(u"Save"_s));
+        app.click(u"Expand Empty no"_s);
         QTRY_VERIFY(rows(app).contains(u">Germany"_s));
-        app.click(u"Connect to Empty now"_s);
+        // The whole list, and a place in it without the list.
+        app.click(u"Connect to Empty no"_s);
         QTRY_COMPARE(choice(app).location, LocationId{.customList = lists().last().id});
         waitForPage(app, Route::Main);
         open(app);
@@ -422,6 +490,51 @@ private slots:
         QTRY_VERIFY(rows(app).contains(u"Japan"_s));
     }
 
+    void goesBackOnlyOnceAfterAFilterIsApplied() {
+        AppForTests app;
+        open(app);
+        openFilter(app);
+        // One that lives longer than its page, as while the page slides away.
+        app::FilterController filter(app.session, app.session.navigation.current());
+        filter.setOwnership(int(relays::Ownership::Rented));
+        app.service.holdNext(u"SetRelaySettings"_s);
+        filter.apply();
+        waitForCall(app.service, u"SetRelaySettings"_s);
+        goBack(app, Route::SelectLocation);
+        app.service.release(u"SetRelaySettings"_s);
+        QTRY_COMPARE(choice(app).ownership, relays::Ownership::Rented);
+        // The next change waits for the end of this one.
+        waitFor(app.session.mullvadSettings.setMtu(0));
+        QCOMPARE(app.route(), Route::SelectLocation);
+    }
+
+    void showsTheFiltersThatTheServiceUsesForTheEntry() {
+        AppForTests app(u"multihop"_s);
+        change(app, {{u"relay_settings"_s,
+                      QJsonObject{{u"normal"_s,
+                                   QJsonObject{{u"providers"_s, QJsonArray{u"31173"_s}},
+                                               {u"wireguard_constraints"_s,
+                                                QJsonObject{{u"entry_providers"_s,
+                                                             QJsonArray{u"DataPacket"_s}}}}}}}}});
+        QTRY_COMPARE(choice(app).entryProviders, QStringList{u"DataPacket"_s});
+        const auto stored = choice(app);
+        open(app);
+        QTRY_VERIFY(!rows(app).contains(u"USA"_s));
+        app.click(u"Entry"_s);
+        QTRY_VERIFY(rows(app).contains(u"USA"_s));
+        app.waitFor(u"Showing 3 of 14"_s);
+        QVERIFY(app.has(u"Filtered:"_s));
+        QCOMPARE(choice(app), stored);
+        // The cross is for the filter that is shown.
+        app.click(u"Providers: 1"_s);
+        auto expected = stored;
+        expected.entryProviders.clear();
+        QTRY_COMPARE(choice(app), expected);
+        QTRY_VERIFY(rows(app).contains(u"Japan"_s));
+        app.click(u"Exit"_s);
+        QTRY_VERIFY(!rows(app).contains(u"Japan"_s));
+    }
+
     void showsOnlyServersThatCanDoIt_data() {
         QTest::addColumn<QString>("mode");
         QTest::addColumn<QString>("chip");
@@ -460,26 +573,38 @@ private slots:
             QCOMPARE(app.session.locationChoice.hop(), Hop::Exit);
             chooseInMenu(app, u"Open select location menu"_s, u"Always"_s);
             app.waitFor(u"Entry"_s);
-            QVERIFY(isShown(app, u"Exit"_s));
+            QVERIFY(isMarked(app, u"Exit"_s));
         }
         // It is remembered while the app runs, and the settings have the same effect.
         app.click(u"Entry"_s);
         goBack(app, Route::Main);
         openLocations(app);
-        QVERIFY(isShown(app, u"Entry"_s));
+        QVERIFY(isMarked(app, u"Entry"_s));
         openSettings(app);
         openRow(app, u"Multihop"_s, Route::MultihopSettings);
         pressRow(app, u"Always"_s);
         QCOMPARE(app.session.locationChoice.hop(), Hop::Exit);
     }
 
+    void startsAtTheChosenServerThatComesLate() {
+        // More often than the app asks before the page opens.
+        AppForTests app({.scene = u"many-servers"_s, .prepareService = [](FakeService &service) {
+                             service.holdNext(u"PartitionRelays"_s, 20);
+                         }});
+        openLocations(app);
+        QCOMPARE(rows(app).last(), u"All locations"_s);
+        app.service.release(u"PartitionRelays"_s);
+        app.waitFor(u"Connect to c30-t2-wg-003"_s);
+        checkThatTheChosenServerIsInTheMiddle(app);
+    }
+
     void startsAtTheChosenServer() {
         AppForTests app(u"many-servers"_s);
         open(app);
-        const auto *chosen = app.control(u"Connect to c30-t2-wg-003"_s);
-        const auto *list = view(app);
-        const qreal middle = chosen->mapToItem(list, QPointF(0, chosen->height() / 2)).y();
-        QVERIFY2(qAbs(middle - list->height() / 2) < 30, qPrintable(QString::number(middle)));
+        checkThatTheChosenServerIsInTheMiddle(app);
+        // A screen reader hears which one it is.
+        QVERIFY(isMarked(app, u"Connect to c30-t2-wg-003"_s));
+        QVERIFY(!isMarked(app, u"Connect to c30-t2-wg-002"_s));
         QCOMPARE(app.focusName(), u"Search locations or servers"_s);
         // Only what can be seen, and a bit more.
         QVERIFY2(rows(app).size() < 30, qPrintable(QString::number(rows(app).size())));
@@ -715,7 +840,43 @@ private slots:
         QTRY_VERIFY(!rows(app).contains(u"Japan"_s));
     }
 
+    void asksAgainAfterAFailure() {
+        AppForTests app;
+        open(app);
+        QTRY_VERIFY(rows(app).contains(u"Japan"_s));
+        const auto setOwnership = [&app](relays::Ownership ownership) {
+            waitFor(app.session.mullvadSettings.changeRelays([ownership](RelayChoice newest) {
+                newest.ownership = ownership;
+                return newest;
+            }));
+        };
+        app.service.takeCalls();
+        for (int i = 0; i < 2; ++i)
+            app.service.failNext(u"PartitionRelays"_s, u"INTERNAL"_s);
+        setOwnership(relays::Ownership::MullvadOwned);
+        QTRY_VERIFY(!rows(app).contains(u"Japan"_s));
+        QCOMPARE(app.service.takeCalls().count(u"PartitionRelays"_s), 3);
+
+        // Nobody looks at them on another page. The next visit asks at once.
+        goBack(app, Route::Main);
+        app.service.failNext(u"PartitionRelays"_s, u"INTERNAL"_s);
+        setOwnership(relays::Ownership::Any);
+        waitForCall(app.service, u"PartitionRelays"_s);
+        QTest::qWait(800);
+        QVERIFY(!app.service.takeCalls().contains(u"PartitionRelays"_s));
+        openLocations(app);
+        QTRY_VERIFY(rows(app).contains(u"Japan"_s));
+        QCOMPARE(app.service.takeCalls().count(u"PartitionRelays"_s), 1);
+    }
+
 private:
+    static void checkThatTheChosenServerIsInTheMiddle(AppForTests &app) {
+        const auto *chosen = app.control(u"Connect to c30-t2-wg-003"_s);
+        const auto *list = view(app);
+        const qreal middle = chosen->mapToItem(list, QPointF(0, chosen->height() / 2)).y();
+        QVERIFY2(qAbs(middle - list->height() / 2) < 30, qPrintable(QString::number(middle)));
+    }
+
     static void chooseMultihop(AppForTests &app) {
         change(app, {{u"relay_settings"_s,
                       QJsonObject{{u"normal"_s,

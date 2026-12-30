@@ -17,7 +17,10 @@ StartUp::StartUp(service::DaemonClient &client, const service::ServiceState &ser
     connect(&preferences, &Preferences::changed, this, &StartUp::onPreferencesChanged);
     connect(&autostart, &Autostart::changed, this, &StartUp::tellService);
     connect(&autostart, &Autostart::changed, this, &StartUp::changed);
-    connect(&service, &service::ServiceState::settingsChanged, this, [this] { m_taken.reset(); });
+    connect(&service, &service::ServiceState::settingsChanged, this, [this] {
+        m_stored = m_service.settings().autoConnect;
+        m_hasNews = true;
+    });
     connect(&service, &service::ServiceState::connected, this, &StartUp::sendWanted);
 }
 
@@ -44,11 +47,12 @@ void StartUp::sendWanted() {
     if (!m_wanted || m_isSending ||
         m_service.contact() != service::ServiceState::Contact::Connected)
         return;
-    if (*m_wanted == m_taken.value_or(m_service.settings().autoConnect)) {
+    if (m_wanted == m_stored) {
         m_wanted.reset();
         return;
     }
     m_isSending = true;
+    m_hasNews = false;
     m_client.setAutoConnect(*m_wanted).then(
         this, [this, sent = *m_wanted](const Result<Done, service::CallError> &result) {
             m_isSending = false;
@@ -57,7 +61,12 @@ void StartUp::sendWanted() {
                     << "Changing auto-connect of the service failed:" << result.error().message;
                 return;
             }
-            m_taken = sent;
+            if (!m_hasNews)
+                m_stored = sent;
+            else if (m_stored != sent)
+                m_stored.reset();
+            if (m_wanted == sent)
+                m_wanted.reset();
             sendWanted();
         });
 }

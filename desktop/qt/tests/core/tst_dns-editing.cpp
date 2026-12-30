@@ -201,6 +201,66 @@ private slots:
         }
     }
 
+    void turnsOffAndOnWhileTheFirstAddressIsSaved() {
+        for (const bool isAnswered : {false, true}) {
+            Editing dns{DnsOptions()};
+            dns.setOn(true);
+            dns.submit(u"9.9.9.9"_s);
+            if (isAnswered)
+                dns.finishNext();
+            dns.setOn(false);
+            dns.setOn(true);
+            QVERIFY(!dns.isAdding());
+            while (!dns.changes.isEmpty())
+                dns.finishNext();
+            QCOMPARE(dns.stored,
+                     (DnsOptions{.state = DnsState::Custom, .addresses = {u"9.9.9.9"_s}}));
+            dns.setOptions(dns.stored);
+            QVERIFY(dns.isOn());
+        }
+        // Without an address there is something to type again.
+        Editing dns{DnsOptions()};
+        dns.setOn(true);
+        dns.submit(u"9.9.9.9"_s);
+        dns.save(false);
+        dns.setOn(true);
+        QVERIFY(dns.isAdding());
+    }
+
+    void changesARowAgainThatIsStillSaved() {
+        for (const bool firstWorks : {true, false}) {
+            Editing dns{two};
+            dns.edit(0);
+            dns.submit(u"8.8.8.8"_s);
+            dns.edit(1);
+            // The page still shows the old address.
+            dns.edit(0);
+            dns.submit(u"8.8.4.4"_s);
+            dns.edit(1);
+            dns.remove(0);
+            QCOMPARE(dns.changes.size(), 3);
+            dns.finishNext(firstWorks);
+            dns.finishNext();
+            QCOMPARE(dns.stored.addresses, (QStringList{u"8.8.4.4"_s, u"1.1.1.1"_s}));
+            dns.finishNext();
+            QCOMPARE(dns.stored.addresses, QStringList{u"1.1.1.1"_s});
+        }
+    }
+
+    void followsAnAddressToTheNewestOne() {
+        ReplacedAddresses replaced;
+        replaced.add(u"a"_s, u"b"_s);
+        replaced.add(u"b"_s, u"c"_s);
+        QCOMPARE(replaced.currentOf(u"a"_s, {u"c"_s}), u"c"_s);
+        QCOMPARE(replaced.currentOf(u"a"_s, {u"a"_s, u"c"_s}), u"a"_s);
+        QCOMPARE(replaced.currentOf(u"x"_s, {u"c"_s}), u"x"_s);
+        // Back to the first one, which must not go round for ever.
+        replaced.add(u"c"_s, u"a"_s);
+        replaced.add(u"a"_s, u"a"_s);
+        QCOMPARE(replaced.currentOf(u"b"_s, {u"a"_s}), u"a"_s);
+        QCOMPARE(replaced.currentOf(u"b"_s, {}), u"a"_s);
+    }
+
     void savesAddressesAsTheServiceReadsThem() {
         Editing dns{two};
         dns.add();

@@ -5,7 +5,23 @@
 
 namespace krtek::settings {
 
+void ReplacedAddresses::add(const QString &old, const QString &address) {
+    if (old == address)
+        return;
+    // It is the newest one, so nothing has taken its place.
+    m_next.remove(address);
+    m_next.insert(old, address);
+}
+
+QString ReplacedAddresses::currentOf(QString address, const QStringList &stored) const {
+    while (!stored.contains(address) && m_next.contains(address))
+        address = m_next.value(address);
+    return address;
+}
+
 void DnsEditing::setOptions(const DnsOptions &options) {
+    if (!options.addresses.isEmpty())
+        m_addingSave = 0;
     if (options.addresses != m_options.addresses) {
         m_isAwaited = false;
         // The field belongs to an address, and another app has changed the list.
@@ -45,7 +61,7 @@ void DnsEditing::openField(qsizetype field) {
 
 void DnsEditing::setOn(bool on) {
     // The first address may be on its way.
-    const bool hasAddresses = !m_options.addresses.isEmpty() || isSaving() || m_isAwaited;
+    const bool hasAddresses = !m_options.addresses.isEmpty() || m_addingSave != 0;
     if (hasAddresses)
         emit changeRequested([on](const DnsOptions &newest) { return withCustomDns(newest, on); });
     if (!on) {
@@ -64,8 +80,9 @@ void DnsEditing::edit(qsizetype row) {
 }
 
 void DnsEditing::remove(qsizetype row) {
-    emit changeRequested([address = m_options.addresses.value(row)](const DnsOptions &newest) {
-        return withoutAddress(newest, address);
+    emit changeRequested([address = m_options.addresses.value(row),
+                          replaced = m_replaced](const DnsOptions &newest) {
+        return withoutAddress(newest, replaced->currentOf(address, newest.addresses));
     });
 }
 
@@ -114,18 +131,24 @@ void DnsEditing::refuse() {
 void DnsEditing::save(const QString &address) {
     m_openSave = ++m_lastSave;
     emit changed();
-    if (isAdding())
+    if (isAdding()) {
+        m_addingSave = m_openSave;
         emit saveRequested(m_openSave, [address](const DnsOptions &newest) {
             return withAddress(newest, address);
         });
-    else
-        emit saveRequested(m_openSave, [old = m_options.addresses.value(m_field),
-                                        address](const DnsOptions &newest) {
-            return withOtherAddress(newest, old, address);
+    } else {
+        emit saveRequested(m_openSave, [old = m_options.addresses.value(m_field), address,
+                                        replaced = m_replaced](const DnsOptions &newest) {
+            const auto current = replaced->currentOf(old, newest.addresses);
+            replaced->add(current, address);
+            return withOtherAddress(newest, current, address);
         });
+    }
 }
 
 void DnsEditing::onSaved(int save, bool worked) {
+    if (save == m_addingSave && !worked)
+        m_addingSave = 0;
     if (save != m_openSave)
         return;
     m_isAwaited = worked && isAdding() && m_options.state != DnsState::Custom;

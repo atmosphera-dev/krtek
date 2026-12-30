@@ -30,6 +30,7 @@ struct Chosen {
     relays::LocationChoice own{};
     relays::LocationChoice other{};
     Off otherReason = Off::No;
+    QSet<QString> taken{}; // the servers that the other hop needs, as the service says
 };
 Chosen chosenPlaces(Hop hop, const settings::RelayChoice &choice);
 
