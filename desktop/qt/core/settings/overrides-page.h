@@ -22,7 +22,8 @@ struct OverridesPage {
     Q_PROPERTY(QString title MEMBER title)
     Q_PROPERTY(QString help MEMBER help)
     Q_PROPERTY(bool hasResult MEMBER hasResult)
-    Q_PROPERTY(bool worked MEMBER worked)
+    Q_PROPERTY(bool failed READ failed)
+    Q_PROPERTY(QString iconName READ iconName)
     Q_PROPERTY(bool canClear MEMBER canClear)
 
 public:
@@ -33,6 +34,8 @@ public:
     bool worked = false;
     bool canClear = false;
 
+    bool failed() const { return hasResult && !worked; }
+    QString iconName() const;
     bool operator==(const OverridesPage &) const = default;
 };
 

@@ -381,6 +381,13 @@ const QList<PagePicture> &settingsPictures() {
         {u"S40_file-imported"_s, u"logged-in"_s,
          importFile(u"overrides.json"_s, noAddresses.toUtf8())},
         {u"S40_file-failed"_s, u"logged-in"_s, importFile(u"broken.json"_s, "nonsense")},
+        {u"S40_long-name"_s, u"overrides"_s,
+         importFile(u"<b>"_s + QString(160, u'x') + u".json"_s, "nonsense")},
+        {u"S40_importing"_s, u"logged-in"_s,
+         [](App &app) {
+             app.service.holdNext(u"ApplyJsonSettings"_s, 5);
+             importText(noAddresses, true)(app);
+         }},
         {u"S41_empty"_s, u"logged-in"_s, importText({}, false)},
         {u"S41_filled"_s, u"logged-in"_s, importText(noAddresses, false)},
         {u"S42_default"_s, u"logged-in"_s, openApiAccess},

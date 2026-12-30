@@ -50,6 +50,56 @@ class OverridesTest : public QObject {
     Q_OBJECT
 
 private slots:
+    void keepsTheResultBesideItsIcon() {
+        const PortalOnBus portal;
+        AppForTests app(u"overrides"_s);
+        app.resize({640, 480});
+        openOverrides(app);
+        const auto places = [&] {
+            return QList{placeOf(app, viaText), placeOf(app, file), placeOf(app, clearAll)};
+        };
+        const auto initial = places();
+        const auto checkResult = [&](const QString &name, const QString &glyph) {
+            const auto *result = app.control(name, QAccessible::StaticText);
+            const auto items = app.items(u"QQuickItem"_s);
+            const auto icon = std::ranges::find_if(items, [&](const QQuickItem *item) {
+                return result->isAncestorOf(item) && item->property("glyph").toString() == glyph &&
+                       item->isVisible() && item->property("size").isValid();
+            });
+            QVERIFY(icon != items.end());
+            const auto rect = (*icon)->mapRectToItem(result, (*icon)->boundingRect());
+            QVERIFY(qAbs(rect.center().y() - result->height() / 2) <= 0.5);
+            for (auto *item : items) {
+                if (result->isAncestorOf(item) && item->property("paintedWidth").isValid() &&
+                    item->isVisible()) {
+                    QVERIFY(item->mapToItem(result, QPointF()).x() > rect.right());
+                    QVERIFY(item->property("paintedWidth").toReal() <= item->width() + 1);
+                }
+            }
+            QCOMPARE(places(), initial);
+        };
+        checkResult(active, u"check"_s);
+        const auto longName = u"<b>"_s + QString(160, u'x') + u".json"_s;
+        portal.portal->file = m_folder.filePath(longName);
+        app.control(viaText, QAccessible::Button)->forceActiveFocus(Qt::TabFocusReason);
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), file);
+        app.press(Qt::Key_Space);
+        app.waitFor(none);
+        QCOMPARE(app.description(none, QAccessible::StaticText),
+                 u"Import of file "_s + longName + u" was unsuccessful, please try again."_s);
+        QTRY_VERIFY(app.control(none)->height() > 100);
+        checkResult(none, u"error"_s);
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), clearAll);
+        app.press(Qt::Key_Space);
+        app.waitFor(u"Clear"_s);
+        QCOMPARE(app.focusName(), u"Cancel"_s);
+        app.press(Qt::Key_Escape);
+        QTRY_VERIFY(!app.has(u"Cancel"_s));
+        QCOMPARE(places(), initial);
+    }
+
     void importsAText() {
         AppForTests app;
         openOverrides(app);

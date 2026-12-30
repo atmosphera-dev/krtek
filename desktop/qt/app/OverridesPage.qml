@@ -37,36 +37,52 @@ PageFrame {
         onClicked: root.controller.chooseFile()
     }
 
-    ColumnLayout {
-        spacing: 0
+    Rectangle {
+        id: result
+
+        readonly property bool failed: root.controller.state.failed
+
+        Layout.fillWidth: true
+        implicitHeight: line.implicitHeight + 2 * line.anchors.margins
+        radius: Theme.radius
+        color: failed ? Theme.noticeTrack : Theme.panel
+        border.color: failed ? Theme.noticeEdge : Theme.edge
         Accessible.role: Accessible.StaticText
         Accessible.name: status.text
         Accessible.description: help.text
 
-        RowLayout {
-            spacing: 4
+        IconLine {
+            id: line
 
-            UiText {
-                id: status
+            anchors.fill: parent
+            anchors.margins: 17
+            centered: true
+            columnSpacing: 12
+            iconSize: 24
+            glyph: root.controller.state.iconName
+            color: result.failed ? Theme.nosePink : Theme.hatYellow
 
-                look: Theme.outcome
-                text: root.controller.state.title
-                Accessible.ignored: true
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                InkNote {
+                    id: status
+
+                    look: Theme.outcome
+                    color: result.failed ? Theme.nosePink : Theme.ink
+                    text: root.controller.state.title
+                    Accessible.ignored: true
+                }
+
+                InkNote {
+                    id: help
+
+                    visible: text !== ""
+                    text: root.controller.state.help
+                    Accessible.ignored: true
+                }
             }
-
-            Icon {
-                visible: root.controller.state.hasResult
-                glyph: root.controller.state.worked ? "icon-checkmark" : "icon-cross"
-                color: root.controller.state.worked ? Theme.hatYellow : Theme.nosePink
-            }
-        }
-
-        Note {
-            id: help
-
-            visible: text !== ""
-            text: root.controller.state.help
-            Accessible.ignored: true
         }
     }
 
