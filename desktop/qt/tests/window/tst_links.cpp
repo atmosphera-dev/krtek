@@ -39,8 +39,10 @@ private slots:
         app::Links links(client, bus, window.claimWindow(),
                          [&](const QUrl &url) { withProgram << url; });
         const QUrl page(u"https://mullvad.net/account/"_s);
-        links.open(page);
+        const auto asked = links.open(page);
+        QVERIFY(!asked.isFinished());
         QTRY_COMPARE(withProgram, QList{page});
+        QVERIFY(asked.isFinished());
         QTRY_COMPARE(window.claims, 0);
 
         Portal portal;
@@ -54,8 +56,16 @@ private slots:
         QCOMPARE(portal.window, window.name);
         QCOMPARE(window.claims, 1);
         // Without a login the page still opens.
-        links.openWithLogin(page);
-        QTRY_COMPARE(portal.opened.size(), 2);
+        window.isLate = true;
+        const auto askedWithLogin = links.openWithLogin(page);
+        // The name of the window comes later, and the portal is only asked then.
+        QTRY_COMPARE(window.claims, 2);
+        QTest::qWait(50);
+        QVERIFY(!askedWithLogin.isFinished());
+        QCOMPARE(portal.opened.size(), 1);
+        window.tell();
+        QTRY_VERIFY(askedWithLogin.isFinished());
+        QCOMPARE(portal.opened.size(), 2);
         QCOMPARE(portal.opened.last(), u"https://mullvad.net/account/?token="_s);
 
         auto answer = QDBusMessage::createSignal(u"/request"_s, u"org.freedesktop.portal.Request"_s,

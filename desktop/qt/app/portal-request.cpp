@@ -55,6 +55,7 @@ void PortalRequest::ask(const QString &windowName) {
         m_isAccepted = true;
         if (reply.value().path() != m_path)
             listenTo(reply.value().path()); // an old portal chooses its own path
+        emit accepted();
     });
 }
 

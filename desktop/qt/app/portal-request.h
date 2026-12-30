@@ -12,7 +12,7 @@
 namespace krtek::app {
 
 // One question to a portal of the desktop. The dialog that it may open belongs to the window. Ends with
-// one of the signals, and none comes before the event loop runs again.
+// one of the signals after `accepted`, and none comes before the event loop runs again.
 class PortalRequest : public QObject {
     Q_OBJECT
 
@@ -28,6 +28,8 @@ public:
                   QObject *parent = nullptr);
 
 signals:
+    // The portal has the question. One of the others follows.
+    void accepted();
     // There is no such portal.
     void refused();
     void answered(uint code, const QVariantMap &results);
