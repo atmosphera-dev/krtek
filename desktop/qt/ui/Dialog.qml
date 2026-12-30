@@ -61,20 +61,19 @@ T.Popup {
         follow();
     }
 
-    enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.dialogMotion; easing.type: Easing.OutQuad }
-        NumberAnimation { property: "scale"; from: 0.9; to: 1; duration: Theme.dialogMotion; easing.type: Easing.OutQuad }
-    }
-
-    exit: Transition {
-        NumberAnimation { property: "opacity"; to: 0; duration: Theme.dialogMotion; easing.type: Easing.OutQuad }
-        NumberAnimation { property: "scale"; to: 0.9; duration: Theme.dialogMotion; easing.type: Easing.OutQuad }
-    }
+    enter: PopupEntering {}
+    exit: PopupLeaving {}
 
     T.Overlay.modal: Rectangle {
         color: Theme.scrim
 
-        Behavior on opacity { NumberAnimation { duration: Theme.dialogMotion } }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Theme.dialogMotion
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Theme.ease
+            }
+        }
     }
 
     background: Rectangle {

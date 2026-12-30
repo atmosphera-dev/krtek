@@ -29,6 +29,13 @@ void SelectLocationController::update() {
         onHopChanged();
         return;
     }
+    refresh();
+    // News are shown at once, and end the motion.
+    m_motion.reset();
+    m_rows.setRows(m_shown.rows);
+}
+
+void SelectLocationController::refresh() {
     const auto &catalog = m_session.catalog;
     const auto &settings = stored();
     const auto choice = settings::relayChoiceOf(settings.relay);
@@ -56,7 +63,6 @@ void SelectLocationController::update() {
     }
     m_open.update(listing.countries, listing.lists, !m_search.isEmpty());
     m_shown = locations::locationRows(listing, m_open, catalog);
-    m_rows.setRows(m_shown.rows);
     m_chips.setRows(
         locations::filterChips(hop(), settings, m_session.service.relayList(), catalog));
     updateMenu();
@@ -102,7 +108,7 @@ void SelectLocationController::rememberPosition(int row, qreal hidden) {
     if (!m_isStarted)
         return;
     const locations::ListPosition position{
-        row >= 0 && row < m_shown.rows.size() ? m_shown.rows.at(row).key : QString(), hidden};
+        row >= 0 && row < m_rows.rowCount() ? m_rows.rows().at(row).key : QString(), hidden};
     m_scroll.remember(hop(), position);
     m_session.locationChoice.leftAt = {m_pageId, position};
 }
@@ -136,17 +142,34 @@ void SelectLocationController::choose(const QString &key) {
 }
 
 void SelectLocationController::unfold(const QString &key, bool isOpen) {
+    const auto before = m_shown.rows;
     m_open.set(key, isOpen);
-    update();
-    const int first = rowOf(key);
-    if (!isOpen || first < 0)
+    refresh();
+    const int row = rowOf(key);
+    if (row < 0)
+        return update();
+    m_motion = {.key = key, .opens = isOpen, .rows = isOpen ? m_shown.rows : before};
+    if (!isOpen && row < before.size() && before.at(row).key == key)
+        m_motion->rows[row] = m_shown.rows.at(row);
+    const double end = isOpen ? 1 : 0;
+    setPart(1 - end);
+    emit motionRequested(1 - end, end);
+}
+
+void SelectLocationController::setPart(double part) {
+    m_part = part;
+    emit partChanged();
+    if (!m_motion)
         return;
-    const auto &rows = m_shown.rows;
-    int last = first;
-    while (last + 1 < rows.size() && rows.at(last + 1).kind == locations::RowKind::Place &&
-           rows.at(last + 1).level > rows.at(first).level)
-        ++last;
-    emit rowsUnfolded(first, last);
+    const auto [key, opens, rows] = *m_motion;
+    const bool isOver = part == (opens ? 1 : 0);
+    if (isOver)
+        m_motion.reset();
+    m_rows.setRows(isOver ? m_shown.rows : locations::partlyUnfolded(rows, key, part));
+    // The list follows what comes, as far as the place itself stays in sight.
+    const auto [first, count] = locations::rowsInside(m_rows.rows(), key);
+    if (opens && count > 0)
+        emit rowsUnfolded(int(first - 1), int(first + count - 1));
 }
 
 void SelectLocationController::removeFilter(const QString &key) {

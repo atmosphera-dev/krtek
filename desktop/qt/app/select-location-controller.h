@@ -4,6 +4,7 @@
 #include "locations/custom-lists.h"
 #include "locations/location-rows.h"
 #include "locations/server-filter.h"
+#include "locations/unfolding.h"
 #include "row-list.h"
 #include "session.h"
 #include "settings/settings-texts.h"
@@ -44,6 +45,9 @@ class SelectLocationController : public QObject {
     Q_PROPERTY(bool canChange READ canChange NOTIFY changed)
     Q_PROPERTY(bool hasRecents READ hasRecents NOTIFY changed)
 
+    // How far a place is open while it unfolds or folds. The page moves it.
+    Q_PROPERTY(double part READ part WRITE setPart NOTIFY partChanged)
+
     // The menu of a place.
     Q_PROPERTY(QString menuTitle READ menuTitle NOTIFY menuChanged)
     Q_PROPERTY(QString newListName READ newListName NOTIFY menuChanged)
@@ -77,6 +81,9 @@ public:
     int multihop() const;
     bool canChange() const { return settings::canChooseRelays(stored().relay); }
     bool hasRecents() const { return stored().recents.has_value(); }
+
+    double part() const { return m_part; }
+    void setPart(double part);
 
     QString menuTitle() const;
     QString newListName() const;
@@ -140,12 +147,17 @@ signals:
     // -1: the start.
     void positionRequested(int row, qreal hidden);
     void middleRequested(int row);
+    void partChanged();
+    // The page takes `part` from the one to the other now.
+    void motionRequested(double from, double to);
     void rowsUnfolded(int first, int last);
 
 private:
     const settings::Settings &stored() const { return m_session.service.settings(); }
     void onHopChanged();
     void update();
+    // All but the rows on the screen.
+    void refresh();
     void updateMenu();
     int rowOf(const QString &key) const;
     void scrollToStart();
@@ -165,6 +177,14 @@ private:
     QSet<QString> m_busy;
     locations::LocationRows m_shown;
     RowsOf<locations::LocationRow> m_rows;
+    // A place that unfolds or folds, with the rows as they are when it is open.
+    struct Motion {
+        QString key;
+        bool opens = false;
+        QList<locations::LocationRow> rows;
+    };
+    std::optional<Motion> m_motion;
+    double m_part = 1;
     RowsOf<locations::FilterChip> m_chips;
 
     locations::RowTarget m_menuTarget;

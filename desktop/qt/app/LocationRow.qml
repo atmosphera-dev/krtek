@@ -26,6 +26,10 @@ FocusScope {
     required property bool canUnfold
     required property bool isOpen
     required property int menu
+    // While what it is in unfolds or folds: how much of its height is there, and how visible it is.
+    required property bool isMoving
+    required property double shownPart
+    property double visiblePart: 1
     required property string chooseName
     required property string menuName
     required property string unfoldName
@@ -35,7 +39,9 @@ FocusScope {
     signal menuRequested(button: Item, byKeyboard: bool)
     signal unfoldRequested(isOpen: bool)
 
-    implicitHeight: gapAbove + content.implicitHeight
+    implicitHeight: (gapAbove + content.implicitHeight) * shownPart
+    clip: shownPart < 1
+    opacity: isMoving ? visiblePart : 1
     RowPlace.first: isFirst
     RowPlace.last: isLast
 

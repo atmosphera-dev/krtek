@@ -25,10 +25,6 @@ T.Popup {
     implicitHeight: implicitContentHeight + topPadding + bottomPadding
     margins: 0
 
-    enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.menuMotion }
-    }
-
     background: Rectangle {
         radius: Theme.radius
         color: Theme.menuPanel

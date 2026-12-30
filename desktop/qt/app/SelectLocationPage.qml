@@ -37,9 +37,26 @@ Page {
             list.showInMiddle(row);
         }
 
+        function onMotionRequested(from: real, to: real) {
+            motion.stop();
+            motion.from = from;
+            motion.to = to;
+            motion.start();
+        }
+
         function onRowsUnfolded(first: int, last: int) {
             list.showRows(first, last);
         }
+    }
+
+    NumberAnimation {
+        id: motion
+
+        target: root.controller
+        property: "part"
+        duration: Theme.dialogMotion
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Theme.easeInOut
     }
 
     ColumnLayout {
@@ -91,8 +108,6 @@ Page {
                         anchors.verticalCenter: parent.verticalCenter
                         look: Theme.strongText
                         text: Tr.now.text("select-location-view", "Filtered:")
-                        Accessible.role: Accessible.StaticText
-                        Accessible.name: text
                     }
                 }
 
@@ -159,6 +174,7 @@ Page {
                 id: row
 
                 width: ListView.view.width
+                visiblePart: root.controller.part
                 onAddRequested: root.controller.newList(false)
                 onChosen: root.controller.choose(key)
                 onMenuRequested: (button, byKeyboard) => root.openMenu(row, button, byKeyboard)

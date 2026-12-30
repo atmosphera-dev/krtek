@@ -540,6 +540,62 @@ private slots:
         QTRY_COMPARE(choice(app).location, (LocationId{.country = u"c07"_s, .city = u"t3"_s}));
     }
 
+    // The rows come from under their place, with no gap to what is below them at any moment.
+    void placesUnfoldBitByBit() {
+        AppForTests app(u"many-servers"_s);
+        open(app);
+        app.type(u"country 07"_s);
+        QTRY_COMPARE(rows(app), (QStringList{u"All locations"_s, u"Country 07"_s}));
+        const auto closed = app.items(u"LocationRow"_s).last()->height();
+        app.mainWindow.setReducedMotion(false);
+        for (const auto &[button, end] :
+             {std::pair(u"Expand Country 07"_s, 5), std::pair(u"Collapse Country 07"_s, 2)}) {
+            app.click(button);
+            QList<qreal> heights;
+            while (heights.size() < 2 || heights.last() != heights[heights.size() - 2] ||
+                   rows(app).size() != end) {
+                app.window.grabWindow();
+                auto found = app.items(u"LocationRow"_s);
+                std::ranges::sort(found, {},
+                                  [](const auto *row) { return row->property("index").toInt(); });
+                qreal below = found.first()->y();
+                for (const auto *row : std::as_const(found)) {
+                    QCOMPARE(row->y(), below);
+                    below += row->height();
+                    const bool isInside = row->property("level").toInt() > 0;
+                    QVERIFY(row->opacity() == 1 || isInside);
+                }
+                heights << below - found.first()->y();
+                QTest::qWait(5);
+            }
+            // Neither all at once, nor there and back.
+            QVERIFY(std::ranges::any_of(heights, [&](qreal height) {
+                return height != heights.first() && height != heights.last();
+            }));
+            QVERIFY(end > 2 ? std::ranges::is_sorted(heights)
+                            : std::ranges::is_sorted(heights, std::greater()));
+        }
+        QCOMPARE(app.items(u"LocationRow"_s).last()->height(), closed);
+    }
+
+    // Whatever comes meanwhile is shown at once, and nothing is left half open.
+    void newsEndTheUnfolding() {
+        AppForTests app;
+        open(app);
+        app.mainWindow.setReducedMotion(false);
+        app.click(u"Expand Sweden"_s);
+        app.click(u"Expand Germany"_s);
+        // The one before is open at once, and not only when the list is drawn again without it.
+        QTRY_VERIFY(rows(app).contains(u">Gothenburg"_s));
+        change(app, {{u"allow_lan"_s, true}});
+        QTRY_VERIFY(app.session.service.settings().allowLan);
+        QVERIFY(rows(app).contains(u">Berlin"_s));
+        for (const auto *row : app.items(u"LocationRow"_s)) {
+            QCOMPARE(row->property("shownPart").toReal(), 1.0);
+            QCOMPARE(row->opacity(), 1.0);
+        }
+    }
+
     void theKeyboardGoesThroughALongList() {
         AppForTests app(u"many-servers"_s);
         openLocations(app);

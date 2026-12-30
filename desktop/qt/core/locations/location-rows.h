@@ -24,6 +24,8 @@ struct LocationRow {
     Q_PROPERTY(bool canUnfold MEMBER canUnfold)
     Q_PROPERTY(bool isOpen MEMBER isOpen)
     Q_PROPERTY(krtek::locations::RowMenu menu MEMBER menu)
+    Q_PROPERTY(bool isMoving MEMBER isMoving)
+    Q_PROPERTY(double shownPart MEMBER shownPart)
     Q_PROPERTY(QString chooseName MEMBER chooseName)
     Q_PROPERTY(QString menuName MEMBER menuName)
     Q_PROPERTY(QString unfoldName MEMBER unfoldName)
@@ -49,6 +51,9 @@ public:
     bool canUnfold = false;
     bool isOpen = false;
     RowMenu menu = RowMenu::NoMenu;
+    // While what it is in unfolds or folds, and how much of its height is there.
+    bool isMoving = false;
+    double shownPart = 1;
     // For screen readers.
     QString chooseName{};
     QString menuName{};

@@ -36,6 +36,8 @@ MenuCard {
     margins: 8
     horizontalPadding: 1
     verticalPadding: 9
+    enter: PopupEntering { duration: Theme.menuMotion }
+    exit: PopupLeaving { duration: Theme.menuMotion }
     modal: true
     dim: false
     focus: true

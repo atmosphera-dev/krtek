@@ -50,7 +50,7 @@ Item {
         to: 1
         duration: Theme.pageMotion
         easing.type: Easing.BezierSpline
-        easing.bezierCurve: [0.42, 0, 0.58, 1, 1, 1]
+        easing.bezierCurve: Theme.easeInOut
         onFinished: root.pages.finishSlide()
     }
 
