@@ -116,11 +116,13 @@ QList<FilterChip> filterChips(Hop hop, const settings::Settings &settings,
     const auto chosen = chosenProviders(choice.providers, all);
     if (chosen != all) {
         const auto count = (chosen & providerSet(relays, choice.ownership)).size();
+        const auto text =
+            catalog.text(translatable("select-location-view", "Providers: %(numberOfProviders)d"),
+                         {{u"numberOfProviders"_s, int(count)}});
         chips << FilterChip{.key = providersChip,
-                            .text = catalog.text(translatable("select-location-view",
-                                                              "Providers: %(numberOfProviders)d"),
-                                                 {{u"numberOfProviders"_s, int(count)}}),
-                            .name = catalog.text(translatable("", "Clear")),
+                            .text = text,
+                            .name = text,
+                            .description = catalog.text(translatable("", "Clear")),
                             .canRemove = true};
     }
     if (!isFirst(hop, choice.multihop))

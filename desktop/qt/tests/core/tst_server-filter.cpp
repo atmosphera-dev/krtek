@@ -137,6 +137,11 @@ private slots:
                                      .multihop = Multihop::Never};
         // As many as the ownership leaves.
         QCOMPARE(chips(Hop::Exit, settings), (QStringList{u"Rented"_s, u"Providers: 1"_s}));
+        // A screen reader says which one it is, and what its cross does.
+        for (const auto &chip : filterChips(Hop::Exit, settings, servers(), catalog)) {
+            QCOMPARE(chip.name, chip.text);
+            QVERIFY(chip.description.startsWith(u"Clear"));
+        }
         settings.relay = RelayChoice{.ownership = Ownership::MullvadOwned};
         QCOMPARE(chips(Hop::Exit, settings), QStringList{u"Owned"_s});
         const auto rows = filterChips(Hop::Exit, settings, servers(), catalog);

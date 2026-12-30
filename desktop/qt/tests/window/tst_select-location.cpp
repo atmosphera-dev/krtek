@@ -413,9 +413,9 @@ private slots:
         QVERIFY(app.has(u"Showing 3 of 14"_s));
 
         // Each filter goes with its cross.
-        app.click(u"Clear"_s);
+        app.click(u"Providers: 1"_s);
         QTRY_COMPARE(choice(app).providers, QStringList());
-        QTRY_VERIFY(!app.has(u"Clear"_s));
+        QTRY_VERIFY(!app.has(u"Providers: 1"_s));
         app.click(u"Rented"_s);
         QTRY_COMPARE(choice(app), before);
         QTRY_VERIFY(!app.has(u"Filtered:"_s));
