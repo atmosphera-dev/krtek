@@ -8,7 +8,6 @@
 //! In a light sleep of the system the clock can go on, and to systemd that looks like a service that
 //! hangs. So it doesn't watch from shortly before a sleep until shortly after it.
 
-use crate::DaemonCommand;
 use futures::channel::{mpsc::UnboundedSender, oneshot};
 use std::{
     env, io,
@@ -43,7 +42,7 @@ impl AreYouThere {
 }
 
 /// Does nothing if systemd doesn't ask for it.
-pub fn start(daemon: impl Sender<DaemonCommand> + Send + 'static) {
+pub fn start(daemon: impl Sender<AreYouThere> + Send + 'static) {
     let Some(systemd) = Systemd::from_environment() else {
         return;
     };
@@ -53,7 +52,7 @@ pub fn start(daemon: impl Sender<DaemonCommand> + Send + 'static) {
     talpid_dbus::logind::around_sleep(move |is_before| {
         around_sleep.say(&around_a_sleep(is_before, limit));
     });
-    let ask = move |question| daemon.send(DaemonCommand::AreYouThere(question)).is_ok();
+    let ask = move |question| daemon.send(question).is_ok();
     tokio::spawn(watch(limit, ask, move || systemd.say(WORKS)));
 }
 
