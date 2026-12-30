@@ -3,6 +3,8 @@
 // user-interface-settings.spec.ts.
 #include "page-steps.h"
 
+#include <QFontDatabase>
+
 using namespace Qt::StringLiterals;
 using namespace krtek;
 
@@ -114,6 +116,9 @@ private slots:
         app.press(Qt::Key_Up);
         app.press(Qt::Key_Space);
         QCOMPARE(chosen(), u"zh-CN"_s);
+        // With the letters as they are written there, whatever the language of the system is.
+        QCOMPARE(QFontDatabase::applicationFallbackFontFamilies(QChar::Script_Han).first(),
+                 u"Noto Sans CJK SC"_s);
         // The list is one stop.
         app.press(Qt::Key_Tab);
         QTRY_VERIFY(app.route() == Route::SelectLanguage && app.focusName() != u"简体中文"_s);

@@ -2,10 +2,12 @@
 #include "fonts.h"
 
 #include <QFont>
+#include <QFontDatabase>
 #include <QGlyphRun>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QRawFont>
+#include <QScopeGuard>
 #include <QTest>
 #include <QTextCharFormat>
 #include <QTextLayout>
@@ -101,6 +103,34 @@ private slots:
         QFETCH(int, weight);
         QFETCH(QString, text);
         QTEST(usedFonts(text, styleFont(family == u"Fraunces", weight, 16)), "used");
+    }
+
+    // Where the system has these fonts, whatever its own language is.
+    void takesTheChineseLettersOfTheLanguage_data() {
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<QString>("family");
+        QTest::newRow("Japanese") << u"ja"_s << u"Noto Sans CJK JP"_s;
+        QTest::newRow("Korean") << u"ko"_s << u"Noto Sans CJK KR"_s;
+        QTest::newRow("Chinese") << u"zh-CN"_s << u"Noto Sans CJK SC"_s;
+        QTest::newRow("Taiwan") << u"zh-TW"_s << u"Noto Sans CJK TC"_s;
+    }
+    void takesTheChineseLettersOfTheLanguage() {
+        QFETCH(const QString, language);
+        QFETCH(const QString, family);
+        const auto families = [] {
+            return QFontDatabase::applicationFallbackFontFamilies(QChar::Script_Han);
+        };
+        const auto after = qScopeGuard([] { krtek::ui::useLettersOf(u"en"_s); });
+        krtek::ui::useLettersOf(language);
+        QCOMPARE(families().first(), family);
+        if (QFontDatabase::families().contains(family)) {
+            for (const auto &[isDisplay, weight] : {std::pair(false, 400), std::pair(true, 600)}) {
+                const auto used = usedFonts(u"\u76f4"_s, styleFont(isDisplay, weight, 16));
+                QVERIFY2(used.first().startsWith(family), qPrintable(used.first()));
+            }
+        }
+        krtek::ui::useLettersOf(u"de"_s);
+        QCOMPARE(families(), QStringList());
     }
 
     // With the letters of that weight, and not with those of the text around it drawn thicker.
