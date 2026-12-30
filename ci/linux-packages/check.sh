@@ -522,13 +522,15 @@ function is_another_one {
 
 # A service that hangs is noticed by systemd, and by the user before that.
 function hangs {
-    local pid
+    local pid result=0
     allow_starts
     krtek lockdown-mode set on > /dev/null
     pid=$(daemon_pid)
     systemctl kill --signal=SIGSTOP krtek-daemon
-    if timeout 30 krtek status > "$state/said" 2>&1; then fail "hanging: krtek status works"; fi
-    expect "hanging: the command line doesn't wait for ever, and says what to do" \
+    # `timeout` itself ends with 124.
+    timeout 40 krtek status > "$state/said" 2>&1 || result=$?
+    expect "hanging: the command line doesn't wait for ever" test "$result" == 1
+    expect "hanging: it says what to do" \
         grep "sudo systemctl restart krtek-daemon" "$state/said"
     expect_not "hanging: the internet is blocked" is_online
     expect "hanging: it is started again by itself" within 90 is_another_one "$pid"
