@@ -54,6 +54,13 @@ Item {
             compare([0, 1, 2].map(text => Tr.now.lineOf(["One", "Two three", "Four"], 1, text)), [0, 1, 2]);
         }
 
+        function test_separateLastSentence() {
+            compare(Tr.now.separateLastSentence("One. Two. Next:"), ["One. Two.", "Next:"]);
+            compare(Tr.now.separateLastSentence("First\u3002Second\u3002"), ["First\u3002", "Second\u3002"]);
+            compare(Tr.now.separateLastSentence("Just one:"), ["Just one:", ""]);
+            compare(Tr.now.separateLastSentence(""), ["", ""]);
+        }
+
         function test_boldTranslatedLead() {
             compare(Tr.now.boldLead("One <two>. Three & four."), "<b>One &lt;two&gt;. </b>Three &amp; four.");
             compare(Tr.now.boldLead("First\u3002Second\u3002"), "<b>First\u3002</b>Second\u3002");

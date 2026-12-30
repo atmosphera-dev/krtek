@@ -42,6 +42,13 @@ private slots:
         QCOMPARE(page.hasResult, result.has_value());
         QCOMPARE(page.worked, result && result->worked);
         QCOMPARE(page.canClear, hasOverrides);
+        QCOMPARE(page.failed(), result && !result->worked);
+        if (page.failed())
+            QCOMPARE(page.iconName(), u"error"_s);
+        else if (page.title == u"NO OVERRIDES IMPORTED"_s)
+            QCOMPARE(page.iconName(), u"storage"_s);
+        else
+            QCOMPARE(page.iconName(), u"check"_s);
     }
 };
 

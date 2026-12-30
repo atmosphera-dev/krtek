@@ -282,6 +282,8 @@ std::function<void(App &)> port(const QString &page, const QString &pressed = {}
 } // namespace
 
 const QList<PagePicture> &settingsPictures() {
+    static const auto entry = u"Long entry with a path: /"_s + QString(150, u'x') + u".\n"_s;
+    static const auto longChanges = u"First change.\n"_s + entry.repeated(12) + u"Last change."_s;
     static const QList<PagePicture> all{
         {u"S28_logged-in"_s, u"logged-in"_s, openSettings},
         {u"S28_logged-out"_s, u"first-start"_s, openSettings},
@@ -388,6 +390,13 @@ const QList<PagePicture> &settingsPictures() {
         {u"S40_file-imported"_s, u"logged-in"_s,
          importFile(u"overrides.json"_s, noAddresses.toUtf8())},
         {u"S40_file-failed"_s, u"logged-in"_s, importFile(u"broken.json"_s, "nonsense")},
+        {u"S40_long-name"_s, u"overrides"_s,
+         importFile(u"<b>"_s + QString(160, u'x') + u".json"_s, "nonsense")},
+        {u"S40_importing"_s, u"logged-in"_s,
+         [](App &app) {
+             app.service.holdNext(u"ApplyJsonSettings"_s, 5);
+             importText(noAddresses, true)(app);
+         }},
         {u"S41_empty"_s, u"logged-in"_s, importText({}, false)},
         {u"S41_filled"_s, u"logged-in"_s, importText(noAddresses, false)},
         {u"S42_default"_s, u"logged-in"_s, openApiAccess},
@@ -527,6 +536,19 @@ const QList<PagePicture> &settingsPictures() {
          }},
         {u"S48_default"_s, u"logged-in"_s, openChanges},
         {.name = u"S48_no-changes"_s, .scene = u"logged-in"_s, .steps = openChanges, .changes = {}},
+        {.name = u"S48_short"_s,
+         .scene = u"logged-in"_s,
+         .steps = openChanges,
+         .changes = u"Faster."_s},
+        {.name = u"S48_long"_s,
+         .scene = u"logged-in"_s,
+         .steps = openChanges,
+         .changes = longChanges},
+        {.name = u"S48_long-part2"_s,
+         .scene = u"logged-in"_s,
+         .steps = openChanges,
+         .atEachSize = scrollToEnd,
+         .changes = longChanges},
     };
     return all;
 }

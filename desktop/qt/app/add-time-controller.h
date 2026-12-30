@@ -121,7 +121,6 @@ class SetupFinishedController : public QObject {
 public:
     explicit SetupFinishedController(Session &session) : m_session(session) {}
 
-    Q_INVOKABLE void openPrivacyGuide();
     Q_INVOKABLE void start();
 
 private:

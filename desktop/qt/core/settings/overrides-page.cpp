@@ -39,6 +39,12 @@ QString helpFor(const ImportResult &result, const Catalog &catalog) {
 
 } // namespace
 
+QString OverridesPage::iconName() const {
+    if (failed())
+        return u"error"_s;
+    return worked || canClear ? u"check"_s : u"storage"_s;
+}
+
 OverridesPage overridesPage(bool hasOverrides, const std::optional<ImportResult> &result,
                             const Catalog &catalog) {
     return {.title = titleOf(hasOverrides, result, catalog),

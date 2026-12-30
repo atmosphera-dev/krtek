@@ -26,6 +26,10 @@ Item {
         follower.showInMiddle(item);
     }
 
+    function pageKey(key: int, modifiers: int): bool {
+        return follower.pageKey(key, modifiers);
+    }
+
     // The user has been taken to it: it is at the top, and all but it gets darker for a moment.
     function pointOut(item: Item) {
         follower.showAtTop(item);

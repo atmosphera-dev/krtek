@@ -62,22 +62,60 @@ ColumnLayout {
         color: root.page.statusIsProblem ? Theme.nosePink : Theme.value
     }
 
-    ActionButton {
-        kind: ActionButton.Secondary
-        text: Tr.now.text("split-dns-feature", "Edit Split DNS")
-        onClicked: root.editRequested()
+    ColumnLayout {
+        Layout.fillWidth: true
+        spacing: 4
+
+        ActionButton {
+            Layout.bottomMargin: Theme.sectionGap
+            kind: ActionButton.Secondary
+            text: Tr.now.text("split-dns-feature", "Edit Split DNS")
+            onClicked: root.editRequested()
+        }
+
+        Explanation {
+            glyph: "shield"
+            lead: true
+            text: Tr.now.text("split-dns-feature", "If the server can’t be reached, Krtek won’t ask another DNS server.")
+        }
+
+        Divider {}
+
+        Explanation {
+            glyph: "dns"
+            text: Tr.now.text("split-dns-feature", "DNS answers do not add local network rules. Use full names, like nas.lan; bare names are not expanded.")
+        }
+
+        Divider {}
+
+        Explanation {
+            glyph: "alt-route"
+            text: Tr.now.text("split-dns-feature", "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn it off to use it.")
+        }
     }
 
-    Note {
-        text: Tr.now.text("split-dns-feature", "If the server can’t be reached, Krtek won’t ask another DNS server.")
+    component Explanation: IconLine {
+        id: line
+
+        required property string text
+        property bool lead: false
+
+        iconSize: 20
+        columnSpacing: Theme.sectionGap
+
+        Note {
+            // Keep the guarantee on short lines without splitting a translation.
+            Layout.maximumWidth: line.lead ? 17 * look.size : Infinity
+            look: line.lead ? Theme.strongText : Theme.text
+            color: line.lead ? Theme.ink : Theme.value
+            text: line.text
+        }
     }
 
-    Note {
-        text: Tr.now.text("split-dns-feature", "DNS answers do not add local network rules. Use full names, like nas.lan; bare names are not expanded.")
-    }
-
-    Note {
-        text: Tr.now.text("split-dns-feature", "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn it off to use it.")
+    component Divider: Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: 1
+        color: Theme.edge
     }
 
     // Without values the row is not there.

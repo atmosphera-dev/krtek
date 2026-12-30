@@ -108,6 +108,16 @@ ControlCase {
         tryCompare(list, "implicitHeight", 3 * Theme.body.lineHeight);
     }
 
+    function test_dividedEntriesHaveNoOuterDividers() {
+        const list = createTemporaryObject(bullets, test, { divided: true });
+        const height = Theme.body.lineHeight + 2 * Theme.groupGap;
+        tryCompare(list, "implicitHeight", 2 * height + 1);
+        list.texts = ["One"];
+        tryCompare(list, "implicitHeight", height);
+        list.texts = [];
+        tryCompare(list, "implicitHeight", 0);
+    }
+
     function test_aSteadyTextHasRoomForTheLongest() {
         const text = createTemporaryObject(steady, test);
         const height = text.implicitHeight;

@@ -61,6 +61,15 @@ int Texts::lineOf(const QStringList &texts, int separated, int text) const {
     return isMoved ? text + int(separateLead(texts, separated).size() - texts.size()) : text;
 }
 
+QStringList Texts::separateLastSentence(const QString &text) const {
+    QTextBoundaryFinder sentences(QTextBoundaryFinder::Sentence, text);
+    sentences.toEnd();
+    const auto start = sentences.toPreviousBoundary();
+    if (start <= 0)
+        return {text, {}};
+    return {text.left(start).trimmed(), text.mid(start).trimmed()};
+}
+
 QString Texts::boldLead(const QString &plain) const {
     const auto end = leadEnd(plain);
     return QStringLiteral("<b>") + plain.left(end).toHtmlEscaped() + QStringLiteral("</b>") +

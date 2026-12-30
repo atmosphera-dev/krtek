@@ -34,6 +34,7 @@ public:
     // Where a text of `texts` is after that. The separated one is what follows its lead, or all of it in a
     // language that has it in one sentence.
     Q_INVOKABLE int lineOf(const QStringList &texts, int separated, int text) const;
+    Q_INVOKABLE QStringList separateLastSentence(const QString &text) const;
     Q_INVOKABLE QString boldLead(const QString &plain) const;
     Q_INVOKABLE QString emphasizeAfterLead(const QString &plain) const;
 
