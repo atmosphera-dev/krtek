@@ -102,4 +102,5 @@ check beside_vpn
 check beside_mullvad
 restart
 check beside_mullvad_after_reboot
+check no_known_faults || { echo "Only known faults of the service were found on $distribution"; exit 1; }
 echo "All checks passed on $distribution"

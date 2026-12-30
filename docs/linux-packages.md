@@ -69,6 +69,9 @@ updates from that one while its app is running. With the program that `ci/linux-
 it also opens every page of the app. `ci/linux-packages/named-by-app.py` finds in the app's code which
 files, services and programs it starts or tells the user to run, and those have to be there.
 
+A fault of the service that is understood but not fixed yet is reported as `KNOWN FAULT OF THE SERVICE`.
+The checks go on after it, and still fail in the end.
+
 With split DNS, it compares which servers are asked with and without Krtek in 20 setups of
 systemd-resolved, and looks for listed names at every other server while everything changes under load.
 

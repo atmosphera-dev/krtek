@@ -55,6 +55,16 @@ function expect_not {
     pass "$what"
 }
 
+# A fault of the service that was understood before. The checks go on to find others, but in the end they
+# have failed.
+function known_fault {
+    echo "KNOWN FAULT OF THE SERVICE $*" | tee -a "$state/known-faults" >&2
+}
+
+function no_known_faults {
+    [[ ! -e "$state/known-faults" ]] || { cat "$state/known-faults" >&2; return 1; }
+}
+
 function within {
     local seconds=$1
     shift
@@ -544,6 +554,8 @@ function do_what_it_says {
     grep '^ *sudo ' "$state/said" | sed 's/^ *sudo //' > "$state/commands"
     expect "it names two commands" test "$(wc -l < "$state/commands")" == 2
     while read -r command; do
+        # In the end, that of the last one.
+        date +%s.%6N > "$state/command-time"
         # Without quotes, because it is more than one word.
         # shellcheck disable=SC2086
         expect "$command" $command
@@ -552,6 +564,19 @@ function do_what_it_says {
 
 function says_that_it_fails {
     ! krtek status 2> "$state/said" && grep "can't be started" "$state/said"
+}
+
+function startup_block_has_ended {
+    [[ $(systemctl show --property ActiveState --value krtek-early-boot-blocking) != *activating ]]
+}
+
+# Known: each new start of the service also starts the block for the startup of the system. The first
+# command doesn't wait for that one, so it can block everything after the second command has opened it.
+function was_blocked_again {
+    within 20 startup_block_has_ended
+    journalctl --sync
+    ! has_no_tables > /dev/null && journalctl --quiet --unit krtek-early-boot-blocking \
+        --since "@$(cat "$state/command-time")" | grep 'Finished .*Krtek early boot' > /dev/null
 }
 
 # unstartable <how> <what the service does instead>
@@ -565,6 +590,10 @@ function unstartable {
     expect "$1: the command line says that it can't be started" within 60 says_that_it_fails
     expect_not "$1: the internet is blocked" is_online
     do_what_it_says
+    if was_blocked_again; then
+        known_fault "$1: the internet is blocked again after the commands"
+        expect "$1: the last command once more" /opt/Krtek/resources/krtek-setup reset-firewall
+    fi
     expect "$1: the internet works after that" within 10 is_online
     expect "$1: nothing is left of the firewall" has_no_tables
 }
