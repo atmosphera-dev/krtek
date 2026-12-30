@@ -2869,3 +2869,28 @@ fn the_route_manager_answers_while_more_changes_than_fit_arrive() {
         assert_eq!(found.get_node().get_device(), Some("late"));
     });
 }
+
+#[test]
+#[ignore = "needs root"]
+fn the_private_paths_answer_and_repair_while_more_changes_than_fit_arrive() {
+    in_namespace(|| async {
+        let _small = SmallBuffers::new();
+        let (paths, _) = native_paths();
+        let many = ManyChanges::new();
+        for revision in 1..=60 {
+            let what = format!("plan {revision}");
+            soon(&what, paths.apply(plan(revision))).await.unwrap();
+        }
+        assert!(is_unreachable("192.168.60.20"));
+        sh("ip route flush table 27506");
+        // Well before the regular look, which comes every ten seconds.
+        for _ in 0..50 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if is_unreachable("192.168.60.20") {
+                break;
+            }
+        }
+        assert!(is_unreachable("192.168.60.20"), "it is not repaired");
+        drop(many);
+    });
+}

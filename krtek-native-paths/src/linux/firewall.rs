@@ -252,6 +252,21 @@ impl Firewall {
         is_current.map_err(Error::Watch).and(closed)
     }
 
+    /// What devices have told may have been missed. Asked again, they tell it to [`Self::learn`].
+    pub fn ask_devices_again(&self) -> Result<()> {
+        if !self.guard.has_to_be_told() {
+            return Ok(());
+        }
+        let state = self.lock();
+        let permissions = state.permissions.as_ref();
+        let connections = permissions.map(Permissions::connections);
+        for connection in connections.unwrap_or_default() {
+            neighbours::forget_unknown_devices(connection.interface, &self.guard)
+                .map_err(Error::WaitingPackets)?;
+        }
+        Ok(())
+    }
+
     /// Approve the local networks, before anything lets packets through to where that is asked.
     /// Returns whether the kernel guards them.
     fn open_in_kernel(&self, state: &mut State, permissions: &Permissions) -> Result<bool> {

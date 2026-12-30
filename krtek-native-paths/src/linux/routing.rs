@@ -10,6 +10,7 @@ use crate::{
 };
 use futures::TryStreamExt;
 use ipnetwork::IpNetwork;
+use krtek_netlink::answer;
 use netlink_packet_core::ErrorMessage;
 use netlink_packet_route::{
     AddressFamily, RouteNetlinkMessage,
@@ -557,7 +558,7 @@ impl Routing {
     /// Whether the rules are there and come before all others.
     pub async fn has_rules(&self) -> Result<bool, Error> {
         for (version, family) in Self::versions() {
-            let listed: Vec<_> = self.0.rule().get(version).execute().try_collect().await?;
+            let listed: Vec<_> = answer(self.0.rule().get(version).execute().try_collect()).await?;
             if !in_order(&listed, &rules_of(family)) {
                 return Ok(false);
             }
@@ -568,7 +569,7 @@ impl Routing {
     /// Put the rules before all others.
     pub async fn ensure_rules(&self) -> Result<(), Error> {
         for (version, family) in Self::versions() {
-            let listed: Vec<_> = self.0.rule().get(version).execute().try_collect().await?;
+            let listed: Vec<_> = answer(self.0.rule().get(version).execute().try_collect()).await?;
             let wanted = rules_of(family);
             if in_order(&listed, &wanted) {
                 continue;
@@ -600,7 +601,7 @@ impl Routing {
     async fn add_rule(&self, rule: &RuleMessage, priority: u32) -> Result<(), Error> {
         let mut request = self.0.rule().add();
         *request.message_mut() = rule.clone();
-        match request.priority(priority).execute().await {
+        match answer(request.priority(priority).execute()).await {
             Err(Error::NetlinkError(error)) if has_code(&error, &[libc::EEXIST]) => Ok(()),
             other => other,
         }
@@ -608,7 +609,7 @@ impl Routing {
 
     pub async fn delete_rules(&self) -> Result<(), Error> {
         for (version, family) in Self::versions() {
-            let listed: Vec<_> = self.0.rule().get(version).execute().try_collect().await?;
+            let listed: Vec<_> = answer(self.0.rule().get(version).execute().try_collect()).await?;
             let own = rules_of(family);
             for rule in listed.into_iter().filter(|rule| is_own(rule, &own)) {
                 self.delete_rule(rule).await?;
@@ -618,7 +619,7 @@ impl Routing {
     }
 
     async fn delete_rule(&self, rule: RuleMessage) -> Result<(), Error> {
-        ignore_missing(self.0.rule().del(rule).execute().await)
+        ignore_missing(answer(self.0.rule().del(rule).execute()).await)
     }
 
     async fn listed_routes(&self) -> Result<Vec<RouteMessage>, Error> {
@@ -627,7 +628,7 @@ impl Routing {
             let mut request = RouteMessage::default();
             request.header.address_family = family;
             let mut found = self.0.route().get(request).execute();
-            while let Some(route) = found.try_next().await? {
+            while let Some(route) = answer(found.try_next()).await? {
                 if is_in_own_table(&route) {
                     routes.push(route);
                 }
@@ -651,7 +652,7 @@ impl Routing {
         }
         for message in listed {
             if !may_stay(Route::parse(&message), plan) {
-                let deleted = self.0.route().del(message).execute().await;
+                let deleted = answer(self.0.route().del(message).execute()).await;
                 result = result.and(ignore_missing(deleted));
             }
         }
@@ -693,25 +694,20 @@ impl Routing {
             }
         }
         for route in differences.unwanted {
-            ignore_missing(self.0.route().del(route).execute().await)?;
+            ignore_missing(answer(self.0.route().del(route).execute()).await)?;
         }
         Ok(())
     }
 
     pub async fn delete_routes(&self) -> Result<(), Error> {
         for route in self.listed_routes().await? {
-            ignore_missing(self.0.route().del(route).execute().await)?;
+            ignore_missing(answer(self.0.route().del(route).execute()).await)?;
         }
         Ok(())
     }
 
     async fn add_route(&self, route: &Route) -> Result<(), Error> {
-        self.0
-            .route()
-            .add(route.message())
-            .replace()
-            .execute()
-            .await
+        answer(self.0.route().add(route.message()).replace().execute()).await
     }
 
     /// The tunnel's interface, once whoever runs the tunnel has brought it up. Creating it and
@@ -732,7 +728,7 @@ impl Routing {
         let index = link.header.index;
         if link_needs_change(&link, tunnel.mtu) {
             let link = without_multicast(index, tunnel.mtu);
-            self.0.link().set(link).execute().await?;
+            answer(self.0.link().set(link).execute()).await?;
         }
         let mut listed = self
             .0
@@ -741,7 +737,7 @@ impl Routing {
             .set_link_index_filter(index)
             .execute();
         let mut addresses = vec![];
-        while let Some(message) = listed.try_next().await? {
+        while let Some(message) = answer(listed.try_next()).await? {
             addresses.extend(address_of(&message).filter(|found| tunnel.addresses.contains(found)));
         }
         Ok(Some(Interface { index, addresses }))
@@ -756,7 +752,7 @@ impl Routing {
                 continue;
             }
             let mut found = self.0.link().get().match_index(index.0).execute();
-            let link = match found.try_next().await {
+            let link = match answer(found.try_next()).await {
                 Err(Error::NetlinkError(error)) if is_missing(&error) => None,
                 link => link?,
             };
@@ -767,7 +763,7 @@ impl Routing {
             let addresses = self.0.address().get().set_link_index_filter(index.0);
             let mut listed = addresses.execute();
             let mut addresses = vec![];
-            while let Some(message) = listed.try_next().await? {
+            while let Some(message) = answer(listed.try_next()).await? {
                 let own = address_of(&message);
                 let own = own.map(|own| IpNetwork::new(own, message.header.prefix_len));
                 addresses.extend(own.and_then(Result::ok));
@@ -780,12 +776,13 @@ impl Routing {
     /// Whether this machine has it, on any link.
     async fn has_address(&self, address: IpAddr) -> Result<bool, Error> {
         let found = self.0.address().get().set_address_filter(address);
-        Ok(found.execute().try_next().await?.is_some())
+        let mut found = found.execute();
+        Ok(answer(found.try_next()).await?.is_some())
     }
 
     async fn find_link(&self, name: &str) -> Result<Option<LinkMessage>, Error> {
         let mut found = self.0.link().get().match_name(name).execute();
-        match found.try_next().await {
+        match answer(found.try_next()).await {
             Err(Error::NetlinkError(error)) if is_missing(&error) => Ok(None),
             other => other,
         }
