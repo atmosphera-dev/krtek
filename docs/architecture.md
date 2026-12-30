@@ -431,7 +431,7 @@ the watchdog off, and after it the minute starts again. An ordinary end takes ab
 seven with that many ranges. So systemd waits 15 seconds for it (`TimeoutStopSec=`).
 
 `krtek` asks for the state of the tunnel once beside a command that takes longer than three seconds.
-Without an answer within seven more, it says that the service doesn't answer, and names the command
+Without an answer within twelve more, it says that the service doesn't answer, and names the command
 that restarts it.
 
 If the service hangs again after every start, systemd goes on starting it: that takes a minute each time,

@@ -39,8 +39,9 @@ pub async fn hangs() -> anyhow::Error {
 async fn until_no_answer<F: Future<Output = ()>>(ask: impl FnOnce() -> F) {
     /// Nearly every command is done by then.
     const PAUSE: Duration = Duration::from_secs(3);
-    /// The service can be busy, for example while Mullvad connects with very many local ranges.
-    const PATIENCE: Duration = Duration::from_secs(7);
+    /// The service can be busy, for example for ten seconds with one encrypted DNS question about a way
+    /// to Mullvad's servers.
+    const PATIENCE: Duration = Duration::from_secs(12);
     tokio::time::sleep(PAUSE).await;
     if tokio::time::timeout(PATIENCE, ask()).await.is_ok() {
         std::future::pending().await
@@ -137,10 +138,10 @@ mod tests {
     async fn only_silence_counts_as_hanging() {
         let started = tokio::time::Instant::now();
         until_no_answer(std::future::pending).await;
-        assert_eq!(started.elapsed(), Duration::from_secs(10));
+        assert_eq!(started.elapsed(), Duration::from_secs(15));
 
         // A command that takes an hour, beside a service that is busy but answers.
-        let busy = || tokio::time::sleep(Duration::from_secs(6));
+        let busy = || tokio::time::sleep(Duration::from_secs(11));
         let hour = tokio::time::timeout(Duration::from_secs(3600), until_no_answer(busy));
         assert!(hour.await.is_err());
         // The package tests run exactly what it says.
