@@ -173,14 +173,13 @@ void PingSession::pingAddress(const QString &address) {
 }
 
 void PingSession::sendNext() {
-    constexpr qsizetype packets = 4;
-    if (m_state.probes.size() == packets)
+    if (m_state.probes.size() == pingPackets)
         return finish();
     readRoute([this](const std::optional<Route> &before) {
         if (before && follow(*before) && !announce())
             return;
         if (!before || before->kind == networks::RouteKind::Blocked)
-            return lookAgainLater();
+            return lookAgainLater(before.has_value());
         await(m_calls.ping(*m_state.destination), [this](const PingProbe &probe) {
             readRoute(
                 [this, probe](const std::optional<Route> &after) { takeProbe(probe, after); });
@@ -216,9 +215,13 @@ bool PingSession::follow(const Route &route) {
 }
 
 // For example until the tunnel has connected again. The route says why nothing is sent meanwhile.
-void PingSession::lookAgainLater() {
-    if (m_waited == longestWait)
+void PingSession::lookAgainLater(bool isRouteKnown) {
+    if (m_waited == longestWait) {
+        // Then the last one that was read is not the reason.
+        if (!isRouteKnown)
+            m_state.route = Route();
         return finish();
+    }
     ++m_waited;
     QTimer::singleShot(m_pause, this, [this, run = m_run] {
         if (run == m_run)

@@ -30,6 +30,9 @@ struct PingSummary {
 };
 PingSummary summarizeProbes(const QList<PingProbe> &probes);
 
+// In one run, if the network lets it.
+constexpr qsizetype pingPackets = 4;
+
 enum class PingMessage {
     // The name has no address, for one of these reasons.
     LookupFailed,
@@ -97,7 +100,7 @@ private:
     template <typename Next> void readRoute(Next next);
     // Tells the new route, and whether it is one.
     bool follow(const networks::Route &route);
-    void lookAgainLater();
+    void lookAgainLater(bool isRouteKnown);
     void takeProbe(const PingProbe &probe, const std::optional<networks::Route> &after);
     // Tells about a change. False if somebody who heard of it has ended this run.
     bool announce();

@@ -2,6 +2,7 @@
 // "Ping" of test/unit/private-networks/sessions.spec.ts, and so Android's ToolsViewModelTest.
 #include "fake-tool-calls.h"
 #include "tools/ping-session.h"
+#include "tools/tool-pages.h"
 
 #include <QTest>
 
@@ -171,6 +172,20 @@ private slots:
         QCOMPARE(session.state().probes.size(), 4);
         QCOMPARE(m_calls.pinged.size(), 4);
         QVERIFY(session.state().changes.isEmpty());
+    }
+
+    // Not the way that was read before, as if nothing were wrong with it.
+    void saysThatNobodyKnowsTheRouteWhenItCanNotBeReadAnyMore() {
+        int reads = 0;
+        m_calls.route = [&reads]() -> FakeToolCalls::RouteAnswer {
+            return ++reads < 2 ? FakeToolCalls::RouteAnswer(on(1)) : ToolError::Failed;
+        };
+        PingSession session(m_calls, std::chrono::milliseconds(1));
+        run(session, u"192.0.2.10"_s);
+        QCOMPARE(session.state().route, Route());
+        QCOMPARE(m_calls.pinged, QStringList());
+        const auto spoken = pingPage(session.state(), networks::Supported::Yes, Catalog()).spoken;
+        QVERIFY(spoken.contains(u"Route unknown"_s) && spoken.contains(u"0 sent"_s));
     }
 
     void saysWhenTheProgramCanNotBeStarted() {

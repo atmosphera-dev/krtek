@@ -46,8 +46,11 @@ QStringList answerLines(const QList<AnswerRow> &answers, const Catalog &catalog)
     return lines;
 }
 
-bool isBlocked(const PingState &state) {
-    return state.route && state.route->kind == networks::RouteKind::Blocked;
+// Whether the route is the reason why nothing or no more was sent.
+bool hasEndedIt(const PingState &state) {
+    using enum networks::RouteKind;
+    return state.route && (state.route->kind == Blocked ||
+                           (state.route->kind == Unknown && state.probes.size() < pingPackets));
 }
 
 QString spokenLines(QStringList lines) {
@@ -79,9 +82,9 @@ PingPage pingPage(const PingState &state, networks::Supported support, const Cat
     else if (page.isRunning)
         page.spoken = spokenLines(route);
     else
-        // A route that lets nothing out ends the run at once, so it was not read out before.
+        // It can have ended the run at once, so it was not read out before.
         page.spoken =
-            spokenLines((isBlocked(state) ? route : QStringList()) +
+            spokenLines((hasEndedIt(state) ? route : QStringList()) +
                         QStringList{page.counts, page.average, page.leftOut, page.message});
     return page;
 }
