@@ -51,7 +51,8 @@ bool NotificationRules::notifyTunnel(const tunnel::State &state,
     using enum tunnel::Phase;
     const bool isRepeated = std::exchange(m_lastPhase, state.phase) == state.phase &&
                             (state.phase == Connected || state.phase == Disconnected);
-    if (isAnotherTry(state) || isRepeated)
+    // With lockdown mode there is nothing to tell any more, and what was told is wrong.
+    if (isAnotherTry(state) || (isRepeated && notification))
         return false;
     if (notification)
         return notify(*notification);

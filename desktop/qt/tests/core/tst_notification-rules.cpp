@@ -62,6 +62,14 @@ class NotificationRulesTest : public QObject {
     Q_OBJECT
 
 private slots:
+    void takesBackUnsecureWhenLockdownModeIsTurnedOn() {
+        Rules test;
+        QVERIFY(test.tunnel(Disconnected));
+        QCOMPARE(test.visible.size(), 1);
+        QVERIFY(!test.tunnel({.phase = Disconnected, .lockedDown = true}));
+        QVERIFY(test.visible.isEmpty());
+    }
+
     void showsImportantOnesWhateverTheSetting() {
         for (const auto &info : {update, unsupported}) {
             const auto notification = *versionNotification(info, true, catalog);
