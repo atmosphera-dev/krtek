@@ -505,6 +505,10 @@ private slots:
         status.setRevision(7);
         status.setObserverAvailable(true);
         QCOMPARE(readLocalStatus(status), LocalStatus{.revision = 7});
+        // What is not blocked is still told, together with anything that only a newer service knows.
+        status.setUnprotected(rpc::LocalNetworkStatus::UnprotectedReason::INTERRUPTED);
+        QCOMPARE(readLocalStatus(status),
+                 (LocalStatus{.revision = 7, .unprotected = Unprotected::Interrupted}));
         QCOMPARE(LocalStatus().connectedWifi, ConnectedWifi(WifiUnknown::Pending));
     }
 

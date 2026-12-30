@@ -524,10 +524,11 @@ LocalStatus readLocalStatus(const rpc::LocalNetworkStatus &from) {
                                        &rpc::LocalNetworkStatus::currentWifi))) &&
         take(status.rules, readAll<RuleStatus>(from.rules(), readRuleStatus)) &&
         take(status.blockedDns, readAll<BlockedDns>(from.blockedDns(), readBlockedDns));
-    // That nothing is blocked is too important to go with the rest.
-    return isReadable
-               ? status
-               : LocalStatus{.revision = from.revision(), .mullvadTable = status.mullvadTable};
+    // That something is not blocked is too important to go with the rest.
+    return isReadable ? status
+                      : LocalStatus{.revision = from.revision(),
+                                    .unprotected = status.unprotected,
+                                    .mullvadTable = status.mullvadTable};
 }
 
 rpc::HomeImportRequest writeImportText(const QByteArray &utf8) {
