@@ -15,10 +15,7 @@ use std::{
         linux::net::SocketAddrExt,
         unix::net::{SocketAddr, UnixDatagram},
     },
-    sync::{
-        Arc,
-        atomic::{AtomicU32, Ordering},
-    },
+    sync::{Arc, Mutex},
     time::Duration,
 };
 use talpid_core::{mpsc::Sender, tunnel_state_machine::TunnelCommand};
@@ -102,7 +99,7 @@ struct Systemd {
     limit: Duration,
     /// For so many rounds more, the system is about to sleep. None pass while it does. If nobody tells
     /// that it is awake again, it is after these.
-    before_sleep: AtomicU32,
+    before_sleep: Mutex<u32>,
 }
 
 impl Systemd {
@@ -132,18 +129,20 @@ impl Systemd {
         Ok(Systemd {
             socket,
             limit,
-            before_sleep: AtomicU32::new(0),
+            before_sleep: Mutex::new(0),
         })
     }
 
     /// That the service works.
     fn tell(&self) {
-        let one_less = |rounds: u32| rounds.checked_sub(1);
-        let (set, fetch) = (Ordering::SeqCst, Ordering::SeqCst);
-        match self.before_sleep.fetch_update(set, fetch, one_less) {
-            Ok(_) => self.say("WATCHDOG=1"),
+        let mut rounds = self.before_sleep.lock().unwrap();
+        match rounds.checked_sub(1) {
+            Some(left) => {
+                *rounds = left;
+                self.say("WATCHDOG=1");
+            }
             // Each time, in case that was lost once.
-            Err(_) => self.say_with_limit(self.limit.as_micros()),
+            None => self.say_with_limit(self.limit.as_micros()),
         }
     }
 
@@ -153,7 +152,8 @@ impl Systemd {
             true => (ROUNDS, u64::MAX.into()),
             false => (0, self.limit.as_micros()),
         };
-        self.before_sleep.store(rounds, Ordering::SeqCst);
+        let mut before_sleep = self.before_sleep.lock().unwrap();
+        *before_sleep = rounds;
         self.say_with_limit(limit);
     }
 
