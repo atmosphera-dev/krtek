@@ -218,11 +218,59 @@ private slots:
         QVERIFY(!app.has(u"No updates or changes were made in this release for this platform."_s));
     }
 
+    void readsChangesFromTheKeyboard() {
+        const auto entry = u"Path <b>&</b> /"_s + QString(180, u'x');
+        const auto changes = u"First.\n"_s + (entry + u'\n').repeated(12) + u"Last."_s;
+        AppForTests app({.version = u"2026.5"_s, .changes = changes});
+        app.resize({640, 480});
+        openAppInfo(app);
+        openRow(app, u"What’s new"_s, Route::Changelog);
+        QVERIFY(app.has(u"What’s new"_s, QAccessible::Heading));
+        QVERIFY(app.has(u"2026.5"_s, QAccessible::Heading));
+        QVERIFY(app.has(u"Back"_s, QAccessible::Button));
+        QVERIFY(app.has(entry, QAccessible::ListItem));
+        QVERIFY(app.has(u"Last."_s, QAccessible::ListItem));
+        const auto title = placeOf(app, u"What’s new"_s);
+        const auto back = placeOf(app, u"Back"_s);
+        const auto view = placeOfList(app);
+        QVERIFY(view.contains(placeOf(app, u"First."_s)));
+        QVERIFY(!view.intersects(placeOf(app, u"Last."_s)));
+        const auto *row = app.control(entry, QAccessible::ListItem);
+        QCOMPARE(row->property("textFormat").toInt(), int(Qt::PlainText));
+        QVERIFY(row->property("contentWidth").toReal() <= row->width() + 1);
+        for (int page = 0; page < 12; ++page)
+            app.press(Qt::Key_PageDown);
+        QVERIFY(view.contains(placeOf(app, u"Last."_s)));
+        QCOMPARE(placeOf(app, u"What’s new"_s), title);
+        QCOMPARE(placeOf(app, u"Back"_s), back);
+        for (int page = 0; page < 12; ++page)
+            app.press(Qt::Key_PageUp);
+        QVERIFY(view.contains(placeOf(app, u"First."_s)));
+        app.press(Qt::Key_Escape);
+        waitForPage(app, Route::AppInfo);
+        QCOMPARE(app.focusName(), u"App info"_s);
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), u"What’s new"_s);
+    }
+
+    void showsAShortChange() {
+        AppForTests app({.changes = u"Faster."_s});
+        openAppInfo(app);
+        openRow(app, u"What’s new"_s, Route::Changelog);
+        QVERIFY(app.has(u"Faster."_s, QAccessible::ListItem));
+        const auto first = placeOf(app, u"Faster."_s);
+        QVERIFY(placeOfList(app).contains(first));
+        app.press(Qt::Key_PageDown);
+        QCOMPARE(placeOf(app, u"Faster."_s), first);
+    }
+
     void saysWhenNothingIsNew() {
         AppForTests app({.changes = u"[windows] Not here."_s});
         openAppInfo(app);
         openRow(app, u"What’s new"_s, Route::Changelog);
-        QVERIFY(app.has(u"No updates or changes were made in this release for this platform."_s));
+        QVERIFY(app.has(u"No updates or changes were made in this release for this platform."_s,
+                        QAccessible::StaticText));
+        QVERIFY(app.items(u"BulletList"_s).isEmpty());
     }
 };
 

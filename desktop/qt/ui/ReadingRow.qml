@@ -8,6 +8,7 @@ ColumnLayout {
 
     required property string glyph
     required property string text
+    property int textRole: Accessible.ListItem
 
     Layout.fillWidth: true
     Layout.minimumHeight: Theme.compact ? 0 : Theme.rowHeight
@@ -34,7 +35,7 @@ ColumnLayout {
             look: Theme.compact ? Theme.text : Theme.body
             text: root.text
             wrapMode: Text.Wrap
-            Accessible.role: Accessible.ListItem
+            Accessible.role: root.textRole
         }
     }
 }

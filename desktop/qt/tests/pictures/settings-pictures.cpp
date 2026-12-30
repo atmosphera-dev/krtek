@@ -275,6 +275,8 @@ std::function<void(App &)> port(const QString &page, const QString &pressed = {}
 } // namespace
 
 const QList<PagePicture> &settingsPictures() {
+    static const auto entry = u"Long entry with a path: /"_s + QString(150, u'x') + u".\n"_s;
+    static const auto longChanges = u"First change.\n"_s + entry.repeated(12) + u"Last change."_s;
     static const QList<PagePicture> all{
         {u"S28_logged-in"_s, u"logged-in"_s, openSettings},
         {u"S28_logged-out"_s, u"first-start"_s, openSettings},
@@ -527,6 +529,19 @@ const QList<PagePicture> &settingsPictures() {
          }},
         {u"S48_default"_s, u"logged-in"_s, openChanges},
         {.name = u"S48_no-changes"_s, .scene = u"logged-in"_s, .steps = openChanges, .changes = {}},
+        {.name = u"S48_short"_s,
+         .scene = u"logged-in"_s,
+         .steps = openChanges,
+         .changes = u"Faster."_s},
+        {.name = u"S48_long"_s,
+         .scene = u"logged-in"_s,
+         .steps = openChanges,
+         .changes = longChanges},
+        {.name = u"S48_long-part2"_s,
+         .scene = u"logged-in"_s,
+         .steps = openChanges,
+         .atEachSize = scrollToEnd,
+         .changes = longChanges},
     };
     return all;
 }
