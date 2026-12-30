@@ -18,7 +18,7 @@ PageFrame {
 
         PictureSlide {
             picture: "multihop"
-            texts: [Tr.now.text("wireguard-settings-view", "Multihop routes your traffic into one WireGuard server and out another, making it harder to trace. This results in increased latency but increases anonymity online.")]
+            caption: Tr.now.text("wireguard-settings-view", "Multihop routes your traffic into one WireGuard server and out another, making it harder to trace. This results in increased latency but increases anonymity online.")
         }
 
         OptionStack {

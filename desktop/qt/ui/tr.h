@@ -31,6 +31,7 @@ public:
     Q_INVOKABLE QString emphasized(const QString &styled) const;
     // Keep whole catalog entries for translation, then separate a lead sentence for display.
     Q_INVOKABLE QStringList separateLead(QStringList paragraphs, int paragraph) const;
+    Q_INVOKABLE QString boldLead(const QString &plain) const;
     Q_INVOKABLE QString emphasizeAfterLead(const QString &plain) const;
 
 private:

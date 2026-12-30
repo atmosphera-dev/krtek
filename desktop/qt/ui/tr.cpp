@@ -56,6 +56,12 @@ QStringList Texts::separateLead(QStringList paragraphs, int paragraph) const {
     return paragraphs;
 }
 
+QString Texts::boldLead(const QString &plain) const {
+    const auto end = leadEnd(plain);
+    return QStringLiteral("<b>") + plain.left(end).toHtmlEscaped() + QStringLiteral("</b>") +
+           plain.mid(end).toHtmlEscaped();
+}
+
 QString Texts::emphasizeAfterLead(const QString &plain) const {
     const auto end = leadEnd(plain);
     if (end == plain.size())

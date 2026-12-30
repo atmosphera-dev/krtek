@@ -12,6 +12,8 @@ FocusScope {
     // For screen readers.
     required property string label
     property int current: 0
+    property int minimumSlideHeight: 0
+    property alias spacing: column.spacing
 
     readonly property bool atStart: current === 0
     readonly property bool atEnd: current === slides.length - 1
@@ -36,7 +38,7 @@ FocusScope {
 
         Item {
             Layout.fillWidth: true
-            implicitHeight: strip.height
+            implicitHeight: Math.max(root.minimumSlideHeight, strip.height)
             clip: true
 
             Row {

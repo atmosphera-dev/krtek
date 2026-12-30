@@ -58,6 +58,37 @@ private slots:
                  u"Port: Automatic, Use the right arrow key to focus the settings button."_s);
     }
 
+    void explainsThePurposeBeforeTheCost() {
+        AppForTests app;
+        app.resize(QSize(640, 480));
+        openMethods(app);
+        const auto purpose = u"These methods may be useful in situations where you are blocked "
+                             "from reaching Mullvad. When \"Automatic\" is selected, the app will "
+                             "attempt all methods until one works."_s;
+        const auto cost = u"Please note that these methods do not improve performance, and may "
+                          "increase system utilization and battery consumption."_s;
+        auto *lead = app.control(purpose, QAccessible::StaticText);
+        auto *note = app.control(cost, QAccessible::StaticText);
+        QVERIFY(lead->mapToScene(QPointF(0, lead->height())).y() <= note->mapToScene({}).y());
+        QVERIFY(lead->mapToScene({}).x() < note->mapToScene({}).x());
+        app.press(Qt::Key_Tab);
+        QVERIFY(app.control(u"Automatic"_s, QAccessible::ListItem)->hasActiveFocus());
+        const auto places = placesOf(app, u"SplitOptionRow"_s);
+        const auto call = u"SetObfuscationSettings"_s;
+        app.press(Qt::Key_Down);
+        app.service.failNext(call, u"INTERNAL"_s);
+        app.press(Qt::Key_Return);
+        waitForCall(app.service, call);
+        app.service.holdNext(call);
+        app.press(Qt::Key_Return);
+        waitForCall(app.service, call);
+        QVERIFY(isChosen(app, u"Automatic"_s));
+        QCOMPARE(placesOf(app, u"SplitOptionRow"_s), places);
+        app.service.release(call);
+        QTRY_VERIFY(isChosen(app, u"WireGuard port"_s));
+        QCOMPARE(placesOf(app, u"SplitOptionRow"_s), places);
+    }
+
     void goesThroughTheMethodsWithTheKeyboard() {
         AppForTests app;
         openMethods(app);
