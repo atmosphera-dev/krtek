@@ -284,8 +284,6 @@ pub enum DaemonCommand {
     Reconnect(oneshot::Sender<bool>),
     /// Request the current state.
     GetState(oneshot::Sender<TunnelState>),
-    #[cfg(target_os = "linux")]
-    AreYouThere(watchdog::AreYouThere),
     CreateNewAccount(ResponseTx<String, Error>),
     /// Request the metadata for an account.
     GetAccountData(
@@ -562,6 +560,9 @@ pub enum DaemonCommand {
 
 /// All events that can happen in the daemon. Sent from various threads and exposed interfaces.
 pub(crate) enum InternalDaemonEvent {
+    /// Not a command, since nobody uses Krtek because of it.
+    #[cfg(target_os = "linux")]
+    AreYouThere(watchdog::AreYouThere),
     /// Tunnel has changed state.
     TunnelStateTransition(TunnelStateTransition),
     /// A command sent to the daemon.
@@ -602,6 +603,13 @@ pub(crate) enum ExcludedPathsUpdate {
 impl From<TunnelStateTransition> for InternalDaemonEvent {
     fn from(tunnel_state_transition: TunnelStateTransition) -> Self {
         InternalDaemonEvent::TunnelStateTransition(tunnel_state_transition)
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl From<watchdog::AreYouThere> for InternalDaemonEvent {
+    fn from(question: watchdog::AreYouThere) -> Self {
+        InternalDaemonEvent::AreYouThere(question)
     }
 }
 
@@ -1348,6 +1356,12 @@ impl Daemon {
         Ok(daemon)
     }
 
+    /// For [`watchdog::start`].
+    #[cfg(target_os = "linux")]
+    pub fn watched(&self) -> DaemonEventSender<watchdog::AreYouThere> {
+        self.tx.to_specialized_sender()
+    }
+
     /// Get a [`DaemonCommand`] message sender.
     pub fn commands(&self) -> DaemonEventSender<DaemonCommand> {
         self.tx.to_specialized_sender()
@@ -1665,6 +1679,11 @@ impl Daemon {
         use self::InternalDaemonEvent::*;
         let mut should_stop = false;
         match event {
+            #[cfg(target_os = "linux")]
+            AreYouThere(question) => question.answer_and_pass_on(
+                self.tunnel_state_machine_handle.command_tx(),
+                self.settings.allow_lan,
+            ),
             TunnelStateTransition(transition) => {
                 self.handle_tunnel_state_transition(transition).await;
             }
@@ -2043,11 +2062,6 @@ impl Daemon {
             SetTargetState(tx, state) => self.on_set_target_state(tx, state).await,
             Reconnect(tx) => self.on_reconnect(tx),
             GetState(tx) => self.on_get_state(tx),
-            #[cfg(target_os = "linux")]
-            AreYouThere(question) => question.answer_and_pass_on(
-                self.tunnel_state_machine_handle.command_tx(),
-                self.settings.allow_lan,
-            ),
             CreateNewAccount(tx) => self.on_create_new_account(tx),
             GetAccountData(tx, account_number) => self.on_get_account_data(tx, account_number),
             GetWwwAuthToken(tx) => self.on_get_www_auth_token(tx).await,
