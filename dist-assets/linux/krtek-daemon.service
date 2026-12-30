@@ -14,6 +14,13 @@ Restart=always
 RestartSec=1
 ExecStart=/usr/bin/krtek-daemon -vv --disable-stdout-timestamps
 Environment="KRTEK_RESOURCE_DIR=/opt/Krtek/resources/"
+# The daemon says every ten seconds that it still answers. If it hangs, it is killed and started again.
+# What it blocks stays blocked meanwhile. Not SIGABRT: a stopped process would not get it, and a core dump
+# would have the keys.
+WatchdogSec=60
+WatchdogSignal=SIGKILL
+# Stopping takes about one second. One that hangs would never do it.
+TimeoutStopSec=15
 # Runs after every stop, also when the daemon was killed. System DNS would then still point to its
 # DNS forwarder. After an orderly stop there is nothing left to do.
 ExecStopPost=-/usr/bin/krtek-daemon -v --restore-dns

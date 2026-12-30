@@ -1,6 +1,6 @@
 use ipnetwork::{IpNetwork, Ipv4Network, Ipv6Network};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::{future::Future, net::IpAddr, pin::Pin, sync::Arc};
+use std::{future::Future, net::IpAddr, pin::Pin, sync::Arc, time::Duration};
 use talpid_error::ErrorExt;
 
 use talpid_types::net::wireguard::TunnelParameters;
@@ -175,6 +175,19 @@ fn subtract_lan_nets(allowed_ips: &[IpNetwork]) -> Vec<IpNetwork> {
         .collect()
 }
 
+/// Krtek's change: the tunnel state machine waits for the lookup of a hostname, and the watchdog would
+/// take a very long one for a hang. Three DNS servers that don't answer usually take 30 seconds.
+const LONGEST_LOOKUP: Duration = Duration::from_secs(35);
+
+/// `None` if `work` takes longer. It goes on then, and nobody waits for it.
+async fn within<T: Send + 'static>(
+    limit: Duration,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let work = tokio::task::spawn_blocking(work);
+    tokio::time::timeout(limit, work).await.ok()?.ok()
+}
+
 impl InnerParametersGenerator {
     async fn generate(
         &mut self,
@@ -184,12 +197,16 @@ impl InnerParametersGenerator {
         // Custom tunnel endpoints bypass relay selection entirely.
         if let RelaySettings::CustomTunnelEndpoint(ref endpoint) = self.relay_settings {
             self.last_generated_relays = None;
-            return endpoint
-                .to_tunnel_parameters(self.tunnel_options.clone())
-                .map_err(|e| {
-                    log::error!("Failed to resolve hostname for custom tunnel config: {}", e);
-                    Error::ResolveCustomHostname
-                });
+            let (endpoint, options) = (endpoint.clone(), self.tunnel_options.clone());
+            let lookup = move || endpoint.to_tunnel_parameters(options);
+            let Some(parameters) = within(LONGEST_LOOKUP, lookup).await else {
+                log::error!("The hostname for custom tunnel config was not resolved in time");
+                return Err(Error::ResolveCustomHostname);
+            };
+            return parameters.map_err(|e| {
+                log::error!("Failed to resolve hostname for custom tunnel config: {}", e);
+                Error::ResolveCustomHostname
+            });
         }
 
         let data = self.device().await?;
@@ -350,6 +367,16 @@ struct LastSelectedRelays {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[tokio::test]
+    async fn a_lookup_that_takes_too_long_is_given_up() {
+        assert_eq!(within(Duration::from_secs(60), || 7).await, Some(7));
+        let (release, wait) = std::sync::mpsc::channel::<()>();
+        let slow = move || wait.recv().is_ok();
+        assert_eq!(within(Duration::from_millis(10), slow).await, None);
+        // The runtime waits for its threads in the end.
+        let _ = release.send(());
+    }
 
     fn allowed_ips(nets: &[&str]) -> Vec<IpNetwork> {
         nets.iter().map(|net| net.parse().unwrap()).collect()

@@ -326,6 +326,7 @@ function alone {
     start_while_running
     off_with_lockdown_mode
     ordinary_ends
+    hangs
 
     systemctl kill --signal=SIGSTOP krtek-daemon
     packets=$(packets_outside install_krtek)
@@ -513,6 +514,32 @@ function repaired {
     systemctl enable --now krtek-daemon > /dev/null 2>&1
     expect "$1: it runs once that is repaired" within 30 is_running
     krtek lockdown-mode set off > /dev/null
+}
+
+function is_another_one {
+    [[ "$(daemon_pid)" != 0 && "$(daemon_pid)" != "$1" ]] && is_running
+}
+
+# A service that hangs is noticed by systemd, and by the user before that.
+function hangs {
+    local pid result=0
+    allow_starts
+    krtek lockdown-mode set on > /dev/null
+    pid=$(daemon_pid)
+    systemctl kill --signal=SIGSTOP krtek-daemon
+    # `timeout` itself ends with 124.
+    timeout 40 krtek status > "$state/said" 2>&1 || result=$?
+    expect "hanging: the command line doesn't wait for ever" test "$result" == 1
+    expect "hanging: it says what to do" \
+        grep "sudo systemctl restart krtek-daemon" "$state/said"
+    expect_not "hanging: the internet is blocked" is_online
+    expect "hanging: it is started again by itself" within 90 is_another_one "$pid"
+    expect "hanging: because systemd has noticed it" sh -c \
+        "journalctl --boot --no-pager --unit krtek-daemon | grep 'Watchdog timeout'"
+    expect "hanging: it connects as before" within 30 is_connected
+    expect_not "hanging: the internet is still blocked" is_online
+    krtek lockdown-mode set off > /dev/null
+    expect "hanging: the internet works after that" within 10 is_online
 }
 
 function broken_service {

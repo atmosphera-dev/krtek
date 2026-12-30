@@ -422,6 +422,29 @@ also if the system has refused the firewall. On Linux the daemon therefore asks 
 the table (`SharedOpenings::status`) and only says "locked down" if the table is there. While the
 system refuses it, the daemon (`lockdown`) tries again after the same pauses.
 
+#### When the service hangs
+
+On Linux the daemon tells systemd every ten seconds that it still answers (`watchdog`). For that, a
+question goes to its main loop, and from there to the state machine as `AllowLan` with the value that
+it has already. That changes nothing in any state and is only confirmed. So systemd is told only while
+both of them work off what comes in. After a minute without that, systemd kills the service and starts
+it again (`WatchdogSec=` in the unit). It is like a crash: what is blocked stays blocked. The log says
+after half a minute who doesn't answer.
+
+Work may take long, but not a minute: with 2,048 local ranges it is a few seconds. The lookup of the
+hostname of a custom relay is given up after 35 seconds, like one that fails. In a light sleep of
+the computer the clock can go on. So systemd-logind waits before each sleep until the daemon has turned
+the watchdog off, and after it the minute starts again. An ordinary end takes about one second, and up to
+seven with that many ranges. So systemd waits 15 seconds for it (`TimeoutStopSec=`).
+
+`krtek` asks for the state of the tunnel once beside a command that takes longer than three seconds.
+Without an answer within twelve more, it says that the service doesn't answer, and names the command
+that restarts it.
+
+If the service hangs again after every start, systemd goes on starting it: that takes a minute each time,
+and its limit is for five starts within 20 seconds. The block stays all the time. From the third time on,
+`krtek` names the two commands that bring the user back online without Krtek.
+
 #### State machine inputs
 
 There are two types of inputs that the tunnel state machine reacts to. The first one is commands sent
