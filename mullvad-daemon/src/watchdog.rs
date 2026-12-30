@@ -19,6 +19,7 @@ use std::{
     time::Duration,
 };
 use talpid_core::{mpsc::Sender, tunnel_state_machine::TunnelCommand};
+use tokio::time::Instant;
 
 /// Answered by both of them, each for itself.
 pub struct AreYouThere {
@@ -65,10 +66,13 @@ async fn watch(limit: Duration, ask: impl Fn(AreYouThere) -> bool, tell: impl Fn
             main_loop,
             state_machine,
         };
-        if !ask(question)
-            || !has_answered("The daemon", main_loops_answer, limit).await
-            || !has_answered("The tunnel state machine", state_machines_answer, limit).await
-        {
+        let asked = Instant::now();
+        if !ask(question) || !has_answered("The daemon", main_loops_answer, limit / 2).await {
+            return;
+        }
+        // What is left of the same time, so that it is in the log before systemd kills both.
+        let left = (limit / 2).saturating_sub(asked.elapsed()).max(limit / 12);
+        if !has_answered("The tunnel state machine", state_machines_answer, left).await {
             return;
         }
         tell();
@@ -77,8 +81,7 @@ async fn watch(limit: Duration, ask: impl Fn(AreYouThere) -> bool, tell: impl Fn
 }
 
 /// Waits for as long as it takes. The log says who it was, before systemd kills both.
-async fn has_answered(who: &str, mut answer: oneshot::Receiver<()>, limit: Duration) -> bool {
-    let patience = limit / 2;
+async fn has_answered(who: &str, mut answer: oneshot::Receiver<()>, patience: Duration) -> bool {
     if let Ok(answer) = tokio::time::timeout(patience, &mut answer).await {
         return answer.is_ok();
     }
