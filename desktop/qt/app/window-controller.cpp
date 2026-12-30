@@ -24,13 +24,16 @@ WindowController::WindowController(QWindow &window, WindowStateStore &store,
     connect(&m_saveTimer, &QTimer::timeout, this, &WindowController::save);
 
     m_window.setMinimumSize(smallestWindowSize);
-    if (const auto position = m_store.state().position;
-        position && m_placement == WindowPlacement::ByApp) {
-        if (auto *screen = QGuiApplication::screenAt(QRect(*position, storedSize()).center()))
+    m_window.resize(storedSize());
+    if (m_placement == WindowPlacement::ByApp) {
+        const auto position = m_store.state().position;
+        if (auto *screen = position
+                               ? QGuiApplication::screenAt(QRect(*position, storedSize()).center())
+                               : nullptr)
             m_window.setScreen(screen);
-        place({*position, m_store.state().size});
-    } else {
-        m_window.resize(storedSize());
+        const QRect available = m_window.screen()->availableGeometry();
+        place(position ? QRect(*position, m_store.state().size)
+                       : windowInTheMiddle(storedSize(), available));
     }
 
     connect(&m_window, &QWindow::visibleChanged, this, &WindowController::onVisibleChanged);
@@ -60,6 +63,7 @@ void WindowController::show(const QString &activationToken) {
 }
 
 void WindowController::hide() {
+    rememberFrame();
     m_window.setVisible(false);
 }
 
@@ -77,6 +81,8 @@ bool WindowController::isVisible() const {
 bool WindowController::eventFilter(QObject *object, QEvent *event) {
     if (event->type() == QEvent::DevicePixelRatioChange)
         onScaleChanged();
+    if (event->type() == QEvent::Close)
+        rememberFrame();
     return QObject::eventFilter(object, event);
 }
 
@@ -94,6 +100,19 @@ void WindowController::place(const QRect &bounds) {
     const QRect fitting = fitWindowBounds(bounds, m_window.screen()->availableGeometry());
     m_window.setFramePosition(fitting.topLeft());
     m_window.resize(fitting.size());
+}
+
+// Before it is hidden.
+void WindowController::rememberFrame() {
+    if (m_window.isVisible())
+        m_frame = m_window.frameMargins();
+}
+
+// A hidden window has no frame, but comes back with the one that it had. Without that it would move by its
+// title bar each time.
+QPoint WindowController::framePosition() const {
+    return m_window.isVisible() ? m_window.framePosition()
+                                : m_window.position() - QPoint(m_frame.left(), m_frame.top());
 }
 
 void WindowController::followScreen() {
@@ -153,7 +172,7 @@ void WindowController::onScaleChanged() {
 
 void WindowController::bringBackOntoScreen() {
     if (m_placement == WindowPlacement::ByApp)
-        place({m_window.framePosition(), m_window.size()});
+        place({framePosition(), m_window.size()});
 }
 
 // Saves a change that is still waiting to be saved.
@@ -169,7 +188,7 @@ void WindowController::save() {
         return;
     WindowState state{.size = m_window.size()};
     if (m_placement == WindowPlacement::ByApp)
-        state.position = m_window.framePosition();
+        state.position = framePosition();
     m_store.save(state);
 }
 

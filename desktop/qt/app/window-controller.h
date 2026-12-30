@@ -48,6 +48,8 @@ private:
     QSize storedSize() const;
     bool hasSizeOfItsOwn() const;
     void place(const QRect &bounds);
+    void rememberFrame();
+    QPoint framePosition() const;
     void followScreen();
     void onVisibleChanged(bool visible);
     void onChanged();
@@ -64,6 +66,7 @@ private:
     QTimer m_settleTimer;
     QTimer m_saveTimer;
     bool m_isRestored = false;
+    QMargins m_frame; // around the window when it was last shown
 };
 
 } // namespace krtek::app

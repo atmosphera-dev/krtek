@@ -16,6 +16,9 @@ QSize fitWindowSize(QSize size, QSize available);
 // Moves and shrinks a window as little as needed to have all of it on the screen.
 QRect fitWindowBounds(const QRect &bounds, const QRect &screen);
 
+// For the first time that a window opens.
+QRect windowInTheMiddle(QSize size, const QRect &screen);
+
 enum class WindowReaction { Ignore, Restore, Save };
 
 // What to do when the window has another size or place. Only a window that has been shown for a while

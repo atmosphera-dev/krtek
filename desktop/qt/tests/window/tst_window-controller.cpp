@@ -37,6 +37,10 @@ private slots:
         open(WindowPlacement::ByApp);
         QCOMPARE(m_window->size(), defaultWindowSize);
         QCOMPARE(m_window->minimumSize(), smallestWindowSize);
+        // Otherwise it would be in the corner of the screen.
+        const QRect window(m_window->framePosition(), m_window->size());
+        const QRect screen = m_window->screen()->availableGeometry();
+        QCOMPARE(window, fitWindowBounds(windowInTheMiddle(defaultWindowSize, screen), screen));
     }
 
     void opensTheWayItWasLeft() {
@@ -80,6 +84,37 @@ private slots:
         m_window->showMinimized();
         m_controller->toggle();
         QVERIFY(m_controller->isVisible());
+    }
+
+    // A hidden window has no frame, and its place is counted with it.
+    void comesBackWhereItWas_data() {
+        QTest::addColumn<bool>("byWindowManager");
+        QTest::newRow("from the tray") << false;
+        QTest::newRow("closed by the window manager") << true;
+    }
+    void comesBackWhereItWas() {
+        QFETCH(const bool, byWindowManager);
+        m_store->save({.size = QSize(700, 500), .position = QPoint(30, 40)});
+        open(WindowPlacement::ByApp);
+        settle();
+        QVERIFY(!m_window->frameMargins().isNull());
+        const QRect frame = m_window->frameGeometry();
+        QCOMPARE(frame.topLeft(), QPoint(30, 40));
+        for (int i = 0; i < 3; ++i) {
+            if (byWindowManager)
+                m_window->close();
+            else
+                m_controller->hide();
+            QVERIFY(!m_window->isVisible());
+            m_controller->show();
+            settle();
+            QCOMPARE(m_window->frameGeometry(), frame);
+        }
+        // A change that is saved while the window goes.
+        m_window->setFramePosition({50, 60});
+        QCoreApplication::processEvents();
+        m_window->close();
+        QCOMPARE(saved().position, QPoint(50, 60));
     }
 
     void savesWhatTheUserChanges() {
