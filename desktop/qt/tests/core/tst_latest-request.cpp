@@ -15,6 +15,9 @@ namespace {
 // Seven attempts fit into the time, as with 0.5 to 2 seconds in ten.
 const LatestRequest::Times quick{.pause = GrowingPause(5ms, 20ms), .limit = 100ms};
 
+// For what works in the end, however slow this computer is.
+const LatestRequest::Times patient{.pause = GrowingPause(5ms, 20ms), .limit = 1min};
+
 struct Sender {
     LatestRequest::Attempt attempt() {
         return [this] {
@@ -35,7 +38,7 @@ class LatestRequestTest : public QObject {
 
 private slots:
     void reportsNoFailureThatDidNotLast() {
-        LatestRequest requests(quick);
+        LatestRequest requests(patient);
         Sender sender{.answers = {false}, .otherwise = true};
         const auto result = requests.send(Goal::Connected, sender.attempt());
         QTRY_VERIFY(result.isFinished());
@@ -73,7 +76,7 @@ private slots:
 
     // Otherwise "connect" could come after a "disconnect" from the tray.
     void sendsNothingAgainAfterSomethingNewer() {
-        LatestRequest requests(quick);
+        LatestRequest requests(patient);
         Sender connecting;
         Sender disconnecting{.otherwise = true};
         const auto first = requests.send(Goal::Connected, connecting.attempt());
@@ -94,7 +97,7 @@ private slots:
 
     // A second click on the same, while the first one is still tried.
     void goesOnWithWhatIsWantedOnceMore() {
-        LatestRequest requests(quick);
+        LatestRequest requests(patient);
         Sender connecting{.answers = {false, false}, .otherwise = true};
         const auto first = requests.send(Goal::Connected, connecting.attempt());
         QVERIFY(!requests.join(Goal::Disconnected));
@@ -105,15 +108,16 @@ private slots:
         QCOMPARE(connecting.sent, 3);
         QVERIFY(!requests.isSending(Goal::Connected) && !requests.join(Goal::Connected));
 
+        LatestRequest hasty(quick);
         Sender never;
-        requests.send(Goal::Disconnected, never.attempt());
-        const auto failed = requests.join(Goal::Disconnected);
+        hasty.send(Goal::Disconnected, never.attempt());
+        const auto failed = hasty.join(Goal::Disconnected);
         QTRY_VERIFY(failed->isFinished());
         QVERIFY(!failed->result());
     }
 
     void sendsNothingThatIsNotAllowedAnyMore() {
-        LatestRequest requests(quick);
+        LatestRequest requests(patient);
         Sender sender;
         bool isLoggedIn = true;
         const auto result =
