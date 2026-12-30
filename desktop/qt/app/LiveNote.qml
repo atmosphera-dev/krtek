@@ -8,8 +8,8 @@ Note {
     Layout.preferredHeight: text !== "" ? implicitHeight : 0
     Accessible.role: Accessible.StaticText
     Accessible.name: text
-    onTextChanged: {
-        if (text !== "")
-            Accessible.announce(text);
+    onTextChanged: changed => {
+        if (changed !== "")
+            Accessible.announce(changed);
     }
 }
