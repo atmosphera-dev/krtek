@@ -98,6 +98,41 @@ private slots:
         QTRY_VERIFY(app.pageText().contains(u"Needs attention"_s));
     }
 
+    void readsTheNotesAfterTheEditButton() {
+        const QStringList notes{
+            u"If the server can\u2019t be reached, Krtek won\u2019t ask another DNS server."_s,
+            u"DNS answers do not add local network rules. Use full names, like nas.lan; bare names "
+            u"are not expanded."_s,
+            u"Apps with their own secure DNS (for example Chrome) skip split DNS. Turn it off to "
+            u"use it."_s};
+        for (const auto &size : bothSizes) {
+            NetworkApp app(u"split-dns"_s);
+            app.resize(size);
+            app.open(Route::SplitDns);
+            QVERIFY(app.has(useSplitDns, QAccessible::CheckBox));
+            QVERIFY(app.tabTo(useSplitDns));
+            QVERIFY(app.has(edit, QAccessible::Button));
+            QVERIFY(app.tabTo(edit));
+            const auto places = app.positions();
+            app.sendStatus(u"local_network_status"_s, status(u"SPLIT_DNS_FAILED"_s));
+            QCOMPARE(app.positions(), places);
+            QCOMPARE(app.focusName(), edit);
+            auto *button = app.control(edit);
+            const auto action = button->mapRectToScene(button->boundingRect());
+            auto bottom = action.bottom();
+            for (const auto &name : notes) {
+                auto *note = app.control(name, QAccessible::StaticText);
+                const auto rect = note->mapRectToScene(note->boundingRect());
+                QVERIFY(rect.top() > bottom);
+                QVERIFY(rect.left() > action.left());
+                QVERIFY(rect.right() <= action.right());
+                bottom = rect.bottom();
+            }
+            app.press(Qt::Key_Return);
+            QTRY_COMPARE(app.route(), Route::SplitDnsEditor);
+        }
+    }
+
     void movesNothingWhenItIsSwitchedOrFails() {
         NetworkApp app(u"split-dns"_s);
         app.open(Route::SplitDns);
