@@ -61,8 +61,7 @@ PageFrame {
             text: root.controller.quitProblem
             color: Theme.nosePink
             Accessible.ignored: text === ""
-            Accessible.role: Accessible.AlertMessage
-            Accessible.name: text
+            alert: true
         }
     }
 }

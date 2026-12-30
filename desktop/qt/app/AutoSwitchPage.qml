@@ -47,12 +47,12 @@ EditorPage {
 
         Heading {
             text: Tr.now.text("wireguard-tunnel-feature", "Matching conditions")
-            opacity: live.opacity
+            opacity: currentLines.opacity
         }
 
         Note {
             text: Tr.now.text("wireguard-tunnel-feature", "Any one match is enough.")
-            opacity: live.opacity
+            opacity: currentLines.opacity
         }
 
         // It always has room for its three lines, so what is below never moves when the network changes.
@@ -64,7 +64,7 @@ EditorPage {
             border.color: Theme.edge
 
             ColumnLayout {
-                id: live
+                id: currentLines
 
                 anchors.top: parent.top
                 anchors.left: parent.left
@@ -125,12 +125,8 @@ EditorPage {
         onRemoveRequested: key => root.controller.removeRange(key)
     }
 
-    // Read out when it changes.
     component LiveLine: LineText {
         Layout.fillWidth: true
-        onTextChanged: {
-            if (text !== "")
-                Accessible.announce(text);
-        }
+        live: true
     }
 }

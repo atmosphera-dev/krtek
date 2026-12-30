@@ -49,7 +49,11 @@ T.Popup {
     focus: true
     closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
     onShownChanged: follow()
-    Component.onCompleted: follow()
+    Component.onCompleted: {
+        // Qt's item around the content is a dialog without a name for screen readers.
+        contentItem.parent.Accessible.ignored = true;
+        follow();
+    }
     // It closes by itself only when the user wants to leave it.
     onAboutToHide: {
         if (shown)

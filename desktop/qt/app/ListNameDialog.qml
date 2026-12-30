@@ -44,6 +44,7 @@ Dialog {
             id: help
 
             text: root.controller.nameHint
+            live: true
         }
     }
 

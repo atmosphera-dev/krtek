@@ -72,10 +72,7 @@ Item {
             text: root.frame.hero.headline
             color: Theme.toneColors[root.frame.hero.tone]
             horizontalAlignment: Text.AlignHCenter
-            onTextChanged: {
-                if (root.frame.hero.headline !== "")
-                    Accessible.announce(root.frame.hero.headline);
-            }
+            live: true
         }
 
         LineText {

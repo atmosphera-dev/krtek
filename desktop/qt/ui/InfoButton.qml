@@ -13,15 +13,23 @@ IconButton {
     // They are from `Tr.now.styled`.
     property bool marked: false
     property bool explains: false
+    // All of it, as it is read to screen readers.
+    readonly property string spokenText: marked ? plain.text : texts.join(" ")
 
     iconName: "icon-info-circle"
     text: Tr.now.text("accessibility", "More information")
     onClicked: explains = true
 
+    PlainText {
+        id: plain
+
+        marked: root.marked ? root.texts.join(" ") : ""
+    }
+
     Dialog {
         shown: root.explains
         title: root.heading
-        name: root.heading !== "" ? root.heading : root.texts.length > 0 ? root.texts[0] : ""
+        name: root.heading !== "" ? root.heading : root.spokenText
         iconName: "icon-info-circle"
         onCancelRequested: root.explains = false
 

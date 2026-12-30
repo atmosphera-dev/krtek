@@ -48,8 +48,7 @@ PageFrame {
             visible: root.controller.hasFailed
             look: Theme.title
             text: Tr.now.text("", "Failed to fetch list of devices")
-            Accessible.role: Accessible.AlertMessage
-            Accessible.name: text
+            alert: true
         }
 
         ActionButton {

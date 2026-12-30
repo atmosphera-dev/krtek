@@ -47,6 +47,7 @@ WireGuardStep {
         Note {
             visible: text !== ""
             text: root.controller.note
+            live: true
         }
     }
 }

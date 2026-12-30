@@ -14,11 +14,18 @@ Item {
     property TextStyle look: Theme.text
     // They are from `Tr.now.styled`.
     property bool marked: false
+    // See `UiText`.
+    property bool alert: false
     // The one that is shown, without tags.
     readonly property string spokenText: shown < 0 ? "" : lastSpoken
     // That text writes it itself: all of them are made again when the language changes, and there is a
     // moment without any.
     property string lastSpoken: ""
+
+    onSpokenTextChanged: {
+        if (alert && spokenText !== "")
+            Accessible.announce(spokenText, Accessible.Assertive);
+    }
 
     Layout.fillWidth: true
     implicitHeight: childrenRect.height
@@ -38,6 +45,7 @@ Item {
             look: root.look
             textFormat: root.marked ? Text.StyledText : Text.PlainText
             opacity: index === root.shown ? 1 : 0
+            Accessible.role: root.alert ? Accessible.AlertMessage : Accessible.StaticText
             Accessible.ignored: index !== root.shown
 
             Binding {

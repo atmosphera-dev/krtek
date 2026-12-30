@@ -82,8 +82,7 @@ ColumnLayout {
         visible: text !== ""
         text: root.problemText
         color: Theme.nosePink
-        Accessible.role: Accessible.AlertMessage
-        Accessible.name: text
+        alert: true
     }
 
     // The name changes with the network, and must not change the height of the page.

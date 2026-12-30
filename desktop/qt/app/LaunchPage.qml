@@ -31,8 +31,7 @@ Page {
                 text: Tr.now.text("launch-view", "Connecting to Krtek system service...")
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
+                alert: true
             }
         }
 
@@ -50,8 +49,7 @@ Page {
                     ? Tr.now.text("launch-view", "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:")
                     : Tr.now.text("launch-view", "Unable to contact the Krtek system service, your connection might be unsecure. Please troubleshoot or send a problem report by clicking the \"Learn more\" button.")
                 wrapMode: Text.Wrap
-                Accessible.role: root.controller.isServiceOff || root.controller.isServiceFailing ? Accessible.AlertMessage : Accessible.StaticText
-                Accessible.name: text
+                alert: root.controller.isServiceOff || root.controller.isServiceFailing
             }
 
             // To be copied into a terminal.

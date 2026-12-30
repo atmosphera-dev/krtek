@@ -19,6 +19,8 @@ T.Popup {
         place.measure(parent, Math.min(implicitHeight, mostHeight), gap, prefersAbove);
     }
 
+    // Qt's item around the content is a dialog without a name for screen readers.
+    Component.onCompleted: contentItem.parent.Accessible.ignored = true
     y: place.above ? -height - gap : (parent ? parent.height : 0) + gap
     height: Math.min(implicitHeight, mostHeight, place.room)
     implicitWidth: implicitContentWidth + leftPadding + rightPadding

@@ -23,7 +23,7 @@ Dialog {
         visible: text !== ""
         text: root.errorText !== "" ? root.errorText : root.text
         color: root.errorText !== "" ? Theme.nosePink : Theme.value
-        Accessible.role: root.errorText !== "" ? Accessible.AlertMessage : Accessible.StaticText
+        alert: root.errorText !== ""
     }
 
     buttons: ButtonPair {

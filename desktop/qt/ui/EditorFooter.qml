@@ -35,8 +35,7 @@ ColumnLayout {
         visible: text !== "" && root.errorTexts.length === 0
         text: root.errorText
         color: Theme.nosePink
-        Accessible.role: Accessible.AlertMessage
-        Accessible.name: text
+        alert: true
     }
 
     SteadyText {
@@ -45,9 +44,7 @@ ColumnLayout {
         texts: root.errorTexts
         shown: root.errorTexts.indexOf(root.errorText)
         color: Theme.nosePink
-        Accessible.role: Accessible.AlertMessage
-        Accessible.name: spokenText
-        Accessible.ignored: spokenText === ""
+        alert: true
     }
 
     ButtonPair {
