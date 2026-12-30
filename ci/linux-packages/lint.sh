@@ -32,6 +32,8 @@ if [[ $1 == inside ]]; then
     esac > /install.log 2>&1 || { cat /install.log >&2; exit 1; }
     errors "$2" /new/* > /new-errors
     errors "$2" /old/* > /old-errors
+    # Or the report looks different by now, and nothing was compared.
+    [[ -s /old-errors ]] || { echo "No error could be read from the report about the old package" >&2; exit 1; }
     echo "Errors in the package:"
     cat /new-errors
     comm -23 /new-errors /old-errors > /added

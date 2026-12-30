@@ -78,7 +78,11 @@ systemd-resolved, and looks for listed names at every other server while everyth
 `ci/linux-packages/lint.sh` compares what `lintian`, `rpmlint` or `namcap` say about both packages.
 
 The workflow `linux-packages.yml` builds the packages and runs all of it for Debian, Fedora and Arch. It
-needs root for the containers, so run it by hand only on a machine for tests:
+needs root for the containers, so run it by hand only on a machine for tests. The program that opens every
+page is built from the build folder of the package, so that one has to stay:
 
+    mkdir -p build/qt-app build/qt-pages
+    KRTEK_APP_BUILD=$PWD/build/qt-app dist-assets/linux/qt/build.sh dist/krtek-service-files-<version>.tar dist/qt
+    ci/linux-packages/pages.sh build/qt-app build/qt-pages
     sudo ci/linux-packages/run.sh arch dist/qt/krtek-bin-<version>-1-x86_64.pkg.tar.zst \
         dist/krtek-bin-<version>-1-x86_64.pkg.tar.zst build/qt-pages
