@@ -33,6 +33,42 @@ class VpnSettingsTest : public QObject {
     Q_OBJECT
 
 private slots:
+    void pointsOutTheWarningInEveryLanguage_data() {
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<int>("paragraphs");
+        QTest::newRow("English") << QString() << 3;
+        // Nothing marks the end of a sentence there, so the paragraph stays in one piece.
+        QTest::newRow("Thai") << u"th"_s << 2;
+    }
+    void pointsOutTheWarningInEveryLanguage() {
+        QFETCH(const QString, language);
+        QFETCH(const int, paragraphs);
+        AppForTests app({.language = language});
+        app.session.navigation.push(Route::VpnSettings);
+        QTRY_VERIFY(app.route() == Route::VpnSettings && app.items(u"Page"_s).size() == 1);
+        QList<QQuickItem *> shields;
+        for (auto *button : app.items(u"InfoButton"_s)) {
+            if (button->property("subject").toString() == u"shield"_s)
+                shields << button;
+        }
+        QCOMPARE(shields.size(), 1);
+        QVERIFY(QMetaObject::invokeMethod(shields.first(), "clicked"));
+        const auto *page = app.items(u"Page"_s).first();
+        QList<QQuickItem *> texts;
+        const auto readDialog = [&] {
+            texts = app.items(u"MarkedText"_s);
+            texts.removeIf([page](const auto *text) { return page->isAncestorOf(text); });
+            return texts.size();
+        };
+        QTRY_COMPARE(readDialog(), paragraphs);
+        const auto isStrong = [](const QQuickItem *text) {
+            return text->property("font").value<QFont>().weight() > QFont::Normal;
+        };
+        QVERIFY(isStrong(texts.last()));
+        if (paragraphs > 2)
+            QVERIFY(!isStrong(texts[1]));
+    }
+
     void switchesEachSetting() {
         const InstalledApp installed;
         AppForTests app;

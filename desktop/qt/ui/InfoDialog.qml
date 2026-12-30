@@ -12,6 +12,8 @@ Dialog {
     required property list<string> texts
     property bool marked: false
     property bool warning: false
+    // All of these name one of the `texts`. Of the one at `splitAt`, the first sentence stands alone. The others
+    // are about what follows it.
     property int splitAt: -1
     property int important: -1
     property int caution: -1
@@ -19,6 +21,9 @@ Dialog {
     property string closeText: Tr.now.text("", "Got it!")
     readonly property list<string> paragraphs: Tr.now.separateLead(texts, splitAt)
     readonly property bool single: paragraphs.length === 1
+    readonly property int importantLine: Tr.now.lineOf(texts, splitAt, important)
+    readonly property int cautionLine: Tr.now.lineOf(texts, splitAt, caution)
+    readonly property int tailLine: Tr.now.lineOf(texts, splitAt, emphasizeTail)
 
     title: ""
     name: heading !== "" ? heading : marked ? plain.text : texts.join(" ")
@@ -129,13 +134,13 @@ Dialog {
                         required property int index
                         readonly property int line: index + 1
                         readonly property string paragraph: root.paragraphs[line] ?? ""
-                        readonly property bool strong: line === root.important || line === root.caution
+                        readonly property bool strong: line === root.importantLine || line === root.cautionLine
 
                         Layout.fillWidth: true
                         look: strong ? Theme.strongDialogText : Theme.dialogText
-                        color: line === root.caution ? Theme.nosePink : strong ? Theme.ink : Theme.value
-                        textFormat: root.marked || line === root.emphasizeTail ? Text.StyledText : Text.PlainText
-                        text: line === root.emphasizeTail ? Tr.now.emphasizeAfterLead(paragraph) : paragraph
+                        color: line === root.cautionLine ? Theme.nosePink : strong ? Theme.ink : Theme.value
+                        textFormat: root.marked || line === root.tailLine ? Text.StyledText : Text.PlainText
+                        text: line === root.tailLine ? Tr.now.emphasizeAfterLead(paragraph) : paragraph
                     }
                 }
             }

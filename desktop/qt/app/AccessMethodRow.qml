@@ -96,7 +96,7 @@ Item {
             texts: root.help
             subject: root.helpIcon
             splitAt: root.hasDnsWarning ? 0 : -1
-            important: root.hasDnsWarning ? 2 : -1
+            important: root.hasDnsWarning ? 1 : -1
         }
 
         IconButton {

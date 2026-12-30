@@ -136,7 +136,7 @@ PageFrame {
         name: texts[0]
         subject: "account-circle"
         splitAt: 0
-        important: 2
+        important: 1
         onCancelRequested: root.explainsDevice = false
         texts: [
             Tr.now.text("device-management", "This is the name assigned to the device. Each device logged in on a Mullvad account gets a unique name that helps you identify it when you manage your devices in the app or on the website."),

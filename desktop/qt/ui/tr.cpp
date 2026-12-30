@@ -56,6 +56,11 @@ QStringList Texts::separateLead(QStringList paragraphs, int paragraph) const {
     return paragraphs;
 }
 
+int Texts::lineOf(const QStringList &texts, int separated, int text) const {
+    const bool isMoved = separated >= 0 && text >= separated;
+    return isMoved ? text + int(separateLead(texts, separated).size() - texts.size()) : text;
+}
+
 QString Texts::boldLead(const QString &plain) const {
     const auto end = leadEnd(plain);
     return QStringLiteral("<b>") + plain.left(end).toHtmlEscaped() + QStringLiteral("</b>") +

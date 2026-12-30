@@ -45,6 +45,15 @@ Item {
                     "First. " + Tr.now.emphasized("<b>Next &amp; &lt;last&gt;.</b>"));
         }
 
+        function test_findsATextAfterItsLeadWasSeparated() {
+            const split = ["One.", "Two. Three.", "Four."];
+            compare([0, 1, 2].map(text => Tr.now.lineOf(split, 1, text)), [0, 2, 3]);
+            compare(Tr.now.lineOf(split, 1, -1), -1);
+            compare([0, 1, 2].map(text => Tr.now.lineOf(split, -1, text)), [0, 1, 2]);
+            // As Thai, which has no sign at the end of a sentence.
+            compare([0, 1, 2].map(text => Tr.now.lineOf(["One", "Two three", "Four"], 1, text)), [0, 1, 2]);
+        }
+
         function test_boldTranslatedLead() {
             compare(Tr.now.boldLead("One <two>. Three & four."), "<b>One &lt;two&gt;. </b>Three &amp; four.");
             compare(Tr.now.boldLead("First\u3002Second\u3002"), "<b>First\u3002</b>Second\u3002");
