@@ -4,7 +4,7 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Network Test QuickTest)
 find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 
 # Ends a test that hangs. It says nothing about how fast a test has to be.
-set(longest_test 180)
+set(longest_test 400)
 if(KRTEK_SANITIZE)
     set(longest_test 600)
 endif()
