@@ -27,7 +27,10 @@ pub async fn hangs() -> anyhow::Error {
         }
     };
     until_no_answer(is_answered).await;
-    anyhow::Error::msg(HANGING)
+    anyhow::Error::msg(match is_failing(&unit_state()) {
+        true => HANGING_AGAIN,
+        false => HANGING,
+    })
 }
 
 async fn until_no_answer<F: Future<Output = ()>>(ask: impl Fn() -> F) {
@@ -47,6 +50,14 @@ const HANGING: &str = "Krtek's system service does not answer. It is started aga
     about a minute. To do that now:\n    \
     sudo systemctl restart krtek-daemon\n\
     What is blocked stays blocked meanwhile.";
+
+/// systemd starts it again and again, a minute apart. That never reaches its limit for starts.
+const HANGING_AGAIN: &str = "Krtek's system service does not answer, and starting it again has not \
+    helped. The network can stay blocked until it works. To see what is wrong:\n    \
+    journalctl --unit krtek-daemon\n\
+    To get back online without Krtek:\n    \
+    sudo systemctl disable --now krtek-daemon\n    \
+    sudo /opt/Krtek/resources/krtek-setup reset-firewall";
 
 /// There is no socket, or only one that a killed service has left.
 fn is_off(error: &anyhow::Error) -> bool {
@@ -164,6 +175,8 @@ mod tests {
         }
         // The package tests run exactly what it says.
         assert_eq!(FAILING.matches("\n    sudo ").count(), 2);
+        let commands = |text: &'static str| text.split_once("without Krtek:").unwrap().1;
+        assert_eq!(commands(HANGING_AGAIN), commands(FAILING));
     }
 
     #[test]

@@ -434,6 +434,10 @@ seven with that many ranges. So systemd waits 15 seconds for it (`TimeoutStopSec
 Without an answer within seven more, it says that the service doesn't answer, and names the command
 that restarts it.
 
+If the service hangs again after every start, systemd goes on starting it: that takes a minute each time,
+and its limit is for five starts within 20 seconds. The block stays all the time. From the third time on,
+`krtek` names the two commands that bring the user back online without Krtek.
+
 #### State machine inputs
 
 There are two types of inputs that the tunnel state machine reacts to. The first one is commands sent
