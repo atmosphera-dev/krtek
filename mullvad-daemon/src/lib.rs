@@ -54,6 +54,8 @@ mod target_state;
 mod tools;
 mod tunnel;
 pub mod version;
+#[cfg(target_os = "linux")]
+pub mod watchdog;
 
 /// Default-off private native observation custody for Android test barriers.
 #[cfg(all(feature = "public-dns-diagnostics", target_os = "android"))]
@@ -282,6 +284,8 @@ pub enum DaemonCommand {
     Reconnect(oneshot::Sender<bool>),
     /// Request the current state.
     GetState(oneshot::Sender<TunnelState>),
+    #[cfg(target_os = "linux")]
+    AreYouThere(watchdog::AreYouThere),
     CreateNewAccount(ResponseTx<String, Error>),
     /// Request the metadata for an account.
     GetAccountData(
@@ -2039,6 +2043,11 @@ impl Daemon {
             SetTargetState(tx, state) => self.on_set_target_state(tx, state).await,
             Reconnect(tx) => self.on_reconnect(tx),
             GetState(tx) => self.on_get_state(tx),
+            #[cfg(target_os = "linux")]
+            AreYouThere(question) => question.answer_and_pass_on(
+                self.tunnel_state_machine_handle.command_tx(),
+                self.settings.allow_lan,
+            ),
             CreateNewAccount(tx) => self.on_create_new_account(tx),
             GetAccountData(tx, account_number) => self.on_get_account_data(tx, account_number),
             GetWwwAuthToken(tx) => self.on_get_www_auth_token(tx).await,
