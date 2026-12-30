@@ -40,7 +40,7 @@ PageFrame {
 
                 IconButton {
                     iconName: root.controller.copyMark.copied ? "icon-checkmark" : "icon-copy"
-                    color: root.controller.copyMark.copied ? Theme.grassGreen : Theme.ink
+                    color: root.controller.copyMark.copied ? Theme.hatYellow : Theme.ink
                     text: Tr.now.text("accessibility", "Copy account number")
                     onClicked: root.controller.copyNumber()
                 }

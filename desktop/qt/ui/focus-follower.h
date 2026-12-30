@@ -24,6 +24,7 @@ public:
     Q_INVOKABLE void show(QQuickItem *item);
     // As far as there is something to scroll.
     Q_INVOKABLE void showInMiddle(QQuickItem *item);
+    Q_INVOKABLE void showAtTop(QQuickItem *item);
 
 signals:
     void viewChanged();
@@ -35,6 +36,8 @@ private:
     void watch(QQuickWindow *window);
     void onFocusChanged();
     QQuickItem *itemWithFocus() const;
+    // Where the item is in the view when that is scrolled to its start.
+    qreal placeOf(QQuickItem &item) const;
     void scrollTo(qreal position);
 
     QPointer<QQuickItem> m_view;

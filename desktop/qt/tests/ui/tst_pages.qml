@@ -156,6 +156,20 @@ ControlCase {
         verify(title.truncated);
     }
 
+    Component {
+        id: places
+
+        Item {
+            property Item target
+
+            function takeFocus() {
+                target?.forceActiveFocus();
+            }
+
+            function flash() {}
+        }
+    }
+
     function test_aPageTakesTheFocusWhereItIsNeeded() {
         const page = make(pages);
         page.takeFocus();
@@ -168,7 +182,8 @@ ControlCase {
         page.initialFocus = null;
         page.last.focus = false;
         test.forceActiveFocus();
-        page.places = { "off": { reveal: () => {} }, "on": { reveal: () => page.last.forceActiveFocus() } };
+        const place = target => createTemporaryObject(places, page.last.parent, { target });
+        page.places = { "off": place(null), "on": place(page.last) };
         page.goTo("off");
         page.takeFocus();
         verify(shownParts(page, "LineText")[0].activeFocus);

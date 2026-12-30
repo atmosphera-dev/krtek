@@ -343,6 +343,10 @@ private slots:
                 QVERIFY(x <= last);
                 last = x;
                 hasMoved = hasMoved || (x > 0 && x < 1);
+                // The page that leaves is not seen through it: there is a row of its at this height.
+                const int left = qCeil(pages.last()->mapToScene(QPointF()).x());
+                if (left < app.window.width() - 10)
+                    QCOMPARE(app.window.grabWindow().pixelColor(left + 3, 143), QColor(Qt::black));
             }
             QTest::qWait(10);
         }

@@ -17,9 +17,13 @@ Item {
 
     signal expandRequested(expanded: bool)
 
-    // Shows where the user has been taken to.
-    function reveal() {
-        header.reveal();
+    // For the section that the user has been taken to.
+    function takeFocus() {
+        header.takeFocus();
+    }
+
+    function flash() {
+        header.flash();
     }
 
     Layout.fillWidth: true

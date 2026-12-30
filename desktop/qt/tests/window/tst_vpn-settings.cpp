@@ -300,6 +300,17 @@ private slots:
             QVERIFY2(view.contains(placeOf(app, row)), qPrintable(feature));
             goBack(app, Route::ActiveFeatures);
         }
+        // It is at the top, and all else gets darker for a moment.
+        openRow(app, u"Custom DNS"_s, Route::VpnSettings);
+        const auto *area = app.items(u"ScrollArea"_s).last();
+        const auto *shade = area->findChild<QQuickItem *>(u"shade"_s);
+        QTRY_VERIFY(shade && shade->isVisible());
+        const qreal top = placeOf(app, customDns).top() - area->mapToScene(QPointF()).y();
+        QCOMPARE(shade->property("gapTop").toReal() - area->property("contentY").toReal(), top);
+        QVERIFY2(top >= 0 && top < 20, qPrintable(QString::number(top)));
+        QTRY_VERIFY(!shade->isVisible());
+        goBack(app, Route::ActiveFeatures);
+
         // Only once: on the way back the page is as the user has left it.
         openRow(app, blockers, Route::VpnSettings);
         QVERIFY(app.has(u"Ads"_s));

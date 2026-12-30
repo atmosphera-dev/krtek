@@ -15,9 +15,13 @@ ColumnLayout {
     // From the field for a new address the user can go to the switch and to "Add a server".
     readonly property bool addingHere: newAddress.activeFocus || turnOn.activeFocus || add.activeFocus
 
-    // Shows where the user has been taken to.
-    function reveal() {
-        turnOn.reveal();
+    // For the setting that the user has been taken to.
+    function takeFocus() {
+        turnOn.takeFocus();
+    }
+
+    function flash() {
+        turnOn.flash();
     }
 
     function leaveIfElsewhere() {

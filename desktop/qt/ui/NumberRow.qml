@@ -37,10 +37,9 @@ StackHeader {
         sent = value;
     }
 
-    // Shows where the user has been taken to.
-    function reveal() {
+    // For the setting that the user has been taken to.
+    function takeFocus() {
         field.forceActiveFocus(Qt.OtherFocusReason);
-        flash();
     }
 
     onValueChanged: {

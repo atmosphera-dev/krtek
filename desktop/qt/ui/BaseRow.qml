@@ -10,9 +10,12 @@ BaseButton {
     // Above and below the content of a row that grows with it.
     property int verticalSpace: 0
 
-    // Shows where the user has been taken to.
-    function reveal() {
+    // For the row that the user has been taken to.
+    function takeFocus() {
         forceActiveFocus(Qt.OtherFocusReason);
+    }
+
+    function flash() {
         frame.flash();
     }
 

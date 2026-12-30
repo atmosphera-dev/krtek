@@ -68,6 +68,14 @@ Item {
 
         width: root.width
         height: root.height
+
+        // The page that leaves must not be seen through the one that comes.
+        Rectangle {
+            anchors.fill: parent
+            z: -1
+            color: Theme.background
+        }
+
         x: width * (slide.from.x + (slide.to.x - slide.from.x) * root.progress)
         y: height * (slide.from.y + (slide.to.y - slide.from.y) * root.progress)
         z: slide.inFront ? 1 : 0

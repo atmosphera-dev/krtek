@@ -562,6 +562,9 @@ private slots:
                 for (const auto *row : std::as_const(found)) {
                     QCOMPARE(row->y(), below);
                     below += row->height();
+                    // Of the last one only a part is there.
+                    if (const qreal part = row->property("shownPart").toReal(); part < 1)
+                        QVERIFY(row->height() <= closed * part + 1);
                     const bool isInside = row->property("level").toInt() > 0;
                     QVERIFY(row->opacity() == 1 || isInside);
                 }

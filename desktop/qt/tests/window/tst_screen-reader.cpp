@@ -75,6 +75,18 @@ private slots:
         QCOMPARE(app.takeAnnouncements().join(u'|'), app.errorText());
     }
 
+    // In an editor that keeps room for each of its errors.
+    void readsTheErrorOfAnAccessMethod() {
+        AppForTests app;
+        app.session.navigation.push(Route::EditApiAccessMethods);
+        app.waitFor(u"Server"_s);
+        app.fill(u"Name"_s, u"Mine"_s);
+        app.takeAnnouncements();
+        app.fill(u"Server"_s, u"nonsense"_s);
+        QTest::qWait(50);
+        QVERIFY(app.takeAnnouncements().contains(u"Please enter a valid IPv4 or IPv6 address."_s));
+    }
+
     // Screen readers read the texts of a dialog that opens. Without a name of its own they would take the item
     // around it for the dialog.
     void aQuestionIsOneDialogWithAName() {

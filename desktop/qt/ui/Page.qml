@@ -24,7 +24,7 @@ FocusScope {
     property bool isOpen: false
     Component.onCompleted: isOpen = true
 
-    // The rows that another page can lead to, by name. Each has `reveal()`.
+    // The rows that another page can lead to, by name. Each has `takeFocus()` and `flash()`.
     property var places: ({})
     // For a long list: what is in the middle of the page when it opens. The rows must not grow with their text,
     // because nothing has its width by then.
@@ -35,8 +35,11 @@ FocusScope {
     // Scrolls there before the page is seen. `wasScrolled`: the user comes back, and is where they were.
     function goTo(name: string, wasScrolled: bool) {
         shownPlace = places[name] ?? null;
-        if (shownPlace && scrollArea)
-            scrollArea.show(shownPlace);
+        if (shownPlace && scrollArea) {
+            // The page slides in meanwhile.
+            shownPlace.flash();
+            scrollArea.pointOut(shownPlace);
+        }
         else if (middleItem && scrollArea && !wasScrolled)
             scrollArea.showInMiddle(middleItem);
     }
@@ -44,7 +47,7 @@ FocusScope {
     // For screen readers and the keyboard, when the page opens.
     function takeFocus() {
         if (shownPlace) {
-            shownPlace.reveal();
+            shownPlace.takeFocus();
             shownPlace = null;
             // Nothing there takes the focus while all of it is off.
             if (activeFocus)

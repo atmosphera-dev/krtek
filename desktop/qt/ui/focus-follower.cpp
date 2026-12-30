@@ -39,18 +39,25 @@ void FocusFollower::setView(QQuickItem *view) {
     emit viewChanged();
 }
 
-void FocusFollower::showInMiddle(QQuickItem *item) {
-    if (!m_view || !item)
-        return;
+qreal FocusFollower::placeOf(QQuickItem &item) const {
     // A page that is just being made has not placed its rows yet, and would only do so for the next frame.
     QList<QQuickItem *> outside;
-    for (auto *parent = item->parentItem(); parent; parent = parent->parentItem())
+    for (auto *parent = item.parentItem(); parent; parent = parent->parentItem())
         outside.prepend(parent);
     for (auto *parent : outside)
         parent->ensurePolished();
-    const qreal top =
-        m_view->property("contentY").toReal() + item->mapToItem(m_view, QPointF()).y();
-    scrollTo(top - (m_view->height() - item->height()) / 2);
+    return m_view->property("contentY").toReal() + item.mapToItem(m_view, QPointF()).y();
+}
+
+void FocusFollower::showInMiddle(QQuickItem *item) {
+    if (m_view && item)
+        scrollTo(placeOf(*item) - (m_view->height() - item->height()) / 2);
+}
+
+void FocusFollower::showAtTop(QQuickItem *item) {
+    if (m_view && item)
+        scrollTo(placeOf(*item) -
+                 space); // as `show()`, so that nothing moves when it gets the focus
 }
 
 void FocusFollower::show(QQuickItem *item) {
