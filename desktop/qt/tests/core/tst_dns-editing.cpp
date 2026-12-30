@@ -261,6 +261,39 @@ private slots:
         QCOMPARE(dns.stored.addresses, QStringList{u"8.8.8.8"_s});
     }
 
+    // The page still shows the row that is gone.
+    void removesNoOtherAddressInTheSecondTry() {
+        Editing changed{two};
+        changed.edit(0);
+        changed.submit(u"8.8.8.8"_s);
+        changed.remove(0);
+        changed.edit(1);
+        changed.submit(u"8.8.8.8"_s);
+        changed.remove(0);
+        while (!changed.changes.isEmpty())
+            changed.finishNext();
+        QCOMPARE(changed.stored.addresses, QStringList{u"8.8.8.8"_s});
+
+        // An address that another row had before.
+        Editing added{two};
+        const auto save = [&added] {
+            added.save();
+            added.setOptions(added.stored);
+        };
+        added.edit(0);
+        added.submit(u"8.8.8.8"_s);
+        save();
+        added.add();
+        added.submit(u"9.9.9.9"_s);
+        save();
+        QCOMPARE(added.stored.addresses, (QStringList{u"8.8.8.8"_s, u"1.1.1.1"_s, u"9.9.9.9"_s}));
+        added.remove(2);
+        added.remove(2);
+        while (!added.changes.isEmpty())
+            added.finishNext();
+        QCOMPARE(added.stored.addresses, (QStringList{u"8.8.8.8"_s, u"1.1.1.1"_s}));
+    }
+
     void followsAnAddressToTheNewestOne() {
         ReplacedAddresses replaced;
         replaced.add(u"a"_s, u"b"_s);
@@ -273,6 +306,19 @@ private slots:
         replaced.add(u"a"_s, u"a"_s);
         QCOMPARE(replaced.currentOf(u"b"_s, {u"a"_s}), u"a"_s);
         QCOMPARE(replaced.currentOf(u"b"_s, {}), u"a"_s);
+    }
+
+    void followsNoAddressToAnotherRow() {
+        ReplacedAddresses replaced;
+        replaced.add(u"a"_s, u"b"_s);
+        replaced.add(u"b"_s, u"c"_s);
+        // Another row gets the one in the middle.
+        replaced.add(u"x"_s, u"b"_s);
+        const QStringList stored{u"c"_s, u"b"_s};
+        QCOMPARE(replaced.currentOf(u"a"_s, stored), u"c"_s);
+        QCOMPARE(replaced.currentOf(u"x"_s, stored), u"b"_s);
+        replaced.forget(u"c"_s);
+        QCOMPARE(replaced.currentOf(u"a"_s, {u"c"_s}), u"a"_s);
     }
 
     void savesAddressesAsTheServiceReadsThem() {

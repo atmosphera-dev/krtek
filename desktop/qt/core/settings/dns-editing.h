@@ -33,6 +33,8 @@ public:
 class ReplacedAddresses {
 public:
     void add(const QString &old, const QString &address);
+    // Its row is gone, or it gets a new one. So it has nothing to do any more with the rows that had it before.
+    void forget(const QString &address);
     // What `address` is called in `stored` by now.
     QString currentOf(QString address, const QStringList &stored) const;
 

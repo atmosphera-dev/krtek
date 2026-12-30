@@ -8,9 +8,21 @@ namespace krtek::settings {
 void ReplacedAddresses::add(const QString &old, const QString &address) {
     if (old == address)
         return;
-    // It is the newest one, so nothing has taken its place.
-    m_next.remove(address);
+    forget(address);
     m_next.insert(old, address);
+}
+
+void ReplacedAddresses::forget(const QString &address) {
+    const QString next = m_next.take(address);
+    // What led to it goes on to where it led.
+    for (auto entry = m_next.begin(); entry != m_next.end();) {
+        if (entry.value() != address)
+            ++entry;
+        else if (next.isEmpty())
+            entry = m_next.erase(entry);
+        else
+            *entry++ = next;
+    }
 }
 
 QString ReplacedAddresses::currentOf(QString address, const QStringList &stored) const {
@@ -82,7 +94,10 @@ void DnsEditing::edit(qsizetype row) {
 void DnsEditing::remove(qsizetype row) {
     emit changeRequested([address = m_options.addresses.value(row),
                           replaced = m_replaced](const DnsOptions &newest) {
-        return withoutAddress(newest, replaced->currentOf(address, newest.addresses));
+        const auto current = replaced->currentOf(address, newest.addresses);
+        // The same row can be removed twice, and another one can get this address.
+        replaced->forget(current);
+        return withoutAddress(newest, current);
     });
 }
 
@@ -133,7 +148,9 @@ void DnsEditing::save(const QString &address) {
     emit changed();
     if (isAdding()) {
         m_addingSave = m_openSave;
-        emit saveRequested(m_openSave, [address](const DnsOptions &newest) {
+        emit saveRequested(m_openSave, [address, replaced = m_replaced](const DnsOptions &newest) {
+            if (!newest.addresses.contains(address))
+                replaced->forget(address);
             return withAddress(newest, address);
         });
     } else {
