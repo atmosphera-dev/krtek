@@ -112,6 +112,7 @@ QtObject {
     readonly property Curves curves: Curves {}
     readonly property int quick: reducedMotion ? 0 : 150
     readonly property int dialogMotion: reducedMotion ? 0 : 250
+    readonly property int pointingMotion: reducedMotion ? 0 : 140
     readonly property int menuMotion: reducedMotion ? 0 : 100
     readonly property int pageMotion: reducedMotion ? 0 : 450
 }

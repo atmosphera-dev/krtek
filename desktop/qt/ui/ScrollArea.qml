@@ -81,9 +81,9 @@ Item {
     SequentialAnimation {
         id: darkening
 
-        NumberAnimation { target: shade; property: "darkness"; from: 0; to: 0.5; duration: 140; easing.type: Easing.InOutQuad }
+        NumberAnimation { target: shade; property: "darkness"; from: 0; to: 0.5; duration: Theme.pointingMotion; easing.type: Easing.InOutQuad }
         PauseAnimation { duration: 1100 }
-        NumberAnimation { target: shade; property: "darkness"; to: 0; duration: 140; easing.type: Easing.InOutQuad }
+        NumberAnimation { target: shade; property: "darkness"; to: 0; duration: Theme.pointingMotion; easing.type: Easing.InOutQuad }
     }
 
     ScrollBar {

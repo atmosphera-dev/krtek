@@ -170,6 +170,26 @@ ControlCase {
         compare(end(), page.height);
     }
 
+    // Whoever wants no motion still sees where they were taken, but nothing fades.
+    function test_aRowIsPointedOutWithoutFading_data() {
+        return [{ tag: "motion", reduced: false }, { tag: "reduced", reduced: true }];
+    }
+
+    function test_aRowIsPointedOutWithoutFading(data) {
+        const page = make(pages);
+        const area = parts(page, "ScrollArea")[0];
+        const shade = parts(area, "QQuickItem").find(item => item.objectName === "shade");
+        const seen = [];
+        shade.darknessChanged.connect(() => seen.push(shade.darkness));
+        Theme.reducedMotion = data.reduced;
+        area.pointOut(page.field);
+        tryCompare(shade, "darkness", 0.5);
+        tryCompare(shade, "darkness", 0);
+        Theme.reducedMotion = false;
+        const steps = seen.filter(darkness => darkness > 0 && darkness < 0.5);
+        compare(steps.length === 0, data.reduced);
+    }
+
     function test_theTitleAndTheButtonsStay() {
         const page = make(pages);
         const title = shownParts(page, "LineText")[0];
