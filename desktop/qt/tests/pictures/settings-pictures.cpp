@@ -16,11 +16,20 @@ const auto blockers = u"DNS content blockers"_s;
 const auto customDns = u"Use custom DNS server"_s;
 const auto noAddresses = u"{ \"relay_overrides\": [] }"_s;
 
+// With the mouse, as in the pictures of the Electron app: what the keyboard presses has a frame.
+void scrollAndClick(App &app, QQuickItem *item) {
+    for (auto *area : app.items(u"ScrollArea"_s)) {
+        if (area->isAncestorOf(item))
+            QMetaObject::invokeMethod(area, "show", item);
+    }
+    app.window.grabWindow();
+    app.click(item);
+}
+
 // Also what is below the part that is shown.
 void press(App &app, const QString &name, QAccessible::Role role = QAccessible::NoRole) {
     app.waitFor(name);
-    app.control(name, role)->forceActiveFocus(Qt::TabFocusReason);
-    app.press(Qt::Key_Space);
+    scrollAndClick(app, app.control(name, role));
     QTest::qWait(100);
 }
 
@@ -223,9 +232,7 @@ const auto inGerman = [](PreferenceValues &values) { values.preferredLocale = u"
 std::function<void(App &)> explained(const std::function<void(App &)> &steps, int number) {
     return [steps, number](App &app) {
         steps(app);
-        auto *button = app.items(u"InfoButton"_s).at(number - 1);
-        button->forceActiveFocus(Qt::TabFocusReason);
-        app.press(Qt::Key_Space);
+        scrollAndClick(app, app.items(u"InfoButton"_s).at(number - 1));
         app.waitFor(u"Got it!"_s);
     };
 }
