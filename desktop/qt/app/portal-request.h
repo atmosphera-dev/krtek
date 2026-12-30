@@ -42,6 +42,8 @@ private slots:
 private:
     void ask(const QString &windowName);
     void listenTo(const QString &path);
+    // Once, by the reply to the question or by the answer, whatever comes first.
+    void accept();
 
     QDBusConnection m_bus;
     QDBusServiceWatcher m_portal;

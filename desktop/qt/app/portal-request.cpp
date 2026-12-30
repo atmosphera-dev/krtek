@@ -5,6 +5,8 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 
+#include <utility>
+
 using namespace Qt::StringLiterals;
 
 namespace krtek::app {
@@ -49,14 +51,19 @@ void PortalRequest::ask(const QString &windowName) {
         answer->deleteLater();
         const QDBusPendingReply<QDBusObjectPath> reply = *answer;
         if (reply.isError()) {
-            emit refused();
+            if (!m_isAccepted)
+                emit refused();
             return;
         }
-        m_isAccepted = true;
         if (reply.value().path() != m_path)
             listenTo(reply.value().path()); // an old portal chooses its own path
-        emit accepted();
+        accept();
     });
+}
+
+void PortalRequest::accept() {
+    if (!std::exchange(m_isAccepted, true))
+        emit accepted();
 }
 
 void PortalRequest::listenTo(const QString &path) {
@@ -68,8 +75,11 @@ void PortalRequest::listenTo(const QString &path) {
 }
 
 void PortalRequest::onResponse(uint code, const QVariantMap &results, const QDBusMessage &message) {
-    if (message.path() == m_path)
-        emit answered(code, results);
+    if (message.path() != m_path)
+        return;
+    // The answer can overtake the reply to the question.
+    accept();
+    emit answered(code, results);
 }
 
 } // namespace krtek::app
