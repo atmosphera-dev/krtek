@@ -58,6 +58,11 @@ private slots:
     }
 
     void staysOffWhenTheAppCannotStartWithTheSystem() {
+        // Krtek may be installed on this computer.
+        const QTemporaryDir nothingInstalled;
+        const QByteArray before = qgetenv("XDG_DATA_DIRS");
+        const auto putBack = qScopeGuard([&before] { qputenv("XDG_DATA_DIRS", before); });
+        qputenv("XDG_DATA_DIRS", QFile::encodeName(nothingInstalled.path()));
         AppForTests app;
         openVpnSettings(app);
         pressRow(app, u"Launch app on start-up"_s);
