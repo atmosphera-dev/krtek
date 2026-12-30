@@ -11,6 +11,7 @@ on:
       - dist-assets/linux/**
       - krtek-native-paths/src/linux/**
       - krtek-netfilter/**
+      - krtek-netlink/**
       - mullvad-daemon/src/early_boot_firewall.rs
       - mullvad-daemon/src/main.rs
       - mullvad-setup/**

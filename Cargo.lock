@@ -3099,6 +3099,7 @@ dependencies = [
  "ipnetwork",
  "krtek-dns",
  "krtek-netfilter",
+ "krtek-netlink",
  "krtek-private-paths",
  "libc",
  "log",
@@ -3125,11 +3126,27 @@ dependencies = [
 name = "krtek-netfilter"
 version = "0.0.0"
 dependencies = [
+ "krtek-netlink",
  "libc",
  "mnl",
  "netlink-sys",
  "nftnl",
  "nix 0.31.3",
+]
+
+[[package]]
+name = "krtek-netlink"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "libc",
+ "log",
+ "netlink-packet-core",
+ "netlink-packet-route",
+ "netlink-sys",
+ "nix 0.31.3",
+ "rtnetlink",
+ "tokio",
 ]
 
 [[package]]
