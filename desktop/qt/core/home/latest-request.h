@@ -9,6 +9,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 namespace krtek::home {
 
@@ -20,6 +21,7 @@ class LatestRequest : public QObject {
 public:
     // Whether it has worked.
     using Attempt = std::function<QFuture<bool>()>;
+    enum class Goal { Connected, Disconnected };
     struct Times {
         GrowingPause pause{std::chrono::milliseconds(500), std::chrono::seconds(2)};
         std::chrono::milliseconds limit = std::chrono::seconds(10);
@@ -31,10 +33,15 @@ public:
 
     // False if it never worked. A service that hangs may still do it later. True also if something newer was
     // wanted, whose own result counts then, and if it is not allowed any more, for example after a logout.
-    QFuture<bool>
-    send(const Attempt &attempt, const std::function<bool()> &isAllowed = [] { return true; });
+    QFuture<bool> send(
+        Goal goal, const Attempt &attempt,
+        const std::function<bool()> &isAllowed = [] { return true; });
     // Something else is wanted now, which is not sent from here.
     void replace();
+
+    bool isSending(Goal goal) const;
+    // What is still being sent. Ends as that one does. Nothing if it is about something else, or if there is none.
+    std::optional<QFuture<bool>> join(Goal goal);
 
 private:
     struct Request;

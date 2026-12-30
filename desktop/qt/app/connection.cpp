@@ -46,50 +46,55 @@ QFuture<bool> Connection::report(const char *what, Answer answer) {
     });
 }
 
-QFuture<bool> Connection::request(quint64 expectation, const home::LatestRequest::Attempt &attempt,
+QFuture<bool> Connection::request(Goal goal, quint64 expectation,
+                                  const home::LatestRequest::Attempt &attempt,
                                   const std::function<bool()> &isAllowed) {
-    return m_requests.send(attempt, isAllowed).then(this, [this, expectation](bool hasWorked) {
-        m_prediction.settle(expectation, hasWorked);
-        return hasWorked;
-    });
+    return m_requests.send(goal, attempt, isAllowed)
+        .then(this, [this, expectation](bool hasWorked) {
+            m_prediction.settle(expectation, hasWorked);
+            return hasWorked;
+        });
+}
+
+QFuture<bool> Connection::alreadyWanted(Goal goal) {
+    if (const auto sent = m_requests.join(goal))
+        return *sent;
+    m_requests.replace();
+    return QtFuture::makeReadyValueFuture(true);
 }
 
 QFuture<bool> Connection::connectTunnel() {
     const auto isLoggedIn = [this] { return m_account.isLoggedIn(); };
-    if (!home::canConnect(true, isLoggedIn(), state().phase)) {
-        m_requests.replace();
-        return QtFuture::makeReadyValueFuture(true);
-    }
+    if (!home::canConnect(true, isLoggedIn(), state().phase))
+        return alreadyWanted(Goal::Connected);
     return request(
-        m_prediction.expectConnecting(),
+        Goal::Connected, m_prediction.expectConnecting(),
         [this] { return report("Connecting", m_client.connectTunnel()); }, isLoggedIn);
 }
 
 QFuture<bool> Connection::reconnectTunnel() {
     const auto isLoggedIn = [this] { return m_account.isLoggedIn(); };
-    if (!home::canReconnect(true, isLoggedIn(), state().phase)) {
-        m_requests.replace();
-        return QtFuture::makeReadyValueFuture(true);
-    }
+    if (!home::canReconnect(true, isLoggedIn(), state().phase))
+        return alreadyWanted(Goal::Connected);
     return request(
-        m_prediction.expectConnecting(),
+        Goal::Connected, m_prediction.expectConnecting(),
         [this] { return report("Reconnecting", m_client.reconnectTunnel()); }, isLoggedIn);
 }
 
 QFuture<bool> Connection::disconnectTunnel(tunnel::DisconnectSource source) {
-    if (!home::canDisconnect(true, state().phase)) {
-        m_requests.replace();
-        return QtFuture::makeReadyValueFuture(true);
-    }
+    if (!home::canDisconnect(true, state().phase))
+        return alreadyWanted(Goal::Disconnected);
     return request(
-        m_prediction.expectDisconnecting(),
+        Goal::Disconnected, m_prediction.expectDisconnecting(),
         [this, source] { return report("Disconnecting", m_client.disconnectTunnel(source)); },
         [] { return true; });
 }
 
 QFuture<bool> Connection::disconnectForGood(tunnel::DisconnectSource source) {
+    // If it is still being sent, the service has not done it yet, whatever the state looks like.
+    const bool isOpen = m_requests.isSending(Goal::Disconnected);
     m_requests.replace();
-    if (!home::canDisconnect(hasService(), state().phase))
+    if (!hasService() || !(isOpen || home::canDisconnect(true, state().phase)))
         return QtFuture::makeReadyValueFuture(true);
     const quint64 expectation = m_prediction.expectDisconnecting();
     return report("Disconnecting", m_client.disconnectTunnel(source))

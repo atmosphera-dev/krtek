@@ -50,8 +50,12 @@ signals:
 private:
     using Answer = service::DaemonClient::Answer<Done>;
     QFuture<bool> report(const char *what, Answer answer);
-    QFuture<bool> request(quint64 expectation, const home::LatestRequest::Attempt &attempt,
+    using Goal = home::LatestRequest::Goal;
+    QFuture<bool> request(Goal goal, quint64 expectation,
+                          const home::LatestRequest::Attempt &attempt,
                           const std::function<bool()> &isAllowed);
+    // For a click that changes nothing. It may only seem so, because the same is still being sent.
+    QFuture<bool> alreadyWanted(Goal goal);
     void setProblem(const std::optional<home::MullvadAction> &problem);
     bool hasService() const;
     void onStateChanged();

@@ -8,6 +8,7 @@
 using namespace std::chrono_literals;
 using namespace krtek;
 using home::LatestRequest;
+using Goal = LatestRequest::Goal;
 
 namespace {
 
@@ -36,7 +37,7 @@ private slots:
     void reportsNoFailureThatDidNotLast() {
         LatestRequest requests(quick);
         Sender sender{.answers = {false}, .otherwise = true};
-        const auto result = requests.send(sender.attempt());
+        const auto result = requests.send(Goal::Connected, sender.attempt());
         QTRY_VERIFY(result.isFinished());
         QVERIFY(result.result());
         QCOMPARE(sender.sent, 2);
@@ -45,7 +46,7 @@ private slots:
     void reportsThatItNeverWorked() {
         LatestRequest requests(quick);
         Sender sender;
-        const auto result = requests.send(sender.attempt());
+        const auto result = requests.send(Goal::Connected, sender.attempt());
         QCOMPARE(sender.sent, 1);
         QTRY_VERIFY(result.isFinished());
         QVERIFY(!result.result());
@@ -61,7 +62,7 @@ private slots:
         QPromise<bool> never;
         never.start();
         int sent = 0;
-        const auto result = requests.send([&] {
+        const auto result = requests.send(Goal::Connected, [&] {
             ++sent;
             return never.future();
         });
@@ -75,8 +76,8 @@ private slots:
         LatestRequest requests(quick);
         Sender connecting;
         Sender disconnecting{.otherwise = true};
-        const auto first = requests.send(connecting.attempt());
-        const auto second = requests.send(disconnecting.attempt());
+        const auto first = requests.send(Goal::Connected, connecting.attempt());
+        const auto second = requests.send(Goal::Disconnected, disconnecting.attempt());
         QVERIFY(first.isFinished() && first.result());
         QTRY_VERIFY(second.isFinished());
         QVERIFY(second.result());
@@ -84,18 +85,39 @@ private slots:
         QCOMPARE(connecting.sent, 1);
         QCOMPARE(disconnecting.sent, 1);
 
-        const auto third = requests.send(connecting.attempt());
+        const auto third = requests.send(Goal::Connected, connecting.attempt());
         requests.replace();
         QVERIFY(third.isFinished() && third.result());
         QTest::qWait(60);
         QCOMPARE(connecting.sent, 2);
     }
 
+    // A second click on the same, while the first one is still tried.
+    void goesOnWithWhatIsWantedOnceMore() {
+        LatestRequest requests(quick);
+        Sender connecting{.answers = {false, false}, .otherwise = true};
+        const auto first = requests.send(Goal::Connected, connecting.attempt());
+        QVERIFY(!requests.join(Goal::Disconnected));
+        const auto second = requests.join(Goal::Connected);
+        QVERIFY(second && !second->isFinished());
+        QTRY_VERIFY(first.isFinished() && second->isFinished());
+        QVERIFY(first.result() && second->result());
+        QCOMPARE(connecting.sent, 3);
+        QVERIFY(!requests.isSending(Goal::Connected) && !requests.join(Goal::Connected));
+
+        Sender never;
+        requests.send(Goal::Disconnected, never.attempt());
+        const auto failed = requests.join(Goal::Disconnected);
+        QTRY_VERIFY(failed->isFinished());
+        QVERIFY(!failed->result());
+    }
+
     void sendsNothingThatIsNotAllowedAnyMore() {
         LatestRequest requests(quick);
         Sender sender;
         bool isLoggedIn = true;
-        const auto result = requests.send(sender.attempt(), [&isLoggedIn] { return isLoggedIn; });
+        const auto result =
+            requests.send(Goal::Connected, sender.attempt(), [&isLoggedIn] { return isLoggedIn; });
         isLoggedIn = false;
         QTRY_VERIFY(result.isFinished());
         QVERIFY(result.result());

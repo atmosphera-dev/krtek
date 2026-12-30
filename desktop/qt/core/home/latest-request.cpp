@@ -4,14 +4,23 @@
 #include <QPromise>
 
 #include <utility>
+#include <vector>
 
 namespace krtek::home {
 
 struct LatestRequest::Request {
+    Goal goal;
     Attempt attempt;
     std::function<bool()> isAllowed;
     GrowingPause pause;
-    QPromise<bool> promise{};
+    // One for each who waits for it, since a future has room for one of them.
+    std::vector<QPromise<bool>> promises{};
+
+    QFuture<bool> newFuture() {
+        auto &promise = promises.emplace_back();
+        promise.start();
+        return promise.future();
+    }
 };
 
 LatestRequest::LatestRequest(QObject *parent) : LatestRequest(Times(), parent) {}
@@ -21,12 +30,12 @@ LatestRequest::LatestRequest(const Times &times, QObject *parent)
 
 LatestRequest::~LatestRequest() = default;
 
-QFuture<bool> LatestRequest::send(const Attempt &attempt, const std::function<bool()> &isAllowed) {
+QFuture<bool> LatestRequest::send(Goal goal, const Attempt &attempt,
+                                  const std::function<bool()> &isAllowed) {
     replace();
-    const auto request = std::make_shared<Request>(attempt, isAllowed, m_times.pause);
+    const auto request = std::make_shared<Request>(goal, attempt, isAllowed, m_times.pause);
     m_latest = request;
-    request->promise.start();
-    auto result = request->promise.future();
+    auto result = request->newFuture();
     QTimer::singleShot(m_times.limit, this, [this, request] { finish(request, false); });
     tryNow(request);
     return result;
@@ -35,6 +44,14 @@ QFuture<bool> LatestRequest::send(const Attempt &attempt, const std::function<bo
 void LatestRequest::replace() {
     if (m_latest)
         finish(m_latest, true);
+}
+
+bool LatestRequest::isSending(Goal goal) const {
+    return m_latest && m_latest->goal == goal;
+}
+
+std::optional<QFuture<bool>> LatestRequest::join(Goal goal) {
+    return isSending(goal) ? std::optional(m_latest->newFuture()) : std::nullopt;
 }
 
 void LatestRequest::tryNow(const std::shared_ptr<Request> &request) {
@@ -54,8 +71,10 @@ void LatestRequest::finish(std::shared_ptr<Request> request, bool hasWorked) {
     if (request != m_latest)
         return;
     m_latest.reset();
-    request->promise.addResult(hasWorked);
-    request->promise.finish();
+    for (auto &promise : request->promises) {
+        promise.addResult(hasWorked);
+        promise.finish();
+    }
 }
 
 } // namespace krtek::home

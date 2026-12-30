@@ -228,6 +228,23 @@ private slots:
         QVERIFY(!app.session.connection.problem());
     }
 
+    // Choosing a server also connects, while the switch is still being tried.
+    void goesOnConnectingWhenThatIsWantedOnceMore() {
+        AppForTests app;
+        app.service.control(
+            u"fail"_s,
+            {{u"call"_s, u"ConnectTunnel"_s}, {u"code"_s, u"UNAVAILABLE"_s}, {u"times"_s, 2}});
+        auto &connection = app.session.connection;
+        const auto first = connection.connectTunnel();
+        waitForCall(app.service, u"ConnectTunnel"_s);
+        QCOMPARE(connection.state().phase, tunnel::Phase::Connecting);
+        const auto second = connection.connectTunnel();
+        QVERIFY(!first.isFinished() && !second.isFinished());
+        QTRY_COMPARE_WITH_TIMEOUT(connection.state().phase, tunnel::Phase::Connected, 20'000);
+        QTRY_VERIFY(first.isFinished() && second.isFinished());
+        QVERIFY(first.result() && second.result());
+    }
+
     void neverConnectsAfterADisconnect() {
         AppForTests app(u"logged-in"_s);
         app.service.control(

@@ -210,6 +210,23 @@ private slots:
         QVERIFY(!test.app.service.takeCalls().contains(u"SetLocalNetworkAccess"_s));
     }
 
+    // The tray says "disconnecting" already, but the service has refused each time.
+    void asksOnceMoreToDisconnectBeforeItQuits() {
+        const Panel panel;
+        LifeForTests test({.scene = u"connected"_s});
+        test.start();
+        test.app.service.control(
+            u"fail"_s,
+            {{u"call"_s, u"DisconnectTunnel"_s}, {u"code"_s, u"UNAVAILABLE"_s}, {u"times"_s, 1}});
+        auto &connection = test.app.session.connection;
+        connection.disconnectTunnel(tunnel::DisconnectSource::TrayDisconnect);
+        QCOMPARE(test.app.waitForRequest(u"DisconnectTunnel"_s), u"desktop tray-disconnect"_s);
+        QCOMPARE(connection.state().phase, tunnel::Phase::Disconnecting);
+        test.app.session.quit.startFromTray();
+        QCOMPARE(test.app.waitForRequest(u"DisconnectTunnel"_s), u"desktop tray-disconnect-quit"_s);
+        QTRY_COMPARE(test.app.timesEnded, 1);
+    }
+
     void quitsAlsoWhenDisconnectingFails() {
         const Panel panel;
         LifeForTests test({.scene = u"connected"_s});
