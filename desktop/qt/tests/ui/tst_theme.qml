@@ -30,6 +30,18 @@ ControlCase {
         verify(Theme.smallestWindowHeight <= Theme.windowHeight);
     }
 
+    NumberAnimation {
+        id: motion
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Theme.ease
+    }
+
+    function test_browserCurvesReachTheAnimation() {
+        compare(Array.from(motion.easing.bezierCurve), [0.25, 0.1, 0.25, 1, 1, 1]);
+        motion.easing.bezierCurve = Theme.easeInOut;
+        compare(Array.from(motion.easing.bezierCurve), [0.42, 0, 0.58, 1, 1, 1]);
+    }
+
     function test_aSmallWindowHasSmallerSlots_data() {
         return [
             { size: Qt.size(800, 640), compact: false },

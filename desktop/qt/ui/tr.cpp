@@ -2,9 +2,16 @@
 #include "tr.h"
 
 #include <QJSValue>
+#include <QTextBoundaryFinder>
 
 namespace krtek::ui {
 namespace {
+
+qsizetype leadEnd(const QString &text) {
+    QTextBoundaryFinder sentences(QTextBoundaryFinder::Sentence, text);
+    const auto end = sentences.toNextBoundary();
+    return end > 0 ? end : text.size();
+}
 
 TextArguments fromQml(const QVariant &value) {
     const QVariant plain = value.metaType() == QMetaType::fromType<QJSValue>()
@@ -35,6 +42,27 @@ QString Texts::styled(const QString &context, const QString &id, const QVariant 
 
 QString Texts::emphasized(const QString &styled) const {
     return emphasizeBold(styled);
+}
+
+QStringList Texts::separateLead(QStringList paragraphs, int paragraph) const {
+    if (paragraph < 0 || paragraph >= paragraphs.size())
+        return paragraphs;
+    const auto text = paragraphs.at(paragraph);
+    const auto end = leadEnd(text);
+    if (end < text.size()) {
+        paragraphs[paragraph] = text.left(end).trimmed();
+        paragraphs.insert(paragraph + 1, text.mid(end).trimmed());
+    }
+    return paragraphs;
+}
+
+QString Texts::emphasizeAfterLead(const QString &plain) const {
+    const auto end = leadEnd(plain);
+    if (end == plain.size())
+        return plain.toHtmlEscaped();
+    return plain.left(end).toHtmlEscaped() +
+           emphasizeBold(QStringLiteral("<b>") + plain.mid(end).toHtmlEscaped() +
+                         QStringLiteral("</b>"));
 }
 
 QString Texts::translation(const QString &context, const QString &id) const {

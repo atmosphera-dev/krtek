@@ -131,31 +131,17 @@ PageFrame {
         }
     }
 
-    Dialog {
+    InfoDialog {
         shown: root.explainsDevice
-        title: ""
-        name: deviceText.text
-        iconName: "icon-info-circle"
+        name: texts[0]
+        subject: "account-circle"
+        splitAt: 0
+        important: 2
         onCancelRequested: root.explainsDevice = false
-        buttons: ActionButton {
-            slim: true
-            raised: true
-            text: Tr.now.text("", "Got it!")
-            onClicked: root.explainsDevice = false
-        }
-
-        DialogText {
-            id: deviceText
-
-            text: Tr.now.text("device-management", "This is the name assigned to the device. Each device logged in on a Mullvad account gets a unique name that helps you identify it when you manage your devices in the app or on the website.")
-        }
-
-        DialogText {
-            text: Tr.now.text("device-management", "You can have up to 5 devices logged in on one Mullvad account.")
-        }
-
-        DialogText {
-            text: Tr.now.text("device-management", "If you log out, the device and the device name is removed. When you log back in again, the device will get a new name.")
-        }
+        texts: [
+            Tr.now.text("device-management", "This is the name assigned to the device. Each device logged in on a Mullvad account gets a unique name that helps you identify it when you manage your devices in the app or on the website."),
+            Tr.now.text("device-management", "You can have up to 5 devices logged in on one Mullvad account."),
+            Tr.now.text("device-management", "If you log out, the device and the device name is removed. When you log back in again, the device will get a new name.")
+        ]
     }
 }

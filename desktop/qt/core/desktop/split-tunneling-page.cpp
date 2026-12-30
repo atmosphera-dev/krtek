@@ -113,7 +113,8 @@ AppDialog appDialog(AppNotice notice, const QString &name, const Catalog &catalo
             .closeText = noticeCloseText(notice, catalog),
             .iconName = isFailure ? u"icon-alert-circle"_s : u"icon-info-circle"_s,
             .isProblem = isFailure || notice == CanNotBeExcluded,
-            .offersStart = notice == MayRunAlready};
+            .offersStart = notice == MayRunAlready,
+            .isInformation = notice == NotSupported};
 }
 
 } // namespace krtek::desktop

@@ -34,6 +34,17 @@ Item {
     TestCase {
         name: "Tr"
 
+        function test_separateTranslatedLead() {
+            compare(Tr.now.separateLead(["One.", "Two. Three. Four."], 1), ["One.", "Two.", "Three. Four."]);
+            compare(Tr.now.separateLead(["First\u3002Second\u3002"], 0), ["First\u3002", "Second\u3002"]);
+            compare(Tr.now.separateLead(["Just one."], 0), ["Just one."]);
+            compare(Tr.now.separateLead([], 0), []);
+            compare(Tr.now.separateLead(["A. B."], -1), ["A. B."]);
+            compare(Tr.now.emphasizeAfterLead("Only <this>."), "Only &lt;this&gt;.");
+            compare(Tr.now.emphasizeAfterLead("First. Next & <last>."),
+                    "First. " + Tr.now.emphasized("<b>Next &amp; &lt;last&gt;.</b>"));
+        }
+
         function cleanup() {
             languages.choose("en");
             days.count = 1;

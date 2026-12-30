@@ -15,6 +15,7 @@ PageFrame {
         color: Theme.value
         hoverColor: Theme.ink
         heading: root.title
+        subject: "storage"
         texts: [
             Tr.now.text("settings-import", "On some networks, where various types of censorship are being used, our server IP addresses are sometimes blocked."),
             Tr.now.text("settings-import", "To circumvent this you can import a file or a text, provided by our support team, with new IP addresses that override the default addresses of the servers in the Select location view."),

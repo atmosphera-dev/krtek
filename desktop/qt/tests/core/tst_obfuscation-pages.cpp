@@ -48,6 +48,7 @@ private slots:
         const auto page = [&](Route route) { return portPage(route, stored, ranges, catalog); };
         const auto wireGuard = page(Route::WireguardPort);
         QCOMPARE(wireGuard.title, u"WireGuard port"_s);
+        QCOMPARE(wireGuard.helpIcon, u"vpn-key"_s);
         QCOMPARE(wireGuard.ports, (QList<int>{0, 51820, 53}));
         QCOMPARE(wireGuard.otherPort, u"5000"_s);
         QCOMPARE(wireGuard.footer, u"Valid ranges: 53, 4000-33433, 51820"_s);
@@ -55,6 +56,7 @@ private slots:
                                         "ranges: 53, 4000-33433, 51820."_s);
         const auto lwo = page(Route::Lwo);
         QCOMPARE(lwo.title, u"LWO"_s);
+        QCOMPARE(lwo.helpIcon, u"tune"_s);
         QCOMPARE(lwo.port, 51820);
         QCOMPARE(lwo.otherPort, QString());
         // Any port, also one that is a choice of its own elsewhere.
@@ -63,6 +65,7 @@ private slots:
         QCOMPARE(shadowsocks.otherPort, u"53"_s);
         QCOMPARE(shadowsocks.footer, u"Valid range: 1 - 65535"_s);
         const auto udp = page(Route::UdpOverTcp);
+        QCOMPARE(udp.helpIcon, u"tune"_s);
         QCOMPARE(udp.ports, (QList<int>{0, 80, 443, 5001}));
         QCOMPARE(udp.port, 443);
         QVERIFY(!udp.takesOthers && udp.footer.isEmpty());

@@ -13,6 +13,7 @@ PageFrame {
     title: Tr.now.text("navigation-bar", "API access")
 
     actions: InfoButton {
+        subject: "code"
         color: Theme.value
         hoverColor: Theme.ink
         texts: [
@@ -42,6 +43,8 @@ PageFrame {
                 required isOn
                 required isOwn
                 required help
+                required helpIcon
+                required hasDnsWarning
                 onTurned: on => root.controller.setOn(key, on)
                 onUseRequested: root.controller.use(key)
                 onTestRequested: root.controller.test(key)

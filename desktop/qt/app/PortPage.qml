@@ -19,6 +19,7 @@ PageFrame {
         headerActions: InfoButton {
             visible: texts.length > 0
             texts: root.controller.state.help
+            subject: root.controller.state.helpIcon
         }
 
         Repeater {

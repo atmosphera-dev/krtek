@@ -19,6 +19,8 @@ Item {
     // The user has made it.
     property bool isOwn: false
     property list<string> help: []
+    property string helpIcon: ""
+    property bool hasDnsWarning: false
 
     signal turned(on: bool)
     signal useRequested
@@ -92,6 +94,9 @@ Item {
             visible: root.help.length > 0
             description: root.name
             texts: root.help
+            subject: root.helpIcon
+            splitAt: root.hasDnsWarning ? 0 : -1
+            important: root.hasDnsWarning ? 2 : -1
         }
 
         IconButton {

@@ -23,6 +23,8 @@ struct AccessMethodRow {
     Q_PROPERTY(QString key MEMBER key)
     Q_PROPERTY(QString name MEMBER name)
     Q_PROPERTY(QStringList help MEMBER help)
+    Q_PROPERTY(QString helpIcon MEMBER helpIcon)
+    Q_PROPERTY(bool hasDnsWarning MEMBER hasDnsWarning)
     Q_PROPERTY(bool isOn MEMBER isOn)
     Q_PROPERTY(bool isInUse MEMBER isInUse)
     Q_PROPERTY(bool isOwn MEMBER isOwn)
@@ -35,6 +37,8 @@ public:
     QString key{}; // the id
     QString name{};
     QStringList help{};
+    QString helpIcon{};
+    bool hasDnsWarning = false;
     bool isOn = false;
     bool isInUse = false;
     // The user has made it, so it can be changed and deleted.

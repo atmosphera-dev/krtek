@@ -109,9 +109,9 @@ QtObject {
     readonly property int sectionGap: 8
 
     // Motion, in milliseconds
-    // The curves of a browser.
-    readonly property list<real> ease: [0.25, 0.1, 0.25, 1, 1, 1]
-    readonly property list<real> easeInOut: [0.42, 0, 0.58, 1, 1, 1]
+    // The curves of a browser. Easing.bezierCurve takes a QVariantList on Qt 6.8.
+    readonly property list<var> ease: [0.25, 0.1, 0.25, 1, 1, 1]
+    readonly property list<var> easeInOut: [0.42, 0, 0.58, 1, 1, 1]
     readonly property int quick: reducedMotion ? 0 : 150
     readonly property int dialogMotion: reducedMotion ? 0 : 250
     readonly property int menuMotion: reducedMotion ? 0 : 100
