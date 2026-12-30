@@ -77,6 +77,21 @@ private slots:
         QCOMPARE(icon.draw({24, 24}, 1).pixelColor(5, 12), QColor(Qt::white));
     }
 
+    // The tests draw without a graphics card, where nothing gets blurred. So this is about the numbers.
+    void eachPixelOfAPictureIsOneOfTheScreen() {
+        for (const qreal scale : {1.0, 1.25, 1.5, 1.75, 2.0}) {
+            for (const qreal size : {18.0, 24.0}) {
+                const QSize pixels = (QSizeF(size, size) * scale).toSize();
+                const QRectF rect = ui::rectOnScreenPixels(pixels, scale);
+                QCOMPARE(rect.size() * scale, pixels.toSizeF());
+                // Half a pixel off, the middle of a pixel of the screen is not on the edge of two of the picture.
+                const qreal middle = 10 - (9.5 + rect.x() * scale);
+                QVERIFY(middle > 0.4 && middle < 0.495);
+            }
+        }
+        QVERIFY(!ui::Icon().smooth());
+    }
+
     void aPictureHasRoundCorners() {
         for (const auto &name : {u"daita-off"_s, u"daita-on"_s, u"multihop"_s}) {
             krtek::ui::Illustration picture;

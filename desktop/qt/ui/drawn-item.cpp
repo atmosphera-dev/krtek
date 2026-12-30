@@ -6,8 +6,15 @@
 
 namespace krtek::ui {
 
+QRectF rectOnScreenPixels(QSize pixels, qreal scale) {
+    // Of an item that is half a pixel off, every column goes to the same side.
+    constexpr qreal nudge = 0.01;
+    return {QPointF(nudge, nudge) / scale, pixels.toSizeF() / scale};
+}
+
 DrawnItem::DrawnItem(QQuickItem *parent) : QQuickItem(parent) {
     setFlag(ItemHasContents);
+    setSmooth(false);
 }
 
 void DrawnItem::redraw() {
@@ -28,13 +35,13 @@ QSGNode *DrawnItem::updatePaintNode(QSGNode *node, UpdatePaintNodeData *) {
         if (!image) {
             image = window()->createImageNode();
             image->setOwnsTexture(true);
-            image->setFiltering(QSGTexture::Linear);
         }
         image->setTexture(window()->createTextureFromImage(draw(pixels, scale),
                                                            QQuickWindow::TextureHasAlphaChannel));
         m_isStale = false;
     }
-    image->setRect(boundingRect());
+    image->setFiltering(smooth() ? QSGTexture::Linear : QSGTexture::Nearest);
+    image->setRect(smooth() ? boundingRect() : rectOnScreenPixels(pixels, scale));
     return image;
 }
 

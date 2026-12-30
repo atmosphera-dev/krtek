@@ -8,6 +8,7 @@ Icon {
     glyph: "spinner"
     size: 24
     color: Theme.ink
+    smooth: true
 
     RotationAnimation on rotation {
         running: root.visible && !Theme.reducedMotion
