@@ -101,6 +101,18 @@ function stop_dns {
     ip route delete default via 198.51.100.22 dev cable metric 5
 }
 
+# Every server that was asked for a name. The first answer ends a lookup, and another server can take a
+# little longer to write the name down. So this waits until nothing more is written.
+function servers_asked_for {
+    local before="" asked=none
+    while [[ $asked != "$before" ]]; do
+        before=$asked
+        sleep 0.2
+        asked=$(awk -v name="$1" '$2 == name { print $1 }' "$state/asked" | sort --unique | xargs)
+    done
+    echo "$asked"
+}
+
 # Whom systemd-resolved asks in one setup, for a name that exists, one that does not, and one of a
 # company.
 #
@@ -113,7 +125,7 @@ function setup {
     for name in www.example.org nobody.example.org mail.corp.test $listed; do
         : > "$state/asked"
         lookup "$name" > /dev/null 2>&1 || true
-        asked=$(awk -v name="$name" '$2 == name { print $1 }' "$state/asked" | sort --unique | xargs)
+        asked=$(servers_asked_for "$name")
         echo "$1 | $name | $asked"
     done
 }

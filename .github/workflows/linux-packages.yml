@@ -8,6 +8,7 @@ on:
       - building/linux-container-image.txt
       - ci/linux-packages/**
       - desktop/packages/mullvad-vpn/tasks/**
+      - desktop/qt/**
       - dist-assets/linux/**
       - krtek-native-paths/src/linux/**
       - krtek-netfilter/**
@@ -101,35 +102,177 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  test:
-    name: Install and remove
-    needs: build-arch
+  service-files:
+    name: Build the service for the Qt packages
+    needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
+    container:
+      image: ${{ needs.prepare.outputs.image }}
+    steps:
+      - name: Fix HOME path
+        run: echo "HOME=/root" >> $GITHUB_ENV
+
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+
+      - name: Checkout submodules
+        run: |
+          git config --global --add safe.directory '*'
+          git submodule update --init --depth=1 dist-assets/binaries
+
+      - name: Build
+        run: ./build.sh --optimize --service-files
+
+      - name: Upload the files
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: service-files
+          path: dist/krtek-service-files-*.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  build-qt:
+    name: Build package with the Qt app
+    needs: service-files
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
           - distribution: debian
+            image: docker.io/library/debian:trixie
+            install: apt-get install --yes --no-install-recommends
+          # The oldest one that gets updates: a package works from the version on that it was built on.
+          - distribution: fedora
+            image: registry.fedoraproject.org/fedora:44
+            install: dnf install --assumeyes
+          - distribution: arch
+            image: docker.io/library/archlinux:base-devel
+            install: pacman -Syu --noconfirm --needed
+    container:
+      image: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      DISTRIBUTION: ${{ matrix.distribution }}
+      INSTALL: ${{ matrix.install }}
+    steps:
+      - name: Fix HOME path
+        run: echo "HOME=/root" >> "$GITHUB_ENV"
+
+      # The Debian image has no certificates, and git needs them for the checkout.
+      - name: Install git
+        run: |
+          if [[ $DISTRIBUTION == debian ]]; then
+            apt-get update
+          fi
+          $INSTALL ca-certificates git tar
+
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+
+      - name: Install packages
+        run: |
+          git config --system --add safe.directory '*'
+          # shellcheck disable=SC2046 # One package per line.
+          $INSTALL $(cat "desktop/qt/scripts/packages/$DISTRIBUTION" \
+            "dist-assets/linux/qt/$DISTRIBUTION/build-packages")
+
+      - name: Download the files of the service
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        with:
+          name: service-files
+          path: dist
+
+      # makepkg refuses to run as root.
+      - name: Build
+        env:
+          KRTEK_APP_BUILD: ${{ github.workspace }}/build/qt-app
+        run: |
+          mkdir -p build/qt-app build/qt-pages dist/qt
+          build="dist-assets/linux/qt/build.sh dist/krtek-service-files-*.tar dist/qt
+            ci/linux-packages/pages.sh build/qt-app build/qt-pages"
+          if [[ $DISTRIBUTION == arch ]]; then
+            useradd --create-home builder
+            chown -R builder build dist
+            su builder -c "set -e; $build"
+          else
+            bash -c "set -e; $build"
+          fi
+
+      - name: Upload the package
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: qt-package-${{ matrix.distribution }}
+          path: dist/qt/*
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload the program that opens every page
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: qt-pages-${{ matrix.distribution }}
+          path: build/qt-pages/*
+          if-no-files-found: error
+          retention-days: 7
+
+  test:
+    name: Install, update and remove
+    needs: [build-arch, build-qt]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distribution: debian
+            electron: linux-packages
             package: '*_amd64.deb'
           - distribution: fedora
+            electron: linux-packages
             package: '*_x86_64.rpm'
           - distribution: arch
+            electron: arch-package
             package: '*.pkg.tar.zst'
     steps:
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
 
-      - name: Download the packages
+      - name: Download the package
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
         with:
-          path: dist
-          merge-multiple: true
+          name: qt-package-${{ matrix.distribution }}
+          path: dist/qt
+
+      - name: Download the program that opens every page
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        with:
+          name: qt-pages-${{ matrix.distribution }}
+          path: dist/pages
+
+      - name: Download the package with the Electron app
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        with:
+          name: ${{ matrix.electron }}
+          path: dist/electron
+
+      - name: Compare what the distribution's checks say
+        env:
+          DISTRIBUTION: ${{ matrix.distribution }}
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          # shellcheck disable=SC2086 # The pattern names one file.
+          sudo ci/linux-packages/lint.sh "$DISTRIBUTION" dist/qt/$PACKAGE dist/electron/$PACKAGE
 
       - name: Install, use, update and remove
         env:
           DISTRIBUTION: ${{ matrix.distribution }}
           PACKAGE: ${{ matrix.package }}
         run: |
+          # An artifact doesn't keep that a file is a program.
+          chmod +x dist/pages/krtek-pictures
           # shellcheck disable=SC2086 # The pattern names one file.
-          sudo ci/linux-packages/run.sh "$DISTRIBUTION" dist/$PACKAGE
+          sudo ci/linux-packages/run.sh "$DISTRIBUTION" dist/qt/$PACKAGE dist/electron/$PACKAGE dist/pages

@@ -6,6 +6,7 @@
 #include "single-instance.h"
 
 #include <QDBusConnectionInterface>
+#include <QDir>
 #include <QProcess>
 #include <QSignalSpy>
 #include <QThread>
@@ -62,6 +63,17 @@ private slots:
         first.end(SIGINT);
         QCOMPARE(first.waitForEnd(), 0);
         QVERIFY(!isRunning());
+    }
+
+    void removesTheCachesOfTheElectronApp() {
+        const QDir folder(preferencesFolder());
+        QVERIFY(folder.mkpath(u"GPUCache/index"_s));
+        Program program;
+        QTRY_VERIFY_WITH_TIMEOUT(!folder.exists(u"GPUCache"_s), patience);
+        QVERIFY(folder.exists(u"logs"_s));
+        QTRY_VERIFY_WITH_TIMEOUT(isRunning(), patience);
+        program.end(SIGINT);
+        QCOMPARE(program.waitForEnd(), 0);
     }
 
     // The packages send SIGINT, and the end of a session sends SIGTERM.

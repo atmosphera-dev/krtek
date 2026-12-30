@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "app-info.h"
 #include "desktop/desktop-entry.h"
 
 #include <QDir>
@@ -36,6 +37,17 @@ private slots:
         QCOMPARE(entry.onlyShowIn, QStringList{u"niri"_s});
         QVERIFY(entry.isInTerminal);
         QVERIFY(!entry.isHidden);
+    }
+
+    // The one that the packages install.
+    void readsThatOfKrtek() {
+        const auto id = QString::fromLatin1(krtek::appId);
+        const auto entry = readDesktopEntry(QStringLiteral(KRTEK_ASSETS "/") + id + u".desktop"_s);
+        QVERIFY(entry);
+        QCOMPARE(entry->name, krtek::productName());
+        QCOMPARE(entry->icon, id);
+        QCOMPARE(splitExec(entry->exec.value_or(QString())), QStringList{u"krtek-gui"_s});
+        QVERIFY(isInMenu(*entry, {}));
     }
 
     // The Electron app lost it if nothing came after it.

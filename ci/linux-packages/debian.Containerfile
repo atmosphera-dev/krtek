@@ -1,7 +1,12 @@
-FROM docker.io/library/debian:13
-RUN apt-get update && apt-get install --yes --no-install-recommends \
-    ca-certificates curl dbus iproute2 iputils-ping nftables openssl procps python3 systemd \
-    systemd-resolved systemd-sysv wireguard-tools
+# A system with nothing that Krtek needs.
+FROM docker.io/library/debian:13 AS bare
+RUN apt-get update && apt-get install --yes --no-install-recommends dbus systemd systemd-sysv
+RUN useradd --create-home tester
+
+FROM bare
+RUN apt-get install --yes --no-install-recommends \
+    ca-certificates curl iproute2 iputils-ping nftables openssl procps python3 systemd-resolved \
+    wireguard-tools
 # Only one of the tests uses it.
 RUN systemctl disable systemd-resolved
 RUN curl --fail --silent --show-error --location --output /mullvad.deb \

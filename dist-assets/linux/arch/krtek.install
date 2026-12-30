@@ -4,12 +4,19 @@ _marker=/run/krtek-daemon-was-running
 
 _has_systemd() { [ -d /run/systemd/system ]; }
 
+_stop_app() {
+  pkill -2 -x krtek-gui || return 0
+  sleep 0.5
+  pkill -9 -x krtek-gui || true
+}
+
 post_install() {
   echo "Krtek's service is off. To turn it on:"
   echo "  sudo systemctl enable --now krtek-daemon"
 }
 
 pre_upgrade() {
+  _stop_app
   if _has_systemd && systemctl is-active --quiet krtek-daemon.service; then
     # So that what is blocked stays blocked during the update. A daemon that can't be asked is killed,
     # because then it doesn't open anything either.
@@ -31,7 +38,7 @@ post_upgrade() {
 }
 
 pre_remove() {
-  pkill -2 -x krtek-gui || true
+  _stop_app
   if _has_systemd; then
     systemctl disable --quiet --now krtek-daemon.service krtek-early-boot-blocking.service || true
   fi

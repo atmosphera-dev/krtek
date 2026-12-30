@@ -42,3 +42,13 @@ qt_add_resources(krtek-app "krtek-locks" PREFIX "/krtek/tray" BASE "${images}/me
 krtek_add_executable(krtek-gui main.cpp)
 target_link_libraries(krtek-gui PRIVATE krtek-app krtek-appplugin)
 install(TARGETS krtek-gui RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+
+# How the desktop finds the app. The names are those of the Electron app, which links for the start with
+# the system point to.
+set(app_id io.github.alexindigo.krtek)
+install(FILES "${PROJECT_SOURCE_DIR}/assets/${app_id}.desktop"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
+foreach(size IN ITEMS 16x16 32x32 48x48 64x64 128x128 256x256 512x512)
+    install(FILES "${KRTEK_REPOSITORY}/dist-assets/linux/icons/${size}.png"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}/apps" RENAME "${app_id}.png")
+endforeach()

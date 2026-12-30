@@ -184,6 +184,7 @@ Building this requires at least 1GB of memory.
 ## Notes on options
 
 - `--daemon-only` - This will build daemon only Linux packages (e.g. `krtek-daemon`). You will need to install additional build tools: `cargo install cargo-deb cargo-generate-rpm`.
+- `--service-files` - This will pack nothing, but put everything of the Linux package except the app into `dist/krtek-service-files-<version>.tar`. The packages with the Qt app are made from it, see [docs/linux-packages.md](docs/linux-packages.md).
 
 ## Notes on targeting ARM64
 

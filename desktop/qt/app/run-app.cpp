@@ -8,6 +8,7 @@
 #include "fonts.h"
 #include "keep-language.h"
 #include "logs.h"
+#include "old-caches.h"
 #include "preferences.h"
 #include "single-instance.h"
 
@@ -50,6 +51,8 @@ int runApp(int &argc, char **argv, const CommandLine &commandLine) {
     const Logs logs(preferencesFolder() + u"/logs"_s);
     qCInfo(log).noquote() << "Running version" << productVersion();
     const auto end = qScopeGuard([] { qCInfo(log) << "The app has ended"; });
+    if (const auto removed = removeOldCaches(preferencesFolder()); !removed.isEmpty())
+        qCInfo(log).noquote() << "Removed from the Electron app:" << removed.join(u", "_s);
     ui::installFonts();
 
     Preferences preferences;
