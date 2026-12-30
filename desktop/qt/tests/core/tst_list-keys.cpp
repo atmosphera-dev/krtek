@@ -59,6 +59,16 @@ private slots:
         QCOMPARE(menuPlacement(200, 100, 150), MenuPlacement::Below);
     }
 
+    void findsWhatIsBesideSomeParts() {
+        using Spans = QList<Span>;
+        QCOMPARE(spansBeside({}, 100), (Spans{{0, 100}}));
+        QCOMPARE(spansBeside({{20, 30}, {60, 100}}, 100), (Spans{{0, 20}, {30, 60}}));
+        // In any order, one in the other, and side by side.
+        QCOMPARE(spansBeside({{50, 60}, {10, 40}, {20, 30}, {60, 70}}, 100),
+                 (Spans{{0, 10}, {40, 50}, {70, 100}}));
+        QCOMPARE(spansBeside({{0, 100}}, 100), Spans{});
+    }
+
     void aListStopsOrWrapsAtItsEnds() {
         QCOMPARE(rowAfterKey(Qt::Key_Down, 2, 3, ListEnds::Stop), 2);
         QCOMPARE(rowAfterKey(Qt::Key_Down, 2, 3, ListEnds::Wrap), 0);

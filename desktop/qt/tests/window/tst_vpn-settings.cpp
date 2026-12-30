@@ -300,14 +300,24 @@ private slots:
             QVERIFY2(view.contains(placeOf(app, row)), qPrintable(feature));
             goBack(app, Route::ActiveFeatures);
         }
-        // It is at the top, and all else gets darker for a moment.
+        // It is at the top, and the other rows get darker for a moment, but not the options under a title.
         openRow(app, u"Custom DNS"_s, Route::VpnSettings);
         const auto *area = app.items(u"ScrollArea"_s).last();
         const auto *shade = area->findChild<QQuickItem *>(u"shade"_s);
         QTRY_VERIFY(shade && shade->isVisible());
         const qreal top = placeOf(app, customDns).top() - area->mapToScene(QPointF()).y();
-        QCOMPARE(shade->property("gapTop").toReal() - area->property("contentY").toReal(), top);
         QVERIFY2(top >= 0 && top < 20, qPrintable(QString::number(top)));
+        QStringList dark;
+        for (const auto &name :
+             {customDns, u"In-tunnel IPv6"_s, u"Quantum-resistant tunnel"_s, u"IPv4"_s, u"MTU"_s}) {
+            const auto parts = shade->childItems();
+            if (std::ranges::any_of(parts, [&](const auto *part) {
+                    return part->mapRectToScene(part->boundingRect())
+                        .contains(placeOf(app, name).center());
+                }))
+                dark << name;
+        }
+        QCOMPARE(dark, (QStringList{u"In-tunnel IPv6"_s, u"Quantum-resistant tunnel"_s, u"MTU"_s}));
         QTRY_VERIFY(!shade->isVisible());
         goBack(app, Route::ActiveFeatures);
 

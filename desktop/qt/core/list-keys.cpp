@@ -3,6 +3,8 @@
 
 #include <QtMinMax>
 
+#include <algorithm>
+
 namespace krtek {
 
 std::optional<int> rowAfterKey(Qt::Key key, int current, int count, ListEnds ends) {
@@ -59,6 +61,20 @@ MenuPlacement menuPlacement(qreal menuHeight, qreal spaceBelow, qreal spaceAbove
 
 qreal scrolledToShow(qreal scrolled, qreal viewHeight, qreal top, qreal height) {
     return qMin(qMax(scrolled, top + height - viewHeight), top);
+}
+
+QList<Span> spansBeside(QList<Span> parts, qreal height) {
+    std::ranges::sort(parts, {}, &Span::top);
+    QList<Span> rest;
+    qreal reached = 0;
+    for (const auto &part : std::as_const(parts)) {
+        if (part.top > reached)
+            rest.append({reached, qMin(part.top, height)});
+        reached = qMax(reached, part.bottom);
+    }
+    if (reached < height)
+        rest.append({reached, height});
+    return rest;
 }
 
 } // namespace krtek

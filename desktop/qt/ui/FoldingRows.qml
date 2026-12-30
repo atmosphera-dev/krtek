@@ -12,6 +12,8 @@ Item {
     // How far they are open.
     property real part: expanded ? 1 : 0
     readonly property real shownHeight: part * content.implicitHeight
+    // See `DarkPlaces`.
+    readonly property real litFrom: 0
 
     Layout.fillWidth: true
     implicitWidth: content.implicitWidth

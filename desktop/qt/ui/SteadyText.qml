@@ -21,6 +21,8 @@ Item {
     // That text writes it itself: all of them are made again when the language changes, and there is a
     // moment without any.
     property string lastSpoken: ""
+    // See `DarkPlaces`.
+    readonly property real litFrom: 0
 
     onSpokenTextChanged: {
         if (alert && spokenText !== "")

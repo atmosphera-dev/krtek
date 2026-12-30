@@ -41,4 +41,14 @@ MenuPlacement menuPlacement(qreal menuHeight, qreal spaceBelow, qreal spaceAbove
 // is too high for that, it shows its beginning.
 qreal scrolledToShow(qreal scrolled, qreal viewHeight, qreal top, qreal height);
 
+struct Span {
+    qreal top;
+    qreal bottom;
+
+    bool operator==(const Span &) const = default;
+};
+
+// What is left of a page of this height beside these parts of it, from top to bottom.
+QList<Span> spansBeside(QList<Span> parts, qreal height);
+
 } // namespace krtek
