@@ -244,7 +244,10 @@ void AppForTests::click(const QString &name, QAccessible::Role role) {
 
 void AppForTests::click(QQuickItem *item) {
     const QPointF middle(item->width() / 2, item->height() / 2);
-    QTest::mouseClick(&window, Qt::LeftButton, {}, item->mapToScene(middle).toPoint());
+    // As a mouse does it. Without the way there an item would never hear that the mouse has left.
+    const QPoint place = item->mapToScene(middle).toPoint();
+    QTest::mouseMove(&window, place);
+    QTest::mouseClick(&window, Qt::LeftButton, {}, place);
 }
 
 void AppForTests::type(const QString &text) {

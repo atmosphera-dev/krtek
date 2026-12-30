@@ -237,7 +237,9 @@ int main(int argc, char **argv) {
             app.resize(size);
             picture.atEachSize(app);
             if (const qreal further = scrolls.value(baseName(picture.name, size)); further != 0) {
-                auto *area = app.items(u"ScrollArea"_s).last();
+                // Of the page: a dialog over it can have one too.
+                auto *area =
+                    app.items(u"Page"_s).last()->property("scrollArea").value<QQuickItem *>();
                 area->setProperty("contentY", area->property("contentY").toReal() + further);
             }
             save(app, target, picture.name, size);
