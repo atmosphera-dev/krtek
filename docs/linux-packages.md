@@ -66,7 +66,8 @@ WireGuard server, beside another VPN with the default route, beside the real Mul
 mode, with updates, reboots and removal. Before that, on a system with nothing that Krtek needs: the
 package has to bring everything, and the app has to open. With a package of the Electron app as well, it
 updates from that one while its app is running. With the program that `ci/linux-packages/pages.sh` builds,
-it also opens every page of the app.
+it also opens every page of the app. `ci/linux-packages/named-by-app.py` finds in the app's code which
+files, services and programs it starts or tells the user to run, and those have to be there.
 
 With split DNS, it compares which servers are asked with and without Krtek in 20 setups of
 systemd-resolved, and looks for listed names at every other server while everything changes under load.

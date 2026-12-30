@@ -894,6 +894,31 @@ function files_are_in_order {
     return "$wrong"
 }
 
+# What the app starts, reads or tells the user to run. named-by-app.py has found it in the app's code.
+function names_are_true {
+    local kind name wrong=0
+    package_files > "$state/files"
+    while read -r kind name; do
+        case $kind in
+            file) grep --quiet --line-regexp --fixed-strings "$name" "$state/files" ;;
+            krtek) grep --quiet --line-regexp --fixed-strings "/usr/bin/$name" "$state/files" ;;
+            unit) grep --quiet --line-regexp --fixed-strings "/usr/lib/systemd/system/$name" "$state/files" ;;
+            socket) [[ -S $name ]] ;;
+            system)
+                case $name in
+                    # The user has it, or runs the commands as root.
+                    sudo) ;;
+                    # Of the desktop. The app goes on without them.
+                    gsettings | xdg-open) ;;
+                    *) command -v "$name" ;;
+                esac
+                ;;
+            *) false ;;
+        esac || { echo "Missing: $kind $name"; wrong=1; }
+    done < /named-by-app
+    return "$wrong"
+}
+
 # Every page of the app in the scenes of a stand-in for the service, by the program that takes its
 # pictures. It has the same code as the app, and finds only what the package has brought to this system.
 function pages_open {
@@ -912,6 +937,7 @@ function bare {
     expect "the files are where they belong" files_are_in_order
     [[ $distribution != arch ]] || systemctl enable --now krtek-daemon > /dev/null 2>&1
     expect "the service runs" within 30 is_running
+    expect "all $(wc -l < /named-by-app) names in the app's code are there" names_are_true
     if [[ -e /pages/krtek-pictures ]]; then
         case $distribution in
             debian) install_from_distribution libprotobuf-dev protobuf-compiler python3-grpcio python3-protobuf ;;

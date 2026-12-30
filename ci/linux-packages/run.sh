@@ -23,10 +23,17 @@ name="krtek-package-test-$distribution"
 electron_package=${3:+$(realpath "$3")}
 pages=${4:+$(realpath "$4")}
 
+named_by_app=$(mktemp)
+
 function remove_container {
     podman rm --force --time 1 "$name" > /dev/null 2>&1 || true
 }
-trap remove_container EXIT
+
+function clean_up {
+    remove_container
+    rm -f "$named_by_app"
+}
+trap clean_up EXIT
 
 function wait_for_boot {
     podman exec "$name" timeout 60 sh -c \
@@ -65,9 +72,11 @@ if [[ -n $older ]]; then
 fi
 
 echo "== On a bare system"
-bare_options=()
+python3 "$SCRIPT_DIR/named-by-app.py" --self-test
+python3 "$SCRIPT_DIR/named-by-app.py" "$SCRIPT_DIR/../../desktop/qt" > "$named_by_app"
+bare_options=(--volume "$named_by_app:/named-by-app:ro")
 if [[ -n $pages ]]; then
-    bare_options=(--volume "$pages:/pages:ro" --volume "$(cd "$SCRIPT_DIR/../.." && pwd):$(cat "$pages/repository"):ro")
+    bare_options+=(--volume "$pages:/pages:ro" --volume "$(cd "$SCRIPT_DIR/../.." && pwd):$(cat "$pages/repository"):ro")
 fi
 start "$name-bare" "${bare_options[@]}"
 check bare
