@@ -425,7 +425,8 @@ both of them work off what comes in. After a minute without that, systemd kills 
 it again (`WatchdogSec=` in the unit). It is like a crash: what is blocked stays blocked. The log says
 after half a minute who doesn't answer.
 
-Work may take long, but not a minute: with 2,048 local ranges it is a few seconds. In a light sleep of
+Work may take long, but not a minute: with 2,048 local ranges it is a few seconds. The lookup of the
+hostname of a custom relay is given up after 35 seconds, like one that fails. In a light sleep of
 the computer the clock can go on. So systemd-logind waits before each sleep until the daemon has turned
 the watchdog off, and after it the minute starts again. An ordinary end takes about one second, and up to
 seven with that many ranges. So systemd waits 15 seconds for it (`TimeoutStopSec=`).
