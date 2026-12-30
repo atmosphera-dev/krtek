@@ -31,10 +31,17 @@ function pass {
 }
 
 # expect <what> <command...>
+#
+# A function fails with the first command in it that does. Bash would go on after that one if this stood
+# in a condition, so it doesn't.
 function expect {
-    local what=$1
+    local what=$1 result
     shift
-    "$@" > "$state/output" 2>&1 || { cat "$state/output" >&2; fail "$what"; }
+    set +e
+    (set -e; "$@") > "$state/output" 2>&1
+    result=$?
+    set -e
+    [[ $result == 0 ]] || { cat "$state/output" >&2; fail "$what"; }
     pass "$what"
 }
 
@@ -840,7 +847,7 @@ function has_packages_for_developers {
 # Of the package, and of what Qt loads by itself for the two kinds of desktops.
 function libraries_are_there {
     local file plugins missing=0 plugin
-    plugins=$(find /usr/lib /usr/lib64 -path '*/platforms/libqxcb.so' -printf '%h\n' | head -1)
+    plugins=$(find /usr/lib /usr/lib64 -path '*/platforms/libqxcb.so' -printf '%h\n' | sed -n 1p)
     [[ -n $plugins ]] || { echo "No plugin for X11"; return 1; }
     for plugin in "$plugins"/libqxcb.so "$plugins"/libqwayland*.so "$plugins"/../imageformats/libq{svg,webp,jpeg}.so; do
         [[ -e $plugin ]] || { echo "Missing: $plugin"; missing=1; }
@@ -910,12 +917,15 @@ function start_electron_app {
     as_tester env DISPLAY=:7 "/opt/Krtek/$app_id" --no-sandbox --disable-gpu > "$state/electron" 2>&1 &
     within 60 electron_app_has_caches || { cat "$state/electron" >&2; return 1; }
     sleep 3
+    app_is_running
 }
 
 function start_app {
     as_tester env QT_QPA_PLATFORM=offscreen krtek-gui > "$state/app" 2>&1 &
     within 20 app_is_running
     sleep 3
+    # It can have ended by itself meanwhile.
+    app_is_running
 }
 
 function services_state {
