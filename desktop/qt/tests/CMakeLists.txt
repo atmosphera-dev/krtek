@@ -16,6 +16,20 @@ function(krtek_add_test name)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endfunction()
 
+# Programs with very much to do. Each of these parts is a test of its own, named <library>-<name>-<part>,
+# so that they run at the same time and each has the whole limit. The program knows them as TEST_PARTS.
+set(window-page-languages_parts both-connected logged-out out-of-time split-dns
+    split-dns-needs-attention tunnel-failed blocked)
+
+function(krtek_add_parts name)
+    list(JOIN ${name}_parts " " parts)
+    target_compile_definitions(${name} PRIVATE "TEST_PARTS=\"${parts}\"")
+    foreach(part IN LISTS ${name}_parts)
+        krtek_add_test(${name}-${part} $<TARGET_FILE:${name}>)
+        set_property(TEST ${name}-${part} APPEND PROPERTY ENVIRONMENT "KRTEK_TEST_PART=${part}")
+    endforeach()
+endfunction()
+
 function(krtek_add_cpp_tests folder)
     file(GLOB files CONFIGURE_DEPENDS "${folder}/tst_*.cpp")
     foreach(file IN LISTS files)
@@ -23,7 +37,11 @@ function(krtek_add_cpp_tests folder)
         string(REPLACE "tst_" "${folder}-" name "${unit}")
         krtek_add_executable(${name} "${file}")
         target_link_libraries(${name} PRIVATE Qt6::Test ${ARGN})
-        krtek_add_test(${name} $<TARGET_FILE:${name}>)
+        if(DEFINED ${name}_parts)
+            krtek_add_parts(${name})
+        else()
+            krtek_add_test(${name} $<TARGET_FILE:${name}>)
+        endif()
     endforeach()
 endfunction()
 
@@ -48,8 +66,8 @@ krtek_add_cpp_tests(ui krtek-ui krtek-uiplugin)
 add_library(krtek-window-test-support STATIC window/app-for-tests.cpp window/app-for-tests.h
     window/session-for-tests.cpp window/session-for-tests.h window/panel-for-tests.cpp
     window/panel-for-tests.h window/bus-peer.h window/installed-app.h
-    window/network-app.cpp window/network-app.h window/apps-for-tests.h window/file-portal.h
-    window/window-for-tests.h)
+    window/network-app.cpp window/network-app.h window/apps-for-tests.h window/every-page.h
+    window/file-portal.h window/window-for-tests.h)
 target_include_directories(krtek-window-test-support INTERFACE window)
 target_link_libraries(krtek-window-test-support PUBLIC krtek-test-support krtek-app Qt6::Test
     PRIVATE krtek-options)
