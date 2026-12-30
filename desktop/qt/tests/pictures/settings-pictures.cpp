@@ -352,7 +352,7 @@ const QList<PagePicture> &settingsPictures() {
         {u"S32_never"_s, u"logged-in"_s, openRow(u"Multihop"_s, u"Never"_s)},
         {u"S33_automatic"_s, u"logged-in"_s, antiCensorship()},
         {u"S33_automatic-part2"_s, u"logged-in"_s, antiCensorship(), part(2)},
-        {u"S33_none"_s, u"logged-in"_s, antiCensorship(u"None"_s), part(1)},
+        {u"S33_none"_s, u"logged-in"_s, antiCensorship(u"None"_s), scrollToEnd},
         {u"S33_quic"_s, u"connected-with-features"_s, antiCensorship()},
         {u"S34_automatic"_s, u"logged-in"_s, port(u"WireGuard port settings"_s)},
         {u"S34_port-51820"_s, u"logged-in"_s, port(u"WireGuard port settings"_s, u"51820"_s)},

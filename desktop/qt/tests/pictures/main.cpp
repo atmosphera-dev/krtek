@@ -74,6 +74,12 @@ const QList<Picture> pictures{
 
 const QList<QSize> sizes{{800, 640}, {640, 480}};
 
+struct Target {
+    QDir folder;
+    // The way to a page is by its English names. So the language is another one only for the picture.
+    QString language = krtek::PreferenceValues().preferredLocale;
+};
+
 // Every run is at this moment, as the pictures of the Electron app are.
 const QDateTime now(QDate(2026, 12, 28), QTime(12, 0), QTimeZone::UTC);
 
@@ -98,22 +104,29 @@ bool isWanted(const QString &name, const QString &only) {
     return name.startsWith(only);
 }
 
-void save(AppForTests &app, const QDir &folder, const QString &name, const QSize &size) {
+void save(AppForTests &app, const Target &target, const QString &name, const QSize &size) {
     app.resize(size);
+    const auto speak = [&app](const QString &language) {
+        app.preferences.change([&](auto &values) { values.preferredLocale = language; });
+    };
+    const QString before = app.preferences.values().preferredLocale;
+    if (target.language != krtek::PreferenceValues().preferredLocale)
+        speak(target.language);
     // The mouse of the desktop may be somewhere on the page.
     QEvent leave(QEvent::Leave);
     QCoreApplication::sendEvent(&app.window, &leave);
     waitUntilStill(app.window);
-    const QString base = folder.filePath(baseName(name, size));
+    const QString base = target.folder.filePath(baseName(name, size));
     const QByteArray measurements = QJsonDocument(measure(app.window)).toJson();
     QFile file(base + ".json"_L1);
     if (!app.window.grabWindow().save(base + ".png"_L1) || !file.open(QIODevice::WriteOnly) ||
         file.write(measurements) != measurements.size())
         qFatal("%ls can't be saved", qUtf16Printable(name));
+    speak(before);
 }
 
 // The state while the service is away has no scene.
-void takeLaunchPictures(const QDir &folder, const QString &only) {
+void takeLaunchPictures(const Target &target, const QString &only) {
     const std::pair<QString, QString> states[]{{u"active"_s, u"launch"_s},
                                                {u"inactive"_s, u"launch-service-off"_s},
                                                {u"failed"_s, u"launch-service-fails"_s}};
@@ -127,12 +140,12 @@ void takeLaunchPictures(const QDir &folder, const QString &only) {
         QTest::qWait(300);
         if (isWanted(name, only)) {
             for (const auto &size : sizes)
-                save(app, folder, name, size);
+                save(app, target, name, size);
         }
         if (dialog != name && isWanted(dialog, only)) {
             app.click(u"Learn more"_s);
             for (const auto &size : sizes)
-                save(app, folder, dialog, size);
+                save(app, target, dialog, size);
         }
     }
 }
@@ -154,11 +167,12 @@ QHash<QString, qreal> readScrolls(const QString &path) {
 
 // Each size is a run of its own, because what is in the middle of the page depends on the way there.
 // `scrolls` says how much further to scroll to be where the other picture is.
-void take(const NetworkPicture &picture, const QDir &folder, const QHash<QString, qreal> &scrolls) {
+void take(const NetworkPicture &picture, const Target &target,
+          const QHash<QString, qreal> &scrolls) {
     const auto saveThere = [&](NetworkApp &app, const QString &name, const QSize &size) {
         if (const qreal further = scrolls.value(baseName(name, size)); further != 0)
             app.scroll(app.scrolled() + further);
-        save(app, folder, name, size);
+        save(app, target, name, size);
     };
     for (const auto &size : sizes) {
         const PingForPictures ping;
@@ -182,8 +196,11 @@ int main(int argc, char **argv) {
     options.addOption({u"scrolls"_s,
                        u"How much further to scroll, as lines of name, tab and pixels"_s,
                        u"file"_s});
+    options.addOption(
+        {u"language"_s, u"Take them in this language, such as de"_s, u"code"_s, Target().language});
     options.process(application);
-    const QDir folder(options.positionalArguments().value(0));
+    const Target target{.folder = QDir(options.positionalArguments().value(0)),
+                        .language = options.value(u"language"_s)};
     const QString only = options.value(u"only"_s);
     const auto scrolls = readScrolls(options.value(u"scrolls"_s));
 
@@ -196,12 +213,12 @@ int main(int argc, char **argv) {
             QTest::qWait(300);
         }
         for (const auto &size : sizes)
-            save(app, folder, picture.name, size);
+            save(app, target, picture.name, size);
         QTextStream(stdout) << picture.name << Qt::endl;
     }
     for (const auto &picture : networkPictures()) {
         if (isWanted(picture.name, only))
-            take(picture, folder, scrolls);
+            take(picture, target, scrolls);
     }
     const AppsForTests apps;
     for (const auto &picture :
@@ -219,10 +236,14 @@ int main(int argc, char **argv) {
         for (const auto &size : sizes) {
             app.resize(size);
             picture.atEachSize(app);
-            save(app, folder, picture.name, size);
+            if (const qreal further = scrolls.value(baseName(picture.name, size)); further != 0) {
+                auto *area = app.items(u"ScrollArea"_s).last();
+                area->setProperty("contentY", area->property("contentY").toReal() + further);
+            }
+            save(app, target, picture.name, size);
         }
         QTextStream(stdout) << picture.name << Qt::endl;
     }
-    takeLaunchPictures(folder, only);
+    takeLaunchPictures(target, only);
     return 0;
 }
