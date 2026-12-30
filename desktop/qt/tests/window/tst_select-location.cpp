@@ -403,7 +403,8 @@ private slots:
         auto expected = before;
         expected.providers = {u"DataPacket"_s};
         expected.ownership = relays::Ownership::Rented;
-        QCOMPARE(choice(app), expected);
+        // The page closes before the service has answered.
+        QTRY_COMPARE(choice(app), expected);
         QStringList chips;
         for (const auto *chip : app.items(u"Chip"_s))
             chips << chip->property("text").toString();
