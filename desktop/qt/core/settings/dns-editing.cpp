@@ -140,8 +140,11 @@ void DnsEditing::save(const QString &address) {
         emit saveRequested(m_openSave, [old = m_options.addresses.value(m_field), address,
                                         replaced = m_replaced](const DnsOptions &newest) {
             const auto current = replaced->currentOf(old, newest.addresses);
-            replaced->add(current, address);
-            return withOtherAddress(newest, current, address);
+            const auto changed = withOtherAddress(newest, current, address);
+            // Not if the list had the new one already.
+            if (changed.addresses != newest.addresses)
+                replaced->add(current, address);
+            return changed;
         });
     }
 }

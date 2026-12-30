@@ -247,6 +247,20 @@ private slots:
         }
     }
 
+    // Two rows get the same new address before the page has heard of the first one.
+    void removesNoOtherAddressAfterAChangeThatDidNothing() {
+        Editing dns{two};
+        dns.edit(0);
+        dns.submit(u"8.8.8.8"_s);
+        dns.edit(1);
+        dns.submit(u"8.8.8.8"_s);
+        dns.remove(1);
+        dns.remove(1);
+        while (!dns.changes.isEmpty())
+            dns.finishNext();
+        QCOMPARE(dns.stored.addresses, QStringList{u"8.8.8.8"_s});
+    }
+
     void followsAnAddressToTheNewestOne() {
         ReplacedAddresses replaced;
         replaced.add(u"a"_s, u"b"_s);
