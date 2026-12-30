@@ -44,6 +44,13 @@ private slots:
     }
 
     void explainsTheBuiltInOnes() {
+        QCOMPARE(row(0).helpIcon, u"language"_s);
+        QCOMPARE(row(1).helpIcon, u"device-hub"_s);
+        QCOMPARE(row(2).helpIcon, u"dns"_s);
+        QCOMPARE(row(3).helpIcon, u"account-tree"_s);
+        QVERIFY(row(4).helpIcon.isEmpty());
+        for (int i = 0; i < 5; ++i)
+            QCOMPARE(row(i).hasDnsWarning, i == 2);
         QCOMPARE(row(0).help.size(), 2);
         QCOMPARE(row(1).help.size(), 2);
         QCOMPARE(row(2).help.size(), 2);

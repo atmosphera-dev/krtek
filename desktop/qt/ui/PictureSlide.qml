@@ -4,7 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 
-// A picture as wide as the page, and what is said about it.
+// An optional introduction, the picture at its own aspect ratio, then its caption.
 ColumnLayout {
     id: root
 
@@ -12,36 +12,65 @@ ColumnLayout {
     required property string picture
     // For screen readers.
     property string pictureText: ""
-    property string warning: ""
-    required property list<string> texts
+    property string lead: ""
+    property string explanation: ""
+    property string glyph: ""
+    required property string caption
+    readonly property bool compact: Theme.compact && lead !== ""
 
-    spacing: 8
+    spacing: lead === "" ? 8 : compact ? 6 : 12
+
+    ColumnLayout {
+        Layout.leftMargin: 4
+        Layout.rightMargin: 4
+        visible: root.lead !== ""
+        spacing: root.compact ? 4 : 8
+
+        UiText {
+            Layout.fillWidth: true
+            look: root.compact ? Theme.strongText : Theme.title
+            text: root.lead
+            wrapMode: Text.Wrap
+        }
+
+        Note {
+            text: root.explanation
+        }
+    }
 
     Illustration {
+        readonly property real aspect: implicitWidth / Math.max(1, implicitHeight)
+
         Layout.fillWidth: true
-        Layout.preferredHeight: width * implicitHeight / Math.max(1, implicitWidth)
+        Layout.alignment: Qt.AlignHCenter
+        Layout.maximumWidth: root.compact ? 80 * aspect : Infinity
+        Layout.preferredHeight: width / Math.max(1, aspect)
         name: root.picture
         Accessible.role: Accessible.Graphic
         Accessible.name: root.pictureText
         Accessible.ignored: root.pictureText === ""
     }
 
-    ColumnLayout {
-        spacing: 16
+    Note {
+        visible: root.glyph === ""
+        text: root.caption
+    }
 
-        Note {
-            visible: text !== ""
-            look: Theme.strongText
-            text: root.warning
-        }
+    Group {
+        visible: root.glyph !== ""
 
-        Repeater {
-            model: root.texts
+        IconLine {
+            Layout.leftMargin: root.compact ? 8 : 12
+            Layout.rightMargin: Layout.leftMargin
+            Layout.topMargin: root.compact ? 6 : 12
+            Layout.bottomMargin: Layout.topMargin
+            centered: true
+            glyph: visible ? root.glyph : "info"
 
-            Note {
-                required property string modelData
-
-                text: modelData
+            UiText {
+                Layout.fillWidth: true
+                text: root.caption
+                wrapMode: Text.Wrap
             }
         }
     }

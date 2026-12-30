@@ -128,8 +128,16 @@ PageFrame {
         onClicked: root.controller.chooseFile()
     }
 
+    InfoDialog {
+        shown: root.controller.showsDialog && root.controller.dialog.isInformation
+        subject: "fork-right"
+        texts: [root.controller.dialog.text]
+        closeText: root.controller.dialog.closeText
+        onCancelRequested: root.controller.closeDialog()
+    }
+
     Dialog {
-        shown: root.controller.showsDialog
+        shown: root.controller.showsDialog && !root.controller.dialog.isInformation
         title: ""
         name: root.controller.dialog.text
         iconName: root.controller.dialog.iconName

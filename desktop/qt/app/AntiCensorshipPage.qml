@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Layouts
 import Krtek.Ui
 
 PageFrame {
@@ -12,13 +13,36 @@ PageFrame {
     title: Tr.now.text("anti-censorship-view", "Anti-censorship")
     places: ({ "obfuscation-setting": methods })
 
-    Note {
-        text: Tr.now.text("anti-censorship-view", "These methods may be useful in situations where you are blocked from reaching Mullvad. When \"Automatic\" is selected, the app will attempt all methods until one works.")
-    }
+    ColumnLayout {
+        spacing: 4
 
-    Note {
-        look: Theme.strongText
-        text: Tr.now.text("anti-censorship-view", "Please note that these methods do not improve performance, and may increase system utilization and battery consumption.")
+        UiText {
+            readonly property string purpose: Tr.now.text("anti-censorship-view", "These methods may be useful in situations where you are blocked from reaching Mullvad. When \"Automatic\" is selected, the app will attempt all methods until one works.")
+
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            textFormat: Text.StyledText
+            text: Tr.now.boldLead(purpose)
+            Accessible.name: purpose
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 1
+            color: Theme.menuEdge
+        }
+
+        IconLine {
+            Layout.topMargin: 2
+            Layout.bottomMargin: 5
+            glyph: "error"
+
+            UiText {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: Tr.now.text("anti-censorship-view", "Please note that these methods do not improve performance, and may increase system utilization and battery consumption.")
+            }
+        }
     }
 
     OptionStack {

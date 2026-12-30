@@ -427,6 +427,64 @@ private slots:
         QCOMPARE(app.route(), Route::Account);
     }
 
+    void readsBothWarningsBeforeDeletingWithTheKeyboard() {
+        AppForTests app;
+        app.resize({640, 480});
+        app.session.navigation.push(Route::DeleteAccount);
+        QTRY_COMPARE(app.route(), Route::DeleteAccount);
+        QVERIFY(app.has(u"Deleting your account:"_s, QAccessible::Heading));
+        QVERIFY(app.has(u"Refunds will not be possible."_s, QAccessible::ListItem));
+        QVERIFY(app.has(u"Deleting your account cannot be undone."_s, QAccessible::StaticText));
+        const QString agree =
+            u"By checking this box I agree to the risks involved with deleting my account"_s;
+        QVERIFY(app.has(agree, QAccessible::CheckBox));
+        const auto place = [&app](const QString &name) {
+            const auto *item = app.control(name);
+            return item->mapRectToScene(QRectF({}, item->size()));
+        };
+        const auto next = place(u"Continue"_s);
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), agree);
+        app.press(Qt::Key_Space);
+        QVERIFY(app.isChecked(agree));
+        QCOMPARE(place(u"Continue"_s), next);
+        // With a longer agreement the button starts below the fold.
+        app.preferences.change([](auto &values) { values.preferredLocale = u"de"_s; });
+        const auto weiter = app.catalog.text(translatable("", "Continue"));
+        QVERIFY(weiter != u"Continue"_s);
+        app.waitFor(weiter);
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), weiter);
+        QTRY_VERIFY(place(weiter).bottom() <= app.window.height());
+        app.preferences.change([](auto &values) { values.preferredLocale = u"system"_s; });
+        QTRY_COMPARE(app.focusName(), u"Continue"_s);
+        app.press(Qt::Key_Return);
+        QTRY_COMPARE(app.route(), Route::DeleteAccountConfirmation);
+        QVERIFY(app.has(u"Warning: This action cannot be undone."_s, QAccessible::StaticText));
+        QVERIFY(app.has(u"Account recovery will not be possible."_s, QAccessible::ListItem));
+        const auto field = place(digits);
+        const auto eye = place(u"Show account number"_s);
+        const auto cancel = place(u"Cancel"_s);
+        app.press(Qt::Key_Tab);
+        QVERIFY(app.control(digits)->hasActiveFocus());
+        app.type(number);
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), u"Show account number"_s);
+        app.press(Qt::Key_Return);
+        QCOMPARE(place(u"Hide account number"_s), eye);
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), u"Cancel"_s);
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), u"Delete"_s);
+        app.service.holdNext(u"DeleteAccount"_s);
+        app.press(Qt::Key_Return);
+        waitForCall(app.service, u"DeleteAccount"_s);
+        QCOMPARE(place(digits), field);
+        QCOMPARE(place(u"Cancel"_s), cancel);
+        app.service.release(u"DeleteAccount"_s);
+        QTRY_COMPARE(app.route(), Route::AccountDeleted);
+    }
+
     void deletesTheAccountAfterItsNumberWasEntered() {
         AppForTests app;
         openConfirmation(app);

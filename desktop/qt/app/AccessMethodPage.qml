@@ -47,6 +47,7 @@ PageFrame {
         FormGroup {
             visible: root.controller.fields.type === Proxies.Socks5Local
             title: Tr.now.text("api-access-methods-view", "Local SOCKS5 server")
+            helpIcon: "tune"
             help: [Tr.now.text("api-access-methods-view", "The TCP port where your local SOCKS5 server is listening.")]
 
             FieldRow {
@@ -60,6 +61,7 @@ PageFrame {
 
         FormGroup {
             title: root.controller.fields.type === Proxies.Shadowsocks ? Tr.now.text("api-access-methods-view", "Server details") : Tr.now.text("api-access-methods-view", "Remote Server")
+            helpIcon: "storage"
             help: root.controller.fields.type !== Proxies.Socks5Local ? [] : [
                 Tr.now.text("api-access-methods-view", "The app needs the remote server details, where your local SOCKS5 server will forward your traffic."),
                 Tr.now.text("api-access-methods-view", "This is needed so our app can allow that traffic in the firewall.")

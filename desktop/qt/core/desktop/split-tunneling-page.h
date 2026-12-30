@@ -71,6 +71,7 @@ struct AppDialog {
     Q_PROPERTY(QString iconName MEMBER iconName)
     Q_PROPERTY(bool isProblem MEMBER isProblem)
     Q_PROPERTY(bool offersStart MEMBER offersStart)
+    Q_PROPERTY(bool isInformation MEMBER isInformation)
 
 public:
     QString text{};
@@ -78,6 +79,7 @@ public:
     QString iconName{};
     bool isProblem = false; // the icon is pink
     bool offersStart = false;
+    bool isInformation = false;
 
     bool operator==(const AppDialog &) const = default;
 };

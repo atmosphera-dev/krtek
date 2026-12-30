@@ -9,6 +9,7 @@ ColumnLayout {
     property string title: ""
     // What the button next to the title explains.
     property list<string> help: []
+    property string helpIcon: "info"
     default property alias rows: column.data
 
     Layout.fillWidth: true
@@ -34,6 +35,7 @@ ColumnLayout {
             visible: root.help.length > 0
             iconSize: 18
             description: root.title
+            subject: root.helpIcon
             texts: root.help
         }
     }

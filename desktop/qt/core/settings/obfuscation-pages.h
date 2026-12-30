@@ -37,6 +37,7 @@ struct PortPage {
     Q_GADGET
     Q_PROPERTY(QString title MEMBER title)
     Q_PROPERTY(QStringList help MEMBER help)
+    Q_PROPERTY(QString helpIcon MEMBER helpIcon)
     // Those to choose from. 0 is any.
     Q_PROPERTY(QList<int> ports MEMBER ports)
     Q_PROPERTY(int port MEMBER port)
@@ -49,6 +50,7 @@ struct PortPage {
 public:
     QString title{};
     QStringList help{};
+    QString helpIcon{};
     QList<int> ports{};
     int port = 0;
     bool takesOthers = false;

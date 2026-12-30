@@ -4,6 +4,7 @@
 #include "fonts.h"
 #include "tr.h"
 
+#include <QAccessible>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QQmlContext>
@@ -28,6 +29,11 @@ class Helper : public QObject {
 
 public:
     Q_INVOKABLE void copy(const QString &text) { QGuiApplication::clipboard()->setText(text); }
+    // Template controls supply their default role through the accessible interface.
+    Q_INVOKABLE int role(QObject *item) {
+        const auto *control = QAccessible::queryAccessibleInterface(item);
+        return control ? control->role() : QAccessible::NoRole;
+    }
     // A list of ranges in which "bad" is a problem.
     Q_INVOKABLE krtek::FieldRows *ranges(const QStringList &texts) {
         auto *rows = new krtek::FieldRows;

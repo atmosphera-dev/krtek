@@ -129,6 +129,7 @@ private slots:
             const auto dialog = appDialog(notice, {}, m_catalog);
             const bool isFailure = notice == NotStarted || notice == NoCommand;
             QCOMPARE(dialog.offersStart, notice == MayRunAlready);
+            QCOMPARE(dialog.isInformation, notice == NotSupported);
             QCOMPARE(dialog.isProblem, isFailure || notice == CanNotBeExcluded);
             QCOMPARE(dialog.iconName, isFailure ? u"icon-alert-circle"_s : u"icon-info-circle"_s);
         }

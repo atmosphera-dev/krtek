@@ -89,7 +89,8 @@ PortPage portPage(Route route, const Obfuscation &obfuscation,
                   const QList<relays::PortRange> &ranges, const Catalog &catalog) {
     const uint port = obfuscation.*portMember(route);
     const TextArguments valid{{u"portRanges"_s, rangesText(ranges)}};
-    PortPage page{.port = int(port),
+    PortPage page{.helpIcon = route == Route::WireguardPort ? u"vpn-key"_s : u"tune"_s,
+                  .port = int(port),
                   .placeholder = catalog.text(translatable("wireguard-settings-view", "Port"))};
     switch (route) {
     case Route::WireguardPort:

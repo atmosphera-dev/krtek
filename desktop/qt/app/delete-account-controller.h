@@ -35,6 +35,7 @@ class DeletionController : public QObject {
     // Of the field, and of everything else.
     Q_PROPERTY(QString numberProblem READ numberProblem NOTIFY changed)
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
+    Q_PROPERTY(QStringList problems READ problems NOTIFY changed)
     Q_PROPERTY(bool isDeleting READ isDeleting NOTIFY changed)
 
 public:
@@ -45,6 +46,7 @@ public:
     const QString &number() const { return m_number; }
     QString numberProblem() const;
     QString problem() const;
+    QStringList problems() const { return account::deletionProblems(m_session.catalog); }
     bool isDeleting() const { return m_isDeleting; }
 
     Q_INVOKABLE void typeNumber(const QString &text);

@@ -42,6 +42,8 @@ PageFrame {
             onExpandRequested: expanded => root.controller.showBlockers(expanded)
 
             actions: InfoButton {
+                subject: "block"
+                caution: 2
                 marked: true
                 texts: [
                     Tr.now.styled("vpn-settings-view", "When this feature is enabled it stops the device from contacting certain domains or websites known for distributing ads, malware, trackers and more."),
@@ -67,6 +69,8 @@ PageFrame {
                     onChangeRequested: on => root.controller.setBlocker(index, on)
 
                     actions: InfoButton {
+                        subject: "error"
+                        warning: true
                         visible: blocker.help !== ""
                         texts: [blocker.help]
                     }
@@ -108,6 +112,8 @@ PageFrame {
             onChangeRequested: on => root.controller.setIpv6(on)
 
             actions: InfoButton {
+                subject: "language"
+                emphasizeTail: 1
                 texts: [
                     Tr.now.text("vpn-settings-view", "When this feature is enabled, IPv6 can be used alongside IPv4 in the VPN tunnel to communicate with internet services."),
                     Tr.now.text("vpn-settings-view", "IPv4 is always enabled and the majority of websites and applications use this protocol. We do not recommend enabling IPv6 unless you know you need it.")
@@ -124,6 +130,9 @@ PageFrame {
             title: Tr.now.text("vpn-settings-view", "Kill switch")
 
             InfoButton {
+                subject: "shield"
+                splitAt: 1
+                important: 2
                 texts: [
                     Tr.now.text("vpn-settings-view", "This built-in feature prevents your traffic from leaking outside of the VPN tunnel if your network suddenly stops working or if the tunnel fails, it does this by blocking your traffic until your connection is reestablished."),
                     Tr.now.text("vpn-settings-view", "The difference between the Kill Switch and Lockdown Mode is that the Kill Switch will prevent any leaks from happening during automatic tunnel reconnects, software crashes and similar accidents. With Lockdown Mode enabled, you must be connected to a Mullvad VPN server to be able to reach the internet. Manually disconnecting or quitting the app will block your connection.")
@@ -161,6 +170,7 @@ PageFrame {
             onChangeRequested: on => root.controller.setQuantumResistant(on)
 
             actions: InfoButton {
+                subject: "security"
                 texts: [
                     Tr.now.text("wireguard-settings-view", "This feature makes the WireGuard tunnel resistant to potential attacks from quantum computers."),
                     Tr.now.text("wireguard-settings-view", "It does this by performing an extra key exchange using a quantum safe algorithm and mixing the result into WireGuard’s regular encryption.")
@@ -173,6 +183,7 @@ PageFrame {
         title: Tr.now.text("wireguard-settings-view", "Device IP version")
 
         headerActions: InfoButton {
+            subject: "alt-route"
             texts: [
                 Tr.now.text("vpn-settings-view", "This feature allows you to choose whether to use only IPv4, only IPv6, or allow the app to automatically decide the best option when connecting to a server."),
                 Tr.now.text("vpn-settings-view", "It can be useful when you are aware of problems caused by a certain IP version.")

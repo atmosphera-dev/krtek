@@ -280,6 +280,57 @@ private slots:
         QTRY_COMPARE(options(app).mtu, 0u);
     }
 
+    void readsDaitaWithoutLosingTheSwitch() {
+        AppForTests app;
+        app.resize(QSize(640, 480));
+        openSettings(app);
+        openRow(app, u"DAITA"_s, Route::DaitaSettings);
+        const auto enable = u"Enable"_s;
+        const auto next = u"Next slide"_s;
+        const auto picture = u"Illustration showing VPN traffic without DAITA"_s;
+        const auto lead = u"DAITA (Defence against AI-guided Traffic Analysis) hides patterns in "
+                          "your encrypted VPN traffic."_s;
+        QVERIFY(app.has(enable, QAccessible::CheckBox));
+        QVERIFY(app.has(lead, QAccessible::StaticText));
+        const auto place = placeOf(app, enable);
+        QVERIFY(app.window.contentItem()->boundingRect().contains(place));
+        QVERIFY(placeOf(app, lead).bottom() <= placeOf(app, picture).top());
+        const auto arrow = placeOf(app, next);
+        app.control(next, QAccessible::Button)->forceActiveFocus(Qt::TabFocusReason);
+        app.press(Qt::Key_Right);
+        QVERIFY(app.has(u"Illustration showing VPN traffic with DAITA enabled"_s,
+                        QAccessible::Graphic));
+        QCOMPARE(placeOf(app, next), arrow);
+        QCOMPARE(placeOf(app, enable), place);
+        app.control(u"Previous slide"_s, QAccessible::Button)->forceActiveFocus(Qt::TabFocusReason);
+        app.press(Qt::Key_Left);
+        QVERIFY(app.has(picture, QAccessible::Graphic));
+        QCOMPARE(placeOf(app, enable), place);
+
+        const auto call = u"SetEnableDaita"_s;
+        app.service.failNext(call, u"INTERNAL"_s);
+        pressRow(app, enable);
+        waitForCall(app.service, call);
+        app.service.holdNext(call);
+        pressRow(app, enable);
+        waitForCall(app.service, call);
+        QVERIFY(!app.isChecked(enable));
+        QCOMPARE(placeOf(app, enable), place);
+        app.service.release(call);
+        QTRY_VERIFY(app.isChecked(enable));
+        QCOMPARE(placeOf(app, enable), place);
+
+        // The longer German explanation can scroll. Tab still brings the switch into view.
+        app.control(next, QAccessible::Button)->forceActiveFocus(Qt::TabFocusReason);
+        app.preferences.change([](auto &values) { values.preferredLocale = u"de"_s; });
+        const auto translated = app.catalog.text(translatable("", "Enable"));
+        QVERIFY(translated != enable);
+        app.waitFor(translated);
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), translated);
+        QTRY_VERIFY(placeOf(app, translated).bottom() <= app.window.height());
+    }
+
     void switchesDaita() {
         AppForTests app;
         openSettings(app);

@@ -35,6 +35,22 @@ QStringList domainFrontingHelp(const Catalog &catalog) {
                                   "the proxied TLS traffic, not the contents."))};
 }
 
+QString helpIcon(BuiltInMethod method) {
+    switch (method) {
+    case BuiltInMethod::Direct:
+        return u"language"_s;
+    case BuiltInMethod::Bridges:
+        return u"device-hub"_s;
+    case BuiltInMethod::EncryptedDnsProxy:
+        return u"dns"_s;
+    case BuiltInMethod::DomainFronting:
+        return u"account-tree"_s;
+    case BuiltInMethod::Unknown:
+        return {};
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
 QStringList helpFor(BuiltInMethod method, const Catalog &catalog) {
     switch (method) {
     case BuiltInMethod::Unknown:
@@ -97,6 +113,9 @@ QList<AccessMethodRow> accessMethodRows(const AccessMethods &methods, const QStr
         rows << AccessMethodRow{.key = method.id,
                                 .name = method.name,
                                 .help = builtIn ? helpFor(*builtIn, catalog) : QStringList(),
+                                .helpIcon = builtIn ? helpIcon(*builtIn) : QString(),
+                                .hasDnsWarning =
+                                    builtIn && *builtIn == BuiltInMethod::EncryptedDnsProxy,
                                 .isOn = method.enabled,
                                 .isInUse = isInUse,
                                 .isOwn = !builtIn,
