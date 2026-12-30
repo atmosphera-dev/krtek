@@ -26,6 +26,7 @@ SplitDnsEditorController::SplitDnsEditorController(Session &session, const PageE
 void SplitDnsEditorController::update() {
     auto &editor = m_editing->editor();
     setFooter({.isDirty = editor.isDirty(),
+               .outlastsService = true,
                .isSaving = editor.isSaving(),
                .canSave = editor.canSave(),
                .errorText = networks::problemText(editor.problem(), m_session.catalog)});

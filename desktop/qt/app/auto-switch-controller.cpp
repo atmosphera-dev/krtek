@@ -31,6 +31,7 @@ void AutoSwitchController::update() {
     m_wifiNames.setRows(networks::wifiRows(draft.conditions.wifiNames));
     m_ranges.setRows(networks::rangeRows(draft.conditions.ranges));
     setFooter({.isDirty = m_editor->isDirty(),
+               .outlastsService = true,
                .isSaving = m_editor->isSaving(),
                .canSave = m_editor->isDirty() && !m_editor->isSaving() &&
                           !networks::conditionsProblem(draft),

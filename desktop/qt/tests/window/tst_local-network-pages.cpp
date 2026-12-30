@@ -19,6 +19,11 @@ namespace {
 const QString homeRule = u"00000000-0000-4000-8000-000000000001"_s;
 const QString shedRule = u"00000000-0000-4000-8000-000000000002"_s;
 
+void loseTheService(SessionForTests &app) {
+    app.service.kill();
+    QTRY_VERIFY(app.session.service.contact() != service::ServiceState::Contact::Connected);
+}
+
 } // namespace
 
 class LocalNetworkPagesTest : public QObject {
@@ -254,6 +259,49 @@ private slots:
         QCOMPARE(app.policy().rules.size(), 1);
         QCOMPARE(app.policy().splitDns.suffixes, QStringList{u"lan."_s});
         QCOMPARE(app.route(), Route::Main);
+    }
+
+    // Both steps belong together, also when nothing has changed in the one that is open.
+    void keepsARepairWhenTheServiceGoesAway() {
+        SessionForTests app(u"split-dns-without-connection"_s);
+        app.session.navigation.push(Route::SplitDns);
+        app::SplitDnsController page(app.session);
+        page.addRule();
+        page.ruleForm()->ranges()->edit(0, u"192.168.1.0/24"_s);
+        page.save();
+        page.form()->domains()->edit(0, u"lan"_s);
+        page.openLocalRules();
+        QCOMPARE(page.step(), SplitDnsStep::Rule);
+        loseTheService(app);
+        QCOMPARE(app.route(), Route::SplitDns);
+        QCOMPARE(page.ruleForm()->ranges()->texts(), QStringList{u"192.168.1.0/24"_s});
+        page.save();
+        QCOMPARE(page.form()->domains()->texts(), QStringList{u"lan"_s});
+    }
+
+    // The fields of the rule are still there for a moment, but nobody can lose them any more.
+    void keepsNothingAfterARepair_data() {
+        QTest::addColumn<bool>("isSaved");
+        QTest::newRow("saved") << true;
+        QTest::newRow("discarded") << false;
+    }
+    void keepsNothingAfterARepair() {
+        QFETCH(const bool, isSaved);
+        SessionForTests app(u"split-dns-without-connection"_s);
+        app.session.navigation.push(Route::SplitDns);
+        app::SplitDnsController page(app.session);
+        page.addRule();
+        page.ruleForm()->ranges()->edit(0, u"192.168.1.0/24"_s);
+        page.save();
+        if (isSaved) {
+            page.save();
+        } else {
+            page.cancel();
+            page.question()->discard();
+        }
+        QTRY_COMPARE(page.step(), isSaved ? SplitDnsStep::Summary : SplitDnsStep::NeedsConnection);
+        loseTheService(app);
+        QCOMPARE(app.route(), Route::Launch);
     }
 
     void leavesARepair() {

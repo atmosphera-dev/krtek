@@ -28,7 +28,6 @@ public:
               Finished finished) override;
     void deleteTunnel(const networks::Policy &shown, networks::PrepareChange prepare,
                       Finished finished) override;
-    std::shared_ptr<void> keepPage() override { return m_navigation.keepPage(); }
 
 signals:
     void isSavingChanged();

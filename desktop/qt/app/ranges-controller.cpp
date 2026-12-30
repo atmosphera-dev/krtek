@@ -31,6 +31,7 @@ void RangesController::update() {
             return networks::describeRange(text, allowed, {}, catalog);
         });
     setFooter({.isDirty = m_editor->isDirty(),
+               .outlastsService = true,
                .isSaving = m_editor->isSaving(),
                .canSave = m_editor->isDirty() && !m_editor->isSaving(),
                .errorText = networks::problemText(m_editor->problem(), catalog)});

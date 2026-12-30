@@ -14,16 +14,7 @@ bool canStillAnswer(WifiUnknown reason) {
 
 Editor::Editor(PolicyAccess &access, QObject *parent)
     : QObject(parent), m_access(access), m_changes(access) {
-    connect(this, &Editor::changed, this, &Editor::keepEntries);
     connect(&m_changes, &ChangeSession::changed, this, &Editor::changed);
-}
-
-// With something to lose, the page also stays when the service goes away, until the user closes it.
-void Editor::keepEntries() {
-    if (!isDirty())
-        m_keptPage.reset();
-    else if (!m_keptPage)
-        m_keptPage = m_access.keepPage();
 }
 
 void Editor::save() {

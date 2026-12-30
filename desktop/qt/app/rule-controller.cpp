@@ -31,6 +31,7 @@ void RuleController::update() {
     const auto condition = m_session.policySaver.condition();
     const bool canSave = networks::canChangePolicy(condition);
     setFooter({.isDirty = editor.isDirty(),
+               .outlastsService = true,
                .isSaving = editor.isSaving(),
                .canSave = canSave && !editor.isSaving(),
                .errorText = networks::ruleErrorText(editor.draft(), editor.problem(), canSave,

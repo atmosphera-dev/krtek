@@ -43,11 +43,9 @@ protected:
 
 private:
     void finishSaving(const Policy &stored);
-    void keepEntries();
 
     ChangeSession m_changes;
     bool m_isSaved = false;
-    std::shared_ptr<void> m_keptPage;
 };
 
 // "Edit routed ranges"

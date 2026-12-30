@@ -56,6 +56,7 @@ void SplitDnsController::update() {
         footer.errorText =
             networks::ruleErrorText(editor.draft(), problem, footer.canSave, condition, catalog);
     }
+    footer.outlastsService = true;
     setFooter(footer);
     setInnerStep(m_repair.has_value());
     emit changed();

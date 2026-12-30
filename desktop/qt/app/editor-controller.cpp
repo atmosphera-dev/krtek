@@ -36,7 +36,16 @@ void EditorController::setFooter(const Footer &footer) {
     if (footer == m_footer)
         return;
     m_footer = footer;
+    keepEntries();
     emit editorChanged();
+}
+
+// Of the page as a whole: a step of it can be left and still have something in it that is not saved.
+void EditorController::keepEntries() {
+    if (!m_footer.isDirty || !m_footer.outlastsService)
+        m_keptPage.reset();
+    else if (!m_keptPage)
+        m_keptPage = m_session.navigation.keepPage();
 }
 
 } // namespace krtek::app

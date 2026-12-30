@@ -153,7 +153,7 @@ private slots:
         QCOMPARE(access.stored.rules, QList{with(rule, [](auto &rule) { rule.name = u"Mine"_s; })});
     }
 
-    void keepsThePageWithItsEntriesWhenTheServiceStaysAway() {
+    void keepsTheEntriesWhenTheServiceStaysAway() {
         FakePolicyAccess access(opened);
         access.isAway = true;
         access.refusals = {PolicyError::Failed, PolicyError::Failed};
@@ -161,29 +161,25 @@ private slots:
         const auto turnOn = [](const Policy &policy) { return prepareRulesSwitch(policy, true); };
         QVERIFY(page.save(turnOn));
         QCOMPARE(page.problem(), EditorProblem::ServiceAway);
-        // There is nothing to lose on this page.
-        QCOMPARE(access.keptPages, 0);
-        auto editor = std::make_unique<RuleEditor>(access, rule);
-        QCOMPARE(access.keptPages, 0);
+        RuleEditor editor(access, rule);
+        QVERIFY(!editor.isDirty());
         // Also before anybody has tried to save.
-        editor->setName(u"Mine"_s);
-        QCOMPARE(access.keptPages, 1);
-        editor->setName(rule.name);
-        QCOMPARE(access.keptPages, 0);
-        editor->setName(u"Mine"_s);
-        editor->save();
-        QCOMPARE(editor->problem(), EditorProblem::ServiceAway);
-        QCOMPARE(access.keptPages, 1);
-        editor->setName(u"Mine too"_s);
-        QCOMPARE(editor->problem(), MaybeProblem());
-        QCOMPARE(access.keptPages, 1);
+        editor.setName(u"Mine"_s);
+        QVERIFY(editor.isDirty());
+        editor.setName(rule.name);
+        QVERIFY(!editor.isDirty());
+        editor.setName(u"Mine"_s);
+        editor.save();
+        QCOMPARE(editor.problem(), EditorProblem::ServiceAway);
+        QVERIFY(editor.isDirty());
+        editor.setName(u"Mine too"_s);
+        QCOMPARE(editor.problem(), MaybeProblem());
+        QVERIFY(editor.isDirty());
         access.isAway = false;
-        editor->save();
-        QCOMPARE(access.keptPages, 0);
-        editor->setName(u"Mine again"_s);
-        QCOMPARE(access.keptPages, 1);
-        editor.reset();
-        QCOMPARE(access.keptPages, 0);
+        editor.save();
+        QVERIFY(!editor.isDirty());
+        editor.setName(u"Mine again"_s);
+        QVERIFY(editor.isDirty());
     }
 
     void makesOneChangeAtATime() {

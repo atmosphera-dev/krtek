@@ -40,6 +40,8 @@ signals:
 protected:
     struct Footer {
         bool isDirty = false; // there is something to lose
+        // Then the page also stays when the service goes away, until the user closes it.
+        bool outlastsService = false;
         bool isSaving = false;
         bool canSave = false;
         QString errorText{};
@@ -59,10 +61,13 @@ protected:
     Session &m_session;
 
 private:
+    void keepEntries();
+
     const quint64 m_pageId;
     Footer m_footer;
     LeaveQuestion m_question;
     std::unique_ptr<BackStep> m_backStep;
+    std::shared_ptr<void> m_keptPage;
 };
 
 } // namespace krtek::app
