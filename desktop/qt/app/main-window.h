@@ -3,9 +3,12 @@
 
 #include "frame-controller.h"
 #include "page-stack.h"
+#include "window-icon.h"
 
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+
+#include <memory>
 
 namespace krtek::app {
 
@@ -27,6 +30,7 @@ private:
     PageStack m_pages;
     QQmlApplicationEngine m_engine;
     QQuickWindow *m_window = nullptr;
+    std::unique_ptr<WindowIcon> m_icon;
 };
 
 } // namespace krtek::app

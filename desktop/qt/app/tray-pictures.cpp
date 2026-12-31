@@ -50,6 +50,13 @@ const QList<QImage> &TrayPictures::sizesOf(mascot::Picture picture) {
     return sizes;
 }
 
+QIcon TrayPictures::icon(mascot::Picture picture) {
+    QIcon icon;
+    for (const QImage &image : sizesOf(picture))
+        icon.addPixmap(QPixmap::fromImage(image));
+    return icon;
+}
+
 TrayImages TrayPictures::mole(const mascot::Wipe &wipe, bool hasDot) {
     const auto to = sizesOf(wipe.current().to);
     const auto from = wipe.isFinished() ? to : sizesOf(wipe.current().from);

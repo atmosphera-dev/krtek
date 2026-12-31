@@ -51,7 +51,7 @@ void Tray::start() {
     m_lockEnd = desktop::lockFrame(state());
     m_lock.play(m_lockEnd, m_lockEnd);
     // Nothing was shown that a wipe could lead away from.
-    const auto established = home::hero(m_home.state(), {}, m_catalog).established;
+    const auto established = home::moleOf(m_home.state()).established;
     m_mole = {established, established};
     m_wipe = mascot::Wipe(established);
     update();
@@ -68,8 +68,7 @@ void Tray::update() {
     if (std::exchange(m_lockEnd, end) != end)
         m_lock.play(end);
     // The window asks the same function, so the two never say different things.
-    const auto hero = home::hero(now.home, m_connection.place(), m_catalog);
-    if (const mascot::State mole{hero.established, hero.destination}; mole != m_mole)
+    if (const auto mole = home::moleOf(now.home); mole != m_mole)
         show(mole);
 }
 

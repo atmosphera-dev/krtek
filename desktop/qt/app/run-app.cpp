@@ -39,7 +39,7 @@ int runApp(int &argc, char **argv, const CommandLine &commandLine) {
     QGuiApplication::setDesktopFileName(QString::fromLatin1(appId));
     QCoreApplication::setApplicationName(productName());
     const QGuiApplication application(argc, argv);
-    // For X11. A Wayland desktop finds it by the name.
+    // Until the window has its own, see WindowIcon. A Wayland desktop that doesn't take that finds this one by the name.
     QGuiApplication::setWindowIcon(QIcon::fromTheme(QString::fromLatin1(appId)));
     const EndSignals endSignals;
     QObject::connect(&endSignals, &EndSignals::received, qApp, &QCoreApplication::quit);

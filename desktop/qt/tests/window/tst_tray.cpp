@@ -39,7 +39,9 @@ private slots:
         Panel panel;
         const TrayForTests test(u"logged-in"_s);
         QTRY_COMPARE(panel.registrations, 1);
-        QCOMPARE(panel.property(u"Id"_s).toString(), QString::fromLatin1(appId));
+        // The same as the app ID of the window. Atmosphera finds the item that belongs to a window by it, and shows its
+        // icon there, because niri doesn't take icons of windows.
+        QCOMPARE(panel.property(u"Id"_s).toString(), u"io.github.alexindigo.krtek"_s);
         QCOMPARE(panel.property(u"Title"_s).toString(), u"Krtek"_s);
         QCOMPARE(panel.property(u"Status"_s).toString(), u"Active"_s);
         QCOMPARE(panel.property(u"ItemIsMenu"_s).toBool(), false);

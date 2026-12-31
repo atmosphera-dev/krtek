@@ -8,6 +8,15 @@
 
 namespace krtek::home {
 
+mascot::State moleOf(const HomeState &state) {
+    return state.known ? mascotFor(state) : mascot::State();
+}
+
+std::optional<mascot::Picture> reachedPicture(const HomeState &state) {
+    const auto mole = moleOf(state);
+    return mole.established == mole.destination ? std::optional(mole.established) : std::nullopt;
+}
+
 Hero hero(const HomeState &state, const std::optional<tunnel::Location> &place,
           const Catalog &catalog) {
     if (!state.known)
@@ -15,7 +24,7 @@ Hero hero(const HomeState &state, const std::optional<tunnel::Location> &place,
     constexpr int longest = 14;
     const Status status = headline(state);
     const Names names = connectionNames(state);
-    const auto mole = mascotFor(state);
+    const auto mole = moleOf(state);
     const QString text = statusText(status, catalog);
     return {.headline = text,
             .tone = toneOf(status),

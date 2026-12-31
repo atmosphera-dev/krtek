@@ -5,6 +5,7 @@
 #include "tray-types.h"
 
 #include <QHash>
+#include <QIcon>
 #include <QImage>
 
 namespace krtek::app {
@@ -18,6 +19,8 @@ public:
     TrayImages mole(const mascot::Wipe &wipe, bool hasDot);
     // Without colors there is only the mole with a lock, see desktop::lockFrame().
     static TrayImages lock(int frame, bool hasDot);
+    // The mole at rest, for the window. The desktop takes the size that fits here too.
+    QIcon icon(mascot::Picture picture);
 
 private:
     const QList<QImage> &sizesOf(mascot::Picture picture);

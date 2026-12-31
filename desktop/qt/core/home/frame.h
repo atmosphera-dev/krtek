@@ -31,6 +31,11 @@ public:
     bool operator==(const Hero &) const = default;
 };
 
+// The mole that shows both connections, in the window, on its icon and in the tray. The plain one while nothing is known.
+mascot::State moleOf(const HomeState &state);
+// The picture that it has when nothing is connecting. Nothing meanwhile.
+std::optional<mascot::Picture> reachedPicture(const HomeState &state);
+
 Hero hero(const HomeState &state, const std::optional<tunnel::Location> &place,
           const Catalog &catalog);
 
