@@ -163,11 +163,9 @@ pub fn cause(external: bool) -> Cause {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::native_paths::fixtures::home_policy;
+    use crate::native_paths::fixtures::{condition, home_policy};
     use krtek_private_paths::{Applied, WireGuard};
-    use mullvad_types::settings::local_network_access::home_tunnel::{
-        HomeConditions, HomeTunnelState,
-    };
+    use mullvad_types::settings::local_network_access::home_tunnel::HomeTunnelState;
 
     fn state(policy: &Policy, status: &ImplementationStatus) -> HomeTunnelState {
         policy.sample_status(false, status).0.state
@@ -258,11 +256,7 @@ mod tests {
         assert_eq!(state(&policy, &status), HomeTunnelState::CarrierFailed);
 
         // No network was seen yet.
-        saved.home_tunnels[0].conditions = HomeConditions {
-            enabled: true,
-            cidrs: vec!["192.168.8.0/24".parse().unwrap()],
-            ..Default::default()
-        };
+        saved.home_tunnels[0].conditions = condition("192.168.8.0/24");
         assert!(policy.commit(&saved, |_| ()));
         assert_eq!(state(&policy, &status), HomeTunnelState::WaitingForNetwork);
         assert!(policy.plan().wireguard.spec().is_none());

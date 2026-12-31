@@ -423,10 +423,11 @@ impl ManagementService for ManagementServiceImpl {
         {
             use crate::settings::home_tunnel::DeleteError;
 
-            let expected = request
+            let mut expected = request
                 .into_inner()
                 .expected
                 .ok_or_else(|| Status::invalid_argument("missing expected local network policy"))?;
+            self.keep_condition_groups([&mut expected]).await?;
             let expected = types::local_policy_for_compare_set(expected)?;
             let (tx, rx) = oneshot::channel();
             self.send_command_to_daemon(DaemonCommand::DeleteHomeTunnel(tx, expected))?;
@@ -475,7 +476,9 @@ impl ManagementService for ManagementServiceImpl {
         &self,
         request: Request<types::LocalNetworkPolicyUpdate>,
     ) -> ServiceResult<()> {
-        let update = request.into_inner();
+        let mut update = request.into_inner();
+        let policies = update.policy.iter_mut().chain(&mut update.expected);
+        self.keep_condition_groups(policies).await?;
         let policy = update
             .policy
             .ok_or_else(|| Status::invalid_argument("missing local network policy"))?;
@@ -1582,6 +1585,21 @@ impl ManagementServiceImpl {
 
     async fn wait_for_result<T>(&self, rx: oneshot::Receiver<T>) -> Result<T, Status> {
         rx.await.map_err(|_| Status::internal("sender was dropped"))
+    }
+
+    /// For clients that don't know the groups. If the settings change before the policy arrives, the
+    /// expected one is no longer the saved one, so nothing is lost.
+    async fn keep_condition_groups(
+        &self,
+        policies: impl IntoIterator<Item = &mut types::LocalNetworkAccess>,
+    ) -> Result<(), Status> {
+        let (tx, rx) = oneshot::channel();
+        self.send_command_to_daemon(DaemonCommand::GetSettings(tx))?;
+        let saved = self.wait_for_result(rx).await?.local_network_access;
+        for policy in policies {
+            types::keep_condition_groups(policy, &saved);
+        }
+        Ok(())
     }
 
     #[cfg(any(target_os = "android", target_os = "linux"))]

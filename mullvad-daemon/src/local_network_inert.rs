@@ -174,6 +174,7 @@ mod tests {
             settings_source: Default::default(),
             blocked_dns: vec![],
             mullvad_table: None,
+            ranges_direct: false,
         };
         assert_eq!(runtime.status(), &expected);
 

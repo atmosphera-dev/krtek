@@ -28,13 +28,12 @@ pub fn needs_policy_observation(policy: &LocalNetworkAccess) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::home_profile;
+    use crate::fixtures::{condition, home_profile};
 
     #[test]
     fn enabled_home_conditions_request_feed_without_local_routes() {
         let mut profile = home_profile(false);
-        profile.conditions.enabled = true;
-        profile.conditions.cidrs = vec!["10.0.0.0/8".parse().unwrap()];
+        profile.conditions = condition("10.0.0.0/8");
         let mut policy = LocalNetworkAccess {
             home_tunnels: vec![profile],
             ..Default::default()

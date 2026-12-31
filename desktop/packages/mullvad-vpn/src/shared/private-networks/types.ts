@@ -86,6 +86,8 @@ export interface CurrentNetwork {
 export type PauseReason =
   | { type: 'wifi'; wifiName: WifiName }
   | { type: 'range'; cidr: string }
+  /** Any Wi-Fi network, or Ethernet. */
+  | { type: 'this-kind' }
   | { type: 'no-match' }
   | { type: 'unknown' };
 

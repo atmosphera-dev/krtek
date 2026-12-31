@@ -912,7 +912,9 @@ mod tests {
     use crate::{
         native_paths::{
             LocalNetworkRuntime,
-            fixtures::{connection, home_policy, local_rule, network, networks, parameters},
+            fixtures::{
+                condition, connection, home_policy, local_rule, network, networks, parameters,
+            },
             observation::observed,
             policy::Policy,
         },
@@ -1170,10 +1172,8 @@ mod tests {
         in_namespace(async || {
             let mut saved = home_policy(&["10.0.0.0/8"]);
             saved.home_tunnels[0].conditions = HomeConditions {
-                enabled: true,
                 mode: HomeConditionMode::ConnectOnlyOnMatch,
-                cidrs: vec!["192.168.8.0/24".parse().unwrap()],
-                ..Default::default()
+                ..condition("192.168.8.0/24")
             };
             let vault = Arc::new(FileVault::new(std::env::temp_dir()));
             let mut runtime = LocalNetworkRuntime::new(&saved, vault).unwrap();

@@ -5,7 +5,7 @@ use super::*;
 use crate::{InternalDaemonEvent, settings::SettingsPersister};
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalNetworkAccess,
-    home_tunnel::{HomeAmnezia, HomeTunnel},
+    home_tunnel::{GroupNetwork, HomeAmnezia, HomeConditionGroup, HomeConditions, HomeTunnel},
     split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
 };
 use uuid::Uuid;
@@ -91,13 +91,18 @@ async fn set_through_grpc(
     };
     let daemon = async {
         while let Some(event) = commands.next().await {
-            let InternalDaemonEvent::Command(DaemonCommand::SetLocalNetworkAccess(
-                tx,
-                policy,
-                expected,
-            )) = event
-            else {
+            let InternalDaemonEvent::Command(command) = event else {
                 panic!("unexpected daemon event");
+            };
+            let (tx, policy, expected) = match command {
+                DaemonCommand::GetSettings(tx) => {
+                    let _ = tx.send(settings.to_settings());
+                    continue;
+                }
+                DaemonCommand::SetLocalNetworkAccess(tx, policy, expected) => {
+                    (tx, policy, expected)
+                }
+                _ => panic!("unexpected daemon command"),
             };
             let result = settings.set_local_network_access(policy, expected).await;
             let _ = tx.send(result.map(|_| ()));
@@ -244,4 +249,35 @@ async fn a_damaged_tunnel_is_never_turned_on_or_edited_and_hides_no_other_fault(
 
 fn amnezia(policy: &mut LocalNetworkAccess) -> &mut HomeAmnezia {
     policy.home_tunnels[0].amnezia.as_mut().unwrap()
+}
+
+/// Such a client sends the old form of the groups, also in the policy that it expects.
+#[tokio::test]
+async fn a_client_that_does_not_know_groups_changes_another_setting_and_keeps_them() {
+    let mut saved = damaged(false);
+    saved.home_tunnels[0].amnezia = None;
+    saved.home_tunnels[0].conditions = HomeConditions {
+        enabled: true,
+        groups: vec![HomeConditionGroup {
+            network: GroupNetwork::Ethernet,
+            cidr: Some("10.4.0.0/16".parse().unwrap()),
+        }],
+        ..Default::default()
+    };
+    let mut loaded = Saved::load(saved.clone()).await;
+    let without_groups = |policy: &LocalNetworkAccess| {
+        let mut wire = types::LocalNetworkAccess::from(policy);
+        let conditions = wire.home_tunnels[0].conditions.as_mut().unwrap();
+        conditions.groups.clear();
+        wire
+    };
+    let mut next = saved.clone();
+    next.home_tunnels[0].enabled = true;
+    let update = types::LocalNetworkPolicyUpdate {
+        policy: Some(without_groups(&next)),
+        expected: Some(without_groups(&saved)),
+    };
+    let result = set_through_grpc(&mut loaded.settings, update).await;
+    assert!(result.is_ok(), "{result:?}");
+    assert!(loaded.on_disk().await == next);
 }

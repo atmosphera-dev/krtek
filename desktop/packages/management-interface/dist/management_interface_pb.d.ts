@@ -2331,6 +2331,10 @@ export class HomeConditions extends jspb.Message {
     getCidrsList(): Array<string>;
     setCidrsList(value: Array<string>): HomeConditions;
     addCidrs(value: string, index?: number): string;
+    clearGroupsList(): void;
+    getGroupsList(): Array<HomeConditionGroup>;
+    setGroupsList(value: Array<HomeConditionGroup>): HomeConditions;
+    addGroups(value?: HomeConditionGroup, index?: number): HomeConditionGroup;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): HomeConditions.AsObject;
@@ -2348,11 +2352,52 @@ export namespace HomeConditions {
         mode: HomeConditions.Mode,
         ssidHexList: Array<string>,
         cidrsList: Array<string>,
+        groupsList: Array<HomeConditionGroup.AsObject>,
     }
 
     export enum Mode {
     PAUSE_ON_MATCH = 0,
     CONNECT_ONLY_ON_MATCH = 1,
+    }
+
+}
+
+export class HomeConditionGroup extends jspb.Message { 
+    getNetwork(): HomeConditionGroup.Network;
+    setNetwork(value: HomeConditionGroup.Network): HomeConditionGroup;
+
+    hasSsidHex(): boolean;
+    clearSsidHex(): void;
+    getSsidHex(): string | undefined;
+    setSsidHex(value: string): HomeConditionGroup;
+
+    hasCidr(): boolean;
+    clearCidr(): void;
+    getCidr(): string | undefined;
+    setCidr(value: string): HomeConditionGroup;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): HomeConditionGroup.AsObject;
+    static toObject(includeInstance: boolean, msg: HomeConditionGroup): HomeConditionGroup.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: HomeConditionGroup, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): HomeConditionGroup;
+    static deserializeBinaryFromReader(message: HomeConditionGroup, reader: jspb.BinaryReader): HomeConditionGroup;
+}
+
+export namespace HomeConditionGroup {
+    export type AsObject = {
+        network: HomeConditionGroup.Network,
+        ssidHex?: string,
+        cidr?: string,
+    }
+
+    export enum Network {
+    ANY = 0,
+    ANY_WIFI = 1,
+    WIFI = 2,
+    ETHERNET = 3,
     }
 
 }
@@ -4066,6 +4111,11 @@ export class HomeConditionPause extends jspb.Message {
     getUnknown(): google_protobuf_empty_pb.Empty | undefined;
     setUnknown(value?: google_protobuf_empty_pb.Empty): HomeConditionPause;
 
+    hasMatchingGroup(): boolean;
+    clearMatchingGroup(): void;
+    getMatchingGroup(): HomeConditionGroup | undefined;
+    setMatchingGroup(value?: HomeConditionGroup): HomeConditionPause;
+
     getReasonCase(): HomeConditionPause.ReasonCase;
 
     serializeBinary(): Uint8Array;
@@ -4084,6 +4134,7 @@ export namespace HomeConditionPause {
         matchingCidr: string,
         noMatch?: google_protobuf_empty_pb.Empty.AsObject,
         unknown?: google_protobuf_empty_pb.Empty.AsObject,
+        matchingGroup?: HomeConditionGroup.AsObject,
     }
 
     export enum ReasonCase {
@@ -4092,6 +4143,7 @@ export namespace HomeConditionPause {
         MATCHING_CIDR = 2,
         NO_MATCH = 3,
         UNKNOWN = 4,
+        MATCHING_GROUP = 5,
     }
 
 }
@@ -4173,6 +4225,8 @@ export class LocalNetworkStatus extends jspb.Message {
     clearMullvadTable(): void;
     getMullvadTable(): LocalNetworkStatus.MullvadTableProblem | undefined;
     setMullvadTable(value: LocalNetworkStatus.MullvadTableProblem): LocalNetworkStatus;
+    getRangesDirect(): boolean;
+    setRangesDirect(value: boolean): LocalNetworkStatus;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): LocalNetworkStatus.AsObject;
@@ -4198,6 +4252,7 @@ export namespace LocalNetworkStatus {
         settingsSource: LocalNetworkStatus.SettingsSource,
         blockedDnsList: Array<BlockedDnsServer.AsObject>,
         mullvadTable?: LocalNetworkStatus.MullvadTableProblem,
+        rangesDirect: boolean,
     }
 
     export enum ForwardingAvailability {
