@@ -163,6 +163,9 @@ such as a browser with its own secure DNS, are not concerned.
   until it is sure about the claims. systemd-resolved sends data with that packet (TCP Fast
   Open), and Linux only repeats such a packet after a second. Krtek does not turn Fast Open
   off, because that would concern the whole system.
+- **For about a second after a change of the network**, names have no answer if the new network's
+  DNS server has an address in one of your ranges. Until then it can still be the one of the network
+  before.
 - **While Krtek's service is not running after a crash**, your domains have no answer, and
   all other lookups through systemd-resolved go on, unless Mullvad was on: then Krtek answers every
   name, and none has an answer. Programs that ask your network's or your

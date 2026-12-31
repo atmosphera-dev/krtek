@@ -24,7 +24,7 @@ pub fn dns_plan(
         listed_server: listed_server(&plan.dns, system),
         other_servers: match plan.dns.other {
             OtherDns::Nowhere => vec![],
-            OtherDns::System => systems_servers(networks),
+            OtherDns::System => within_ranges(systems_servers(networks), system, networks),
             OtherDns::Mullvad => mullvad
                 .map(|connection| mullvads_servers(system, connection, networks))
                 .unwrap_or_default(),
@@ -33,7 +33,7 @@ pub fn dns_plan(
         system_chooses: plan.dns.other == OtherDns::System
             && networks.dns_manager != DnsManager::Other,
         known_servers: [
-            known_servers(networks),
+            within_ranges(known_servers(networks), system, networks),
             resolveds_servers_in_ranges(system, networks),
         ]
         .concat(),
@@ -176,6 +176,33 @@ fn as_any_app(interface: InterfaceIndex, servers: &[IpAddr]) -> Vec<Upstream> {
         way: Way::Network(interface),
     };
     servers.iter().map(upstream).collect()
+}
+
+/// The ways to servers of networks, some of which are in private ranges.
+///
+/// Where the range goes into that network, the question goes with everything else for it, so the
+/// kernel closes that way when the network changes. Elsewhere the network's own server may be asked
+/// past the range, but not as long as it can still be the one of the network before: then its address
+/// belongs to somebody else here, or to home.
+fn within_ranges(
+    servers: Vec<Upstream>,
+    system: &SystemPlan,
+    networks: &Networks,
+) -> Vec<Upstream> {
+    let way = |upstream: Upstream| {
+        let Way::Network(interface) = upstream.way else {
+            return Some(upstream);
+        };
+        let way = match path_to(system, upstream.server) {
+            Some(Path::Local(path)) if path.connection.interface == interface => {
+                Way::Local(interface)
+            }
+            Some(_) if networks.unsettled.contains(&interface) => return None,
+            _ => Way::Network(interface),
+        };
+        Some(Upstream { way, ..upstream })
+    };
+    servers.into_iter().filter_map(way).collect()
 }
 
 /// Every server that somebody hands out here, with its way.
@@ -402,6 +429,32 @@ mod tests {
             let link = self.has_link.then_some(&link);
             let system = system_plan(1, &plan, link, None, &Mullvad::default(), None);
             dns_plan(&plan, &system, self.mullvad.as_ref(), &self.networks)
+        }
+    }
+
+    /// The system says a moment later which servers another network has. Until then it is still
+    /// that of home, and a question to it would leave here.
+    #[test]
+    fn a_server_in_a_range_is_not_asked_before_it_is_known_to_be_of_this_network() {
+        const SERVER: &str = "192.168.50.53";
+        let plan = plan(&home_policy(&["192.168.50.0/24"]), OtherDns::System);
+        let system = system_plan(1, &plan, None, None, &Mullvad::default(), None);
+        for (server, is_in_range) in [(SERVER, true), ("192.168.7.1", false)] {
+            let mut networks = two_networks();
+            networks.list[0].dns_servers = vec![ip(server)];
+            for is_settled in [false, true] {
+                networks.unsettled = match is_settled {
+                    true => vec![InterfaceIndex(4)],
+                    false => vec![InterfaceIndex(3), InterfaceIndex(4)],
+                };
+                let asks = dns_plan(&plan, &system, None, &networks);
+                let redirect = dns_redirect(&asks, None, &networks, true, true, None);
+                let is_asked = !is_in_range || is_settled;
+                assert_eq!(asks.other_servers.contains(&via(server, on(3))), is_asked);
+                // The firewall lets nobody past the range to any other one.
+                assert_eq!(redirect.direct.contains(&ip(server)), is_asked);
+                assert!(redirect.advertised.contains(&ip(server)));
+            }
         }
     }
 

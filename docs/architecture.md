@@ -280,7 +280,11 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   network like everything else for the rule's range, and end with its permission.
 - **A DNS server that the user runs on this machine** goes on answering other names. Apps
   that ask it get the forwarder, except for excluded ones that ask it by themselves.
-- **On a network whose DNS server is in a private range** the forwarder also runs without
+- **A network's DNS server in a private range** is asked the direct way where the range goes into
+  that network. Elsewhere the forwarder may ask it past the range, but only once the servers of this
+  network have been read, about a second after a change. Until then it can be the one of the network
+  before, and its address belongs to home or to somebody else here.
+- **On a network whose DNS server is out of reach that way** the forwarder also runs without
   split DNS. That needs one of the user's own ranges, blocked, sent through WireGuard, or
   sent into another network by a Local rule: home and a cafe can have the same range. Apps
   can't reach the cafe's router then, and get no opening for it. The forwarder asks it for
