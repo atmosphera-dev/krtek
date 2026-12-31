@@ -106,7 +106,6 @@
     <string name="connection_details_in">Вхід</string>
     <string name="connection_details_out">Вихід</string>
     <string name="cont">Продовжити</string>
-    <string name="contact_support">Звʼязатися з підтримкою</string>
     <string name="continue_login">Увійти</string>
     <string name="copied_logs_to_clipboard">Журнали скопійовано в буфер обміну</string>
     <string name="copied_mullvad_account_number">Номер облікового запису Mullvad скопійовано в буфер обміну</string>

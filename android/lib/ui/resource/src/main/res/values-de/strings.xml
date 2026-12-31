@@ -106,7 +106,6 @@
     <string name="connection_details_in">Eingehend</string>
     <string name="connection_details_out">Ausgehend</string>
     <string name="cont">Fortfahren</string>
-    <string name="contact_support">Support kontaktieren</string>
     <string name="continue_login">Weiter mit Anmeldung</string>
     <string name="copied_logs_to_clipboard">Protokolle in Zwischenablage kopiert</string>
     <string name="copied_mullvad_account_number">Mullvad-Kontonummer wurde in die Zwischenablage kopiert</string>

@@ -106,7 +106,6 @@
     <string name="connection_details_in">Entrante</string>
     <string name="connection_details_out">Sortante</string>
     <string name="cont">Continuer</string>
-    <string name="contact_support">Contacter l\'assistance</string>
     <string name="continue_login">Continuer avec la connexion</string>
     <string name="copied_logs_to_clipboard">Journaux copiés dans le presse-papiers</string>
     <string name="copied_mullvad_account_number">Numéro de compte Mullvad copié dans le presse-papiers</string>

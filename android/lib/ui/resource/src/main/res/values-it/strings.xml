@@ -106,7 +106,6 @@
     <string name="connection_details_in">Ricezione</string>
     <string name="connection_details_out">Invio</string>
     <string name="cont">Continua</string>
-    <string name="contact_support">Contatta l\'assistenza</string>
     <string name="continue_login">Continua con il login</string>
     <string name="copied_logs_to_clipboard">Log copiati negli appunti</string>
     <string name="copied_mullvad_account_number">Numero account di Mullvad copiato negli appunti</string>

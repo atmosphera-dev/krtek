@@ -106,7 +106,6 @@
     <string name="connection_details_in">Giriş</string>
     <string name="connection_details_out">Çıkış</string>
     <string name="cont">İleri</string>
-    <string name="contact_support">Destek ekibiyle iletişime geçin</string>
     <string name="continue_login">Giriş yapmak için devam et</string>
     <string name="copied_logs_to_clipboard">Günlükler panoya kopyalandı</string>
     <string name="copied_mullvad_account_number">Mullvad hesap numarası panoya kopyalandı</string>

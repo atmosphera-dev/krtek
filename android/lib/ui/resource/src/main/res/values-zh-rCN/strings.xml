@@ -106,7 +106,6 @@
     <string name="connection_details_in">内部</string>
     <string name="connection_details_out">外部</string>
     <string name="cont">继续</string>
-    <string name="contact_support">联系支持团队</string>
     <string name="continue_login">继续登录</string>
     <string name="copied_logs_to_clipboard">已将日志复制到剪贴板</string>
     <string name="copied_mullvad_account_number">已将 Mullvad 帐号复制到剪贴板</string>

@@ -106,7 +106,6 @@
     <string name="connection_details_in">Ind</string>
     <string name="connection_details_out">Ud</string>
     <string name="cont">Fortsæt</string>
-    <string name="contact_support">Kontakt support</string>
     <string name="continue_login">Fortsæt med login</string>
     <string name="copied_logs_to_clipboard">Kopierede logfiler til udklipsholder</string>
     <string name="copied_mullvad_account_number">Kopierede Mullvad-kontonummer til udklipsholder</string>

@@ -106,7 +106,6 @@
     <string name="connection_details_in">အဝင်</string>
     <string name="connection_details_out">အထွက်</string>
     <string name="cont">ဆက်လုပ်မည်</string>
-    <string name="contact_support">ကူညီရေးအဖွဲ့ကို ဆက်သွယ်ရန်</string>
     <string name="continue_login">ဆက်လက် ဝင်ရောက်ရန်</string>
     <string name="copied_logs_to_clipboard">ကလစ်ဘုတ်တွင် မှတ်တမ်းများ ကူးယူပြီး</string>
     <string name="copied_mullvad_account_number">Mullvad အကောင့်နံပါတ်ကို ကလစ်ဘုတ်တွင် ကူးထားပါသည်</string>

@@ -484,7 +484,7 @@ private fun ColumnScope.PurchaseStateVerificationError(
             )
         } else {
             SmallPrimaryButton(
-                text = stringResource(R.string.contact_support),
+                text = stringResource(R.string.report_a_problem),
                 onClick = contactSupport,
                 modifier = Modifier.padding(start = Dimens.mediumPadding),
             )

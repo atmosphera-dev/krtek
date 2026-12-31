@@ -106,7 +106,6 @@
     <string name="connection_details_in">内側</string>
     <string name="connection_details_out">外側</string>
     <string name="cont">続行</string>
-    <string name="contact_support">サポートに問い合わせる</string>
     <string name="continue_login">ログインを続ける</string>
     <string name="copied_logs_to_clipboard">ログをクリップボードにコピーしました</string>
     <string name="copied_mullvad_account_number">Mullvadアカウント番号をクリップボードにコピーしました</string>

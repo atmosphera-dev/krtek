@@ -106,7 +106,6 @@
     <string name="connection_details_in">Saapuva</string>
     <string name="connection_details_out">Lähtevä</string>
     <string name="cont">Jatka</string>
-    <string name="contact_support">Ota yhteyttä tukeen</string>
     <string name="continue_login">Jatka kirjautumista</string>
     <string name="copied_logs_to_clipboard">Lokit kopioitu leikepöydälle</string>
     <string name="copied_mullvad_account_number">Mullvad-tilin numero kopioitu leikepöydälle</string>

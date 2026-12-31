@@ -106,7 +106,6 @@
     <string name="connection_details_in">入境</string>
     <string name="connection_details_out">出境</string>
     <string name="cont">繼續</string>
-    <string name="contact_support">聯絡支援團隊</string>
     <string name="continue_login">繼續登入</string>
     <string name="copied_logs_to_clipboard">已將記錄複製到剪貼簿</string>
     <string name="copied_mullvad_account_number">已將 Mullvad 帳號複製到剪貼簿</string>

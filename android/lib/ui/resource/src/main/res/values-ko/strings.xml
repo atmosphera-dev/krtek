@@ -106,7 +106,6 @@
     <string name="connection_details_in">인</string>
     <string name="connection_details_out">아웃</string>
     <string name="cont">계속</string>
-    <string name="contact_support">지원팀에 문의</string>
     <string name="continue_login">로그인 계속하기</string>
     <string name="copied_logs_to_clipboard">로그를 클립보드에 복사했습니다.</string>
     <string name="copied_mullvad_account_number">클립보드에 Mullvad 계정 번호 복사됨</string>

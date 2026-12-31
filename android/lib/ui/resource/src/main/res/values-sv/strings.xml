@@ -106,7 +106,6 @@
     <string name="connection_details_in">In</string>
     <string name="connection_details_out">Ut</string>
     <string name="cont">Fortsätt</string>
-    <string name="contact_support">Kontakta supporten</string>
     <string name="continue_login">Fortsätt med inloggning</string>
     <string name="copied_logs_to_clipboard">Loggarna har kopierats till urklipp</string>
     <string name="copied_mullvad_account_number">Kopierade Mullvad-kontonummer till urklipp</string>

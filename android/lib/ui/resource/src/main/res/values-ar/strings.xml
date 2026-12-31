@@ -104,7 +104,6 @@
     <string name="connection_details_in">داخل</string>
     <string name="connection_details_out">خارج</string>
     <string name="cont">استمرار</string>
-    <string name="contact_support">الاتصال بالدعم</string>
     <string name="continue_login">المتابعة بتسجيل الدخول</string>
     <string name="copied_logs_to_clipboard">تم نسخ السجلات إلى الحافظة</string>
     <string name="copied_mullvad_account_number">تم نسخ رقم حساب Mullvad إلى الحافظة</string>
