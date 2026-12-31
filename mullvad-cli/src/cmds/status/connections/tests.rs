@@ -671,6 +671,26 @@ fn an_event_beats_an_answer_that_was_asked_for_before_it() {
     );
 }
 
+/// The event about it can still be on its way, and without listening nobody waits for that.
+#[test]
+fn of_an_event_and_an_answer_about_the_network_the_newer_one_counts() {
+    let status = |revision, ranges_direct| LocalNetworkStatus {
+        revision,
+        ranges_direct,
+        ..local()
+    };
+    for (event, answer, is_of_the_answer) in [(5, 6, true), (5, 5, false), (6, 5, false)] {
+        let mut reading = Reading::default();
+        let event = DaemonEvent::LocalNetworkStatus(status(event, false));
+        reading.take_event(event).unwrap();
+        reading.take_answers(Answers {
+            local: status(answer, true),
+            ..answers()
+        });
+        assert_eq!(reading.local.unwrap().ranges_direct, is_of_the_answer);
+    }
+}
+
 #[test]
 fn an_older_status_changes_nothing() {
     let mut reading = Reading::default();

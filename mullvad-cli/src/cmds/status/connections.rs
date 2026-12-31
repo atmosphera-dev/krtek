@@ -529,14 +529,18 @@ impl From<RpcError> for End {
 }
 
 impl Reading {
-    /// An event is at least as new as an answer to a question that was asked before it.
+    /// Events and answers come on different ways, so either can be the newer one. Only the two states
+    /// with a revision tell. For the others the event counts: a newer one is on its way then.
     fn take_answers(&mut self, answers: Answers) {
         self.version.get_or_insert(answers.version);
         self.tunnel.get_or_insert(answers.tunnel);
         self.login.get_or_insert(Login::from(&answers.device));
         self.settings
             .get_or_insert_with(|| Settings::from(&answers.settings));
-        self.local.get_or_insert(answers.local);
+        let is_newer = |known: &LocalNetworkStatus| answers.local.revision > known.revision;
+        if self.local.as_ref().is_none_or(is_newer) {
+            self.local = Some(answers.local);
+        }
         self.take_home_tunnel(answers.home_tunnel);
     }
 
