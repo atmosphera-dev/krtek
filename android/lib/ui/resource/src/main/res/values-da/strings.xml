@@ -547,15 +547,6 @@
     <string name="you_can_add_more_time_play">Du kan tilføje mere tid via kontovisning for at fortsætte med at bruge VPN\'en.</string>
     <string name="your_device">Din enhed</string>
     <string name="your_device_with_location">Din enhed (%1$s)</string>
-    <string name="problem_report_github_description">Support til %1$s foregår via offentlige GitHub-issues. Når du åbner linket, deles den gennemsete tekst med din browser og GitHub. Medtag aldrig dit kontonummer.</string>
-    <string name="problem_report_message_hint">Besked</string>
-    <string name="open_github_issue">Åbn GitHub-issue</string>
-    <string name="problem_report_public_logs_notice">Ingen logfiler eller kontodata vedhæftes automatisk. Gennemse logfilerne, før du vælger at dele dem.</string>
-    <string name="report_problem_message_is_empty">Indtast en besked</string>
-    <string name="problem_report_review">Gennemse issue</string>
-    <string name="problem_report_review_title">Gennemgang af issue</string>
-    <string name="problem_report_copy">Kopiér issue-tekst</string>
-    <string name="problem_report_copy_fallback">Kopiér hele teksten, åbn GitHub, og indsæt den i en ny issue.</string>
     <string name="browser_unavailable">Ingen browser tilgængelig. Kopiér dette link, og åbn det i en browser.</string>
     <string name="unable_to_reach_api_github_message">Åbn GitHub for at få hjælp, hvis problemet fortsætter. Ingen rapport eller enhedsoplysninger vedhæftes.</string>
     <string name="report_on_github">Rapportér på GitHub</string>

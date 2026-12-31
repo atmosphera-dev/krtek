@@ -547,15 +547,6 @@
     <string name="you_can_add_more_time_play">U kunt meer tijd toevoegen via de accountweergave om de VPN te blijven gebruiken.</string>
     <string name="your_device">Uw apparaat</string>
     <string name="your_device_with_location">Uw apparaat (%1$s)</string>
-    <string name="problem_report_github_description">Ondersteuning voor %1$s verloopt via openbare GitHub-issues. Als u de link opent, wordt de gecontroleerde tekst gedeeld met uw browser en GitHub. Vermeld nooit uw accountnummer.</string>
-    <string name="problem_report_message_hint">Bericht</string>
-    <string name="open_github_issue">GitHub-issue openen</string>
-    <string name="problem_report_public_logs_notice">Er worden niet automatisch logboeken of accountgegevens bijgevoegd. Controleer de logboeken voordat u besluit ze te delen.</string>
-    <string name="report_problem_message_is_empty">Voer een bericht in</string>
-    <string name="problem_report_review">Issue controleren</string>
-    <string name="problem_report_review_title">Issue controleren</string>
-    <string name="problem_report_copy">Issuetekst kopiëren</string>
-    <string name="problem_report_copy_fallback">Kopieer de volledige tekst, open GitHub en plak de tekst in een nieuw issue.</string>
     <string name="browser_unavailable">Er is geen browser beschikbaar. Kopieer deze link en open de link in een browser.</string>
     <string name="unable_to_reach_api_github_message">Als het probleem aanhoudt, opent u GitHub voor hulp. Er worden geen rapport of apparaatgegevens bijgevoegd.</string>
     <string name="report_on_github">Melden op GitHub</string>

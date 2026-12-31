@@ -14,13 +14,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import net.mullvad.mullvadvpn.feature.login.api.ApiUnreachableNavKey
 import net.mullvad.mullvadvpn.lib.common.constant.VIEW_MODEL_STOP_TIMEOUT
+import net.mullvad.mullvadvpn.lib.common.util.KrtekGitHub
 import net.mullvad.mullvadvpn.lib.repository.ApiAccessRepository
-import net.mullvad.mullvadvpn.lib.usecase.SupportIssueUseCase
 
 class ApiUnreachableViewModel(
     private val navArgs: ApiUnreachableNavKey,
     private val apiAccessRepository: ApiAccessRepository,
-    private val supportIssueUseCase: SupportIssueUseCase,
 ) : ViewModel() {
 
     private val fallbackUrl = MutableStateFlow<String?>(null)
@@ -79,7 +78,7 @@ class ApiUnreachableViewModel(
             fallbackUrl.emit(null)
             _uiSideEffect.send(
                 // Help links export no hidden text or device details.
-                ApiUnreachableSideEffect.OpenIssue(supportIssueUseCase.issuesUrl)
+                ApiUnreachableSideEffect.OpenIssue(KrtekGitHub.ISSUES_URL)
             )
         }
     }

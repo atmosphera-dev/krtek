@@ -65,7 +65,7 @@
     <string name="home_tunnel_routed_ranges">Routed ranges</string>
     <string name="settings_vpn_section" translatable="false">VPN</string>
     <string name="settings_application_section">Application</string>
-    <string name="krtek_privacy_policy_body">Krtek does not track how you use the app and does not automatically upload crash reports or logs. It keeps your settings and diagnostic logs on your device.\n\nKrtek saves your Mullvad account number on this device and sends it to Mullvad to sign in and renew access. Krtek also contacts Mullvad to register this device, fetch the server list, check for app updates, and look up your public IP and approximate location. Update checks sometimes include the app and Android versions. The IP lookup can run while Mullvad is disconnected.\n\nWhen the Weather disguise is open and Location permission is granted, forecast requests can send rounded coordinates to your chosen weather service (Open-Meteo, MET Norway, wttr.in, or a custom HTTPS URL).\n\nA WireGuard tunnel connects directly to the server you set. If you enter a hostname, Android looks it up with your current network’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS.\n\nReport a problem in Settings opens a blank GitHub issue. A report started from App info opens GitHub with your text, the app and Android versions, and your device make and model filled in, before you post it. Logs are never attached; you can share them separately. Leave private details out of anything you share.\n\nKrtek is open source. Its code is on GitHub.</string>
+    <string name="krtek_privacy_policy_body">Krtek does not track how you use the app and does not automatically upload crash reports or logs. It keeps your settings and diagnostic logs on your device.\n\nKrtek saves your Mullvad account number on this device and sends it to Mullvad to sign in and renew access. Krtek also contacts Mullvad to register this device, fetch the server list, check for app updates, and look up your public IP and approximate location. Update checks sometimes include the app and Android versions. The IP lookup can run while Mullvad is disconnected.\n\nWhen the Weather disguise is open and Location permission is granted, forecast requests can send rounded coordinates to your chosen weather service (Open-Meteo, MET Norway, wttr.in, or a custom HTTPS URL).\n\nA WireGuard tunnel connects directly to the server you set. If you enter a hostname, Android looks it up with your current network’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS.\n\nThe GitHub link on the Report a problem page opens Krtek’s public issues in your browser. Krtek doesn’t fill in a report or upload your logs.\n\nKrtek is open source. Its code is on GitHub.</string>
     <string name="krtek_github_link">Krtek on GitHub</string>
     <string name="mullvad_privacy_policy_link">Mullvad’s privacy policy</string>
     <string name="report_a_problem">Report a problem</string>
@@ -105,15 +105,11 @@
     <string name="mtu_x">Value: %s</string>
     <string name="wireguard_mtu_footer">Set WireGuard MTU value. Valid range: %1$d - %2$d.</string>
     <string name="hint_default">Default</string>
-    <string name="problem_report_github_description">%1$s support uses public GitHub issues. Opening the link shares the reviewed text with your browser and GitHub. Never include your account number.</string>
-    <string name="problem_report_message_hint">What happened?</string>
-    <string name="open_github_issue">Open GitHub issue</string>
-    <string name="problem_report_public_logs_notice">No logs or account data are attached automatically. Review logs before you choose to share them.</string>
-    <string name="report_problem_message_is_empty">Please enter a message</string>
-    <string name="problem_report_review">Review issue</string>
-    <string name="problem_report_review_title">Issue review</string>
-    <string name="problem_report_copy">Copy issue text</string>
-    <string name="problem_report_copy_fallback">Copy the complete text, open GitHub, then paste it into a new issue.</string>
+    <string name="github_issues_are_public">GitHub issues are public.</string>
+    <string name="never_include_account_number">Never include your account number.</string>
+    <string name="open_krtek_issues">Open Krtek’s issues on GitHub</string>
+    <string name="dont_post_logs">Don’t post logs. They can contain server names and addresses.</string>
+    <string name="logs_not_collected">Krtek couldn’t collect the logs.</string>
     <string name="view_logs">View app logs</string>
     <string name="back">Back</string>
     <string name="back_with_icon"> %1$s Back</string>

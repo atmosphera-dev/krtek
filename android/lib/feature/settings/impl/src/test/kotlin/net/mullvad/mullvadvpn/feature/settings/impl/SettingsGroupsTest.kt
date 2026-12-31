@@ -38,6 +38,14 @@ class SettingsGroupsTest {
     }
 
     @Test
+    fun `report row should open a new issue of Krtek with nothing filled in`() {
+        assertEquals(
+            "https://github.com/atmosphera-dev/krtek/issues/new",
+            SettingsRow.Report.url,
+        )
+    }
+
+    @Test
     fun `logged in users should see the ordered groups and rows`() {
         val groups = settingsGroups(state)
         assertEquals(

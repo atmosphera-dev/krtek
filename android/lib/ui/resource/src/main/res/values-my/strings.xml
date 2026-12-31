@@ -547,15 +547,6 @@
     <string name="you_can_add_more_time_play">VPN ကို ဆက်လက်အသုံးပြုရန် အကောင့် ပြသမှုမှတစ်ဆင့် အချိန်ထပ်တိုးနိုင်ပါသည်။</string>
     <string name="your_device">သင့်စက်</string>
     <string name="your_device_with_location">သင့်စက် (%1$s)</string>
-    <string name="problem_report_github_description">%1$s အကူအညီအတွက် အများမြင်နိုင်သော GitHub ပြဿနာတင်ပြချက်များကို သုံးသည်။ လင့်ခ်ကိုဖွင့်လျှင် စစ်ဆေးထားသောစာသားကို သင့်ဘရောက်ဇာနှင့် GitHub သို့ မျှဝေမည်။ သင့်အကောင့်နံပါတ်ကို လုံးဝမထည့်ပါနှင့်။</string>
-    <string name="problem_report_message_hint">မက်ဆေ့ချ်</string>
-    <string name="open_github_issue">GitHub ပြဿနာဖွင့်ရန်</string>
-    <string name="problem_report_public_logs_notice">မှတ်တမ်းများ သို့မဟုတ် အကောင့်ဒေတာကို အလိုအလျောက် မပူးတွဲပါ။ မျှဝေရန် မရွေးချယ်မီ မှတ်တမ်းများကို စစ်ဆေးပါ။</string>
-    <string name="report_problem_message_is_empty">မက်ဆေ့ချ် တစ်ခု ထည့်ပေးပါ</string>
-    <string name="problem_report_review">တင်ပြချက် စစ်ဆေးရန်</string>
-    <string name="problem_report_review_title">တင်ပြချက် စစ်ဆေးခြင်း</string>
-    <string name="problem_report_copy">စာသားကူးယူရန်</string>
-    <string name="problem_report_copy_fallback">စာသားအပြည့်အစုံကို ကူးယူပါ၊ GitHub ကိုဖွင့်ပြီး တင်ပြချက်အသစ်ထဲသို့ ကူးထည့်ပါ။</string>
     <string name="browser_unavailable">အသုံးပြုနိုင်သော ဘရောက်ဇာမရှိပါ။ ဤလင့်ခ်ကို ကူးယူပြီး ဘရောက်ဇာတွင် ဖွင့်ပါ။</string>
     <string name="unable_to_reach_api_github_message">ပြဿနာဆက်ရှိပါက အကူအညီရရန် GitHub ကိုဖွင့်ပါ။ အစီရင်ခံစာ သို့မဟုတ် စက်အချက်အလက်များ မပူးတွဲပါ။</string>
     <string name="report_on_github">GitHub တွင်တင်ပြရန်</string>

@@ -547,15 +547,6 @@
     <string name="you_can_add_more_time_play">Puede añadir más tiempo en la vista de la cuenta para seguir usando la VPN.</string>
     <string name="your_device">Su dispositivo</string>
     <string name="your_device_with_location">Su dispositivo (%1$s)</string>
-    <string name="problem_report_github_description">La asistencia de %1$s utiliza incidencias públicas de GitHub. Al abrir el enlace, el texto revisado se comparte con su navegador y GitHub. Nunca incluya su número de cuenta.</string>
-    <string name="problem_report_message_hint">Mensaje</string>
-    <string name="open_github_issue">Abrir incidencia en GitHub</string>
-    <string name="problem_report_public_logs_notice">No se adjuntan registros ni datos de la cuenta automáticamente. Revise los registros antes de decidir compartirlos.</string>
-    <string name="report_problem_message_is_empty">Escriba un mensaje</string>
-    <string name="problem_report_review">Revisar incidencia</string>
-    <string name="problem_report_review_title">Revisión de la incidencia</string>
-    <string name="problem_report_copy">Copiar texto</string>
-    <string name="problem_report_copy_fallback">Copie el texto completo, abra GitHub y péguelo en una nueva incidencia.</string>
     <string name="browser_unavailable">No hay ningún navegador disponible. Copie este enlace y ábralo en un navegador.</string>
     <string name="unable_to_reach_api_github_message">Si el problema persiste, abra GitHub para obtener ayuda. No se adjuntan informes ni detalles del dispositivo.</string>
     <string name="report_on_github">Informar en GitHub</string>

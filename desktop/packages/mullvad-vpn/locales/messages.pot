@@ -4064,6 +4064,9 @@ msgstr ""
 msgid "Dismiss"
 msgstr ""
 
+msgid "Don’t post logs. They can contain server names and addresses."
+msgstr ""
+
 msgid "Edit custom lists"
 msgstr ""
 
@@ -4151,6 +4154,9 @@ msgstr ""
 msgid "Generating..."
 msgstr ""
 
+msgid "GitHub issues are public."
+msgstr ""
+
 msgid "Go to VPN settings"
 msgstr ""
 
@@ -4226,6 +4232,9 @@ msgstr ""
 msgid "It does this by performing an extra key exchange using a quantum safe algorithm and mixing the result into WireGuard’s regular encryption. This extra step uses approximately 500 kiB of traffic every time a new tunnel is established."
 msgstr ""
 
+msgid "Krtek couldn’t collect the logs."
+msgstr ""
+
 msgid "Less than a day left on this account"
 msgstr ""
 
@@ -4292,6 +4301,9 @@ msgstr ""
 msgid "Navigate"
 msgstr ""
 
+msgid "Never include your account number."
+msgstr ""
+
 msgid "New multihop modes"
 msgstr ""
 
@@ -4337,6 +4349,9 @@ msgstr ""
 msgid "Notification settings"
 msgstr ""
 
+msgid "Open Krtek’s issues on GitHub"
+msgstr ""
+
 msgid "Open app details"
 msgstr ""
 
@@ -4359,9 +4374,6 @@ msgid "Patch not matching specification"
 msgstr ""
 
 msgid "Picks a suitable location based on your exit location, this is based on a number of different factors such as distance, provider, and server load."
-msgstr ""
-
-msgid "Please enter a message"
 msgstr ""
 
 msgid "Please enter a name"

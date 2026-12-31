@@ -547,15 +547,6 @@
     <string name="you_can_add_more_time_play">Чтобы продолжить пользоваться VPN, добавьте время через раздел учетной записи.</string>
     <string name="your_device">Ваше устройство</string>
     <string name="your_device_with_location">Ваше устройство (%1$s)</string>
-    <string name="problem_report_github_description">Поддержка %1$s использует общедоступные обращения в GitHub. При открытии ссылки проверенный текст передаётся браузеру и GitHub. Никогда не указывайте номер счёта.</string>
-    <string name="problem_report_message_hint">Сообщение</string>
-    <string name="open_github_issue">Открыть обращение GitHub</string>
-    <string name="problem_report_public_logs_notice">Журналы и данные счёта не прикладываются автоматически. Просмотрите журналы, прежде чем решите ими поделиться.</string>
-    <string name="report_problem_message_is_empty">Введите сообщение</string>
-    <string name="problem_report_review">Проверить обращение</string>
-    <string name="problem_report_review_title">Проверка обращения</string>
-    <string name="problem_report_copy">Копировать текст</string>
-    <string name="problem_report_copy_fallback">Скопируйте весь текст, откройте GitHub и вставьте его в новое обращение.</string>
     <string name="browser_unavailable">Нет доступного браузера. Скопируйте ссылку и откройте её в браузере.</string>
     <string name="unable_to_reach_api_github_message">Если проблема сохраняется, откройте GitHub для получения помощи. Отчёт и сведения об устройстве не прикладываются.</string>
     <string name="report_on_github">Сообщить в GitHub</string>

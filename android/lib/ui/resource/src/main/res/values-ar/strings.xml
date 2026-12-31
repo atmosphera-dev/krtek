@@ -520,15 +520,6 @@
     <string name="you_can_add_more_time_play">يمكنك إضافة المزيد من الوقت من خلال طريقة عرض الحساب لمتابعة استخدام VPN.</string>
     <string name="your_device">جهازك</string>
     <string name="your_device_with_location">جهازك (%1$s)</string>
-    <string name="problem_report_github_description">يستخدم دعم %1$s بلاغات GitHub العامة. يؤدي فتح الرابط إلى مشاركة النص الذي راجعته مع متصفحك وGitHub. لا تدرج رقم حسابك أبدا.</string>
-    <string name="problem_report_message_hint">الرسالة</string>
-    <string name="open_github_issue">فتح بلاغ GitHub</string>
-    <string name="problem_report_public_logs_notice">لا ترفق السجلات أو بيانات الحساب تلقائيا. راجع السجلات قبل أن تختار مشاركتها.</string>
-    <string name="report_problem_message_is_empty">الرجاء إدخال رسالة</string>
-    <string name="problem_report_review">مراجعة البلاغ</string>
-    <string name="problem_report_review_title">مراجعة البلاغ</string>
-    <string name="problem_report_copy">نسخ نص البلاغ</string>
-    <string name="problem_report_copy_fallback">انسخ النص كاملا، وافتح GitHub، ثم الصقه في بلاغ جديد.</string>
     <string name="browser_unavailable">لا يوجد متصفح متاح. انسخ هذا الرابط وافتحه في متصفح.</string>
     <string name="unable_to_reach_api_github_message">إذا استمرت المشكلة، فافتح GitHub للحصول على المساعدة. لا ترفق أي تقارير أو تفاصيل عن الجهاز.</string>
     <string name="report_on_github">الإبلاغ على GitHub</string>

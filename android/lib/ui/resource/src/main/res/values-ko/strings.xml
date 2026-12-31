@@ -547,15 +547,6 @@
     <string name="you_can_add_more_time_play">계정 창에서 더 많은 시간을 추가하여 VPN을 계속 사용할 수 있습니다.</string>
     <string name="your_device">내 장치</string>
     <string name="your_device_with_location">내 장치(%1$s)</string>
-    <string name="problem_report_github_description">%1$s 지원은 GitHub의 공개 이슈를 사용합니다. 링크를 열면 검토한 텍스트가 브라우저 및 GitHub와 공유됩니다. 계정 번호를 절대 포함하지 마세요.</string>
-    <string name="problem_report_message_hint">메시지</string>
-    <string name="open_github_issue">GitHub 이슈 열기</string>
-    <string name="problem_report_public_logs_notice">로그나 계정 데이터는 자동으로 첨부되지 않습니다. 공유하기로 선택하기 전에 로그를 검토하세요.</string>
-    <string name="report_problem_message_is_empty">메시지를 입력하세요</string>
-    <string name="problem_report_review">이슈 검토</string>
-    <string name="problem_report_review_title">이슈 검토</string>
-    <string name="problem_report_copy">이슈 텍스트 복사</string>
-    <string name="problem_report_copy_fallback">전체 텍스트를 복사하고 GitHub를 연 다음 새 이슈에 붙여 넣으세요.</string>
     <string name="browser_unavailable">사용 가능한 브라우저가 없습니다. 이 링크를 복사하여 브라우저에서 여세요.</string>
     <string name="unable_to_reach_api_github_message">문제가 계속되면 GitHub를 열어 도움을 받으세요. 보고서나 기기 세부 정보는 첨부되지 않습니다.</string>
     <string name="report_on_github">GitHub에 보고</string>

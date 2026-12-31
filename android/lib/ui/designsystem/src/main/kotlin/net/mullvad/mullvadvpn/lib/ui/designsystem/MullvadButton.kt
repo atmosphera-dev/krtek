@@ -134,6 +134,7 @@ fun VariantButton(
         ),
     isEnabled: Boolean = true,
     isLoading: Boolean = false,
+    maxLines: Int = 1,
     icon: @Composable (() -> Unit)? = null,
 ) {
     BaseButton(
@@ -143,6 +144,7 @@ fun VariantButton(
         modifier = modifier,
         isEnabled = isEnabled,
         isLoading = isLoading,
+        maxLines = maxLines,
         trailingIcon = icon,
     )
 }
@@ -384,6 +386,7 @@ private fun BaseButton(
     trailingIcon: @Composable (() -> Unit)? = null,
     contentPadding: PaddingValues? = null,
     fillHeight: Boolean = false,
+    maxLines: Int = 1,
 ) {
     val hasIcon = leadingIcon != null || trailingIcon != null
     val heightModifier = if (fillHeight) modifier else modifier.wrapContentHeight()
@@ -413,6 +416,7 @@ private fun BaseButton(
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
             inlineContent = inlineContent,
+            maxLines = maxLines,
         )
     }
 }
@@ -441,6 +445,7 @@ private fun RowScope.BaseButtonContent(
     isLoading: Boolean,
     inlineContent: Map<String, InlineTextContent> = mapOf(),
     textDecoration: TextDecoration = TextDecoration.None,
+    maxLines: Int = 1,
     leadingIcon: @Composable (() -> Unit)?,
     trailingIcon: @Composable (() -> Unit)?,
 ) {
@@ -464,7 +469,7 @@ private fun RowScope.BaseButtonContent(
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.titleMedium,
             textDecoration = textDecoration,
-            maxLines = 1,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
             inlineContent = inlineContent,

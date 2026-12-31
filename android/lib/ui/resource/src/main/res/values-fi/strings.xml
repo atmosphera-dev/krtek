@@ -547,15 +547,6 @@
     <string name="you_can_add_more_time_play">Voit jatkaa VPN:n käyttöä lisäämällä aikaa tilinäkymän kautta.</string>
     <string name="your_device">Laitteesi</string>
     <string name="your_device_with_location">Laitteesi (%1$s)</string>
-    <string name="problem_report_github_description">Sovelluksen %1$s tuki käyttää julkisia GitHub-ongelmaraportteja. Linkin avaaminen jakaa tarkistetun tekstin selaimellesi ja GitHubille. Älä koskaan sisällytä tilinumeroasi.</string>
-    <string name="problem_report_message_hint">Viesti</string>
-    <string name="open_github_issue">Avaa GitHub-raportti</string>
-    <string name="problem_report_public_logs_notice">Lokeja tai tilitietoja ei liitetä automaattisesti. Tarkista lokit ennen kuin päätät jakaa ne.</string>
-    <string name="report_problem_message_is_empty">Syötä viesti</string>
-    <string name="problem_report_review">Tarkista raportti</string>
-    <string name="problem_report_review_title">Raportin tarkistus</string>
-    <string name="problem_report_copy">Kopioi raportin teksti</string>
-    <string name="problem_report_copy_fallback">Kopioi koko teksti, avaa GitHub ja liitä teksti uuteen ongelmaraporttiin.</string>
     <string name="browser_unavailable">Selainta ei ole saatavilla. Kopioi tämä linkki ja avaa se selaimessa.</string>
     <string name="unable_to_reach_api_github_message">Jos ongelma jatkuu, avaa GitHub saadaksesi apua. Raporttia tai laitteen tietoja ei liitetä.</string>
     <string name="report_on_github">Ilmoita GitHubissa</string>

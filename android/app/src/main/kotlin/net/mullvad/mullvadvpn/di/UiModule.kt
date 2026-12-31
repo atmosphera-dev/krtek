@@ -76,7 +76,6 @@ import net.mullvad.mullvadvpn.feature.splittunneling.impl.search.SearchSplitTunn
 import net.mullvad.mullvadvpn.feature.vpnsettings.impl.VpnSettingsViewModel
 import net.mullvad.mullvadvpn.feature.vpnsettings.impl.mtu.MtuDialogViewModel
 import net.mullvad.mullvadvpn.lib.common.constant.BillingTypes
-import net.mullvad.mullvadvpn.lib.common.util.KrtekGitHub
 import net.mullvad.mullvadvpn.lib.grpc.ManagementService
 import net.mullvad.mullvadvpn.lib.model.RelayListType
 import net.mullvad.mullvadvpn.lib.payment.PaymentProvider
@@ -118,7 +117,6 @@ import net.mullvad.mullvadvpn.lib.usecase.SelectAndEnableMultihopUseCase
 import net.mullvad.mullvadvpn.lib.usecase.SelectSinglehopUseCase
 import net.mullvad.mullvadvpn.lib.usecase.SelectedLocationTitleUseCase
 import net.mullvad.mullvadvpn.lib.usecase.SelectedLocationUseCase
-import net.mullvad.mullvadvpn.lib.usecase.SupportIssueUseCase
 import net.mullvad.mullvadvpn.lib.usecase.SystemVpnSettingsAvailableUseCase
 import net.mullvad.mullvadvpn.lib.usecase.customlists.CustomListActionUseCase
 import net.mullvad.mullvadvpn.lib.usecase.customlists.CustomListRelayItemsUseCase
@@ -261,16 +259,6 @@ val uiModule = module {
             settingsRepository = get(),
             customListsRepository = get(),
             wireguardConstraintsRepository = get(),
-        )
-    }
-    single {
-        SupportIssueUseCase(
-            issuesUrl = KrtekGitHub.ISSUES_URL,
-            buildVersion = get(),
-            androidRelease = Build.VERSION.RELEASE,
-            androidSdk = Build.VERSION.SDK_INT,
-            manufacturer = Build.MANUFACTURER,
-            model = Build.MODEL,
         )
     }
     single {
@@ -439,12 +427,7 @@ val uiModule = module {
             isPlayBuild = IS_PLAY_BUILD,
         )
     }
-    viewModel {
-        ReportProblemViewModel(
-            problemReportRepository = get(),
-            supportIssueUseCase = get(),
-        )
-    }
+    viewModel { ReportProblemViewModel(problemReportRepository = get()) }
     viewModel { ViewLogsViewModel(get()) }
     viewModel { params ->
         OutOfTimeViewModel(
@@ -536,7 +519,6 @@ val uiModule = module {
         ApiUnreachableViewModel(
             navArgs = params.get(),
             apiAccessRepository = get(),
-            supportIssueUseCase = get(),
         )
     }
     viewModel { (locationBottomSheetState: LocationBottomSheetState) ->

@@ -547,15 +547,6 @@
     <string name="you_can_add_more_time_play">คุณสามารถเพิ่มเวลาผ่านทางหน้าบัญชีเพื่อใช้งาน VPN ต่อได้</string>
     <string name="your_device">อุปกรณ์ของคุณ</string>
     <string name="your_device_with_location">อุปกรณ์ของคุณ (%1$s)</string>
-    <string name="problem_report_github_description">การสนับสนุน %1$s ใช้ประเด็นปัญหาสาธารณะบน GitHub การเปิดลิงก์จะแชร์ข้อความที่ตรวจทานแล้วกับเบราว์เซอร์และ GitHub ห้ามใส่หมายเลขบัญชีของคุณ</string>
-    <string name="problem_report_message_hint">ข้อความ</string>
-    <string name="open_github_issue">เปิดประเด็นบน GitHub</string>
-    <string name="problem_report_public_logs_notice">ไม่มีการแนบบันทึกหรือข้อมูลบัญชีโดยอัตโนมัติ ตรวจทานบันทึกก่อนเลือกแชร์</string>
-    <string name="report_problem_message_is_empty">โปรดป้อนข้อความ</string>
-    <string name="problem_report_review">ตรวจทานประเด็น</string>
-    <string name="problem_report_review_title">การตรวจทานประเด็น</string>
-    <string name="problem_report_copy">คัดลอกข้อความ</string>
-    <string name="problem_report_copy_fallback">คัดลอกข้อความทั้งหมด เปิด GitHub แล้ววางลงในประเด็นใหม่</string>
     <string name="browser_unavailable">ไม่มีเบราว์เซอร์ที่ใช้งานได้ คัดลอกลิงก์นี้แล้วเปิดในเบราว์เซอร์</string>
     <string name="unable_to_reach_api_github_message">หากปัญหายังคงอยู่ ให้เปิด GitHub เพื่อขอความช่วยเหลือ ไม่มีการแนบรายงานหรือรายละเอียดอุปกรณ์</string>
     <string name="report_on_github">รายงานบน GitHub</string>

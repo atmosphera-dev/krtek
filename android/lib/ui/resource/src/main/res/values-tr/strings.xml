@@ -547,15 +547,6 @@
     <string name="you_can_add_more_time_play">VPN kullanmaya devam etmek için hesap görünümünden daha fazla süre ekleyebilirsiniz.</string>
     <string name="your_device">Cihazınız</string>
     <string name="your_device_with_location">Cihazınız (%1$s)</string>
-    <string name="problem_report_github_description">%1$s desteği herkese açık GitHub sorunlarını kullanır. Bağlantıyı açmak, gözden geçirilen metni tarayıcınız ve GitHub ile paylaşır. Hesap numaranızı asla eklemeyin.</string>
-    <string name="problem_report_message_hint">Mesaj</string>
-    <string name="open_github_issue">GitHub sorunu aç</string>
-    <string name="problem_report_public_logs_notice">Günlükler veya hesap verileri otomatik olarak eklenmez. Paylaşmayı seçmeden önce günlükleri gözden geçirin.</string>
-    <string name="report_problem_message_is_empty">Lütfen bir mesaj girin</string>
-    <string name="problem_report_review">Sorunu gözden geçir</string>
-    <string name="problem_report_review_title">Sorun incelemesi</string>
-    <string name="problem_report_copy">Sorun metnini kopyala</string>
-    <string name="problem_report_copy_fallback">Metnin tamamını kopyalayın, GitHub\'ı açın ve yeni bir soruna yapıştırın.</string>
     <string name="browser_unavailable">Kullanılabilir tarayıcı yok. Bu bağlantıyı kopyalayıp bir tarayıcıda açın.</string>
     <string name="unable_to_reach_api_github_message">Sorun devam ederse yardım almak için GitHub\'ı açın. Rapor veya cihaz ayrıntıları eklenmez.</string>
     <string name="report_on_github">GitHub\'da bildir</string>

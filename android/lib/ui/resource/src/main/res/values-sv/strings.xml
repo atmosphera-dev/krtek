@@ -547,15 +547,6 @@
     <string name="you_can_add_more_time_play">Du kan lägga till mer tid via kontovyn för att fortsätta använda VPN.</string>
     <string name="your_device">Din enhet</string>
     <string name="your_device_with_location">Din enhet (%1$s)</string>
-    <string name="problem_report_github_description">Support för %1$s använder offentliga GitHub-ärenden. När länken öppnas delas den granskade texten med din webbläsare och GitHub. Ta aldrig med ditt kontonummer.</string>
-    <string name="problem_report_message_hint">Meddelande</string>
-    <string name="open_github_issue">Öppna GitHub-ärende</string>
-    <string name="problem_report_public_logs_notice">Inga loggar eller kontouppgifter bifogas automatiskt. Granska loggarna innan du väljer att dela dem.</string>
-    <string name="report_problem_message_is_empty">Ange ett meddelande</string>
-    <string name="problem_report_review">Granska ärende</string>
-    <string name="problem_report_review_title">Ärendegranskning</string>
-    <string name="problem_report_copy">Kopiera ärendetext</string>
-    <string name="problem_report_copy_fallback">Kopiera hela texten, öppna GitHub och klistra in den i ett nytt ärende.</string>
     <string name="browser_unavailable">Ingen webbläsare tillgänglig. Kopiera länken och öppna den i en webbläsare.</string>
     <string name="unable_to_reach_api_github_message">Om problemet kvarstår kan du öppna GitHub för att få hjälp. Ingen rapport eller enhetsinformation bifogas.</string>
     <string name="report_on_github">Rapportera på GitHub</string>
