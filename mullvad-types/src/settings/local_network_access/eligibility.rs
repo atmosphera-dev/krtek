@@ -190,6 +190,7 @@ pub struct NetworkLease {
     pub network_handle: i64,
     pub interface_index: i32,
     pub scope_id: u32,
+    /// None if the range is permitted because this is home.
     pub rule_ids: Vec<Uuid>,
     pub needs_wifi_name: bool,
     pub sequence: i64,
@@ -293,6 +294,29 @@ impl PhysicalNetwork {
     pub fn delivery_to(&self, destination: IpAddr) -> Option<RouteDelivery> {
         let (_, route) = self.destination_route(destination).ok()??;
         Some(RouteDelivery::from(route))
+    }
+
+    fn lease(
+        &self,
+        destination: IpAddr,
+        rule_ids: Vec<Uuid>,
+        needs_wifi_name: bool,
+        sequence: i64,
+    ) -> NetworkLease {
+        let needs_scope = destination.is_ipv6() && link_local(destination);
+        NetworkLease {
+            destination,
+            network_handle: self.handle,
+            interface_index: self.interface_index,
+            scope_id: if needs_scope {
+                self.interface_index as u32
+            } else {
+                0
+            },
+            rule_ids,
+            needs_wifi_name,
+            sequence,
+        }
     }
 
     fn can_deliver(&self, destination: IpAddr) -> Result<bool, DeliveryRefusal> {
@@ -460,19 +484,37 @@ fn evaluate_for_rule(
     if rule_ids.is_empty() {
         return Err(WifiNameUnavailable);
     }
-    Ok(NetworkLease {
-        destination,
-        network_handle: network.handle,
-        interface_index: network.interface_index,
-        scope_id: if destination.is_ipv6() && link_local(destination) {
-            network.interface_index as u32
-        } else {
-            0
-        },
-        rule_ids: rule_ids.into_iter().collect(),
-        needs_wifi_name,
-        sequence: observation.sequence,
-    })
+    let rule_ids = rule_ids.into_iter().collect();
+    Ok(network.lease(destination, rule_ids, needs_wifi_name, observation.sequence))
+}
+
+/// Whether this one network delivers to `destination`. For addresses that something else than a rule
+/// permits there, and only there.
+pub fn evaluate_on_network(
+    observation: &NetworkObservation,
+    destination: IpAddr,
+    network_handle: i64,
+) -> Result<NetworkLease, DeliveryRefusal> {
+    use DeliveryRefusal::*;
+    if !unicast(destination) {
+        return Err(NotUnicast);
+    }
+    observation
+        .permissions
+        .filter(|facts| facts.local_network)
+        .ok_or(LocalPermissionMissing)?;
+    let mut networks = observation.networks.iter();
+    let mut same = networks
+        .by_ref()
+        .filter(|network| network.handle == network_handle);
+    let network = same.next().ok_or(NoEligibleNetwork)?;
+    if same.next().is_some() {
+        return Err(MultipleNetworks);
+    }
+    if !network.can_deliver(destination)? {
+        return Err(NoEligibleNetwork);
+    }
+    Ok(network.lease(destination, vec![], false, observation.sequence))
 }
 
 pub fn condition_readiness(

@@ -721,8 +721,31 @@ message HomeConditions {
 
   bool enabled = 1;
   Mode mode = 2;
+  // The closest old form of the groups, for clients that don't know them. It pauses at least where
+  // the groups do, on networks with an IPv4 address. Ignored if there are groups. Without any, an
+  // unchanged old form keeps the saved groups, and another one replaces them. That is for a new
+  // policy. An expected one has to have the groups as they were read, or it is not the saved one.
   repeated string ssid_hex = 3 [ (redacted) = true ];
   repeated string cidrs = 4 [ (redacted) = true ];
+  // One of them is enough.
+  repeated HomeConditionGroup groups = 5 [ (redacted) = true ];
+}
+
+// All parts have to match.
+message HomeConditionGroup {
+  enum Network {
+    // Only together with a range.
+    ANY = 0;
+    ANY_WIFI = 1;
+    WIFI = 2;
+    ETHERNET = 3;
+  }
+
+  Network network = 1;
+  // Exactly with WIFI.
+  optional string ssid_hex = 2 [ (redacted) = true ];
+  // IPv4, canonical.
+  optional string cidr = 3 [ (redacted) = true ];
 }
 
 message HomeImportRequest {
@@ -1133,10 +1156,14 @@ message HomeTunnelStatus {
 
 message HomeConditionPause {
   oneof reason {
+    // A group that is only a Wi-Fi name.
     string matching_ssid_hex = 1 [ (redacted) = true ];
+    // A group that is only a range, on any network.
     string matching_cidr = 2 [ (redacted) = true ];
     google.protobuf.Empty no_match = 3;
     google.protobuf.Empty unknown = 4;
+    // Every other group.
+    HomeConditionGroup matching_group = 5 [ (redacted) = true ];
   }
 }
 
@@ -1225,6 +1252,11 @@ message LocalNetworkStatus {
   // Present while Mullvad's firewall table should be there and is not, so that
   // nothing is blocked, whatever the tunnel state says. Only on Linux.
   optional MullvadTableProblem mullvad_table = 12;
+  // The ranges of the WireGuard tunnel go directly into the network that this
+  // machine is on, because its conditions say that this is home. Also while the
+  // tunnel is switched off. Public addresses in them stay blocked. Only on
+  // Linux.
+  bool ranges_direct = 13;
 }
 
 message BlockedDnsServer {

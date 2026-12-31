@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import mullvad_daemon.management_interface.ConnectedWifi
 import mullvad_daemon.management_interface.DaemonEvent
+import mullvad_daemon.management_interface.HomeConditionGroup
 import mullvad_daemon.management_interface.HomeConditionNetwork
 import mullvad_daemon.management_interface.HomeConditionPause
 import mullvad_daemon.management_interface.HomeTunnelStatus
@@ -100,6 +101,31 @@ class HomeTunnelStatusTest {
         assertEquals("HomeWiFi", observed?.network?.ssid?.displayText())
         assertEquals(listOf("10.4.200.42/26"), observed?.network?.addresses)
         assertNull(HomeTunnelStatus(1, state, underlay.copy(ssid_hex = "xyz")).toDomainOrNull())
+    }
+
+    @Test
+    fun `should name a part of the group that pauses the tunnel`() {
+        fun pausedBy(group: HomeConditionGroup) =
+            (HomeTunnelStatus(
+                        1,
+                        HomeTunnelStatus.State.PausedByCondition(
+                            HomeConditionPause(HomeConditionPause.Reason.MatchingGroup(group))
+                        ),
+                    )
+                    .toDomainOrNull()
+                    ?.state as? HomeTunnelState.PausedByCondition)
+                ?.reason
+        val range = "10.4.0.0/16"
+        val wifi = HomeConditionGroup.Network.WIFI
+        val ethernet = HomeConditionGroup.Network.ETHERNET
+        val named = pausedBy(HomeConditionGroup(wifi, ssid_hex = "486f6d6557694669", cidr = range))
+        assertEquals("HomeWiFi", (named as HomePauseReason.MatchingSsid).ssid.displayText())
+        assertEquals(
+            HomePauseReason.MatchingCidr(range),
+            pausedBy(HomeConditionGroup(ethernet, cidr = range)),
+        )
+        assertEquals(HomePauseReason.MatchingKind, pausedBy(HomeConditionGroup(ethernet)))
+        assertNull(pausedBy(HomeConditionGroup(ethernet, cidr = "home")))
     }
 
     @Test

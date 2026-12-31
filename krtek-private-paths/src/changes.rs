@@ -142,7 +142,7 @@ pub fn deletable_profile(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::home_profile;
+    use crate::fixtures::{condition, home_profile};
     use mullvad_types::settings::local_network_access::home_tunnel::HomeAmnezia;
 
     fn with_tunnel() -> LocalNetworkAccess {
@@ -164,8 +164,7 @@ mod tests {
     fn conditions_are_editable_only_with_the_whole_policy_comparison() {
         let current = home_profile(false);
         let mut changed = current.clone();
-        changed.conditions.enabled = true;
-        changed.conditions.cidrs = vec!["192.168.8.0/24".parse().unwrap()];
+        changed.conditions = condition("192.168.8.0/24");
         assert!(!allows_policy_update(
             std::slice::from_ref(&current),
             std::slice::from_ref(&changed),

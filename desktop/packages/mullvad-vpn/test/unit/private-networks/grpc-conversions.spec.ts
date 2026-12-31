@@ -322,6 +322,36 @@ describe('WireGuard status', () => {
     expect(problem(99)).toBeUndefined();
   });
 
+  it('should name a part of the group that pauses it', () => {
+    const { Network } = grpcTypes.HomeConditionGroup;
+    const pausedBy = (network: number, ssidHex?: string, cidr?: string) =>
+      convertFromWireGuardStatus(
+        status((status) => {
+          const group = new grpcTypes.HomeConditionGroup();
+          group.setNetwork(network as ReturnType<typeof group.getNetwork>);
+          if (ssidHex !== undefined) {
+            group.setSsidHex(ssidHex);
+          }
+          if (cidr !== undefined) {
+            group.setCidr(cidr);
+          }
+          const pause = new grpcTypes.HomeConditionPause();
+          pause.setMatchingGroup(group);
+          status.setPausedByCondition(pause);
+        }),
+      )?.state;
+    const paused = (reason: object) => ({ type: 'paused', reason });
+    const range = '10.4.0.0/16';
+    expect(pausedBy(Network.WIFI, '616c70696e65', range)).toEqual(
+      paused({ type: 'wifi', wifiName: '616c70696e65' }),
+    );
+    expect(pausedBy(Network.ETHERNET, undefined, range)).toEqual(
+      paused({ type: 'range', cidr: range }),
+    );
+    expect(pausedBy(Network.ANY_WIFI)).toEqual(paused({ type: 'this-kind' }));
+    expect(pausedBy(Network.ETHERNET, undefined, 'home')).toBeUndefined();
+  });
+
   it('should read why it is paused and on which network', () => {
     const paused = status((status) => {
       const pause = new grpcTypes.HomeConditionPause();

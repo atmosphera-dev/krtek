@@ -7,7 +7,6 @@ use super::{
 use ipnetwork::{IpNetwork, Ipv4Network};
 use serde::{Deserialize, Serialize};
 use std::{
-    cmp::Reverse,
     collections::HashSet,
     fmt,
     net::{IpAddr, Ipv4Addr},
@@ -148,13 +147,114 @@ pub enum HomeConditionMode {
     ConnectOnlyOnMatch,
 }
 
+pub const MAX_CONDITION_GROUPS: usize = 32;
+
+/// The networks that the tunnel looks at. One group is enough.
 #[derive(Clone, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(default)]
+#[serde(from = "StoredConditions", into = "StoredConditions")]
 pub struct HomeConditions {
     pub enabled: bool,
     pub mode: HomeConditionMode,
+    pub groups: Vec<HomeConditionGroup>,
+}
+
+/// All parts have to match.
+#[derive(Clone, Deserialize, Eq, Hash, PartialEq, Serialize)]
+pub struct HomeConditionGroup {
+    pub network: GroupNetwork,
+    /// The range that the address of this machine is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cidr: Option<Ipv4Network>,
+}
+
+#[derive(Clone, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GroupNetwork {
+    /// Says nothing without a range.
+    Any,
+    AnyWifi,
+    Wifi(SsidIdentity),
+    Ethernet,
+}
+
+/// The conditions as they were before there were groups. One name or one range is enough.
+#[derive(Clone, Default, Eq, PartialEq)]
+pub struct OldConditions {
     pub ssids: Vec<SsidIdentity>,
     pub cidrs: Vec<Ipv4Network>,
+}
+
+/// In the settings file. Older versions read the old form, and drop the groups when they save.
+/// `None`: the old form says it all.
+#[derive(Default, Deserialize, Serialize)]
+#[serde(default)]
+struct StoredConditions {
+    enabled: bool,
+    mode: HomeConditionMode,
+    ssids: Vec<SsidIdentity>,
+    cidrs: Vec<Ipv4Network>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    groups: Option<Vec<HomeConditionGroup>>,
+}
+
+impl From<StoredConditions> for HomeConditions {
+    fn from(stored: StoredConditions) -> Self {
+        let StoredConditions {
+            enabled,
+            mode,
+            ssids,
+            cidrs,
+            groups,
+        } = stored;
+        Self {
+            enabled,
+            mode,
+            groups: groups.unwrap_or_else(|| OldConditions { ssids, cidrs }.groups()),
+        }
+    }
+}
+
+impl From<HomeConditions> for StoredConditions {
+    fn from(conditions: HomeConditions) -> Self {
+        let old = conditions.old_form();
+        let is_same = old.clone().groups() == conditions.groups;
+        let OldConditions { ssids, cidrs } = old;
+        Self {
+            enabled: conditions.enabled,
+            mode: conditions.mode,
+            ssids,
+            cidrs,
+            groups: (!is_same).then_some(conditions.groups),
+        }
+    }
+}
+
+impl OldConditions {
+    /// Exactly the same conditions.
+    pub fn groups(self) -> Vec<HomeConditionGroup> {
+        let names = self.ssids.into_iter().map(|ssid| HomeConditionGroup {
+            network: GroupNetwork::Wifi(ssid),
+            cidr: None,
+        });
+        let ranges = self.cidrs.into_iter().map(|cidr| HomeConditionGroup {
+            network: GroupNetwork::Any,
+            cidr: Some(cidr),
+        });
+        names.chain(ranges).collect()
+    }
+
+    fn add(&mut self, other: Self) {
+        for ssid in other.ssids {
+            if !self.ssids.contains(&ssid) {
+                self.ssids.push(ssid);
+            }
+        }
+        for cidr in other.cidrs {
+            if !self.cidrs.contains(&cidr) {
+                self.cidrs.push(cidr);
+            }
+        }
+    }
 }
 
 impl fmt::Debug for HomeConditions {
@@ -166,12 +266,128 @@ impl fmt::Debug for HomeConditions {
     }
 }
 
+impl fmt::Debug for HomeConditionGroup {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("HomeConditionGroup(redacted)")
+    }
+}
+
+impl HomeConditionGroup {
+    fn valid(&self) -> bool {
+        let is_canonical = |cidr: Ipv4Network| cidr.ip() == cidr.network();
+        match self.cidr {
+            Some(cidr) => is_canonical(cidr),
+            None => self.network != GroupNetwork::Any,
+        }
+    }
+
+    fn matches(&self, network: &HomeConditionNetwork) -> bool {
+        let is_network = match &self.network {
+            GroupNetwork::Any => true,
+            GroupNetwork::AnyWifi => network.transport == HomeConditionTransport::Wifi,
+            GroupNetwork::Wifi(ssid) => network.ssid.as_ref() == Some(ssid),
+            GroupNetwork::Ethernet => network.transport == HomeConditionTransport::Ethernet,
+        };
+        is_network && self.has_range_of(network)
+    }
+
+    fn has_range_of(&self, network: &HomeConditionNetwork) -> bool {
+        self.cidr.is_none_or(|cidr| {
+            let mut addresses = network.addresses.iter();
+            addresses.any(|address| cidr.contains(address.ip()))
+        })
+    }
+
+    /// Which of several matching groups is named. The higher one.
+    fn closeness(&self) -> (u8, u8) {
+        let network = match self.network {
+            GroupNetwork::Any => 0,
+            GroupNetwork::AnyWifi | GroupNetwork::Ethernet => 1,
+            GroupNetwork::Wifi(_) => 2,
+        };
+        (network, self.cidr.map_or(0, |cidr| cidr.prefix()))
+    }
+
+    /// The narrowest old form that matches wherever this group does, on every network where this
+    /// machine has an IPv4 address. The old form has no words for any others but a Wi-Fi name.
+    fn wider_old_form(&self) -> OldConditions {
+        let everywhere = Ipv4Network::new(Ipv4Addr::UNSPECIFIED, 0).ok();
+        match &self.network {
+            GroupNetwork::Wifi(ssid) => OldConditions {
+                ssids: vec![ssid.clone()],
+                cidrs: vec![],
+            },
+            _ => OldConditions {
+                ssids: vec![],
+                cidrs: self.cidr.or(everywhere).into_iter().collect(),
+            },
+        }
+    }
+
+    /// The old form of exactly this group.
+    fn same_old_form(&self) -> Option<OldConditions> {
+        match (&self.network, self.cidr) {
+            (GroupNetwork::Wifi(_), None) | (GroupNetwork::Any, Some(_)) => {
+                Some(self.wider_old_form())
+            }
+            _ => None,
+        }
+    }
+}
+
 impl HomeConditions {
     fn valid(&self) -> bool {
-        (!self.enabled || !self.ssids.is_empty() || !self.cidrs.is_empty())
-            && self.ssids.iter().collect::<HashSet<_>>().len() == self.ssids.len()
-            && self.cidrs.iter().collect::<HashSet<_>>().len() == self.cidrs.len()
-            && self.cidrs.iter().all(|cidr| cidr.ip() == cidr.network())
+        (!self.enabled || !self.groups.is_empty())
+            && self.groups.iter().all(HomeConditionGroup::valid)
+            && self.groups.iter().collect::<HashSet<_>>().len() == self.groups.len()
+    }
+
+    /// The closest old form, for older versions and clients. With it, the tunnel is paused at least
+    /// where the groups pause it. So a group that the old form can't express counts on more networks
+    /// if it pauses the tunnel, and on none if it lets it connect.
+    ///
+    /// There is one exception: "Ethernet" or "any Wi-Fi" without a range, on a network that gives this
+    /// machine no IPv4 address. An older version connects the tunnel there. It never sends the ranges
+    /// directly, so nothing gets out.
+    pub fn old_form(&self) -> OldConditions {
+        let mut old = OldConditions::default();
+        for group in &self.groups {
+            match self.mode {
+                HomeConditionMode::PauseOnMatch => old.add(group.wider_old_form()),
+                HomeConditionMode::ConnectOnlyOnMatch => {
+                    old.add(group.same_old_form().unwrap_or_default());
+                }
+            }
+        }
+        if old == OldConditions::default() && !self.groups.is_empty() {
+            // No machine has this address. Without any entry, the old form would not be valid.
+            old.cidrs
+                .extend(Ipv4Network::new(Ipv4Addr::UNSPECIFIED, 32).ok());
+        }
+        old
+    }
+
+    /// The group that names the network best, of those that match it.
+    fn matching_group(&self, network: &HomeConditionNetwork) -> Option<&HomeConditionGroup> {
+        let matching = self.groups.iter().filter(|group| group.matches(network));
+        // The first one of those that are equally close.
+        matching.rev().max_by_key(|group| group.closeness())
+    }
+
+    /// Whether the name of a Wi-Fi network can make a difference.
+    pub fn looks_at_names(&self) -> bool {
+        let mut groups = self.groups.iter();
+        groups.any(|group| matches!(group.network, GroupNetwork::Wifi(_)))
+    }
+
+    /// Whether a group would match if the name of this Wi-Fi network were known.
+    fn needs_name_of(&self, network: &HomeConditionNetwork) -> bool {
+        let is_unnamed =
+            network.transport == HomeConditionTransport::Wifi && network.ssid.is_none();
+        let asks_for_name = |group: &HomeConditionGroup| {
+            matches!(group.network, GroupNetwork::Wifi(_)) && group.has_range_of(network)
+        };
+        is_unnamed && self.groups.iter().any(asks_for_name)
     }
 }
 
@@ -258,8 +474,7 @@ impl HomeConditionNetwork {
 
 #[derive(Clone, Eq, PartialEq)]
 pub enum HomePauseReason {
-    MatchingSsid(SsidIdentity),
-    MatchingCidr(Ipv4Network),
+    MatchingGroup(HomeConditionGroup),
     NoMatch,
     Unknown,
 }
@@ -267,8 +482,7 @@ pub enum HomePauseReason {
 impl fmt::Debug for HomePauseReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::MatchingSsid(_) => "MatchingSsid(redacted)",
-            Self::MatchingCidr(_) => "MatchingCidr(redacted)",
+            Self::MatchingGroup(_) => "MatchingGroup(redacted)",
             Self::NoMatch => "NoMatch",
             Self::Unknown => "Unknown",
         })
@@ -283,51 +497,102 @@ pub enum HomeConditionDecision {
     WaitForNetwork,
 }
 
+/// Where this machine is, as far as the conditions of the tunnel can tell.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub enum HomePresence {
+    /// On the network of the tunnel's ranges, because one of the groups that pause it matches.
+    AtHome {
+        /// The network that matches.
+        network_handle: i64,
+        group: HomeConditionGroup,
+    },
+    /// There are groups that would say so, and none matches.
+    Elsewhere,
+    /// Nobody can tell. Also with "connect only on these networks": not being on one of them doesn't
+    /// say that this is home.
+    #[default]
+    Unknown,
+}
+
+/// The one look at the conditions and the network. What the tunnel does and where its ranges go both
+/// follow from it.
+enum Look<'a> {
+    TurnedOff,
+    NoNetwork,
+    Matches {
+        network_handle: i64,
+        group: &'a HomeConditionGroup,
+    },
+    NoMatch {
+        is_name_missing: bool,
+    },
+}
+
+impl HomeConditions {
+    fn look(&self, observation: Option<&NetworkObservation>) -> Look<'_> {
+        if !self.enabled {
+            return Look::TurnedOff;
+        }
+        let selected = observation.and_then(|seen| seen.selected_home.as_ref());
+        let network = observation.and_then(HomeConditionNetwork::from_observation);
+        let Some((selected, network)) = selected.zip(network) else {
+            return Look::NoNetwork;
+        };
+        match self.matching_group(&network) {
+            Some(group) => Look::Matches {
+                network_handle: selected.handle,
+                group,
+            },
+            None => Look::NoMatch {
+                is_name_missing: self.needs_name_of(&network),
+            },
+        }
+    }
+}
+
 pub fn evaluate_home_conditions(
     conditions: &HomeConditions,
     observation: Option<&NetworkObservation>,
 ) -> HomeConditionDecision {
     use HomeConditionDecision::*;
-    if !conditions.enabled {
-        return Allow;
-    }
-    let Some(network) = observation.and_then(HomeConditionNetwork::from_observation) else {
-        return WaitForNetwork;
-    };
-    let matching_ssid = network
-        .ssid
-        .as_ref()
-        .filter(|ssid| conditions.ssids.contains(ssid));
-    let matched = matching_ssid
-        .cloned()
-        .map(HomePauseReason::MatchingSsid)
-        .or_else(|| {
-            conditions
-                .cidrs
-                .iter()
-                .copied()
-                .filter(|cidr| {
-                    network
-                        .addresses
-                        .iter()
-                        .any(|address| cidr.contains(address.ip()))
-                })
-                .max_by_key(|cidr| (cidr.prefix(), Reverse(cidr.network())))
-                .map(HomePauseReason::MatchingCidr)
-        });
-    match (conditions.mode, matched) {
-        (HomeConditionMode::PauseOnMatch, Some(reason)) => Pause(reason),
-        (HomeConditionMode::ConnectOnlyOnMatch, None) => {
-            let unknown = network.transport == HomeConditionTransport::Wifi
-                && network.ssid.is_none()
-                && !conditions.ssids.is_empty();
-            Pause(if unknown {
-                HomePauseReason::Unknown
-            } else {
-                HomePauseReason::NoMatch
-            })
+    use HomeConditionMode::*;
+    match (conditions.look(observation), conditions.mode) {
+        (Look::NoNetwork, _) => WaitForNetwork,
+        (Look::Matches { group, .. }, PauseOnMatch) => {
+            Pause(HomePauseReason::MatchingGroup(group.clone()))
         }
-        _ => Allow,
+        (Look::NoMatch { is_name_missing }, ConnectOnlyOnMatch) => Pause(match is_name_missing {
+            true => HomePauseReason::Unknown,
+            false => HomePauseReason::NoMatch,
+        }),
+        (Look::TurnedOff | Look::Matches { .. } | Look::NoMatch { .. }, _) => Allow,
+    }
+}
+
+/// Doesn't depend on whether the tunnel is on.
+pub fn home_presence(
+    conditions: &HomeConditions,
+    observation: Option<&NetworkObservation>,
+) -> HomePresence {
+    if conditions.mode != HomeConditionMode::PauseOnMatch {
+        return HomePresence::Unknown;
+    }
+    match conditions.look(observation) {
+        Look::Matches {
+            network_handle,
+            group,
+        } => HomePresence::AtHome {
+            network_handle,
+            group: group.clone(),
+        },
+        Look::NoMatch {
+            is_name_missing: false,
+        } => HomePresence::Elsewhere,
+        Look::NoMatch {
+            is_name_missing: true,
+        }
+        | Look::NoNetwork
+        | Look::TurnedOff => HomePresence::Unknown,
     }
 }
 
@@ -406,7 +671,10 @@ pub(super) fn validate_replacement(
         let keeps = |is_same: fn(&HomeTunnel, &HomeTunnel) -> bool| {
             old.is_some_and(|old| is_same(old, tunnel))
         };
-        if !tunnel.conditions.valid() && !keeps(|old, new| old.conditions == new.conditions) {
+        // Saved ones can be more, from before there was a limit. They still work.
+        let conditions = &tunnel.conditions;
+        let is_valid = conditions.valid() && conditions.groups.len() <= MAX_CONDITION_GROUPS;
+        if !is_valid && !keeps(|old, new| old.conditions == new.conditions) {
             return Err(PolicyError::InvalidConditions);
         }
         if tunnel.amnezia_unusable() && !keeps(|old, new| old.amnezia == new.amnezia) {
@@ -693,11 +961,22 @@ mod tests {
         HomeConditions {
             enabled: true,
             mode: HomeConditionMode::PauseOnMatch,
-            ssids: vec![SsidIdentity::from_bytes(b" Home Wi-Fi ".to_vec()).unwrap()],
-            cidrs: vec![
-                "10.0.0.0/8".parse().unwrap(),
-                "10.4.200.0/24".parse().unwrap(),
+            groups: vec![
+                group(wifi(" Home Wi-Fi "), None),
+                group(GroupNetwork::Any, Some("10.0.0.0/8")),
+                group(GroupNetwork::Any, Some("10.4.200.0/24")),
             ],
+        }
+    }
+
+    fn wifi(name: &str) -> GroupNetwork {
+        GroupNetwork::Wifi(SsidIdentity::from_bytes(name.as_bytes().to_vec()).unwrap())
+    }
+
+    fn group(network: GroupNetwork, cidr: Option<&str>) -> HomeConditionGroup {
+        HomeConditionGroup {
+            network,
+            cidr: cidr.map(|cidr| cidr.parse().unwrap()),
         }
     }
 
@@ -752,12 +1031,12 @@ mod tests {
         let mut conditions = configured_conditions();
         assert_eq!(
             evaluate_home_conditions(&conditions, Some(&matched)),
-            Pause(MatchingSsid(conditions.ssids[0].clone()))
+            Pause(MatchingGroup(conditions.groups[0].clone()))
         );
         matched.permissions = None;
         assert_eq!(
             evaluate_home_conditions(&conditions, Some(&matched)),
-            Pause(MatchingCidr(conditions.cidrs[1]))
+            Pause(MatchingGroup(conditions.groups[2].clone()))
         );
         for observation in [&different, &unknown, &cellular] {
             assert_eq!(
@@ -791,6 +1070,48 @@ mod tests {
     }
 
     #[test]
+    fn home_is_where_a_group_pauses_the_tunnel_and_nowhere_else() {
+        let at_home = wifi_observation();
+        let mut elsewhere = at_home.clone();
+        elsewhere.networks[0] = local_wifi(7, "cafe");
+        elsewhere.selected_home.as_mut().unwrap().addresses.clear();
+        let mut unnamed = elsewhere.clone();
+        unnamed.networks[0].ssid = None;
+        let mut offline = at_home.clone();
+        offline.selected_home = None;
+
+        let mut conditions = configured_conditions();
+        let home = HomePresence::AtHome {
+            network_handle: 7,
+            group: conditions.groups[0].clone(),
+        };
+        for (seen, expected) in [
+            (Some(&at_home), home),
+            (Some(&elsewhere), HomePresence::Elsewhere),
+            (Some(&unnamed), HomePresence::Unknown),
+            (Some(&offline), HomePresence::Unknown),
+            (None, HomePresence::Unknown),
+        ] {
+            let presence = home_presence(&conditions, seen);
+            assert_eq!(presence, expected);
+            let is_paused = matches!(
+                evaluate_home_conditions(&conditions, seen),
+                HomeConditionDecision::Pause(_)
+            );
+            assert_eq!(is_paused, matches!(presence, HomePresence::AtHome { .. }));
+        }
+        conditions.mode = HomeConditionMode::ConnectOnlyOnMatch;
+        for seen in [&at_home, &elsewhere] {
+            let presence = home_presence(&conditions, Some(seen));
+            assert_eq!(presence, HomePresence::Unknown);
+        }
+        conditions.mode = HomeConditionMode::PauseOnMatch;
+        conditions.enabled = false;
+        let presence = home_presence(&conditions, Some(&at_home));
+        assert_eq!(presence, HomePresence::Unknown);
+    }
+
+    #[test]
     fn selected_ethernet_matches_ipv4_and_ignores_unusable_address_types() {
         let mut observation = wifi_observation();
         let selected = observation.selected_home.as_mut().unwrap();
@@ -806,7 +1127,9 @@ mod tests {
         let conditions = configured_conditions();
         assert_eq!(
             evaluate_home_conditions(&conditions, Some(&observation)),
-            HomeConditionDecision::Pause(HomePauseReason::MatchingCidr(conditions.cidrs[1])),
+            HomeConditionDecision::Pause(HomePauseReason::MatchingGroup(
+                conditions.groups[2].clone()
+            )),
         );
     }
 
@@ -814,15 +1137,252 @@ mod tests {
     fn condition_policy_validation_preserves_disabled_drafts() {
         let mut conditions = configured_conditions();
         assert!(conditions.valid());
-        conditions.cidrs.push(conditions.cidrs[0]);
-        assert!(!conditions.valid());
-        conditions.cidrs = vec!["10.4.200.42/24".parse().unwrap()];
-        assert!(!conditions.valid());
-        conditions.cidrs.clear();
-        conditions.ssids.clear();
+        conditions.groups.push(conditions.groups[1].clone());
+        assert!(!conditions.valid(), "two equal groups");
+        for wrong in [
+            group(GroupNetwork::Any, None),
+            group(GroupNetwork::Any, Some("10.4.200.42/24")),
+            group(GroupNetwork::Ethernet, Some("10.4.200.42/24")),
+        ] {
+            conditions.groups = vec![wrong];
+            assert!(!conditions.valid());
+        }
+        conditions.groups.clear();
         assert!(!conditions.valid());
         conditions.enabled = false;
         assert!(conditions.valid());
+    }
+
+    /// The user's own case: one name and one range were two reasons, and can now be one.
+    #[test]
+    fn all_parts_of_a_group_have_to_match_and_one_group_is_enough() {
+        let on = |transport, ssid: Option<&str>, address: &str| HomeConditionNetwork {
+            transport,
+            ssid: ssid.and_then(|name| SsidIdentity::from_bytes(name.into())),
+            addresses: vec![address.parse().unwrap()],
+        };
+        use HomeConditionTransport::{Cellular, Ethernet, Other, Wifi};
+        let networks = [
+            on(Wifi, Some("alpine"), "10.4.10.104/24"),
+            on(Wifi, Some("alpine"), "192.168.1.5/24"),
+            on(Wifi, None, "10.4.10.104/24"),
+            on(Ethernet, None, "10.4.10.104/24"),
+            on(Ethernet, None, "192.168.1.5/24"),
+            on(Cellular, None, "10.4.10.104/24"),
+            on(Other, None, "10.4.10.104/24"),
+        ];
+        const HOME: Option<&str> = Some("10.4.0.0/16");
+        let (alpine, cable) = (
+            group(wifi("alpine"), HOME),
+            group(GroupNetwork::Ethernet, HOME),
+        );
+        for (groups, matching) in [
+            (vec![alpine.clone()], vec![0]),
+            (vec![cable.clone()], vec![3]),
+            (vec![alpine, cable], vec![0, 3]),
+            (vec![group(wifi("alpine"), None)], vec![0, 1]),
+            (vec![group(GroupNetwork::AnyWifi, None)], vec![0, 1, 2]),
+            (vec![group(GroupNetwork::AnyWifi, HOME)], vec![0, 2]),
+            (vec![group(GroupNetwork::Ethernet, None)], vec![3, 4]),
+            (vec![group(GroupNetwork::Any, HOME)], vec![0, 2, 3, 5, 6]),
+        ] {
+            let conditions = HomeConditions {
+                groups,
+                ..Default::default()
+            };
+            for (index, network) in networks.iter().enumerate() {
+                let found = conditions.matching_group(network).is_some();
+                assert_eq!(found, matching.contains(&index), "network {index}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_closest_group_is_named_and_a_name_that_changes_nothing_is_not_missed() {
+        let network = HomeConditionNetwork {
+            transport: HomeConditionTransport::Wifi,
+            ssid: SsidIdentity::from_bytes(b"alpine".to_vec()),
+            addresses: vec!["10.4.10.104/24".parse().unwrap()],
+        };
+        let mut conditions = HomeConditions {
+            groups: vec![
+                group(GroupNetwork::Any, Some("10.4.10.0/24")),
+                group(GroupNetwork::AnyWifi, None),
+                group(GroupNetwork::AnyWifi, Some("10.4.0.0/16")),
+                group(wifi("alpine"), Some("10.9.0.0/16")),
+                group(wifi("alpine"), None),
+                group(wifi("alpine"), Some("10.4.0.0/16")),
+            ],
+            ..Default::default()
+        };
+        for closest in [5, 4, 2, 1, 0] {
+            let expected = conditions.groups[closest].clone();
+            assert_eq!(conditions.matching_group(&network), Some(&expected));
+            conditions.groups.remove(closest);
+        }
+        assert_eq!(conditions.matching_group(&network), None);
+
+        let unnamed = HomeConditionNetwork {
+            ssid: None,
+            ..network
+        };
+        assert!(!conditions.needs_name_of(&unnamed), "the range is another");
+        conditions.groups[0].cidr = Some("10.4.0.0/16".parse().unwrap());
+        assert!(conditions.needs_name_of(&unnamed));
+    }
+
+    /// What an older version saved means the same, and an older version can read what is saved now.
+    #[test]
+    fn old_settings_become_groups_and_groups_have_an_old_form() {
+        let old = r#"{"enabled": true, "mode": "pause_on_match",
+            "ssids": ["616c70696e65"], "cidrs": ["10.4.0.0/16"]}"#;
+        let conditions: HomeConditions = serde_json::from_str(old).unwrap();
+        let expected = [
+            group(wifi("alpine"), None),
+            group(GroupNetwork::Any, Some("10.4.0.0/16")),
+        ];
+        assert_eq!(conditions.groups, expected);
+        let before: serde_json::Value = serde_json::from_str(old).unwrap();
+        assert_eq!(serde_json::to_value(&conditions).unwrap(), before);
+
+        // Several groups, and all that an older version would do with them.
+        use HomeConditionMode::*;
+        let groups = vec![
+            group(wifi("alpine"), Some("10.4.0.0/16")),
+            group(wifi("alpine"), Some("10.5.0.0/16")),
+            group(GroupNetwork::Ethernet, Some("10.4.0.0/16")),
+            group(GroupNetwork::Any, Some("10.6.0.0/16")),
+        ];
+        let any = |cidrs: &[&str]| cidrs.iter().map(|cidr| cidr.parse().unwrap()).collect();
+        for (mode, groups, names, cidrs) in [
+            (
+                PauseOnMatch,
+                groups.clone(),
+                1,
+                any(&["10.4.0.0/16", "10.6.0.0/16"]),
+            ),
+            (ConnectOnlyOnMatch, groups.clone(), 0, any(&["10.6.0.0/16"])),
+            (
+                ConnectOnlyOnMatch,
+                groups[..3].to_vec(),
+                0,
+                any(&["0.0.0.0/32"]),
+            ),
+            (
+                PauseOnMatch,
+                vec![group(GroupNetwork::AnyWifi, None)],
+                0,
+                any(&["0.0.0.0/0"]),
+            ),
+            (PauseOnMatch, vec![], 0, vec![]),
+        ] {
+            let conditions = HomeConditions {
+                enabled: !groups.is_empty(),
+                mode,
+                groups,
+            };
+            let old = conditions.old_form();
+            assert_eq!((old.ssids.len(), &old.cidrs), (names, &cidrs));
+            let mut read_back = conditions.clone();
+            read_back.groups = old.groups();
+            assert!(read_back.valid());
+            let saved = serde_json::to_string(&conditions).unwrap();
+            let loaded: HomeConditions = serde_json::from_str(&saved).unwrap();
+            assert_eq!(loaded, conditions, "the groups themselves are saved");
+        }
+    }
+
+    /// Whatever the network, the old form never lets a tunnel run that the groups pause. Only without an
+    /// IPv4 address, it can't say "Ethernet" or "any Wi-Fi".
+    #[test]
+    fn the_old_form_pauses_at_least_where_the_groups_do() {
+        let cidrs = [None, Some("10.4.0.0/16"), Some("10.4.200.0/24")];
+        let kinds = || {
+            use GroupNetwork::*;
+            [Any, AnyWifi, wifi(" Home Wi-Fi "), wifi("other"), Ethernet]
+        };
+        let groups: Vec<_> = kinds()
+            .into_iter()
+            .flat_map(|kind| cidrs.map(|cidr| group(kind.clone(), cidr)))
+            .filter(HomeConditionGroup::valid)
+            .collect();
+        let at_home = wifi_observation();
+        let mut cable = at_home.clone();
+        cable.selected_home.as_mut().unwrap().transport = HomeConditionTransport::Ethernet;
+        let mut elsewhere = cable.clone();
+        elsewhere.selected_home.as_mut().unwrap().addresses =
+            vec!["172.16.1.2/24".parse().unwrap()];
+        let only_ipv6 = |mut seen: NetworkObservation| {
+            seen.selected_home.as_mut().unwrap().addresses = vec!["fd00::5/64".parse().unwrap()];
+            seen
+        };
+        let [cable_ipv6, wifi_ipv6] = [cable.clone(), at_home.clone()].map(only_ipv6);
+        let has_no_words = |conditions: &HomeConditions, seen: &NetworkObservation| {
+            let network = HomeConditionNetwork::from_observation(seen).unwrap();
+            let named = conditions
+                .matching_group(&network)
+                .map(|group| &group.network);
+            let is_kind = matches!(named, Some(GroupNetwork::AnyWifi | GroupNetwork::Ethernet));
+            network.addresses.is_empty() && is_kind
+        };
+        let mut missed = vec![];
+        for mode in [
+            HomeConditionMode::PauseOnMatch,
+            HomeConditionMode::ConnectOnlyOnMatch,
+        ] {
+            for first in &groups {
+                for second in groups.iter().filter(|second| *second != first) {
+                    let new = HomeConditions {
+                        enabled: true,
+                        mode,
+                        groups: vec![first.clone(), second.clone()],
+                    };
+                    let old = HomeConditions {
+                        groups: new.old_form().groups(),
+                        ..new.clone()
+                    };
+                    for seen in [&at_home, &cable, &elsewhere, &cable_ipv6, &wifi_ipv6] {
+                        let runs = |conditions| {
+                            evaluate_home_conditions(conditions, Some(seen))
+                                == HomeConditionDecision::Allow
+                        };
+                        let is_paused = mode == HomeConditionMode::PauseOnMatch;
+                        if !runs(&new) && runs(&old) {
+                            assert!(is_paused && has_no_words(&new, seen), "{mode:?}");
+                            missed.push(seen.selected_home.as_ref().unwrap().transport);
+                        }
+                    }
+                }
+            }
+        }
+        use HomeConditionTransport::{Ethernet, Wifi};
+        assert!(missed.contains(&Ethernet) && missed.contains(&Wifi));
+    }
+
+    #[test]
+    fn more_groups_than_allowed_are_kept_and_not_accepted_anew() {
+        let groups = |count: usize| {
+            let range = |index| Some(format!("10.{index}.0.0/16"));
+            let groups = (0..count).map(|index| group(GroupNetwork::Any, range(index).as_deref()));
+            let mut tunnel = profile();
+            tunnel.id = Uuid::nil();
+            tunnel.conditions.groups = groups.collect();
+            LocalNetworkAccess {
+                home_tunnels: vec![tunnel],
+                ..Default::default()
+            }
+        };
+        let (allowed, more) = (
+            groups(MAX_CONDITION_GROUPS),
+            groups(MAX_CONDITION_GROUPS + 1),
+        );
+        assert_eq!(allowed.validate_replacement(&groups(0)), Ok(()));
+        assert_eq!(
+            more.validate_replacement(&allowed),
+            Err(PolicyError::InvalidConditions.into())
+        );
+        assert_eq!(more.validate_replacement(&more), Ok(()));
+        assert_eq!(more.tunnel_fault(), None, "it was saved, and still runs");
     }
 
     #[test]

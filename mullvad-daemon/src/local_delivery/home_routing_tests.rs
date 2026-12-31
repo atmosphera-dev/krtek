@@ -3,7 +3,8 @@ use futures::FutureExt;
 use mullvad_types::settings::local_network_access::{
     eligibility::SelectedNetwork,
     home_tunnel::{
-        HomeConditionDecision, HomeConditionTransport, HomeTunnel, evaluate_home_conditions,
+        HomeConditionDecision, HomeConditionTransport, HomeTunnel, OldConditions,
+        evaluate_home_conditions,
     },
     split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
 };
@@ -773,7 +774,11 @@ async fn conditional_pause_retires_home_and_never_sends_routed_packets_to_ordina
     let mut policy = home_only_policy();
     let conditions = &mut policy.home_tunnels[0].conditions;
     conditions.enabled = true;
-    conditions.cidrs = vec!["10.4.200.0/24".parse().unwrap()];
+    conditions.groups = OldConditions {
+        ssids: vec![],
+        cidrs: vec!["10.4.200.0/24".parse().unwrap()],
+    }
+    .groups();
     let mut network = NetworkObservation {
         selected_home: Some(SelectedNetwork {
             handle: 1,

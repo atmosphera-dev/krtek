@@ -3,6 +3,7 @@ use ipnetwork::IpNetwork;
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule,
     eligibility::{DeliveryRefusal, RouteDelivery, evaluate},
+    local_scopes,
     status::{InactiveReason, LocalRuleStatus, RuleState, rule_statuses},
 };
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -53,15 +54,7 @@ pub struct Ranges(PathInputs);
 
 impl Ranges {
     pub fn new(inputs: &PathInputs) -> Self {
-        Self(PathInputs {
-            policy: inputs.policy.clone(),
-            observation: inputs.observation.clone(),
-            observation_confirmed: inputs.observation_confirmed,
-            dns_revision: inputs.dns_revision,
-            dns_mullvad: inputs.dns_mullvad,
-            dns_system: inputs.dns_system,
-            dns_matcher: inputs.dns_matcher.clone(),
-        })
+        Self(inputs.clone())
     }
 
     /// Every private range, as configured. They may overlap.
@@ -117,6 +110,19 @@ impl Ranges {
                 way.map_or(Delivery::Blocked, Delivery::Local)
             }
         })
+    }
+
+    /// Whether the ranges of the tunnel go directly because this is home, as far as the network
+    /// delivers them.
+    pub fn is_at_home(&self) -> bool {
+        self.0.is_at_home()
+    }
+
+    /// Whether a range has addresses of the tunnel's ranges. One of [`Self::deliveries`] can be
+    /// wider than those, because a Local rule beside them has the same way.
+    pub fn overlaps_tunnel(&self, range: IpNetwork) -> bool {
+        let mut tunnel = self.0.policy.selected_home_routes();
+        tunnel.any(|route| route == range || inside(route, range) || inside(range, route))
     }
 
     fn local_way(&self, destination: IpAddr) -> Option<LocalWay> {
@@ -201,7 +207,7 @@ impl Ranges {
     /// same decision.
     fn boundaries(&self, coverage: &[IpNetwork], reserved: &[IpNetwork]) -> Vec<IpNetwork> {
         let special = SPECIAL.map(|range| range.parse().expect("a valid range"));
-        let mut boundaries = [coverage, reserved, &special].concat();
+        let mut boundaries = [coverage, reserved, &special, &local_scopes()].concat();
         let networks = self.0.observation.iter().flat_map(|seen| &seen.networks);
         for network in networks {
             for address in &network.addresses {
@@ -264,13 +270,17 @@ fn halves(range: IpNetwork) -> Option<[IpNetwork; 2]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::home_profile;
+    use crate::{
+        RangesAtHome,
+        fixtures::{condition, home_profile},
+    };
     use mullvad_types::settings::local_network_access::{
         LocalBypassRule, LocalNetworkAccess, SsidIdentity,
         eligibility::{
             NetworkObservation, PermissionState, PhysicalAddress, PhysicalNetwork, PhysicalRoute,
-            PhysicalTransport, RouteKind,
+            PhysicalTransport, RouteKind, SelectedNetwork,
         },
+        home_tunnel::HomeConditionTransport,
     };
     use uuid::Uuid;
 
@@ -337,7 +347,11 @@ mod tests {
                 ],
                 ssid: None,
             }],
-            ..Default::default()
+            selected_home: Some(SelectedNetwork {
+                handle: 1,
+                transport: HomeConditionTransport::Ethernet,
+                addresses: vec!["10.0.2.15/24".parse().unwrap()],
+            }),
         }
     }
 
@@ -388,10 +402,21 @@ mod tests {
             ),
         ];
         let reserved = ranges(&RESERVED);
-        for (index, policy) in policies.iter().enumerate() {
+        let is_home = |policy: &LocalNetworkAccess| {
+            let mut policy = policy.clone();
+            policy.home_tunnels[0].conditions = condition("10.0.0.0/8");
+            policy
+        };
+        let homes = policies.each_ref().map(is_home);
+        for (index, policy) in policies.iter().chain(&homes).enumerate() {
             assert!(policy.validate().is_ok());
-            for observed in [None, Some(false), Some(true)] {
-                let inputs = inputs(policy, observed);
+            // Only a complete look can say that this is home.
+            let all = [None, Some(false), Some(true)];
+            let first = if index < policies.len() { 0 } else { 2 };
+            for &observed in &all[first..] {
+                let inputs = inputs(policy, observed).with_ranges_at_home(RangesAtHome::Direct);
+                let is_home = index >= policies.len();
+                assert_eq!(inputs.is_at_home(), is_home);
                 let private = Ranges::new(&inputs);
                 for bits in 0..8 {
                     let live = Live {
@@ -430,6 +455,27 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_range_overlaps_the_tunnel_if_it_is_wider_equal_or_a_part() {
+        let ranges = Ranges::new(&PathInputs::new(&policy(
+            &["10.0.2.0/26", "fd00:1200::/64"],
+            &[],
+        )));
+        for (range, expected) in [
+            ("10.0.2.0/26", true),
+            ("10.0.2.0/25", true),
+            ("10.0.2.32/27", true),
+            ("10.0.2.64/26", false),
+            ("10.0.3.0/24", false),
+            ("fd00::/16", true),
+            ("fd00:1201::/64", false),
+            ("::/0", true),
+        ] {
+            let overlaps = ranges.overlaps_tunnel(range.parse().unwrap());
+            assert_eq!(overlaps, expected, "{range}");
         }
     }
 

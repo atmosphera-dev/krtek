@@ -1,6 +1,7 @@
 package net.mullvad.mullvadvpn.lib.grpc.mapper
 
 import java.time.Instant
+import mullvad_daemon.management_interface.HomeConditionGroup
 import mullvad_daemon.management_interface.HomeConditionNetwork as WireNetwork
 import mullvad_daemon.management_interface.HomeConditionPause
 import mullvad_daemon.management_interface.HomeTunnelStatus
@@ -47,14 +48,26 @@ private fun HomeConditionPause.toPauseReason(): HomePauseReason? =
     when (val reason = reason) {
         is HomeConditionPause.Reason.MatchingSsidHex ->
             homeSsidFromHex(reason.value)?.let { HomePauseReason.MatchingSsid(it) }
-        is HomeConditionPause.Reason.MatchingCidr ->
-            reason.value
-                .takeIf { normalizeIpv4Cidr(it) == it }
-                ?.let { HomePauseReason.MatchingCidr(it) }
+        is HomeConditionPause.Reason.MatchingCidr -> reason.value.toMatchingCidr()
+        is HomeConditionPause.Reason.MatchingGroup -> reason.value.toReasonOfGroup()
         is HomeConditionPause.Reason.NoMatch -> HomePauseReason.NoMatch
         is HomeConditionPause.Reason.Unknown -> HomePauseReason.Unknown
         null -> null
     }
+
+/** This app has no groups, so it names the part that says most. */
+private fun HomeConditionGroup.toReasonOfGroup(): HomePauseReason? {
+    val range = cidr
+    val name = ssid_hex
+    return when {
+        name != null -> homeSsidFromHex(name)?.let { HomePauseReason.MatchingSsid(it) }
+        range != null -> range.toMatchingCidr()
+        else -> HomePauseReason.MatchingKind
+    }
+}
+
+private fun String.toMatchingCidr(): HomePauseReason? =
+    takeIf { normalizeIpv4Cidr(it) == it }?.let { HomePauseReason.MatchingCidr(it) }
 
 private fun WireNetwork.toDomainOrNull(): HomeConditionNetwork? {
     val transport =

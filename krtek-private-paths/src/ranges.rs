@@ -15,7 +15,7 @@ pub fn private_capture_routes(policy: &LocalNetworkAccess) -> Vec<IpNetwork> {
     routes
 }
 
-/// Does the policy need to know about networks and Wi-Fi at all?
+/// Does the policy need to know about networks and Wi-Fi at all, if ranges are blocked at home?
 pub fn needs_policy_observation(policy: &LocalNetworkAccess) -> bool {
     policy.split_dns.enabled
         || !policy.announced_routes().is_empty()
@@ -28,13 +28,12 @@ pub fn needs_policy_observation(policy: &LocalNetworkAccess) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::home_profile;
+    use crate::fixtures::{condition, home_profile};
 
     #[test]
     fn enabled_home_conditions_request_feed_without_local_routes() {
         let mut profile = home_profile(false);
-        profile.conditions.enabled = true;
-        profile.conditions.cidrs = vec!["10.0.0.0/8".parse().unwrap()];
+        profile.conditions = condition("10.0.0.0/8");
         let mut policy = LocalNetworkAccess {
             home_tunnels: vec![profile],
             ..Default::default()
