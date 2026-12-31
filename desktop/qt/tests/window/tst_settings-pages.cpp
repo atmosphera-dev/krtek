@@ -147,7 +147,8 @@ private slots:
         QCOMPARE(app.timesEnded, 0);
         app.service.release(u"SetLocalNetworkAccess"_s);
         QTRY_COMPARE(app.timesEnded, 1);
-        QVERIFY(!app.session.wireGuard.tunnel()->enabled);
+        // The answer to the change can come before the event about it.
+        QTRY_VERIFY(!app.session.wireGuard.tunnel()->enabled);
         QVERIFY(app.service.takeCalls().contains(u"DisconnectTunnel"_s));
     }
 
@@ -186,7 +187,8 @@ private slots:
         QCOMPARE(nameOf(quitButton(app)), u"Disconnect & quit"_s);
         app.click(quitButton(app));
         QTRY_COMPARE(app.timesEnded, 1);
-        QVERIFY(!app.session.wireGuard.tunnel()->enabled);
+        // The answer to the change can come before the event about it.
+        QTRY_VERIFY(!app.session.wireGuard.tunnel()->enabled);
     }
 
     void doesNotPromiseWhatItCanNotDo() {
