@@ -343,7 +343,7 @@ QList<NetworkPicture> autoSwitchPictures() {
     const Steps otherMode = press(u"Connect only on matching networks"_s);
     const Steps chooseWifi = [](App &app) {
         app.push(u"Network"_s, 2);
-        app.choose(u"Wi-Fi with this name"_s);
+        app.choose(u"Wi-Fi name"_s);
         app.enter(u"Wi-Fi name"_s, u"Burrow"_s, 2);
     };
     return {

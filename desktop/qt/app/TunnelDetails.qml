@@ -75,6 +75,9 @@ WireGuardStep {
         InsetNote {
             visible: text !== ""
             text: root.controller.tunnel.blockedRanges
+            // It keeps its place, so that the buttons below don't move when the network changes.
+            opacity: root.controller.tunnel.rangesDirect ? 0 : 1
+            Accessible.ignored: root.controller.tunnel.rangesDirect
         }
     }
 

@@ -43,6 +43,14 @@ void choose(NetworkApp &app, int group, const QString &network) {
     app.choose(network);
 }
 
+// Whether a screen reader is told a text with this in it.
+bool isRead(NetworkApp &app, const QString &part) {
+    return std::ranges::any_of(app.items(u"InsetNote"_s), [&part](QQuickItem *note) {
+        auto *text = QAccessible::queryAccessibleInterface(note);
+        return note->opacity() > 0 && text && text->text(QAccessible::Name).contains(part);
+    });
+}
+
 const networks::Conditions &stored(const NetworkApp &app) {
     return app.policy().tunnels.first().conditions;
 }
@@ -66,7 +74,7 @@ private slots:
         QCOMPARE(app.focusName(), networkField);
         QCOMPARE(app.errorText(), u"Choose a network or enter an IP range for each group."_s);
         QVERIFY(!app.onPage(wifiField)->isEnabled());
-        choose(app, 1, u"Wi-Fi with this name"_s);
+        choose(app, 1, wifiField);
         app.enter(wifiField, u"Shed"_s);
         app.enter(rangeField, u"192.168.0.0/16"_s);
         QCOMPARE(app.errorText(), QString());
@@ -107,7 +115,7 @@ private slots:
         QCOMPARE(app.valueOf(wifiField, 1), u"Burrow"_s);
         QCOMPARE(app.valueOf(rangeField, 1), QString());
         QCOMPARE(app.valueOf(rangeField, 2), u"172.16.0.0/16"_s);
-        QCOMPARE(app.description(networkField), u"Wi-Fi with this name"_s);
+        QCOMPARE(app.description(networkField), wifiField);
         QVERIFY(!app.onPage(u"Save"_s)->isEnabled());
         QCOMPARE(app.errorText(), QString());
     }
@@ -126,6 +134,27 @@ private slots:
         QVERIFY(app.pageText().contains(direct));
         app.open({u"Auto-switch conditions"_s});
         QCOMPARE(app.pageText().count(u"Matches now"_s), 1);
+    }
+
+    // The note about them would be wrong then. The buttons below it stay where they are.
+    void callsNoRangeBlockedAtHome() {
+        NetworkApp app(u"tunnel-saved"_s);
+        auto tunnel =
+            app.service.control(u"settings"_s)[u"local_network_access"_s][u"home_tunnels"_s][0]
+                .toObject();
+        tunnel[u"routed_prefixes"_s] = QJsonArray{u"10.8.0.0/16"_s};
+        app.changePolicy({{u"home_tunnels"_s, QJsonArray{tunnel}}});
+        app.open({u"Routed ranges"_s});
+        const auto isTold = [&app] { return isRead(app, u"so only blocked:"_s); };
+        QVERIFY(isTold());
+        const auto expected = app.positions();
+        app.sendStatus(u"local_network_status"_s,
+                       {{u"observer_available"_s, true},
+                        {u"forwarding"_s, u"OFF"_s},
+                        {u"current_wifi"_s, QJsonObject{{u"unknown"_s, u"NOT_ON_WIFI"_s}}},
+                        {u"ranges_direct"_s, true}});
+        QTRY_VERIFY(!isTold());
+        QCOMPARE(app.positions(), expected);
     }
 
     void removesTheLastGroup() {
@@ -190,7 +219,7 @@ private slots:
             app.scroll(0);
             const auto expected = app.positions();
             for (const auto &network :
-                 {u"Ethernet"_s, u"Any Wi-Fi"_s, u"Wi-Fi with this name"_s, u"Any network"_s}) {
+                 {u"Ethernet"_s, u"Any Wi-Fi"_s, wifiField, u"Any network"_s}) {
                 choose(app, 2, network);
                 app.scroll(0);
                 QCOMPARE(app.positions(), expected);
@@ -274,7 +303,7 @@ private slots:
         QCOMPARE(app.errorText(), u"Enter a Wi-Fi name of 1 to 32 bytes."_s);
         app.enter(wifiField, u"Burrow"_s);
         app.push(u"Add group"_s);
-        choose(app, 2, u"Wi-Fi with this name"_s);
+        choose(app, 2, wifiField);
         app.enter(wifiField, u"Burrow"_s, 2);
         QCOMPARE(app.errorText(), u"Already added"_s);
         QCOMPARE(app.pageText().count(u"Already added"_s), 2);

@@ -109,6 +109,15 @@ private slots:
         page = tunnelPage(input, catalog);
         QVERIFY(page.isUnprotected && page.scopeIsProblem && !page.isPaused);
         QCOMPARE(page.status, u"Not protected"_s);
+
+        // At home nothing of its ranges is blocked, also not what the tunnel can't carry.
+        input = {.tunnel = tunnel, .local = LocalStatus{.rangesDirect = true}};
+        page = tunnelPage(input, catalog);
+        QVERIFY(page.rangesDirect && !page.scopeIsProblem);
+        QVERIFY(page.scope.startsWith(u"Traffic to these ranges goes directly"_s));
+        input.local->unprotected = Unprotected::Interrupted;
+        QVERIFY(!tunnelPage(input, catalog).rangesDirect);
+        QVERIFY(!tunnelPage({.tunnel = tunnel}, catalog).rangesDirect);
     }
 
     void reviewsAnImport() {

@@ -82,6 +82,7 @@ TunnelPage tunnelPage(const TunnelPageInput &input, const Catalog &catalog) {
         .scope = tunnelScopeText(input.local, catalog),
         .scopeIsProblem = isUnprotected,
         .blockedRanges = blockedRangesText(tunnel.routedRanges, tunnel.allowedIps, catalog),
+        .rangesDirect = !isUnprotected && input.local && input.local->rangesDirect,
         .canSwitch = canChange && canSwitchTunnel(tunnel, input.status),
         .canChange = canChange,
         .canDelete = canChange && input.deletion != Supported::No,

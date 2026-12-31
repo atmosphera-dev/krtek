@@ -426,7 +426,8 @@ def tunnel_with_conditions(service):
 def tunnel_paused_on_ethernet(service):
     """The WireGuard tunnel waits at home, where its ranges are reached directly"""
     tunnel_connected(service)
-    service.settings.local_network_access.home_tunnels[0].routed_prefixes[:] = ["192.168.0.0/16"]
+    tunnel = service.settings.local_network_access.home_tunnels[0]
+    tunnel.routed_prefixes[:], tunnel.peer_allowed_ips[:] = ["192.168.0.0/16"], ["192.168.0.0/16"]
     set_conditions(service, groups=[{"network": "WIFI", "ssid_hex": WIFI.hex(), "cidr": "192.168.0.0/16"},
                                     {"network": "ETHERNET", "cidr": "192.168.0.0/16"}])
 

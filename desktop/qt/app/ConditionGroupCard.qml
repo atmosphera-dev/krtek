@@ -108,7 +108,7 @@ ColumnLayout {
             options: [
                 { value: Networks.GroupNetwork.Any, text: Tr.now.text("wireguard-tunnel-feature", "Any network") },
                 { value: Networks.GroupNetwork.AnyWifi, text: Tr.now.text("wireguard-tunnel-feature", "Any Wi-Fi") },
-                { value: Networks.GroupNetwork.Wifi, text: Tr.now.text("wireguard-tunnel-feature", "Wi-Fi with this name") },
+                { value: Networks.GroupNetwork.Wifi, text: Tr.now.text("wireguard-tunnel-feature", "Wi-Fi name") },
                 { value: Networks.GroupNetwork.Ethernet, text: Tr.now.text("wireguard-tunnel-feature", "Ethernet") }
             ]
             value: root.network
