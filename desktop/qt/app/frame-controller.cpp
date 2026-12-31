@@ -203,7 +203,7 @@ void FrameController::closeTroubleshooting() {
     emit changed();
 }
 
-void FrameController::sendProblemReport() {
+void FrameController::reportProblem() {
     closeTroubleshooting();
     m_session.navigation.push(Route::ProblemReport, {}, PageTransition::Show);
 }

@@ -65,6 +65,8 @@ Item {
             compare(Tr.now.boldLead("One <two>. Three & four."), "<b>One &lt;two&gt;. </b>Three &amp; four.");
             compare(Tr.now.boldLead("First\u3002Second\u3002"), "<b>First\u3002</b>Second\u3002");
             compare(Tr.now.boldLead("Just one"), "<b>Just one</b>");
+            compare(Tr.now.leadLength("One <two>. Three & four."), 11);
+            compare(Tr.now.leadLength("Just one"), 8);
         }
 
         function cleanup() {

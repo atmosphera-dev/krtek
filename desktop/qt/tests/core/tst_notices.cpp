@@ -317,7 +317,7 @@ private slots:
         QTest::newRow("DNS") << SetDnsError << u"Unable to set system DNS server."_s;
         QTest::newRow("start") << StartTunnelError << u"Unable to start tunnel connection."_s;
         QTest::newRow("device") << CreateTunnelDeviceError
-                                << u"Unable to start tunnel connection. Please send"_s;
+                                << u"Unable to start tunnel connection. You can report"_s;
         QTest::newRow("offline") << IsOffline << u"Your device is offline."_s;
         QTest::newRow("apps") << SplitTunnelError
                               << u"Failed to start split tunneling. To unblock network traffic, "

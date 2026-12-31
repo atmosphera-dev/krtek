@@ -36,6 +36,8 @@ public:
     Q_INVOKABLE int lineOf(const QStringList &texts, int separated, int text) const;
     Q_INVOKABLE QStringList separateLastSentence(const QString &text) const;
     Q_INVOKABLE QString boldLead(const QString &plain) const;
+    // Of the first sentence, for a text that can be selected and stays plain.
+    Q_INVOKABLE int leadLength(const QString &plain) const;
     Q_INVOKABLE QString emphasizeAfterLead(const QString &plain) const;
 
 private:

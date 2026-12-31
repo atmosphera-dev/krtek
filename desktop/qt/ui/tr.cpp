@@ -76,6 +76,10 @@ QString Texts::boldLead(const QString &plain) const {
            plain.mid(end).toHtmlEscaped();
 }
 
+int Texts::leadLength(const QString &plain) const {
+    return int(leadEnd(plain));
+}
+
 QString Texts::emphasizeAfterLead(const QString &plain) const {
     const auto end = leadEnd(plain);
     if (end == plain.size())

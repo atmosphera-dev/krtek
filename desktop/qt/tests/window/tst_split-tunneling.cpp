@@ -16,8 +16,7 @@ const QString findAnother = u"Find another app"_s;
 const QString learnMore = u"Click here to learn more"_s;
 const QString notSupported =
     u"To use Split tunneling, please change to a Linux kernel version that supports cgroup v1."_s;
-const QString notStarted =
-    u"Unable to launch selection. Please try again or send a problem report."_s;
+const QString notStarted = u"Unable to launch selection. Try again or report this on GitHub."_s;
 const QString browserWarning =
     u"If it\u2019s already running, close Browser before launching it from here. Otherwise it "
     "might not be excluded from the VPN tunnel."_s;
@@ -160,7 +159,7 @@ private slots:
         QCOMPARE(app.focusName(), u"Missing"_s);
 
         click(app, u"Broken"_s);
-        const QString noCommand = u"Unable to launch selection. Please send a problem report."_s;
+        const QString noCommand = u"Unable to launch selection. You can report this on GitHub."_s;
         app.waitFor(noCommand);
         app.press(Qt::Key_Escape);
         waitUntilClosed(app, noCommand);

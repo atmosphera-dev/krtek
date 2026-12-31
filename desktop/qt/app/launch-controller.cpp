@@ -9,7 +9,7 @@ LaunchController::LaunchController(Session &session) : m_session(session) {
             &LaunchController::changed);
 }
 
-void LaunchController::sendProblemReport() {
+void LaunchController::reportProblem() {
     m_session.navigation.push(Route::ProblemReport, {}, PageTransition::Show);
 }
 

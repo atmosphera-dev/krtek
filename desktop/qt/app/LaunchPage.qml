@@ -105,7 +105,7 @@ Page {
                             centered: true
 
                             UiText {
-                                readonly property string message: Tr.now.text("launch-view", "Unable to contact the Krtek system service, your connection might be unsecure. Please troubleshoot or send a problem report by clicking the \"Learn more\" button.")
+                                readonly property string message: Tr.now.text("launch-view", "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem.")
 
                                 Layout.fillWidth: true
                                 look: Theme.body
@@ -197,12 +197,12 @@ Page {
             Tr.now.text("launch-view", "Reinstalling the app"),
             Tr.now.text("launch-view", "Disabling third party antivirus software")
         ]
-        advice: Tr.now.text("launch-view", "If these steps do not work please send a problem report.")
-        reportText: Tr.now.text("launch-view", "Send problem report")
+        advice: Tr.now.text("launch-view", "If these steps don't work, you can report the problem on GitHub.")
+        reportText: Tr.now.text("support-view", "Report a problem")
         onCancelRequested: root.explains = false
         onReportRequested: {
             root.explains = false;
-            root.controller.sendProblemReport();
+            root.controller.reportProblem();
         }
     }
 }

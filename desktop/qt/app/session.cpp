@@ -29,7 +29,7 @@ Session::Session(const Catalog &catalog, Preferences &preferences, SessionOption
       versions(service, preferences, options.version, options.changes),
       links(client, QDBusConnection::sessionBus(), claimWindow(), options.openLink),
       fileChooser(QDBusConnection::sessionBus(), claimWindow()), apps(options.apps),
-      problemReport(options.reportProgram), serviceSwitch(options.serviceCommand),
+      logCollector(options.reportProgram), serviceSwitch(options.serviceCommand),
       options(std::move(options)) {
     using Service = service::ServiceState;
     QObject::connect(&service, &Service::contactChanged, &navigation, [this] {

@@ -70,9 +70,9 @@ Window {
         shown: window.frame.showsTroubleshooting
         details: window.frame.notice.troubleshooting.details
         steps: window.frame.notice.troubleshooting.steps
-        advice: Tr.now.text("troubleshoot", "If these steps do not work please send a problem report.")
-        reportText: Tr.now.text("in-app-notifications", "Send problem report")
+        advice: Tr.now.text("troubleshoot", "If these steps don't work, you can report the problem on GitHub.")
+        reportText: Tr.now.text("support-view", "Report a problem")
         onCancelRequested: window.frame.closeTroubleshooting()
-        onReportRequested: window.frame.sendProblemReport()
+        onReportRequested: window.frame.reportProblem()
     }
 }

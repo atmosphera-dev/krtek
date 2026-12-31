@@ -6,6 +6,8 @@ TextEdit {
     id: root
 
     property TextStyle look: Theme.text
+    // So many characters at the start are bolder.
+    property int strongLength: 0
 
     font: look.font
     color: Theme.ink
@@ -25,5 +27,10 @@ TextEdit {
 
         document: root.textDocument
         height: root.look.lineHeight
+    }
+
+    StrongStart {
+        of: root.strongLength > 0 ? root.textDocument : null
+        length: root.strongLength
     }
 }

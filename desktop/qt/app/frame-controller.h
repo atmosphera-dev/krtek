@@ -50,7 +50,7 @@ public:
     Q_INVOKABLE void stayBlocked();
 
     Q_INVOKABLE void closeTroubleshooting();
-    Q_INVOKABLE void sendProblemReport();
+    Q_INVOKABLE void reportProblem();
 
 signals:
     void changed();

@@ -5,6 +5,7 @@
 #include "app-info.h"
 #include "apps.h"
 #include "autostart-file.h"
+#include "desktop/log-collector.h"
 #include "file-chooser.h"
 #include "home.h"
 #include "links.h"
@@ -14,7 +15,6 @@
 #include "network-calls.h"
 #include "overrides-import.h"
 #include "parent-window.h"
-#include "problem-report.h"
 #include "quit.h"
 #include "service-switch.h"
 #include "start-up.h"
@@ -83,7 +83,7 @@ struct Session {
     Links links;
     FileChooser fileChooser;
     Apps apps;
-    ProblemReport problemReport;
+    desktop::LogCollector logCollector;
     ServiceSwitch serviceSwitch;
 
     // The user has come back to the window.

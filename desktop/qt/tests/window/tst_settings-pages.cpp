@@ -102,6 +102,7 @@ private slots:
             {u"DNS check"_s, Route::DnsCheck},
             {u"User interface settings"_s, Route::UserInterfaceSettings},
             {u"App info"_s, Route::AppInfo},
+            {u"Report a problem"_s, Route::ProblemReport},
             {u"Privacy policy"_s, Route::PrivacyPolicy}};
         for (const auto &[name, route] : pages) {
             pressRow(app, name);
@@ -116,13 +117,10 @@ private slots:
     void opensSupportInTheBrowser() {
         AppForTests app;
         openSettings(app);
-        for (const auto &name : {u"Report a problem"_s, u"FAQs & Guides"_s}) {
-            QCOMPARE(app.description(name), u"Opens externally"_s);
-            pressRow(app, name);
-        }
+        QCOMPARE(app.description(u"FAQs & Guides"_s), u"Opens externally"_s);
+        pressRow(app, u"FAQs & Guides"_s);
         QTRY_COMPARE(app.openedLinks,
-                     (QList<QUrl>{QUrl(u"https://github.com/atmosphera-dev/krtek/issues/new"_s),
-                                  QUrl(u"https://github.com/atmosphera-dev/krtek/wiki"_s)}));
+                     (QList<QUrl>{QUrl(u"https://github.com/atmosphera-dev/krtek/wiki"_s)}));
         QCOMPARE(app.route(), Route::Settings);
     }
 

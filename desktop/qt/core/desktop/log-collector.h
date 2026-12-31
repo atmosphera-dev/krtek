@@ -26,7 +26,7 @@ public:
     ~LogCollector() override;
 
     // The new file, or nothing if that failed. It is there until the next one or the end of Krtek, because
-    // the user can still attach it to an issue after they have left the page.
+    // the user can still read it after they have left the page.
     QFuture<std::optional<QString>> collect(const QString &accountNumber);
 
 private:

@@ -113,7 +113,7 @@ QList<OverviewRow> supportRows(const Catalog &catalog) {
     return {{.key = u"report-a-problem"_s,
              .title = catalog.text(translatable("support-view", "Report a problem")),
              .iconName = u"bug-report"_s,
-             .target = QUrl(u"https://github.com/atmosphera-dev/krtek/issues/new"_s)},
+             .target = Route::ProblemReport},
             {.key = u"faqs-and-guides"_s,
              .title = catalog.text(translatable("support-view", "FAQs & Guides")),
              .iconName = u"help"_s,

@@ -3,11 +3,11 @@ import QtQuick
 import QtQuick.Layouts
 import Krtek.Ui
 
+// Issues on GitHub are public, so the app only shows the way there, and the logs to the user alone.
 PageFrame {
     id: root
 
     required property ProblemReportController controller
-    readonly property bool reviewing: controller.state.isReviewing
     // The question about the version comes when the page is there and has the focus.
     property bool hasOpened: false
 
@@ -17,91 +17,89 @@ PageFrame {
 
     title: Tr.now.text("support-view", "Report a problem")
     onActiveFocusChanged: Qt.callLater(noteFocus)
-    // A step opens like a page.
-    onReviewingChanged: focusTitle()
 
     ColumnLayout {
         Layout.fillWidth: true
-        Layout.minimumHeight: root.bodyHeight
+        Layout.topMargin: Theme.sectionGap
         spacing: Theme.groupGap
 
-        ColumnLayout {
+        Rectangle {
             Layout.fillWidth: true
-            Layout.fillHeight: false
-            spacing: 8
+            implicitHeight: warning.implicitHeight + 2 * warning.anchors.margins
+            radius: Theme.radius
+            color: Theme.noticeTrack
+            border.color: Theme.noticeEdge
 
-            ReportNote {
-                text: Tr.now.text("support-view", "Krtek support uses public GitHub issues. Opening the link shares the reviewed text with your browser and GitHub. Never include your account number.")
+            IconLine {
+                id: warning
+
+                anchors.fill: parent
+                anchors.margins: 13
+                anchors.leftMargin: 17
+                anchors.rightMargin: 17
+                glyph: "error"
+                color: Theme.nosePink
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+
+                    Heading {
+                        leftPadding: 0
+                        text: Tr.now.text("support-view", "GitHub issues are public.")
+                    }
+
+                    UiText {
+                        Layout.fillWidth: true
+                        look: Theme.title
+                        color: Theme.nosePink
+                        text: Tr.now.text("support-view", "Never include your account number.")
+                        wrapMode: Text.Wrap
+                    }
+                }
             }
-
-            ReportNote {
-                visible: !root.reviewing
-                text: Tr.now.text("support-view", "No logs or account data are attached automatically. Review logs before you choose to share them.")
-            }
-
-            ReportNote {
-                visible: root.reviewing && root.controller.state.hasToBePasted
-                text: Tr.now.text("support-view", "Copy the complete text, open GitHub, then paste it into a new issue.")
-            }
-        }
-
-        TextArea {
-            Layout.preferredHeight: 70
-            Layout.minimumHeight: 70
-            visible: !root.reviewing
-            look: Theme.text
-            label: placeholderText
-            placeholderText: Tr.now.text("support-view", "What happened?")
-            value: root.controller.message
-            onEdited: value => root.controller.write(value)
-        }
-
-        TextArea {
-            Layout.preferredHeight: 70
-            Layout.minimumHeight: 70
-            visible: root.reviewing
-            look: Theme.text
-            readOnly: true
-            label: root.title
-            value: root.controller.state.issueText
         }
 
         ActionButton {
-            visible: !root.reviewing
+            kind: ActionButton.Main
+            iconName: "icon-external"
+            text: Tr.now.text("support-view", "Open Krtek's issues on GitHub")
+            description: Tr.now.text("accessibility", "Opens externally")
+            onClicked: root.controller.openIssues()
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.topMargin: Theme.groupGap
+            Layout.bottomMargin: Theme.sectionGap
+            implicitHeight: 1
+            color: Theme.menuEdge
+        }
+
+        IconLine {
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            glyph: "description"
+
+            UiText {
+                readonly property string message: Tr.now.text("support-view", "Don't post logs. They can contain server names and addresses.")
+
+                Layout.fillWidth: true
+                look: Theme.body
+                color: Theme.value
+                text: Tr.now.emphasized(Tr.now.boldLead(message))
+                textFormat: Text.StyledText
+                wrapMode: Text.Wrap
+                Accessible.name: message
+            }
+        }
+
+        ActionButton {
             iconName: "icon-external"
             text: Tr.now.text("support-view", "View app logs")
             description: Tr.now.text("accessibility", "Opens externally")
             enabled: root.controller.state.canViewLogs
             onClicked: root.controller.viewLogs()
-        }
-
-        ActionButton {
-            visible: !root.reviewing
-            kind: ActionButton.Main
-            text: Tr.now.text("support-view", "Review issue")
-            enabled: root.controller.state.canReview
-            onClicked: root.controller.review()
-        }
-
-        ActionButton {
-            visible: root.reviewing
-            text: Tr.now.text("support-view", "Edit message")
-            onClicked: root.controller.edit()
-        }
-
-        ActionButton {
-            visible: root.reviewing
-            text: Tr.now.text("support-view", "Copy issue text")
-            onClicked: root.controller.copyIssue()
-        }
-
-        ActionButton {
-            visible: root.reviewing
-            kind: ActionButton.Main
-            iconName: "icon-external"
-            text: Tr.now.text("support-view", "Open GitHub issue")
-            description: Tr.now.text("accessibility", "Opens externally")
-            onClicked: root.controller.openIssue()
         }
     }
 
@@ -113,10 +111,10 @@ PageFrame {
         iconColor: Theme.nosePink
         onCancelRequested: root.controller.ignoreVersion()
 
-        DialogText {
+        Message {
             id: versionText
 
-            text: Tr.now.text("support-view", "You are using an old version of the app. Please upgrade and see if the problem still exists before sending a report.")
+            text: Tr.now.text("support-view", "You are using an old version of the app. Try updating first to see if that fixes the problem.")
         }
 
         buttons: [
@@ -152,10 +150,10 @@ PageFrame {
         iconColor: Theme.nosePink
         onCancelRequested: root.controller.closeLogsProblem()
 
-        DialogText {
+        Message {
             id: logsText
 
-            text: Tr.now.text("login-view", "Unknown error")
+            text: Tr.now.text("support-view", "Krtek couldn't collect the logs.")
         }
 
         buttons: ActionButton {
@@ -165,6 +163,10 @@ PageFrame {
         }
     }
 
-    component ReportNote: Note {
+    // All that a dialog has to say, below its icon.
+    component Message: DialogText {
+        look: Theme.strongDialogText
+        color: Theme.ink
+        horizontalAlignment: Text.AlignHCenter
     }
 }

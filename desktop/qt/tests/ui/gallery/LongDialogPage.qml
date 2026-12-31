@@ -10,7 +10,7 @@ Item {
         iconName: "info"
         Repeater { model: 12; DialogText { required property int index; text: (index + 1) + ". A step that takes more than one line, because it explains what to do and where to do it." } }
         buttons: [
-            ActionButton { kind: ActionButton.Main; text: "Send problem report" },
+            ActionButton { kind: ActionButton.Main; text: "Report a problem" },
             ActionButton { raised: true; text: "Back" }
         ]
     }

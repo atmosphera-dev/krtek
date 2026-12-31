@@ -253,7 +253,11 @@ private slots:
         NetworkApp app;
         app.open(Route::PrivacyPolicy);
         QCOMPARE(app.focusName(), u"Privacy policy"_s);
-        QVERIFY(app.pageText().contains(u"Krtek does not track how you use the app"_s));
+        const QString text = app.pageText();
+        QVERIFY(text.contains(u"Krtek does not track how you use the app"_s));
+        QVERIFY(text.contains(u"Krtek doesn't fill in a report or upload your logs."_s));
+        // The first sentence of a topic is bold without any markup in the text.
+        QVERIFY(!text.contains(u'<'));
         app.push(u"Krtek on GitHub"_s);
         app.push(u"Mullvad’s privacy policy"_s);
         QTRY_COMPARE(app.openedLinks,

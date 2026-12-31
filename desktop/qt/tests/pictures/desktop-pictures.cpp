@@ -8,8 +8,6 @@ namespace {
 
 using App = AppForTests;
 
-const QString messageField = u"What happened?"_s;
-
 void open(App &app, Route route) {
     app.session.navigation.push(route);
     QTRY_VERIFY(app.route() == route && app.items(u"Page"_s).size() == 1);
@@ -70,16 +68,6 @@ void openReport(App &app) {
     open(app, Route::ProblemReport);
 }
 
-std::function<void(App &)> review(const QString &message, const QString &pressed = {}) {
-    return [message, pressed](App &app) {
-        app.session.problemReport.message = message;
-        openReport(app);
-        press(app, u"Review issue"_s);
-        if (!pressed.isEmpty())
-            press(app, pressed);
-    };
-}
-
 } // namespace
 
 QList<PagePicture> desktopPictures(const AppsForTests &apps) {
@@ -91,7 +79,6 @@ QList<PagePicture> desktopPictures(const AppsForTests &apps) {
     apps.addApp("Missing", "missing", "#a59b8f");
     apps.addApp("Music", "music");
     apps.addApp("Terminal", "gnome-terminal", "#544c40");
-    const QString message = u"The mole does not wave any more."_s;
     return {
         {u"S44_apps"_s, u"logged-in"_s, openApps},
         {u"S44_apps-part2"_s, u"logged-in"_s, openApps, scrollToEnd},
@@ -115,11 +102,6 @@ QList<PagePicture> desktopPictures(const AppsForTests &apps) {
         {u"S49_latest-version"_s, u"logged-in"_s, [](App &app) { open(app, Route::AppUpgrade); }},
         {u"S49_update"_s, u"upgrade-available"_s, [](App &app) { open(app, Route::AppUpgrade); }},
         {u"S50_empty"_s, u"logged-in"_s, openReport},
-        {u"S50_filled"_s, u"logged-in"_s,
-         [message](App &app) {
-             openReport(app);
-             app.fill(messageField, message);
-         }},
         {u"S50_collecting"_s, u"logged-in"_s,
          [&apps](App &app) {
              apps.addProgram(u"krtek-problem-report"_s, "exec sleep 20\n");
@@ -132,10 +114,6 @@ QList<PagePicture> desktopPictures(const AppsForTests &apps) {
              openReport(app);
              press(app, u"View app logs"_s);
          }},
-        {u"S50_review"_s, u"logged-in"_s, review(message)},
-        {u"S50_review-copied"_s, u"logged-in"_s, review(message, u"Copy issue text"_s)},
-        {u"S50_review-too-long"_s, u"logged-in"_s,
-         review(u"The mole does not wave. "_s.repeated(200))},
         {u"S50_old-version"_s, u"upgrade-available"_s,
          [](App &app) {
              app.waitFor(u"UPDATE AVAILABLE"_s);

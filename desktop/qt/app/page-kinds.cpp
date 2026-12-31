@@ -150,7 +150,7 @@ PageKind pageKind(Route route) {
     case Route::SplitTunneling:
         return page<SplitTunnelingController>(u"SplitTunnelingPage.qml"_s);
     case Route::ProblemReport:
-        return pageAbout<ProblemReportController>(u"ProblemReportPage.qml"_s);
+        return page<ProblemReportController>(u"ProblemReportPage.qml"_s);
     case Route::AppUpgrade:
         return page<UpdateController>(u"UpdatePage.qml"_s);
     }

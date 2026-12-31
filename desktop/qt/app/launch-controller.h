@@ -44,7 +44,7 @@ public:
         return QStringLiteral("sudo systemctl disable --now krtek-daemon\n"
                               "sudo /opt/Krtek/resources/krtek-setup reset-firewall");
     }
-    Q_INVOKABLE void sendProblemReport();
+    Q_INVOKABLE void reportProblem();
 
 signals:
     void changed();

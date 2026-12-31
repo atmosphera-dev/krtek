@@ -11,8 +11,8 @@ using namespace krtek;
 namespace {
 
 const auto cannotContact =
-    u"Unable to contact the Krtek system service, your connection might be unsecure. Please "
-    "troubleshoot or send a problem report by clicking the \"Learn more\" button."_s;
+    u"Unable to contact the Krtek system service. Your connection may not be secure. Choose "
+    "\"Learn more\" to troubleshoot or report the problem."_s;
 const auto isOff = u"Krtek’s system service is off. To turn it on:"_s;
 const auto restart = u"sudo systemctl restart krtek-daemon"_s;
 const auto failed = u"Krtek’s system service can’t be started. The network can stay "
@@ -215,8 +215,8 @@ private slots:
         QTRY_VERIFY(!app.has(u"Restarting your computer"_s));
         QCOMPARE(app.focusName(), u"Learn more"_s);
         app.press(Qt::Key_Return);
-        QTRY_VERIFY(app.has(u"Send problem report"_s));
-        app.click(u"Send problem report"_s);
+        QTRY_VERIFY(app.has(u"Report a problem"_s));
+        app.click(u"Report a problem"_s);
         QTRY_COMPARE(app.route(), Route::ProblemReport);
         app.press(Qt::Key_Escape);
         QTRY_COMPARE(app.route(), Route::Launch);

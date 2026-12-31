@@ -108,9 +108,9 @@ private slots:
                  u"Firefox is problematic and can\u2019t be excluded from the VPN tunnel."_s);
         QCOMPARE(text(NotSupported), u"To use Split tunneling, please change to a Linux kernel "
                                      "version that supports cgroup v1."_s);
-        QCOMPARE(text(NotStarted), u"Unable to launch selection. Please try again or send a "
-                                   "problem report."_s);
-        QCOMPARE(text(NoCommand), u"Unable to launch selection. Please send a problem report."_s);
+        QCOMPARE(text(NotStarted),
+                 u"Unable to launch selection. Try again or report this on GitHub."_s);
+        QCOMPARE(text(NoCommand), u"Unable to launch selection. You can report this on GitHub."_s);
         QCOMPARE(text(None), QString());
         const auto close = [this](AppNotice notice) {
             return appDialog(notice, {}, m_catalog).closeText;

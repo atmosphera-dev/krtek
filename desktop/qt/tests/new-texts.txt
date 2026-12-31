@@ -17,3 +17,20 @@ home-view	The system refused the firewall, so nothing is blocked. Krtek keeps tr
 home-view	Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go.
 launch-view	Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:
 launch-view	To get back online without Krtek:
+launch-view	Unable to contact the Krtek system service. Your connection may not be secure. Choose "Learn more" to troubleshoot or report the problem.
+launch-view	If these steps don't work, you can report the problem on GitHub.
+troubleshoot	If these steps don't work, you can report the problem on GitHub.
+support-view	GitHub issues are public.
+support-view	Never include your account number.
+support-view	Open Krtek's issues on GitHub
+support-view	Don't post logs. They can contain server names and addresses.
+support-view	You are using an old version of the app. Try updating first to see if that fixes the problem.
+support-view	Krtek couldn't collect the logs.
+privacy-policy-view	The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs.
+auth-failure	Unable to authenticate account. You can report this on GitHub.
+notifications	Unable to start tunnel connection. You can report this on GitHub.
+notifications	Unable to set system DNS server. You can report this on GitHub.
+notifications	Unable to block all network traffic. Try updating your kernel or report this on GitHub.
+notifications	Unable to block all network traffic. Try troubleshooting or report this on GitHub.
+split-tunneling-view	You can report this on GitHub.
+split-tunneling-view	Try again or report this on GitHub.

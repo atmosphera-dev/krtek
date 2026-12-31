@@ -134,9 +134,8 @@ private slots:
         QCOMPARE(std::get<Route>(row(u"ping"_s).target), Route::Ping);
         QCOMPARE(std::get<Route>(row(u"auto-connect"_s).target), Route::AutoConnect);
         QVERIFY(!row(u"ping"_s).opensBrowser());
-        QVERIFY(row(u"report-a-problem"_s).opensBrowser());
-        QCOMPARE(std::get<QUrl>(row(u"report-a-problem"_s).target).toString(),
-                 u"https://github.com/atmosphera-dev/krtek/issues/new"_s);
+        QCOMPARE(std::get<Route>(row(u"report-a-problem"_s).target), Route::ProblemReport);
+        QVERIFY(row(u"faqs-and-guides"_s).opensBrowser());
         QCOMPARE(std::get<QUrl>(row(u"faqs-and-guides"_s).target).toString(),
                  u"https://github.com/atmosphera-dev/krtek/wiki"_s);
     }

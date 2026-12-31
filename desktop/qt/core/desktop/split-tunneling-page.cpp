@@ -81,9 +81,9 @@ QString noticeText(AppNotice notice, const QString &name, const Catalog &catalog
                             {{u"splitTunneling"_s, home::splitTunnelingName}});
     case AppNotice::NotStarted:
         return notStarted(
-            translatable("split-tunneling-view", "Please try again or send a problem report."));
+            translatable("split-tunneling-view", "Try again or report this on GitHub."));
     case AppNotice::NoCommand:
-        return notStarted(translatable("split-tunneling-view", "Please send a problem report."));
+        return notStarted(translatable("split-tunneling-view", "You can report this on GitHub."));
     }
     return {};
 }

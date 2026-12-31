@@ -12,14 +12,12 @@ using namespace krtek;
 
 namespace {
 
-const QString message = u"The mole is stuck & needs help"_s;
-const QString messageField = u"What happened?"_s;
 const QString title = u"Report a problem"_s;
-const QString reviewButton = u"Review issue"_s;
+const QString issuesButton = u"Open Krtek's issues on GitHub"_s;
 const QString logsButton = u"View app logs"_s;
 const QString oldVersion =
-    u"You are using an old version of the app. Please upgrade and see if the "
-    "problem still exists before sending a report."_s;
+    u"You are using an old version of the app. Try updating first to see if that "
+    "fixes the problem."_s;
 const QUrl releases(u"https://github.com/atmosphera-dev/krtek/releases"_s);
 
 void open(AppForTests &app, Route route) {
@@ -32,23 +30,9 @@ void click(AppForTests &app, const QString &name) {
     app.click(name, QAccessible::Button);
 }
 
-QString textOf(AppForTests &app, const QString &field) {
-    return app.control(field, QAccessible::EditableText)->property("text").toString();
-}
-
 // With the notice, so that the app knows about it.
 void waitForUpdate(AppForTests &app) {
     app.waitFor(u"UPDATE AVAILABLE"_s);
-}
-
-bool isReviewing(AppForTests &app) {
-    return app.has(title, QAccessible::EditableText);
-}
-
-void review(AppForTests &app, const QString &text) {
-    app.fill(messageField, text);
-    click(app, reviewButton);
-    QTRY_VERIFY(isReviewing(app));
 }
 
 } // namespace
@@ -57,86 +41,28 @@ class ProblemReportTest : public QObject {
     Q_OBJECT
 
 private slots:
-    void needsAMessage() {
+    void leadsToTheIssuesWithNothingFilledIn() {
         AppForTests app;
         open(app, Route::ProblemReport);
-        QVERIFY(!app.isEnabled(reviewButton));
-        app.fill(messageField, u"  "_s);
-        QVERIFY(!app.isEnabled(reviewButton));
-        app.type(u"x"_s);
-        QVERIFY(app.isEnabled(reviewButton));
-    }
-
-    void opensExactlyTheReviewedText() {
-        AppForTests app;
-        open(app, Route::ProblemReport);
-        review(app, message);
-        const QString reviewed = textOf(app, title);
-        QVERIFY(reviewed.startsWith(message + u"\n\nApp version: "_s));
-        QVERIFY(reviewed.endsWith(u"\nPlatform: linux"_s));
-        // The user reads it and can't change it here.
-        app.click(title, QAccessible::EditableText);
-        app.type(u"more"_s);
-        QCOMPARE(textOf(app, title), reviewed);
-
-        click(app, u"Copy issue text"_s);
-        QCOMPARE(QGuiApplication::clipboard()->text(), reviewed);
-        QVERIFY(app.openedLinks.isEmpty());
-        QCOMPARE(app.description(u"Open GitHub issue"_s), u"Opens externally"_s);
-        click(app, u"Open GitHub issue"_s);
-        QTRY_COMPARE(app.openedLinks.size(), 1);
-        const QUrl link = app.openedLinks.first();
-        QCOMPARE(link.adjusted(QUrl::RemoveQuery),
-                 QUrl(u"https://github.com/atmosphera-dev/krtek/issues/new"_s));
-        QCOMPARE(QUrlQuery(link).queryItemValue(u"body"_s, QUrl::FullyDecoded), reviewed);
-        QCOMPARE(QUrlQuery(link).queryItemValue(u"title"_s, QUrl::FullyDecoded), title);
-    }
-
-    void letsTheUserPasteALongText() {
-        AppForTests app;
-        open(app, Route::ProblemReport);
-        const QString hint =
-            u"Copy the complete text, open GitHub, then paste it into a new issue."_s;
-        review(app, message);
-        QVERIFY(!app.has(hint));
-        click(app, u"Edit message"_s);
-        QGuiApplication::clipboard()->setText(u"The mole does not wave. "_s.repeated(200));
-        app.click(messageField, QAccessible::EditableText);
-        app.press(Qt::Key_V, Qt::ControlModifier);
-        click(app, reviewButton);
-        app.waitFor(hint);
-        click(app, u"Open GitHub issue"_s);
+        QVERIFY(app.has(u"GitHub issues are public."_s, QAccessible::Heading));
+        QVERIFY(app.has(u"Never include your account number."_s));
+        QVERIFY(app.has(u"Don't post logs. They can contain server names and addresses."_s));
+        QCOMPARE(app.description(issuesButton), u"Opens externally"_s);
+        click(app, issuesButton);
         QTRY_COMPARE(app.openedLinks,
-                     QList{QUrl(u"https://github.com/atmosphera-dev/krtek/issues/new"_s)});
-        click(app, u"Copy issue text"_s);
-        QCOMPARE(QGuiApplication::clipboard()->text(), textOf(app, title));
-        QVERIFY(QGuiApplication::clipboard()->text().size() > 4800);
+                     QList{QUrl(u"https://github.com/atmosphera-dev/krtek/issues"_s)});
     }
 
-    void keepsTheMessage() {
+    void isUsedWithTheKeyboard() {
         AppForTests app;
         open(app, Route::ProblemReport);
-        review(app, message);
-        click(app, u"Edit message"_s);
-        QCOMPARE(textOf(app, messageField), message);
-        // Back leaves the review, and then the page.
-        for (const auto &goBack :
-             {std::function([&] { click(app, u"Back"_s); }),
-              std::function([&] { app.press(Qt::Key_Escape); }),
-              std::function([&] { app.press(Qt::Key_Left, Qt::AltModifier); })}) {
-            click(app, reviewButton);
-            QTRY_VERIFY(isReviewing(app));
-            QCOMPARE(app.focusName(), title);
-            goBack();
-            QTRY_VERIFY(!isReviewing(app));
-            QCOMPARE(app.route(), Route::ProblemReport);
+        QCOMPARE(app.focusName(), title);
+        for (const auto &name : {issuesButton, logsButton}) {
+            app.press(Qt::Key_Tab);
+            QCOMPARE(app.focusName(), name);
         }
-        click(app, u"Back"_s);
+        app.press(Qt::Key_Escape);
         QTRY_COMPARE(app.route(), Route::Main);
-        QTRY_COMPARE(app.items(u"Page"_s).size(), 1);
-        open(app, Route::ProblemReport);
-        QCOMPARE(textOf(app, messageField), message);
-        QVERIFY(app.isEnabled(reviewButton));
     }
 
     void showsTheLogs() {
@@ -151,13 +77,12 @@ private slots:
         QVERIFY(!number.isEmpty());
         programs.add(u"logs"_s, "Logged in as " + number + '\n');
         open(app, Route::ProblemReport);
-        app.fill(messageField, message);
         click(app, logsButton);
         QVERIFY(!app.isEnabled(logsButton));
-        QVERIFY(!app.isEnabled(reviewButton));
+        // The issues don't wait for them.
+        QVERIFY(app.isEnabled(issuesButton));
         QFile::remove(programs.path(u"wait"_s));
         QTRY_VERIFY(app.isEnabled(logsButton));
-        QVERIFY(app.isEnabled(reviewButton));
         QCOMPARE(app.openedLinks.size(), 1);
         QFile file(app.openedLinks.first().toLocalFile());
         QVERIFY(file.open(QFile::ReadOnly));
@@ -178,7 +103,7 @@ private slots:
         open(app, Route::ProblemReport);
         QTest::ignoreMessage(QtWarningMsg, "The logs can't be collected: ");
         click(app, logsButton);
-        const QString failure = u"Unknown error"_s;
+        const QString failure = u"Krtek couldn't collect the logs."_s;
         app.waitFor(failure);
         QVERIFY(app.openedLinks.isEmpty());
         click(app, u"Close"_s);
@@ -210,7 +135,7 @@ private slots:
         QTRY_VERIFY(!app.has(oldVersion));
         QCOMPARE(app.route(), Route::ProblemReport);
         QCOMPARE(app.focusName(), title);
-        review(app, message);
+        QVERIFY(app.isEnabled(issuesButton));
     }
 
     void canNotUpdateWhileTheInternetIsBlocked() {
@@ -230,17 +155,10 @@ private slots:
     void fitsBothSizes() {
         AppForTests app;
         open(app, Route::ProblemReport);
-        for (const bool reviews : {false, true}) {
-            if (reviews)
-                review(app, message);
-            for (const auto &size : {QSize(800, 640), QSize(640, 480)}) {
-                app.resize(size);
-                const auto *area = app.items(u"ScrollArea"_s).first();
-                QVERIFY(area->property("contentHeight").toReal() <= area->height());
-                const auto *field =
-                    app.control(reviews ? title : messageField, QAccessible::EditableText);
-                QVERIFY(field->height() >= 60);
-            }
+        for (const auto &size : {QSize(800, 640), QSize(640, 480)}) {
+            app.resize(size);
+            const auto *area = app.items(u"ScrollArea"_s).first();
+            QVERIFY(area->property("contentHeight").toReal() <= area->height());
         }
     }
 
