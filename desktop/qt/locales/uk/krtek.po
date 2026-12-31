@@ -1,0 +1,297 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The texts of the native app that ../../../packages/mullvad-vpn/locales has no translation for.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=4; plural=((n%10==1 && n%100!=11) ? 0 : ((n%10 >= 2 && n%10 <=4 && (n%100 < 12 || n%100 > 14)) ? 1 : ((n%10 == 0 || (n%10 >= 5 && n%10 <=9)) || (n%100 >= 11 && n%100 <= 14)) ? 2 : 3));\n"
+"Language: uk\n"
+
+msgid "Copied"
+msgstr "Скопійовано"
+
+msgid "Cut"
+msgstr "Вирізати"
+
+msgid "Failed to delete account, please contact Mullvad's support"
+msgstr "Не вдалося видалити обліковий запис, зверніться до служби підтримки Mullvad"
+
+msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
+msgstr "Якщо ви не підключені до нашого VPN, то метод «Проксі через зашифрований DNS» використовуватиме вашу власну IP-адресу без VPN під час підключення. Сервери DoH розміщені в одного з таких провайдерів: Quad9 або Cloudflare."
+
+msgid "Paste"
+msgstr "Вставити"
+
+msgid "Select All"
+msgstr "Вибрати все"
+
+msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
+msgstr "Дякуємо, що ви є частиною спільноти Mullvad.\\nУсі мають право на конфіденційність!"
+
+msgid "Unable to verify account number, please contact Mullvad's support"
+msgstr "Не вдалося перевірити номер облікового запису, зверніться до служби підтримки Mullvad"
+
+msgid "Unknown"
+msgstr "Невідомо"
+
+msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
+msgstr "Під час використання методу «Проксі через зашифрований DNS» застосунок взаємодіятиме з API Mullvad через адресу проксі-сервера. Він отримує адресу із сервера DNS over HTTPS (DoH), а потім використовує її для доступу до наших API-серверів."
+
+msgctxt "api-access-methods-view"
+msgid "Failed to open method"
+msgstr "Не вдалося відкрити метод"
+
+msgctxt "auth-failure"
+msgid "Unable to authenticate account. You can report this on GitHub."
+msgstr "Не вдалося виконати автентифікацію облікового запису. Ви можете повідомити про це на GitHub."
+
+msgctxt "connect-view"
+msgid "Either buy credit on Mullvad's website or redeem a voucher."
+msgstr "Поповніть баланс на вебсайті Mullvad або використайте ваучер."
+
+msgctxt "home-view"
+msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
+msgstr "Інша програма захопила таблицю брандмауера Krtek, тому нічого не блокується. Krtek знову блокуватиме, коли ця програма її звільнить."
+
+msgctxt "home-view"
+msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
+msgstr "Система відхилила правила брандмауера, тому нічого не блокується. Krtek продовжує спроби."
+
+msgctxt "launch-view"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "Якщо це не допоможе, ви можете повідомити про проблему на GitHub."
+
+msgctxt "launch-view"
+msgid "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:"
+msgstr "Не вдається запустити системну службу Krtek. Мережа може залишатися заблокованою, доки служба не запрацює знову. Щоб дізнатися причину:"
+
+msgctxt "launch-view"
+msgid "To get back online without Krtek:"
+msgstr "Щоб повернутися в мережу без Krtek:"
+
+msgctxt "launch-view"
+msgid "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem."
+msgstr "Не вдалося зв’язатись із системною службою Krtek. Імовірно, ваше підключення не захищене. Натисніть «Докладніше», щоб усунути неполадки або повідомити про проблему."
+
+msgctxt "local-network-rules-feature"
+msgid "Delete"
+msgstr "Видалити"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard"
+msgstr "Скинути"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard changes?"
+msgstr "Скинути зміни?"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit"
+msgstr "Редагувати"
+
+msgctxt "local-network-rules-feature"
+msgid "How it works"
+msgstr "Як це працює"
+
+msgctxt "local-network-rules-feature"
+msgid "Name"
+msgstr "Ім’я"
+
+msgctxt "local-network-rules-feature"
+msgid "Private IP ranges"
+msgstr "Діапазони приватних IP-адрес"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
+msgstr "Не вдалося заблокувати весь мережевий трафік. Усуньте неполадки або повідомте про це на GitHub."
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try updating your kernel or report this on GitHub."
+msgstr "Не вдалося заблокувати весь мережевий трафік. Спробуйте оновити ядро або повідомте про це на GitHub."
+
+msgctxt "notifications"
+msgid "Unable to set system DNS server. You can report this on GitHub."
+msgstr "Не вдалося встановити системний DNS-сервер. Ви можете повідомити про це на GitHub."
+
+msgctxt "notifications"
+msgid "Unable to start tunnel connection. You can report this on GitHub."
+msgstr "Не вдалося запустити тунельне з’єднання. Ви можете повідомити про це на GitHub."
+
+msgctxt "privacy-policy-view"
+msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
+msgstr "Посилання на GitHub на сторінці «Повідомити про проблему» відкриває у браузері загальнодоступний список звернень Krtek. Krtek не заповнює звіт і не надсилає ваші журнали."
+
+msgctxt "settings-import"
+msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
+msgstr "У разі проблем із підключенням до серверів VPN зверніться до служби підтримки Mullvad."
+
+msgctxt "settings-import"
+msgid "On some networks, where various types of censorship are being used, Mullvad's server IP addresses are sometimes blocked."
+msgstr "У деяких мережах, де використовуються різні типи цензури, IP-адреси серверів Mullvad інколи блокуються."
+
+msgctxt "settings-import"
+msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
+msgstr "Щоб обійти це, ви можете імпортувати файл або текст, наданий службою підтримки Mullvad, з новими IP-адресами, які перевизначать адреси серверів за замовчуванням у розділі «Вибір розташування»."
+
+msgctxt "split-dns-feature"
+msgid "Automatic"
+msgstr "Автоматично"
+
+msgctxt "split-dns-feature"
+msgid "Off"
+msgstr "Вимк."
+
+msgctxt "split-dns-feature"
+msgid "On"
+msgstr "Увімк."
+
+msgctxt "split-dns-feature"
+msgid "Save"
+msgstr "Зберегти"
+
+msgctxt "split-tunneling-view"
+msgid "Try again or report this on GitHub."
+msgstr "Повторіть спробу або повідомте про це на GitHub."
+
+msgctxt "split-tunneling-view"
+msgid "You can report this on GitHub."
+msgstr "Ви можете повідомити про це на GitHub."
+
+msgctxt "support-view"
+msgid "Don't post logs. They can contain server names and addresses."
+msgstr "Не публікуйте журнали. Вони можуть містити імена серверів та адреси."
+
+msgctxt "support-view"
+msgid "GitHub issues are public."
+msgstr "Звернення на GitHub бачать усі."
+
+msgctxt "support-view"
+msgid "Krtek couldn't collect the logs."
+msgstr "Krtek не вдалося зібрати журнали."
+
+msgctxt "support-view"
+msgid "Never include your account number."
+msgstr "Ніколи не вказуйте номер свого облікового запису."
+
+msgctxt "support-view"
+msgid "Open Krtek's issues on GitHub"
+msgstr "Відкрити звернення Krtek на GitHub"
+
+msgctxt "support-view"
+msgid "You are using an old version of the app. Try updating first to see if that fixes the problem."
+msgstr "Ви використовуєте стару версію застосунку. Спершу оновіть його й перевірте, чи проблема не зникла."
+
+msgctxt "tools-feature"
+msgid "%(count)d more sent while the network changed, not counted"
+msgid_plural "%(count)d more sent while the network changed, not counted"
+msgstr[0] "Ще %(count)d надіслано під час зміни мережі, не враховано"
+msgstr[1] "Ще %(count)d надіслано під час зміни мережі, не враховано"
+msgstr[2] "Ще %(count)d надіслано під час зміни мережі, не враховано"
+msgstr[3] "Ще %(count)d надіслано під час зміни мережі, не враховано"
+
+msgctxt "tools-feature"
+msgid "The DNS server did not answer."
+msgstr "DNS-сервер не відповів."
+
+msgctxt "tools-feature"
+msgid "The DNS server doesn’t know this name."
+msgstr "DNS-сервер не знає цього імені."
+
+msgctxt "tools-feature"
+msgid "The network changed: %(route)s"
+msgstr "Мережа змінилася: %(route)s"
+
+msgctxt "tools-feature"
+msgid "The network changes all the time."
+msgstr "Мережа постійно змінюється."
+
+msgctxt "tools-feature"
+msgid "The program “ping” can’t be started: %(reason)s"
+msgstr "Не вдається запустити програму «ping»: %(reason)s"
+
+msgctxt "tools-feature"
+msgid "The program “ping” is not installed."
+msgstr "Програму «ping» не встановлено."
+
+msgctxt "tools-feature"
+msgid "This name has no address."
+msgstr "Це ім’я не має адреси."
+
+msgctxt "troubleshoot"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "Якщо це не допоможе, ви можете повідомити про проблему на GitHub."
+
+msgctxt "wireguard-settings-view"
+msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server."
+msgstr "Не всі сервери Mullvad підтримують %(daita)s. Тому ми автоматично використовуємо подвійний VPN, щоб функція %(daita)s працювала з будь-яким сервером."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add a group."
+msgstr "Додайте групу."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add group"
+msgstr "Додати групу"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any Wi-Fi"
+msgstr "Будь-яка мережа Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any network"
+msgstr "Будь-яка мережа"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose a network or enter an IP range for each group."
+msgstr "Виберіть мережу або вкажіть діапазон IP-адрес для кожної групи."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connecting..."
+msgstr "Підключення..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete"
+msgstr "Видалити"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit"
+msgstr "Редагувати"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Group %(number)d"
+msgstr "Група %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matches now"
+msgstr "Зараз збігається"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Network"
+msgstr "Мережа"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "None"
+msgstr "Немає"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Off"
+msgstr "Вимк."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "One group is enough, but everything in it has to match."
+msgstr "Достатньо однієї групи, але в ній має збігатися все."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Public addresses stay blocked: %(ranges)s"
+msgstr "Публічні адреси залишаються заблокованими: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Run WireGuard only on a matching network."
+msgstr "Використовувати WireGuard лише у відповідній мережі."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
+msgstr "Трафік до цих діапазонів іде безпосередньо через цю мережу, а не через WireGuard."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "or"
+msgstr "або"

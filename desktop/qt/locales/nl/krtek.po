@@ -1,0 +1,292 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The texts of the native app that ../../../packages/mullvad-vpn/locales has no translation for.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Language: nl\n"
+
+msgid "Copied"
+msgstr "Gekopieerd"
+
+msgid "Cut"
+msgstr "Knippen"
+
+msgid "Failed to delete account, please contact Mullvad's support"
+msgstr "Verwijderen van account mislukt, neem contact op met de ondersteuning van Mullvad"
+
+msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
+msgstr "Als u niet verbonden bent met onze VPN, gebruikt de versleutelde DNS-proxy uw eigen niet-VPN IP-adres bij het verbinden. De DoH-servers worden gehost door een van de volgende aanbieders: Quad9 of Cloudflare."
+
+msgid "Paste"
+msgstr "Plakken"
+
+msgid "Select All"
+msgstr "Alles selecteren"
+
+msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
+msgstr "Bedankt dat u deel uitmaakt van de community van Mullvad.\\nPrivacy is voor iedereen!"
+
+msgid "Unable to verify account number, please contact Mullvad's support"
+msgstr "Accountnummer kan niet worden geverifieerd, neem contact op met de ondersteuning van Mullvad"
+
+msgid "Unknown"
+msgstr "Onbekend"
+
+msgctxt "api-access-methods-view"
+msgid "Failed to open method"
+msgstr "Openen van methode mislukt"
+
+msgctxt "auth-failure"
+msgid "Unable to authenticate account. You can report this on GitHub."
+msgstr "Kan account niet verifiëren. U kunt dit melden op GitHub."
+
+msgctxt "connect-view"
+msgid "Either buy credit on Mullvad's website or redeem a voucher."
+msgstr "Koop krediet op de website van Mullvad of wissel een voucher in."
+
+msgctxt "home-view"
+msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
+msgstr "Een ander programma heeft de firewalltabel van Krtek overgenomen, dus er is niets geblokkeerd. Krtek blokkeert weer zodra dat programma deze vrijgeeft."
+
+msgctxt "home-view"
+msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
+msgstr "Het systeem heeft de firewall geweigerd, dus er is niets geblokkeerd. Krtek blijft het proberen."
+
+msgctxt "launch-view"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "Als deze stappen niet werken, kunt u het probleem melden op GitHub."
+
+msgctxt "launch-view"
+msgid "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:"
+msgstr "De systeemservice van Krtek kan niet worden gestart. Het netwerk kan geblokkeerd blijven totdat deze weer actief is. Zo ziet u waarom het mislukt:"
+
+msgctxt "launch-view"
+msgid "To get back online without Krtek:"
+msgstr "Zo komt u weer online zonder Krtek:"
+
+msgctxt "launch-view"
+msgid "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem."
+msgstr "Kan geen contact maken met de systeemservice van Krtek. Mogelijk is uw verbinding niet beveiligd. Kies \"Meer informatie\" om het probleem op te lossen of te melden."
+
+msgctxt "local-network-rules-feature"
+msgid "Delete"
+msgstr "Verwijderen"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard"
+msgstr "Verwerpen"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard changes?"
+msgstr "Wijzigingen verwerpen?"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit"
+msgstr "Bewerken"
+
+msgctxt "local-network-rules-feature"
+msgid "How it works"
+msgstr "Hoe het werkt"
+
+msgctxt "local-network-rules-feature"
+msgid "Name"
+msgstr "Naam"
+
+msgctxt "local-network-rules-feature"
+msgid "Private IP ranges"
+msgstr "Privé-IP-reeksen"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
+msgstr "Kan niet alle netwerkverkeer blokkeren. Los problemen op of meld dit op GitHub."
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try updating your kernel or report this on GitHub."
+msgstr "Kan niet alle netwerkverkeer blokkeren. Probeer uw kernel te updaten of meld dit op GitHub."
+
+msgctxt "notifications"
+msgid "Unable to set system DNS server. You can report this on GitHub."
+msgstr "Kan DNS-server van systeem niet instellen. U kunt dit melden op GitHub."
+
+msgctxt "notifications"
+msgid "Unable to start tunnel connection. You can report this on GitHub."
+msgstr "Kan de tunnelverbinding niet starten. U kunt dit melden op GitHub."
+
+msgctxt "privacy-policy-view"
+msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
+msgstr "De GitHub-link op de pagina Een probleem melden opent de openbare issues van Krtek in uw browser. Krtek vult geen rapport in en uploadt uw logboeken niet."
+
+msgctxt "settings-import"
+msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
+msgstr "Als u problemen hebt met het verbinden met VPN-servers, neem dan contact op met de ondersteuning van Mullvad."
+
+msgctxt "settings-import"
+msgid "On some networks, where various types of censorship are being used, Mullvad's server IP addresses are sometimes blocked."
+msgstr "Op sommige netwerken, waar verschillende soorten censuur worden gebruikt, worden de server-IP-adressen van Mullvad soms geblokkeerd."
+
+msgctxt "settings-import"
+msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
+msgstr "Om dit te omzeilen, kunt u een door het ondersteuningsteam van Mullvad verstrekt bestand of tekst importeren, met nieuwe IP-adressen die de standaardadressen van de servers in de weergave Locatie selecteren overschrijven."
+
+msgctxt "split-dns-feature"
+msgid "Automatic"
+msgstr "Automatisch"
+
+msgctxt "split-dns-feature"
+msgid "Off"
+msgstr "Uit"
+
+msgctxt "split-dns-feature"
+msgid "On"
+msgstr "Aan"
+
+msgctxt "split-dns-feature"
+msgid "Save"
+msgstr "Opslaan"
+
+msgctxt "split-tunneling-view"
+msgid "Try again or report this on GitHub."
+msgstr "Probeer het opnieuw of meld dit op GitHub."
+
+msgctxt "split-tunneling-view"
+msgid "You can report this on GitHub."
+msgstr "U kunt dit melden op GitHub."
+
+msgctxt "support-view"
+msgid "Don't post logs. They can contain server names and addresses."
+msgstr "Plaats geen logboeken. Ze kunnen servernamen en adressen bevatten."
+
+msgctxt "support-view"
+msgid "GitHub issues are public."
+msgstr "GitHub-issues zijn openbaar."
+
+msgctxt "support-view"
+msgid "Krtek couldn't collect the logs."
+msgstr "Krtek kon de logboeken niet verzamelen."
+
+msgctxt "support-view"
+msgid "Never include your account number."
+msgstr "Vermeld nooit uw accountnummer."
+
+msgctxt "support-view"
+msgid "Open Krtek's issues on GitHub"
+msgstr "Issues van Krtek op GitHub openen"
+
+msgctxt "support-view"
+msgid "You are using an old version of the app. Try updating first to see if that fixes the problem."
+msgstr "U gebruikt een oude versie van de app. Update eerst en kijk of het probleem daarmee is opgelost."
+
+msgctxt "tools-feature"
+msgid "%(count)d more sent while the network changed, not counted"
+msgid_plural "%(count)d more sent while the network changed, not counted"
+msgstr[0] "Nog %(count)d verzonden tijdens de netwerkwijziging, niet meegeteld"
+msgstr[1] "Nog %(count)d verzonden tijdens de netwerkwijziging, niet meegeteld"
+
+msgctxt "tools-feature"
+msgid "The DNS server did not answer."
+msgstr "De DNS-server heeft niet geantwoord."
+
+msgctxt "tools-feature"
+msgid "The DNS server doesn’t know this name."
+msgstr "De DNS-server kent deze naam niet."
+
+msgctxt "tools-feature"
+msgid "The network changed: %(route)s"
+msgstr "Het netwerk is veranderd: %(route)s"
+
+msgctxt "tools-feature"
+msgid "The network changes all the time."
+msgstr "Het netwerk verandert voortdurend."
+
+msgctxt "tools-feature"
+msgid "The program “ping” can’t be started: %(reason)s"
+msgstr "Het programma \"ping\" kan niet worden gestart: %(reason)s"
+
+msgctxt "tools-feature"
+msgid "The program “ping” is not installed."
+msgstr "Het programma \"ping\" is niet geïnstalleerd."
+
+msgctxt "tools-feature"
+msgid "This name has no address."
+msgstr "Deze naam heeft geen adres."
+
+msgctxt "troubleshoot"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "Als deze stappen niet werken, kunt u het probleem melden op GitHub."
+
+msgctxt "wireguard-settings-view"
+msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server."
+msgstr "Niet alle servers van Mullvad zijn geschikt voor %(daita)s. Daarom gebruiken we automatisch multihop om %(daita)s in te schakelen bij elke server."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add a group."
+msgstr "Voeg een groep toe."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add group"
+msgstr "Groep toevoegen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any Wi-Fi"
+msgstr "Elke wifi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any network"
+msgstr "Elk netwerk"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose a network or enter an IP range for each group."
+msgstr "Kies voor elke groep een netwerk of voer een IP-reeks in."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connecting..."
+msgstr "Verbinden ..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete"
+msgstr "Verwijderen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit"
+msgstr "Bewerken"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Group %(number)d"
+msgstr "Groep %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matches now"
+msgstr "Komt nu overeen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Network"
+msgstr "Netwerk"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "None"
+msgstr "Geen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Off"
+msgstr "Uit"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "One group is enough, but everything in it has to match."
+msgstr "Eén groep is genoeg, maar alles daarin moet overeenkomen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Public addresses stay blocked: %(ranges)s"
+msgstr "Openbare adressen blijven geblokkeerd: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Run WireGuard only on a matching network."
+msgstr "WireGuard alleen gebruiken op een overeenkomend netwerk."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
+msgstr "Verkeer naar deze reeksen gaat rechtstreeks via dit netwerk, niet via WireGuard."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "or"
+msgstr "of"

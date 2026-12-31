@@ -1,0 +1,294 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The texts of the native app that ../../../packages/mullvad-vpn/locales has no translation for.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"Language: zh-CN\n"
+
+msgid "Copied"
+msgstr "已复制"
+
+msgid "Cut"
+msgstr "剪切"
+
+msgid "Failed to delete account, please contact Mullvad's support"
+msgstr "无法删除帐户，请联系 Mullvad 的支持团队"
+
+msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
+msgstr "如果您未连接到我们的 VPN，加密 DNS 代理将在连接时使用您自己的非 VPN IP。DoH 服务器由下列提供商之一托管：Quad9 或 Cloudflare。"
+
+msgid "Paste"
+msgstr "粘贴"
+
+msgid "Select All"
+msgstr "全选"
+
+msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
+msgstr "感谢您加入 Mullvad 的社区。\\n每个人都有隐私权！"
+
+msgid "Unable to verify account number, please contact Mullvad's support"
+msgstr "无法验证帐号，请联系 Mullvad 的支持团队"
+
+msgid "Unknown"
+msgstr "未知"
+
+msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
+msgstr "利用“加密 DNS 代理”方法，应用将通过代理地址与我们的 Mullvad API 进行通信。通信时，应用从 DNS over HTTPS (DoH) 服务器获取地址，然后使用该地址连接我们的 API 服务器。"
+
+msgctxt "api-access-methods-view"
+msgid "Failed to open method"
+msgstr "无法打开方法"
+
+msgctxt "auth-failure"
+msgid "Unable to authenticate account. You can report this on GitHub."
+msgstr "无法验证帐户。您可以在 GitHub 上报告此问题。"
+
+msgctxt "connect-view"
+msgid "Either buy credit on Mullvad's website or redeem a voucher."
+msgstr "在 Mullvad 的网站上购买额度或兑换优惠券。"
+
+msgctxt "home-view"
+msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
+msgstr "另一个程序占用了 Krtek 的防火墙表，因此未阻止任何内容。该程序释放后，Krtek 会恢复阻止。"
+
+msgctxt "home-view"
+msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
+msgstr "系统拒绝了防火墙，因此未阻止任何内容。Krtek 会继续尝试。"
+
+msgctxt "launch-view"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "如果这些步骤不起作用，您可以在 GitHub 上报告问题。"
+
+msgctxt "launch-view"
+msgid "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:"
+msgstr "无法启动 Krtek 的系统服务。在服务恢复运行之前，网络可能会一直被阻止。要查看失败原因："
+
+msgctxt "launch-view"
+msgid "To get back online without Krtek:"
+msgstr "要在不使用 Krtek 的情况下恢复联网："
+
+msgctxt "launch-view"
+msgid "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem."
+msgstr "无法联系 Krtek 系统服务。您的连接可能不安全。请选择“了解详情”以排除故障或报告问题。"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete"
+msgstr "删除"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard"
+msgstr "舍弃"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard changes?"
+msgstr "舍弃更改？"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit"
+msgstr "编辑"
+
+msgctxt "local-network-rules-feature"
+msgid "How it works"
+msgstr "运作方式"
+
+msgctxt "local-network-rules-feature"
+msgid "Name"
+msgstr "名称"
+
+msgctxt "local-network-rules-feature"
+msgid "Private IP ranges"
+msgstr "私有 IP 范围"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
+msgstr "无法阻止所有网络流量。请排查问题或在 GitHub 上报告此问题。"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try updating your kernel or report this on GitHub."
+msgstr "无法阻止所有网络流量。请尝试更新您的内核或在 GitHub 上报告此问题。"
+
+msgctxt "notifications"
+msgid "Unable to set system DNS server. You can report this on GitHub."
+msgstr "无法设置系统 DNS 服务器。您可以在 GitHub 上报告此问题。"
+
+msgctxt "notifications"
+msgid "Unable to start tunnel connection. You can report this on GitHub."
+msgstr "无法启动隧道连接。您可以在 GitHub 上报告此问题。"
+
+msgctxt "privacy-policy-view"
+msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
+msgstr "“报告问题”页面上的 GitHub 链接会在您的浏览器中打开 Krtek 的公开议题。Krtek 不会填写报告，也不会上传您的日志。"
+
+msgctxt "settings-import"
+msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
+msgstr "如果您在连接到 VPN 服务器时遇到问题，请联系 Mullvad 的支持团队。"
+
+msgctxt "settings-import"
+msgid "On some networks, where various types of censorship are being used, Mullvad's server IP addresses are sometimes blocked."
+msgstr "在某些使用各类审查的网络上，Mullvad 的服务器 IP 地址有时会被阻止。"
+
+msgctxt "settings-import"
+msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
+msgstr "为了避免这种情况，您可以导入由Mullvad 的支持团队提供的文件或文本，其中的新 IP 地址会覆盖“选择位置”视图中服务器的默认地址。"
+
+msgctxt "split-dns-feature"
+msgid "Automatic"
+msgstr "自动"
+
+msgctxt "split-dns-feature"
+msgid "Off"
+msgstr "关"
+
+msgctxt "split-dns-feature"
+msgid "On"
+msgstr "开"
+
+msgctxt "split-dns-feature"
+msgid "Save"
+msgstr "保存"
+
+msgctxt "split-tunneling-view"
+msgid "Try again or report this on GitHub."
+msgstr "请重试或在 GitHub 上报告此问题。"
+
+msgctxt "split-tunneling-view"
+msgid "You can report this on GitHub."
+msgstr "您可以在 GitHub 上报告此问题。"
+
+msgctxt "support-view"
+msgid "Don't post logs. They can contain server names and addresses."
+msgstr "请勿发布日志。日志中可能包含服务器名称和地址。"
+
+msgctxt "support-view"
+msgid "GitHub issues are public."
+msgstr "GitHub 议题是公开的。"
+
+msgctxt "support-view"
+msgid "Krtek couldn't collect the logs."
+msgstr "Krtek 无法收集日志。"
+
+msgctxt "support-view"
+msgid "Never include your account number."
+msgstr "切勿包含您的帐号。"
+
+msgctxt "support-view"
+msgid "Open Krtek's issues on GitHub"
+msgstr "在 GitHub 上打开 Krtek 的议题"
+
+msgctxt "support-view"
+msgid "You are using an old version of the app. Try updating first to see if that fixes the problem."
+msgstr "您正在使用旧版本的应用。请先更新，看看问题是否得到解决。"
+
+msgctxt "tools-feature"
+msgid "%(count)d more sent while the network changed, not counted"
+msgid_plural "%(count)d more sent while the network changed, not counted"
+msgstr[0] "网络更改期间另外发送了 %(count)d 个，未计入"
+
+msgctxt "tools-feature"
+msgid "The DNS server did not answer."
+msgstr "DNS 服务器没有响应。"
+
+msgctxt "tools-feature"
+msgid "The DNS server doesn’t know this name."
+msgstr "DNS 服务器不认识此名称。"
+
+msgctxt "tools-feature"
+msgid "The network changed: %(route)s"
+msgstr "网络已更改：%(route)s"
+
+msgctxt "tools-feature"
+msgid "The network changes all the time."
+msgstr "网络一直在变化。"
+
+msgctxt "tools-feature"
+msgid "The program “ping” can’t be started: %(reason)s"
+msgstr "无法启动“ping”程序：%(reason)s"
+
+msgctxt "tools-feature"
+msgid "The program “ping” is not installed."
+msgstr "未安装“ping”程序。"
+
+msgctxt "tools-feature"
+msgid "This name has no address."
+msgstr "此名称没有地址。"
+
+msgctxt "troubleshoot"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "如果这些步骤不起作用，您可以在 GitHub 上报告问题。"
+
+msgctxt "wireguard-settings-view"
+msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server."
+msgstr "Mullvad 的部分服务器未启用 %(daita)s。因此，我们使用多跳自动为任何服务器启用 %(daita)s。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add a group."
+msgstr "请添加组。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add group"
+msgstr "添加组"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any Wi-Fi"
+msgstr "任何 Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any network"
+msgstr "任何网络"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose a network or enter an IP range for each group."
+msgstr "请为每个组选择网络或输入 IP 范围。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connecting..."
+msgstr "正在连接…"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete"
+msgstr "删除"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit"
+msgstr "编辑"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Group %(number)d"
+msgstr "组 %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matches now"
+msgstr "当前匹配"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Network"
+msgstr "网络"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "None"
+msgstr "无"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Off"
+msgstr "关"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "One group is enough, but everything in it has to match."
+msgstr "只需一个组匹配即可，但组内的所有条件都必须匹配。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Public addresses stay blocked: %(ranges)s"
+msgstr "公共地址仍被阻止：%(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Run WireGuard only on a matching network."
+msgstr "仅在匹配的网络上使用 WireGuard。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
+msgstr "发往这些范围的流量直接经由此网络传输，而不经过 WireGuard。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "or"
+msgstr "或"

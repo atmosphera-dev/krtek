@@ -1,0 +1,296 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The texts of the native app that ../../../packages/mullvad-vpn/locales has no translation for.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);\n"
+"Language: ar\n"
+
+msgid "Copied"
+msgstr "تم النسخ"
+
+msgid "Cut"
+msgstr "قص"
+
+msgid "Failed to delete account, please contact Mullvad's support"
+msgstr "فشل حذف الحساب، يرجى الاتصال بدعم Mullvad"
+
+msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
+msgstr "إذا لم تكن متصلاً بشبكة VPN لدينا، فسيستخدم خادم وكيل DNS المُشفَّر عنوان IP غير مرتبط بشبكة VPN عند الاتصال. تتم استضافة خوادم DoH من قِبل أحد موفري الخدمة التاليين: Quad9 أو Cloudflare."
+
+msgid "Paste"
+msgstr "لصق"
+
+msgid "Select All"
+msgstr "تحديد الكل"
+
+msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
+msgstr "نشكرك لكونك جزء من مجتمع Mullvad.\\nالخصوصية حق للجميع!"
+
+msgid "Unable to verify account number, please contact Mullvad's support"
+msgstr "تعذر التحقق من رقم الحساب، يرجى الاتصال بدعم Mullvad"
+
+msgid "Unknown"
+msgstr "غير معروف"
+
+msgctxt "api-access-methods-view"
+msgid "Failed to open method"
+msgstr "تعذَّر فتح الطريقة"
+
+msgctxt "auth-failure"
+msgid "Unable to authenticate account. You can report this on GitHub."
+msgstr "تتعذَّر مصادقة الحساب. يمكنك الإبلاغ عن ذلك على GitHub."
+
+msgctxt "connect-view"
+msgid "Either buy credit on Mullvad's website or redeem a voucher."
+msgstr "يمكنك إما شراء رصيد على موقع Mullvad أو استرداد القسيمة."
+
+msgctxt "home-view"
+msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
+msgstr "استولى برنامج آخر على جدول جدار الحماية الخاص بتطبيق Krtek، لذا لا يوجد شيء محظور. سيعود Krtek إلى الحظر عندما يتركه ذلك البرنامج."
+
+msgctxt "home-view"
+msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
+msgstr "رفض النظام جدار الحماية، لذا لا يوجد شيء محظور. يواصل Krtek المحاولة."
+
+msgctxt "launch-view"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "إذا لم تنجح هذه الخطوات، يمكنك الإبلاغ عن المشكلة على GitHub."
+
+msgctxt "launch-view"
+msgid "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:"
+msgstr "يتعذَّر بدء تشغيل خدمة نظام Krtek. قد تظل الشبكة محظورة حتى تعمل الخدمة مجددًا. لمعرفة سبب الفشل:"
+
+msgctxt "launch-view"
+msgid "To get back online without Krtek:"
+msgstr "للعودة إلى الاتصال بالإنترنت بدون Krtek:"
+
+msgctxt "launch-view"
+msgid "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem."
+msgstr "يتعذَّر الاتصال بخدمة نظام Krtek. قد يكون اتصالك غير آمن. اختر \"معرفة المزيد\" لاستكشاف المشكلة وإصلاحها أو الإبلاغ عنها."
+
+msgctxt "local-network-rules-feature"
+msgid "Delete"
+msgstr "حذف"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard"
+msgstr "تجاهل"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard changes?"
+msgstr "هل تريد تجاهل التغييرات؟"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit"
+msgstr "تعديل"
+
+msgctxt "local-network-rules-feature"
+msgid "How it works"
+msgstr "كيف يعمل الأمر"
+
+msgctxt "local-network-rules-feature"
+msgid "Name"
+msgstr "الاسم"
+
+msgctxt "local-network-rules-feature"
+msgid "Private IP ranges"
+msgstr "نطاقات عناوين IP الخاصة"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
+msgstr "يتعذَّر حظر جميع بيانات الشبكة. يُرجى استكشاف المشكلة وإصلاحها أو الإبلاغ عن ذلك على GitHub."
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try updating your kernel or report this on GitHub."
+msgstr "يتعذَّر حظر جميع بيانات الشبكة. حاول تحديث نواة جهازك أو الإبلاغ عن ذلك على GitHub."
+
+msgctxt "notifications"
+msgid "Unable to set system DNS server. You can report this on GitHub."
+msgstr "يتعذَّر ضبط خادم DNS للنظام. يمكنك الإبلاغ عن ذلك على GitHub."
+
+msgctxt "notifications"
+msgid "Unable to start tunnel connection. You can report this on GitHub."
+msgstr "يتعذَّر بدء اتصال النفق. يمكنك الإبلاغ عن ذلك على GitHub."
+
+msgctxt "privacy-policy-view"
+msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
+msgstr "يفتح رابط GitHub في صفحة \"الإبلاغ عن مشكلة\" قائمة مشكلات Krtek العامة في متصفحك. لا يملأ Krtek أي بلاغ ولا يحمِّل سجلاتك."
+
+msgctxt "settings-import"
+msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
+msgstr "إذا كنت تواجه مشكلات في الاتصال بخوادم شبكة VPN، يُرجى التواصل مع دعم Mullvad."
+
+msgctxt "settings-import"
+msgid "On some networks, where various types of censorship are being used, Mullvad's server IP addresses are sometimes blocked."
+msgstr "يتم حظر عناوين IP الخاصة بخوادم Mullvad على بعض الشبكات في بعض الأحيان بسبب استخدام أنواع مختلفة من الرقابة."
+
+msgctxt "settings-import"
+msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
+msgstr "للتغلب على هذه المشكلة، يمكنك استيراد ملف أو نص، تم توفيره من قِبل فريق الدعم لدى Mullvad، مع عناوين IP جديدة تتجاوز العناوين الافتراضية للخوادم في شاشة تحديد الموقع."
+
+msgctxt "split-dns-feature"
+msgid "Automatic"
+msgstr "تلقائي"
+
+msgctxt "split-dns-feature"
+msgid "Off"
+msgstr "إيقاف"
+
+msgctxt "split-dns-feature"
+msgid "On"
+msgstr "تشغيل"
+
+msgctxt "split-dns-feature"
+msgid "Save"
+msgstr "حفظ"
+
+msgctxt "split-tunneling-view"
+msgid "Try again or report this on GitHub."
+msgstr "أعد المحاولة أو أبلغ عن ذلك على GitHub."
+
+msgctxt "split-tunneling-view"
+msgid "You can report this on GitHub."
+msgstr "يمكنك الإبلاغ عن ذلك على GitHub."
+
+msgctxt "support-view"
+msgid "Don't post logs. They can contain server names and addresses."
+msgstr "لا تنشر السجلات. فقد تحتوي على أسماء خوادم وعناوين."
+
+msgctxt "support-view"
+msgid "GitHub issues are public."
+msgstr "المشكلات المنشورة على GitHub عامة."
+
+msgctxt "support-view"
+msgid "Krtek couldn't collect the logs."
+msgstr "تعذَّر على Krtek جمع السجلات."
+
+msgctxt "support-view"
+msgid "Never include your account number."
+msgstr "لا تذكر رقم حسابك أبدًا."
+
+msgctxt "support-view"
+msgid "Open Krtek's issues on GitHub"
+msgstr "فتح مشكلات Krtek على GitHub"
+
+msgctxt "support-view"
+msgid "You are using an old version of the app. Try updating first to see if that fixes the problem."
+msgstr "أنت تستخدم إصدارًا قديمًا من التطبيق. جرِّب تحديثه أولاً لمعرفة ما إذا كان ذلك يحل المشكلة."
+
+msgctxt "tools-feature"
+msgid "%(count)d more sent while the network changed, not counted"
+msgid_plural "%(count)d more sent while the network changed, not counted"
+msgstr[0] "لم يتم إرسال المزيد أثناء تغير الشبكة (%(count)d)"
+msgstr[1] "أُرسلت حزمة أخرى (%(count)d) أثناء تغير الشبكة، ولم تُحتسب"
+msgstr[2] "أُرسلت حزمتان أخريان (%(count)d) أثناء تغير الشبكة، ولم تُحتسبا"
+msgstr[3] "أُرسلت %(count)d حزم أخرى أثناء تغير الشبكة، ولم تُحتسب"
+msgstr[4] "أُرسلت %(count)d حزمة أخرى أثناء تغير الشبكة، ولم تُحتسب"
+msgstr[5] "أُرسلت %(count)d حزمة أخرى أثناء تغير الشبكة، ولم تُحتسب"
+
+msgctxt "tools-feature"
+msgid "The DNS server did not answer."
+msgstr "لم يستجب خادم DNS."
+
+msgctxt "tools-feature"
+msgid "The DNS server doesn’t know this name."
+msgstr "لا يعرف خادم DNS هذا الاسم."
+
+msgctxt "tools-feature"
+msgid "The network changed: %(route)s"
+msgstr "تغيرت الشبكة: %(route)s"
+
+msgctxt "tools-feature"
+msgid "The network changes all the time."
+msgstr "تتغير الشبكة باستمرار."
+
+msgctxt "tools-feature"
+msgid "The program “ping” can’t be started: %(reason)s"
+msgstr "يتعذَّر بدء تشغيل البرنامج \"ping\": %(reason)s"
+
+msgctxt "tools-feature"
+msgid "The program “ping” is not installed."
+msgstr "البرنامج \"ping\" غير مثبَّت."
+
+msgctxt "tools-feature"
+msgid "This name has no address."
+msgstr "لا يوجد عنوان لهذا الاسم."
+
+msgctxt "troubleshoot"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "إذا لم تنجح هذه الخطوات، يمكنك الإبلاغ عن المشكلة على GitHub."
+
+msgctxt "wireguard-settings-view"
+msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server."
+msgstr "لم يتم تفعيل ميزة %(daita)s لكل خوادم Mullvad. لذلك، فإننا نستخدم القفز المتعدد تلقائيًا لتفعيل ميزة %(daita)s مع أي خادم."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add a group."
+msgstr "أضف مجموعة."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add group"
+msgstr "إضافة مجموعة"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any Wi-Fi"
+msgstr "أي شبكة Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any network"
+msgstr "أي شبكة"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose a network or enter an IP range for each group."
+msgstr "اختر شبكة أو أدخل نطاق IP لكل مجموعة."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connecting..."
+msgstr "جارٍ الاتصال..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete"
+msgstr "حذف"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit"
+msgstr "تعديل"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Group %(number)d"
+msgstr "المجموعة %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matches now"
+msgstr "مطابقة الآن"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Network"
+msgstr "الشبكة"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "None"
+msgstr "لا يوجد"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Off"
+msgstr "إيقاف"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "One group is enough, but everything in it has to match."
+msgstr "تكفي مجموعة واحدة، ولكن يجب أن يتطابق كل ما فيها."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Public addresses stay blocked: %(ranges)s"
+msgstr "تظل العناوين العامة محظورة: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Run WireGuard only on a matching network."
+msgstr "تشغيل WireGuard على شبكة مطابقة فقط."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
+msgstr "تمر البيانات المتجهة إلى هذه النطاقات مباشرةً عبر هذه الشبكة، وليس عبر WireGuard."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "or"
+msgstr "أو"

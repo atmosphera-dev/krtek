@@ -41,6 +41,7 @@ void Catalog::setLanguage(const QString &preferred) {
     if (chosen == m_language)
         return;
     if (chosen.code != m_language.code) {
+        m_ownMessages = load(chosen.code, u"krtek"_s);
         m_messages = load(chosen.code, u"messages"_s);
         m_locations = load(chosen.code, u"relay-locations"_s);
     }
@@ -72,17 +73,29 @@ QString Catalog::location(const QString &englishName) const {
     return m_locations.translations({}, englishName).value(0, englishName);
 }
 
+const CatalogFile *Catalog::fileWith(const QString &context, const QString &id) const {
+    for (const CatalogFile *file : {&m_ownMessages, &m_messages}) {
+        if (!file->translations(context, id).isEmpty())
+            return file;
+    }
+    return nullptr;
+}
+
 QString Catalog::translation(const QString &context, const QString &id) const {
-    const QString text = m_messages.translations(context, id).value(0);
+    const CatalogFile *file = fileWith(context, id);
+    const QString text = file ? file->translations(context, id).value(0) : QString();
     return text.isEmpty() ? id : text;
 }
 
 QString Catalog::pluralTranslation(const QString &context, const QString &one, const QString &many,
                                    qint64 number) const {
-    const QString text =
-        m_messages.translations(context, one).value(m_messages.pluralRule().form(number));
-    if (!text.isEmpty())
-        return text;
+    // Each file has a rule of its own for which form a number takes.
+    if (const CatalogFile *file = fileWith(context, one)) {
+        const QString text =
+            file->translations(context, one).value(file->pluralRule().form(number));
+        if (!text.isEmpty())
+            return text;
+    }
     return number == 1 ? one : many;
 }
 

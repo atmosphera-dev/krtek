@@ -1,0 +1,292 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The texts of the native app that ../../../packages/mullvad-vpn/locales has no translation for.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Language: fi\n"
+
+msgid "Copied"
+msgstr "Kopioitu"
+
+msgid "Cut"
+msgstr "Leikkaa"
+
+msgid "Failed to delete account, please contact Mullvad's support"
+msgstr "Tilin poistaminen epäonnistui. Ota yhteyttä Mullvadin tukeen."
+
+msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
+msgstr "Jos et ole yhteydessä VPN-verkkoomme, salattu DNS-välityspalvelin käyttää yhdistämiseen omaa osoitettasi, joka ei ole VPN-pohjainen. DoH-palvelimia isännöi joko Quad9 tai Cloudflare."
+
+msgid "Paste"
+msgstr "Liitä"
+
+msgid "Select All"
+msgstr "Valitse kaikki"
+
+msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
+msgstr "Kiitos, kun olit osa Mullvadin yhteisöä.\\nYksityisyys on ihmisiä varten!"
+
+msgid "Unable to verify account number, please contact Mullvad's support"
+msgstr "Tilin numeron vahvistaminen ei onnistu. Ota yhteyttä Mullvadin tukeen."
+
+msgid "Unknown"
+msgstr "Tuntematon"
+
+msgctxt "api-access-methods-view"
+msgid "Failed to open method"
+msgstr "Tavan avaaminen epäonnistui"
+
+msgctxt "auth-failure"
+msgid "Unable to authenticate account. You can report this on GitHub."
+msgstr "Tilin todentaminen ei onnistu. Voit ilmoittaa tästä GitHubissa."
+
+msgctxt "connect-view"
+msgid "Either buy credit on Mullvad's website or redeem a voucher."
+msgstr "Osta käyttöaikaa Mullvadin verkkosivustolta tai lunasta kuponki."
+
+msgctxt "home-view"
+msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
+msgstr "Toinen ohjelma on ottanut Krtekin palomuuritaulun haltuunsa, joten mitään ei ole estetty. Krtek estää taas, kun kyseinen ohjelma vapauttaa sen."
+
+msgctxt "home-view"
+msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
+msgstr "Järjestelmä hylkäsi palomuurin, joten mitään ei ole estetty. Krtek yrittää yhä uudelleen."
+
+msgctxt "launch-view"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "Jos ongelma ei ratkea näillä ohjeilla, voit ilmoittaa siitä GitHubissa."
+
+msgctxt "launch-view"
+msgid "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:"
+msgstr "Krtekin järjestelmäpalvelua ei voi käynnistää. Verkko voi pysyä estettynä, kunnes palvelu toimii taas. Näin näet, miksi se ei käynnisty:"
+
+msgctxt "launch-view"
+msgid "To get back online without Krtek:"
+msgstr "Näin pääset takaisin verkkoon ilman Krtekiä:"
+
+msgctxt "launch-view"
+msgid "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem."
+msgstr "Krtek-järjestelmäpalveluun ei saada yhteyttä. Yhteytesi ei välttämättä ole turvallinen. Valitse \"Lisätietoja\", jos haluat suorittaa vianetsinnän tai ilmoittaa ongelmasta."
+
+msgctxt "local-network-rules-feature"
+msgid "Delete"
+msgstr "Poista"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard"
+msgstr "Hylkää"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard changes?"
+msgstr "Hylätäänkö muokkaukset?"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit"
+msgstr "Muokkaa"
+
+msgctxt "local-network-rules-feature"
+msgid "How it works"
+msgstr "Näin se toimii"
+
+msgctxt "local-network-rules-feature"
+msgid "Name"
+msgstr "Nimi"
+
+msgctxt "local-network-rules-feature"
+msgid "Private IP ranges"
+msgstr "Yksityiset IP-alueet"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
+msgstr "Kaiken verkkoliikenteen estäminen ei onnistu. Käytä vianetsintää tai ilmoita tästä GitHubissa."
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try updating your kernel or report this on GitHub."
+msgstr "Kaiken verkkoliikenteen estäminen ei onnistu. Kokeile ytimesi päivittämistä tai ilmoita tästä GitHubissa."
+
+msgctxt "notifications"
+msgid "Unable to set system DNS server. You can report this on GitHub."
+msgstr "Järjestelmän DNS-palvelimen asettaminen ei onnistu. Voit ilmoittaa tästä GitHubissa."
+
+msgctxt "notifications"
+msgid "Unable to start tunnel connection. You can report this on GitHub."
+msgstr "Tunneliyhteyden muodostaminen ei onnistu. Voit ilmoittaa tästä GitHubissa."
+
+msgctxt "privacy-policy-view"
+msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
+msgstr "Ilmoita ongelmasta -sivun GitHub-linkki avaa Krtekin julkiset ilmoitukset selaimessasi. Krtek ei täytä raporttia eikä lataa lokejasi verkkoon."
+
+msgctxt "settings-import"
+msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
+msgstr "Jos sinulla on ongelmia yhteyden muodostamisessa VPN-palvelimiin, ota yhteyttä Mullvadin tukeen."
+
+msgctxt "settings-import"
+msgid "On some networks, where various types of censorship are being used, Mullvad's server IP addresses are sometimes blocked."
+msgstr "Mullvadin palvelimien IP-osoitteet estetään toisinaan joissakin verkoissa, joissa käytetään erityyppisiä sensurointimenetelmiä."
+
+msgctxt "settings-import"
+msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
+msgstr "Voit kiertää estot tuomalla Mullvadin tukitiimin toimittaman tiedoston tai tekstin, josta löytyy uusia, palvelimien oletusosoitteet sijainnin valintanäkymässä ohittavia IP-osoitteita."
+
+msgctxt "split-dns-feature"
+msgid "Automatic"
+msgstr "Automaattinen"
+
+msgctxt "split-dns-feature"
+msgid "Off"
+msgstr "Pois"
+
+msgctxt "split-dns-feature"
+msgid "On"
+msgstr "Päällä"
+
+msgctxt "split-dns-feature"
+msgid "Save"
+msgstr "Tallenna"
+
+msgctxt "split-tunneling-view"
+msgid "Try again or report this on GitHub."
+msgstr "Yritä uudelleen tai ilmoita tästä GitHubissa."
+
+msgctxt "split-tunneling-view"
+msgid "You can report this on GitHub."
+msgstr "Voit ilmoittaa tästä GitHubissa."
+
+msgctxt "support-view"
+msgid "Don't post logs. They can contain server names and addresses."
+msgstr "Älä julkaise lokeja. Niissä voi olla palvelimien nimiä ja osoitteita."
+
+msgctxt "support-view"
+msgid "GitHub issues are public."
+msgstr "GitHub-ilmoitukset ovat julkisia."
+
+msgctxt "support-view"
+msgid "Krtek couldn't collect the logs."
+msgstr "Krtek ei voinut kerätä lokeja."
+
+msgctxt "support-view"
+msgid "Never include your account number."
+msgstr "Älä koskaan ilmoita tilisi numeroa."
+
+msgctxt "support-view"
+msgid "Open Krtek's issues on GitHub"
+msgstr "Avaa Krtekin ilmoitukset GitHubissa"
+
+msgctxt "support-view"
+msgid "You are using an old version of the app. Try updating first to see if that fixes the problem."
+msgstr "Käytät sovelluksen vanhaa versiota. Päivitä se ensin ja katso, korjaako se ongelman."
+
+msgctxt "tools-feature"
+msgid "%(count)d more sent while the network changed, not counted"
+msgid_plural "%(count)d more sent while the network changed, not counted"
+msgstr[0] "Lisäksi %(count)d lähetetty verkon vaihtuessa, ei laskettu mukaan"
+msgstr[1] "Lisäksi %(count)d lähetetty verkon vaihtuessa, ei laskettu mukaan"
+
+msgctxt "tools-feature"
+msgid "The DNS server did not answer."
+msgstr "DNS-palvelin ei vastannut."
+
+msgctxt "tools-feature"
+msgid "The DNS server doesn’t know this name."
+msgstr "DNS-palvelin ei tunne tätä nimeä."
+
+msgctxt "tools-feature"
+msgid "The network changed: %(route)s"
+msgstr "Verkko vaihtui: %(route)s"
+
+msgctxt "tools-feature"
+msgid "The network changes all the time."
+msgstr "Verkko vaihtuu jatkuvasti."
+
+msgctxt "tools-feature"
+msgid "The program “ping” can’t be started: %(reason)s"
+msgstr "Ohjelmaa \"ping\" ei voi käynnistää: %(reason)s"
+
+msgctxt "tools-feature"
+msgid "The program “ping” is not installed."
+msgstr "Ohjelmaa \"ping\" ei ole asennettu."
+
+msgctxt "tools-feature"
+msgid "This name has no address."
+msgstr "Tällä nimellä ei ole osoitetta."
+
+msgctxt "troubleshoot"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "Jos ongelma ei ratkea näillä ohjeilla, voit ilmoittaa siitä GitHubissa."
+
+msgctxt "wireguard-settings-view"
+msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server."
+msgstr "Kaikissa Mullvadin palvelimissa ei ole %(daita)s-tukea. Siksi käytämme multihopia automaattisesti mahdollistaaksemme %(daita)s:n millä tahansa palvelimella."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add a group."
+msgstr "Lisää ryhmä."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add group"
+msgstr "Lisää ryhmä"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any Wi-Fi"
+msgstr "Mikä tahansa Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any network"
+msgstr "Mikä tahansa verkko"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose a network or enter an IP range for each group."
+msgstr "Valitse verkko tai anna IP-alue jokaiselle ryhmälle."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connecting..."
+msgstr "Yhdistetään..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete"
+msgstr "Poista"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit"
+msgstr "Muokkaa"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Group %(number)d"
+msgstr "Ryhmä %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matches now"
+msgstr "Täsmää nyt"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Network"
+msgstr "Verkko"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "None"
+msgstr "Ei mitään"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Off"
+msgstr "Pois"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "One group is enough, but everything in it has to match."
+msgstr "Yksi ryhmä riittää, mutta kaiken siinä on täsmättävä."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Public addresses stay blocked: %(ranges)s"
+msgstr "Julkiset osoitteet pysyvät estettyinä: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Run WireGuard only on a matching network."
+msgstr "Käytä WireGuardia vain ehtoja vastaavassa verkossa."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
+msgstr "Liikenne näille alueille kulkee suoraan tämän verkon kautta, ei WireGuardin kautta."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "or"
+msgstr "tai"

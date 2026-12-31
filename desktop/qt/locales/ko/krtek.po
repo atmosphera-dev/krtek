@@ -1,0 +1,291 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The texts of the native app that ../../../packages/mullvad-vpn/locales has no translation for.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"Language: ko\n"
+
+msgid "Copied"
+msgstr "복사됨"
+
+msgid "Cut"
+msgstr "잘라내기"
+
+msgid "Failed to delete account, please contact Mullvad's support"
+msgstr "계정을 삭제하지 못했습니다. Mullvad 지원팀에 문의하세요"
+
+msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
+msgstr "당사 VPN에 연결되지 않은 경우, 연결 시 암호화된 DNS 프록시는 사용자의 비 VPN IP를 사용합니다. DoH 서버는 Quad 9, Cloudflare 등의 제공업체에서 호스팅합니다."
+
+msgid "Paste"
+msgstr "붙여넣기"
+
+msgid "Select All"
+msgstr "모두 선택"
+
+msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
+msgstr "Mullvad 커뮤니티의 일원이 되어주셔서 감사합니다.\\n개인 정보 보호는 사용자를 위한 것입니다!"
+
+msgid "Unable to verify account number, please contact Mullvad's support"
+msgstr "계정 번호를 식별하지 못했습니다. Mullvad 지원팀에 문의하세요"
+
+msgid "Unknown"
+msgstr "알 수 없음"
+
+msgctxt "api-access-methods-view"
+msgid "Failed to open method"
+msgstr "방법을 열지 못했습니다"
+
+msgctxt "auth-failure"
+msgid "Unable to authenticate account. You can report this on GitHub."
+msgstr "계정을 인증할 수 없습니다. GitHub에서 보고할 수 있습니다."
+
+msgctxt "connect-view"
+msgid "Either buy credit on Mullvad's website or redeem a voucher."
+msgstr "Mullvad 웹 사이트에서 크레딧을 구매하거나 바우처를 사용하세요."
+
+msgctxt "home-view"
+msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
+msgstr "다른 프로그램이 Krtek의 방화벽 테이블을 점유하여 아무것도 차단되지 않습니다. 그 프로그램이 테이블을 해제하면 Krtek이 다시 차단합니다."
+
+msgctxt "home-view"
+msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
+msgstr "시스템이 방화벽을 거부하여 아무것도 차단되지 않습니다. Krtek이 계속 시도하고 있습니다."
+
+msgctxt "launch-view"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "이러한 단계로 문제가 해결되지 않으면 GitHub에서 문제를 보고할 수 있습니다."
+
+msgctxt "launch-view"
+msgid "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:"
+msgstr "Krtek 시스템 서비스를 시작할 수 없습니다. 서비스가 다시 실행될 때까지 네트워크가 차단된 상태로 유지될 수 있습니다. 실패 이유를 확인하려면:"
+
+msgctxt "launch-view"
+msgid "To get back online without Krtek:"
+msgstr "Krtek 없이 다시 온라인에 연결하려면:"
+
+msgctxt "launch-view"
+msgid "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem."
+msgstr "Krtek 시스템 서비스에 연결할 수 없습니다. 연결이 안전하지 않을 수 있습니다. \"자세히 알아보기\"를 선택하여 문제를 해결하거나 보고하세요."
+
+msgctxt "local-network-rules-feature"
+msgid "Delete"
+msgstr "삭제"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard"
+msgstr "취소"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard changes?"
+msgstr "변경 사항을 취소하시겠습니까?"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit"
+msgstr "편집"
+
+msgctxt "local-network-rules-feature"
+msgid "How it works"
+msgstr "사용 방법"
+
+msgctxt "local-network-rules-feature"
+msgid "Name"
+msgstr "이름"
+
+msgctxt "local-network-rules-feature"
+msgid "Private IP ranges"
+msgstr "사설 IP 대역"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
+msgstr "모든 네트워크 트래픽을 차단할 수 없습니다. 문제 해결을 시도하거나 GitHub에서 보고하세요."
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try updating your kernel or report this on GitHub."
+msgstr "모든 네트워크 트래픽을 차단할 수 없습니다. 커널을 업데이트하거나 GitHub에서 보고하세요."
+
+msgctxt "notifications"
+msgid "Unable to set system DNS server. You can report this on GitHub."
+msgstr "시스템 DNS 서버를 설정할 수 없습니다. GitHub에서 보고할 수 있습니다."
+
+msgctxt "notifications"
+msgid "Unable to start tunnel connection. You can report this on GitHub."
+msgstr "터널 연결을 시작할 수 없습니다. GitHub에서 보고할 수 있습니다."
+
+msgctxt "privacy-policy-view"
+msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
+msgstr "문제 보고 페이지의 GitHub 링크를 클릭하면 브라우저에서 Krtek의 공개 이슈가 열립니다. Krtek은 보고서를 작성하거나 로그를 업로드하지 않습니다."
+
+msgctxt "settings-import"
+msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
+msgstr "VPN 서버 연결에 문제가 있는 경우 Mullvad 지원 팀에 문의하세요."
+
+msgctxt "settings-import"
+msgid "On some networks, where various types of censorship are being used, Mullvad's server IP addresses are sometimes blocked."
+msgstr "다양한 유형의 검열이 사용되고 있는 일부 네트워크에서는 때때로 Mullvad 서버 IP 주소가 차단됩니다."
+
+msgctxt "settings-import"
+msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
+msgstr "이를 우회하려면 '위치 선택' 보기에서 서버의 기본 주소를 재정의하는 새 IP 주소를 사용하여 Mullvad 지원 팀에서 제공한 파일이나 텍스트를 가져올 수 있습니다."
+
+msgctxt "split-dns-feature"
+msgid "Automatic"
+msgstr "자동"
+
+msgctxt "split-dns-feature"
+msgid "Off"
+msgstr "끄기"
+
+msgctxt "split-dns-feature"
+msgid "On"
+msgstr "켜기"
+
+msgctxt "split-dns-feature"
+msgid "Save"
+msgstr "저장"
+
+msgctxt "split-tunneling-view"
+msgid "Try again or report this on GitHub."
+msgstr "다시 시도하거나 GitHub에서 보고하세요."
+
+msgctxt "split-tunneling-view"
+msgid "You can report this on GitHub."
+msgstr "GitHub에서 보고할 수 있습니다."
+
+msgctxt "support-view"
+msgid "Don't post logs. They can contain server names and addresses."
+msgstr "로그를 게시하지 마세요. 서버 이름과 주소가 포함되어 있을 수 있습니다."
+
+msgctxt "support-view"
+msgid "GitHub issues are public."
+msgstr "GitHub 이슈는 공개됩니다."
+
+msgctxt "support-view"
+msgid "Krtek couldn't collect the logs."
+msgstr "Krtek이 로그를 수집하지 못했습니다."
+
+msgctxt "support-view"
+msgid "Never include your account number."
+msgstr "계정 번호를 절대 포함하지 마세요."
+
+msgctxt "support-view"
+msgid "Open Krtek's issues on GitHub"
+msgstr "GitHub에서 Krtek 이슈 열기"
+
+msgctxt "support-view"
+msgid "You are using an old version of the app. Try updating first to see if that fixes the problem."
+msgstr "이전 버전의 앱을 사용하고 있습니다. 먼저 업데이트하여 문제가 해결되는지 확인하세요."
+
+msgctxt "tools-feature"
+msgid "%(count)d more sent while the network changed, not counted"
+msgid_plural "%(count)d more sent while the network changed, not counted"
+msgstr[0] "네트워크가 변경되는 동안 %(count)d개 더 전송됨(집계에서 제외)"
+
+msgctxt "tools-feature"
+msgid "The DNS server did not answer."
+msgstr "DNS 서버가 응답하지 않았습니다."
+
+msgctxt "tools-feature"
+msgid "The DNS server doesn’t know this name."
+msgstr "DNS 서버가 이 이름을 알지 못합니다."
+
+msgctxt "tools-feature"
+msgid "The network changed: %(route)s"
+msgstr "네트워크가 변경됨: %(route)s"
+
+msgctxt "tools-feature"
+msgid "The network changes all the time."
+msgstr "네트워크가 계속 바뀌고 있습니다."
+
+msgctxt "tools-feature"
+msgid "The program “ping” can’t be started: %(reason)s"
+msgstr "\"ping\" 프로그램을 시작할 수 없습니다: %(reason)s"
+
+msgctxt "tools-feature"
+msgid "The program “ping” is not installed."
+msgstr "\"ping\" 프로그램이 설치되어 있지 않습니다."
+
+msgctxt "tools-feature"
+msgid "This name has no address."
+msgstr "이 이름에는 주소가 없습니다."
+
+msgctxt "troubleshoot"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "이러한 단계로 문제가 해결되지 않으면 GitHub에서 문제를 보고할 수 있습니다."
+
+msgctxt "wireguard-settings-view"
+msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server."
+msgstr "일부 Mullvad 서버에는 %(daita)s가 활성화되어 있지 않습니다. 따라서 당사는 모든 서버에서 %(daita)s를 활성화하기 위해 자동으로 멀티홉을 사용합니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add a group."
+msgstr "그룹을 추가하세요."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add group"
+msgstr "그룹 추가"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any Wi-Fi"
+msgstr "모든 Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any network"
+msgstr "모든 네트워크"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose a network or enter an IP range for each group."
+msgstr "그룹마다 네트워크를 선택하거나 IP 대역를 입력하세요."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connecting..."
+msgstr "연결 중..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete"
+msgstr "삭제"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit"
+msgstr "편집"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Group %(number)d"
+msgstr "그룹 %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matches now"
+msgstr "현재 일치"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Network"
+msgstr "네트워크"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "None"
+msgstr "없음"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Off"
+msgstr "끄기"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "One group is enough, but everything in it has to match."
+msgstr "한 그룹만 일치하면 되지만, 그 안의 조건은 모두 일치해야 합니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Public addresses stay blocked: %(ranges)s"
+msgstr "공인 주소는 계속 차단됩니다: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Run WireGuard only on a matching network."
+msgstr "일치하는 네트워크에서만 WireGuard를 사용합니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
+msgstr "이 대역으로 가는 트래픽은 WireGuard를 거치지 않고 이 네트워크를 통해 직접 전송됩니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "or"
+msgstr "또는"

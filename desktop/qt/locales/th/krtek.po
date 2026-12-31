@@ -1,0 +1,291 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The texts of the native app that ../../../packages/mullvad-vpn/locales has no translation for.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"Language: th\n"
+
+msgid "Copied"
+msgstr "คัดลอกแล้ว"
+
+msgid "Cut"
+msgstr "ตัด"
+
+msgid "Failed to delete account, please contact Mullvad's support"
+msgstr "ลบบัญชีไม่สำเร็จ โปรดติดต่อฝ่ายสนับสนุนของ Mullvad"
+
+msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
+msgstr "หากคุณไม่ได้เชื่อมต่อกับ VPN ของเรา พร็อกซี DNS ที่เข้ารหัสจะใช้ IP ที่ไม่ใช่ VPN ของคุณในขณะที่เชื่อมต่อ เซิร์ฟเวอร์ DoH ได้รับการโฮสต์โดยผู้ให้บริการรายใดรายหนึ่งต่อไปนี้: Quad9 หรือ Cloudflare"
+
+msgid "Paste"
+msgstr "วาง"
+
+msgid "Select All"
+msgstr "เลือกทั้งหมด"
+
+msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
+msgstr "ขอบคุณที่เป็นส่วนหนึ่งของชุมชน Mullvad\\nความเป็นส่วนตัวคือสิทธิของทุกคน!"
+
+msgid "Unable to verify account number, please contact Mullvad's support"
+msgstr "ไม่สามารถยืนยันหมายเลขบัญชีได้ โปรดติดต่อฝ่ายสนับสนุนของ Mullvad"
+
+msgid "Unknown"
+msgstr "ไม่ทราบ"
+
+msgctxt "api-access-methods-view"
+msgid "Failed to open method"
+msgstr "เปิดวิธีการไม่สำเร็จ"
+
+msgctxt "auth-failure"
+msgid "Unable to authenticate account. You can report this on GitHub."
+msgstr "ไม่สามารถตรวจสอบความถูกต้องของบัญชีได้ คุณสามารถรายงานเรื่องนี้ได้บน GitHub"
+
+msgctxt "connect-view"
+msgid "Either buy credit on Mullvad's website or redeem a voucher."
+msgstr "ซื้อเครดิตบนเว็บไซต์ของ Mullvad หรือแลกรับบัตรกำนัล"
+
+msgctxt "home-view"
+msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
+msgstr "โปรแกรมอื่นเข้าควบคุมตารางไฟร์วอลล์ของ Krtek จึงไม่มีสิ่งใดถูกบล็อก Krtek จะบล็อกอีกครั้งเมื่อโปรแกรมนั้นปล่อยตาราง"
+
+msgctxt "home-view"
+msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
+msgstr "ระบบปฏิเสธไฟร์วอลล์ จึงไม่มีสิ่งใดถูกบล็อก Krtek จะพยายามต่อไป"
+
+msgctxt "launch-view"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "หากขั้นตอนเหล่านี้ใช้ไม่ได้ผล คุณสามารถรายงานปัญหาได้บน GitHub"
+
+msgctxt "launch-view"
+msgid "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:"
+msgstr "ไม่สามารถเริ่มบริการระบบของ Krtek ได้ เครือข่ายอาจยังคงถูกบล็อกจนกว่าบริการจะทำงานอีกครั้ง หากต้องการดูสาเหตุ:"
+
+msgctxt "launch-view"
+msgid "To get back online without Krtek:"
+msgstr "หากต้องการกลับมาออนไลน์โดยไม่ใช้ Krtek:"
+
+msgctxt "launch-view"
+msgid "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem."
+msgstr "ไม่สามารถติดต่อบริการระบบ Krtek ได้ การเชื่อมต่อของคุณอาจไม่ปลอดภัย เลือก \"เรียนรู้เพิ่มเติม\" เพื่อแก้ไขหรือรายงานปัญหา"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete"
+msgstr "ลบ"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard"
+msgstr "ละทิ้ง"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard changes?"
+msgstr "ละทิ้งการเปลี่ยนแปลงหรือไม่"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit"
+msgstr "แก้ไข"
+
+msgctxt "local-network-rules-feature"
+msgid "How it works"
+msgstr "วิธีการทำงาน"
+
+msgctxt "local-network-rules-feature"
+msgid "Name"
+msgstr "ชื่อ"
+
+msgctxt "local-network-rules-feature"
+msgid "Private IP ranges"
+msgstr "ช่วง IP ส่วนตัว"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
+msgstr "ไม่สามารถบล็อกการรับส่งข้อมูลทางเครือข่ายทั้งหมดได้ โปรดแก้ไขปัญหาหรือรายงานเรื่องนี้บน GitHub"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try updating your kernel or report this on GitHub."
+msgstr "ไม่สามารถบล็อกการรับส่งข้อมูลทางเครือข่ายทั้งหมดได้ โปรดลองอัปเดตเคอร์เนลของคุณ หรือรายงานเรื่องนี้บน GitHub"
+
+msgctxt "notifications"
+msgid "Unable to set system DNS server. You can report this on GitHub."
+msgstr "ไม่สามารถตั้งค่าเซิร์ฟเวอร์ DNS ของระบบได้ คุณสามารถรายงานเรื่องนี้ได้บน GitHub"
+
+msgctxt "notifications"
+msgid "Unable to start tunnel connection. You can report this on GitHub."
+msgstr "ไม่สามารถเริ่มการเชื่อมต่ออุโมงค์ได้ คุณสามารถรายงานเรื่องนี้ได้บน GitHub"
+
+msgctxt "privacy-policy-view"
+msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
+msgstr "ลิงก์ GitHub บนหน้า \"รายงานปัญหา\" จะเปิดรายการปัญหาสาธารณะของ Krtek ในเบราว์เซอร์ของคุณ Krtek จะไม่กรอกรายงานหรืออัปโหลดบันทึกของคุณ"
+
+msgctxt "settings-import"
+msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
+msgstr "หากคุณประสบปัญหาในการเชื่อมต่อกับเซิร์ฟเวอร์ VPN โปรดติดต่อฝ่ายสนับสนุนของ Mullvad"
+
+msgctxt "settings-import"
+msgid "On some networks, where various types of censorship are being used, Mullvad's server IP addresses are sometimes blocked."
+msgstr "บางครั้งที่อยู่ IP เซิร์ฟเวอร์ของ Mullvad อาจถูกบล็อก ในบางเครือข่ายที่มีการใช้งานเซ็นเซอร์หลายประเภท"
+
+msgctxt "settings-import"
+msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
+msgstr "ในการหลีกเลี่ยงปัญหานี้ คุณสามารถนำเข้าไฟล์หรือข้อความที่ได้รับจากทีมสนับสนุนของ Mullvad พร้อมด้วยที่อยู่ IP ใหม่ที่โอเวอร์ไรด์ที่อยู่เริ่มต้นของเซิร์ฟเวอร์ในมุมมองเลือกตำแหน่งที่ตั้ง"
+
+msgctxt "split-dns-feature"
+msgid "Automatic"
+msgstr "อัตโนมัติ"
+
+msgctxt "split-dns-feature"
+msgid "Off"
+msgstr "ปิด"
+
+msgctxt "split-dns-feature"
+msgid "On"
+msgstr "เปิด"
+
+msgctxt "split-dns-feature"
+msgid "Save"
+msgstr "บันทึก"
+
+msgctxt "split-tunneling-view"
+msgid "Try again or report this on GitHub."
+msgstr "ลองอีกครั้งหรือรายงานเรื่องนี้บน GitHub"
+
+msgctxt "split-tunneling-view"
+msgid "You can report this on GitHub."
+msgstr "คุณสามารถรายงานเรื่องนี้ได้บน GitHub"
+
+msgctxt "support-view"
+msgid "Don't post logs. They can contain server names and addresses."
+msgstr "อย่าโพสต์บันทึก เนื่องจากอาจมีชื่อเซิร์ฟเวอร์และที่อยู่"
+
+msgctxt "support-view"
+msgid "GitHub issues are public."
+msgstr "รายการปัญหาบน GitHub เป็นสาธารณะ"
+
+msgctxt "support-view"
+msgid "Krtek couldn't collect the logs."
+msgstr "Krtek ไม่สามารถรวบรวมบันทึกได้"
+
+msgctxt "support-view"
+msgid "Never include your account number."
+msgstr "อย่าใส่หมายเลขบัญชีของคุณเด็ดขาด"
+
+msgctxt "support-view"
+msgid "Open Krtek's issues on GitHub"
+msgstr "เปิดรายการปัญหาของ Krtek บน GitHub"
+
+msgctxt "support-view"
+msgid "You are using an old version of the app. Try updating first to see if that fixes the problem."
+msgstr "คุณกำลังใช้งานแอปเวอร์ชันเก่า โปรดลองอัปเดตก่อน เพื่อดูว่าช่วยแก้ปัญหาได้หรือไม่"
+
+msgctxt "tools-feature"
+msgid "%(count)d more sent while the network changed, not counted"
+msgid_plural "%(count)d more sent while the network changed, not counted"
+msgstr[0] "ส่งเพิ่มอีก %(count)d รายการระหว่างที่เครือข่ายเปลี่ยน โดยไม่นับรวม"
+
+msgctxt "tools-feature"
+msgid "The DNS server did not answer."
+msgstr "เซิร์ฟเวอร์ DNS ไม่ตอบสนอง"
+
+msgctxt "tools-feature"
+msgid "The DNS server doesn’t know this name."
+msgstr "เซิร์ฟเวอร์ DNS ไม่รู้จักชื่อนี้"
+
+msgctxt "tools-feature"
+msgid "The network changed: %(route)s"
+msgstr "เครือข่ายเปลี่ยนแล้ว: %(route)s"
+
+msgctxt "tools-feature"
+msgid "The network changes all the time."
+msgstr "เครือข่ายเปลี่ยนแปลงตลอดเวลา"
+
+msgctxt "tools-feature"
+msgid "The program “ping” can’t be started: %(reason)s"
+msgstr "ไม่สามารถเริ่มโปรแกรม \"ping\" ได้: %(reason)s"
+
+msgctxt "tools-feature"
+msgid "The program “ping” is not installed."
+msgstr "ไม่ได้ติดตั้งโปรแกรม \"ping\""
+
+msgctxt "tools-feature"
+msgid "This name has no address."
+msgstr "ชื่อนี้ไม่มีที่อยู่"
+
+msgctxt "troubleshoot"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "หากขั้นตอนเหล่านี้ใช้ไม่ได้ผล คุณสามารถรายงานปัญหาได้บน GitHub"
+
+msgctxt "wireguard-settings-view"
+msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server."
+msgstr "ไม่ใช่ทุกเซิร์ฟเวอร์ของ Mullvad ที่เปิดใช้งาน %(daita)s ด้วยเหตุนี้เอง เราจึงใช้การมัลติฮอปอัตโนมัติ เพื่อเปิดใช้งาน %(daita)s กับทุกเซิร์ฟเวอร์"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add a group."
+msgstr "เพิ่มกลุ่ม"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add group"
+msgstr "เพิ่มกลุ่ม"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any Wi-Fi"
+msgstr "Wi-Fi ใดก็ได้"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any network"
+msgstr "เครือข่ายใดก็ได้"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose a network or enter an IP range for each group."
+msgstr "เลือกเครือข่ายหรือป้อนช่วง IP สำหรับแต่ละกลุ่ม"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connecting..."
+msgstr "กำลังเชื่อมต่อ..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete"
+msgstr "ลบ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit"
+msgstr "แก้ไข"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Group %(number)d"
+msgstr "กลุ่ม %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matches now"
+msgstr "ตรงกันในขณะนี้"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Network"
+msgstr "เครือข่าย"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "None"
+msgstr "ไม่มี"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Off"
+msgstr "ปิด"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "One group is enough, but everything in it has to match."
+msgstr "ตรงกันเพียงกลุ่มเดียวก็พอ แต่ทุกอย่างในกลุ่มนั้นต้องตรงกัน"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Public addresses stay blocked: %(ranges)s"
+msgstr "ที่อยู่สาธารณะยังคงถูกบล็อก: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Run WireGuard only on a matching network."
+msgstr "ใช้ WireGuard เฉพาะบนเครือข่ายที่ตรงกันเท่านั้น"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
+msgstr "การรับส่งข้อมูลไปยังช่วงเหล่านี้จะผ่านเครือข่ายนี้โดยตรง ไม่ผ่าน WireGuard"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "or"
+msgstr "หรือ"

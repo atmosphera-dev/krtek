@@ -1,0 +1,294 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The texts of the native app that ../../../packages/mullvad-vpn/locales has no translation for.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"Language: ja\n"
+
+msgid "Copied"
+msgstr "コピー済み"
+
+msgid "Cut"
+msgstr "切り取り"
+
+msgid "Failed to delete account, please contact Mullvad's support"
+msgstr "アカウントを削除できません。Mullvadのサポートまでお問い合わせください"
+
+msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
+msgstr "当社のVPNに接続していない場合、暗号化DNSプロキシは接続時に独自の非VPN IPを使用します。DoHサーバーは、Quad9またはCloudflareのいずれかによってホストされます。"
+
+msgid "Paste"
+msgstr "貼り付け"
+
+msgid "Select All"
+msgstr "すべて選択"
+
+msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
+msgstr "Mullvadのコミュニティにご参加いただきありがとうございました。\\nプライバシーをすべての人に！"
+
+msgid "Unable to verify account number, please contact Mullvad's support"
+msgstr "アカウント番号を確認できません。Mullvadのサポートまでお問い合わせください"
+
+msgid "Unknown"
+msgstr "不明"
+
+msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
+msgstr "[暗号化DNSプロキシ] 方式を使用すると、アプリはプロキシアドレスを通じてMullvad APIと通信します。これはDNS over HTTPS (DoH) サーバーからアドレスを取得し、APIサーバーへのアクセスに利用することで行われます。"
+
+msgctxt "api-access-methods-view"
+msgid "Failed to open method"
+msgstr "方式を開けませんでした"
+
+msgctxt "auth-failure"
+msgid "Unable to authenticate account. You can report this on GitHub."
+msgstr "アカウントを認証できません。GitHubで報告できます。"
+
+msgctxt "connect-view"
+msgid "Either buy credit on Mullvad's website or redeem a voucher."
+msgstr "Mullvadのウェブサイトでクレジットを購入するか、バウチャーを使用してください。"
+
+msgctxt "home-view"
+msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
+msgstr "別のプログラムがKrtekのファイアウォールテーブルを占有しているため、何もブロックされていません。そのプログラムが解放すると、Krtekは再びブロックします。"
+
+msgctxt "home-view"
+msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
+msgstr "システムがファイアウォールを拒否したため、何もブロックされていません。Krtekは試行を続けています。"
+
+msgctxt "launch-view"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "これらの手順で解決できない場合は、GitHubで問題を報告できます。"
+
+msgctxt "launch-view"
+msgid "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:"
+msgstr "Krtekのシステムサービスを起動できません。サービスが再び動作するまで、ネットワークがブロックされたままになる場合があります。起動できない理由を確認するには："
+
+msgctxt "launch-view"
+msgid "To get back online without Krtek:"
+msgstr "Krtekを使わずにオンラインに戻るには："
+
+msgctxt "launch-view"
+msgid "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem."
+msgstr "Krtekシステムサービスと通信できません。接続が安全でない可能性があります。「詳細」を選択して、トラブルシューティングするか問題を報告してください。"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete"
+msgstr "削除"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard"
+msgstr "破棄"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard changes?"
+msgstr "変更内容を破棄しますか？"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit"
+msgstr "編集"
+
+msgctxt "local-network-rules-feature"
+msgid "How it works"
+msgstr "仕組み"
+
+msgctxt "local-network-rules-feature"
+msgid "Name"
+msgstr "名前"
+
+msgctxt "local-network-rules-feature"
+msgid "Private IP ranges"
+msgstr "プライベートIPアドレス範囲"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
+msgstr "すべてのネットワークトラフィックをブロックできません。問題に対処するか、GitHubで報告してください。"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try updating your kernel or report this on GitHub."
+msgstr "すべてのネットワークトラフィックをブロックできません。カーネルを更新するか、GitHubで報告してください。"
+
+msgctxt "notifications"
+msgid "Unable to set system DNS server. You can report this on GitHub."
+msgstr "システムのDNSサーバーを設定できません。GitHubで報告できます。"
+
+msgctxt "notifications"
+msgid "Unable to start tunnel connection. You can report this on GitHub."
+msgstr "トンネル接続を開始できません。GitHubで報告できます。"
+
+msgctxt "privacy-policy-view"
+msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
+msgstr "「問題を報告」ページのGitHubリンクをクリックすると、Krtekの公開Issueがブラウザで開きます。Krtekがレポートに記入したり、ログをアップロードしたりすることはありません。"
+
+msgctxt "settings-import"
+msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
+msgstr "VPNサーバーへの接続に問題が生じている場合は、Mullvadのサポートにお問い合わせください。"
+
+msgctxt "settings-import"
+msgid "On some networks, where various types of censorship are being used, Mullvad's server IP addresses are sometimes blocked."
+msgstr "各種の検閲が使用されている一部のネットワークでは、MullvadのサーバーIPアドレスがブロックされる場合があります。"
+
+msgctxt "settings-import"
+msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
+msgstr "これを回避するには、「場所を選択」ビューでMullvadのサポートチームが提供したサーバーのデフォルトアドレスをオーバーライドする新しいIPアドレスを含むファイルまたはテキストをインポートできます。"
+
+msgctxt "split-dns-feature"
+msgid "Automatic"
+msgstr "自動"
+
+msgctxt "split-dns-feature"
+msgid "Off"
+msgstr "オフ"
+
+msgctxt "split-dns-feature"
+msgid "On"
+msgstr "オン"
+
+msgctxt "split-dns-feature"
+msgid "Save"
+msgstr "保存"
+
+msgctxt "split-tunneling-view"
+msgid "Try again or report this on GitHub."
+msgstr "再試行するか、GitHubで報告してください。"
+
+msgctxt "split-tunneling-view"
+msgid "You can report this on GitHub."
+msgstr "GitHubで報告できます。"
+
+msgctxt "support-view"
+msgid "Don't post logs. They can contain server names and addresses."
+msgstr "ログは投稿しないでください。サーバー名やアドレスが含まれている場合があります。"
+
+msgctxt "support-view"
+msgid "GitHub issues are public."
+msgstr "GitHubのIssueは公開されます。"
+
+msgctxt "support-view"
+msgid "Krtek couldn't collect the logs."
+msgstr "Krtekはログを収集できませんでした。"
+
+msgctxt "support-view"
+msgid "Never include your account number."
+msgstr "アカウント番号は絶対に記載しないでください。"
+
+msgctxt "support-view"
+msgid "Open Krtek's issues on GitHub"
+msgstr "GitHubでKrtekのIssueを開く"
+
+msgctxt "support-view"
+msgid "You are using an old version of the app. Try updating first to see if that fixes the problem."
+msgstr "旧バージョンのアプリを使用中です。まずアプリを更新し、問題が解決するかどうかを確認してください。"
+
+msgctxt "tools-feature"
+msgid "%(count)d more sent while the network changed, not counted"
+msgid_plural "%(count)d more sent while the network changed, not counted"
+msgstr[0] "ネットワークの切り替え中にさらに%(count)d件送信（集計対象外）"
+
+msgctxt "tools-feature"
+msgid "The DNS server did not answer."
+msgstr "DNSサーバーが応答しませんでした。"
+
+msgctxt "tools-feature"
+msgid "The DNS server doesn’t know this name."
+msgstr "DNSサーバーはこの名前を認識していません。"
+
+msgctxt "tools-feature"
+msgid "The network changed: %(route)s"
+msgstr "ネットワークが切り替わりました：%(route)s"
+
+msgctxt "tools-feature"
+msgid "The network changes all the time."
+msgstr "ネットワークが頻繁に切り替わっています。"
+
+msgctxt "tools-feature"
+msgid "The program “ping” can’t be started: %(reason)s"
+msgstr "プログラム「ping」を起動できません：%(reason)s"
+
+msgctxt "tools-feature"
+msgid "The program “ping” is not installed."
+msgstr "プログラム「ping」がインストールされていません。"
+
+msgctxt "tools-feature"
+msgid "This name has no address."
+msgstr "この名前にはアドレスがありません。"
+
+msgctxt "troubleshoot"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "これらの手順で解決できない場合は、GitHubで問題を報告できます。"
+
+msgctxt "wireguard-settings-view"
+msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server."
+msgstr "Mullvadのすべてのサーバーが%(daita)sに対応しているわけではないため、どのサーバーでも%(daita)sが有効になるようにマルチホップを自動的に使用しています。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add a group."
+msgstr "グループを追加してください。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add group"
+msgstr "グループを追加"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any Wi-Fi"
+msgstr "任意のWi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any network"
+msgstr "任意のネットワーク"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose a network or enter an IP range for each group."
+msgstr "グループごとにネットワークを選択するか、IP範囲を入力してください。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connecting..."
+msgstr "接続中..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete"
+msgstr "削除"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit"
+msgstr "編集"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Group %(number)d"
+msgstr "グループ%(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matches now"
+msgstr "現在一致"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Network"
+msgstr "ネットワーク"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "None"
+msgstr "なし"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Off"
+msgstr "オフ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "One group is enough, but everything in it has to match."
+msgstr "一致するグループは1つで十分ですが、その中の条件はすべて一致する必要があります。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Public addresses stay blocked: %(ranges)s"
+msgstr "パブリックアドレスは引き続きブロックされます：%(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Run WireGuard only on a matching network."
+msgstr "一致するネットワークでのみWireGuardを使用します。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
+msgstr "これらの範囲へのトラフィックは、WireGuardを経由せず、このネットワークを直接経由します。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "or"
+msgstr "または"

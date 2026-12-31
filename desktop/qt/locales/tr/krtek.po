@@ -1,0 +1,289 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The texts of the native app that ../../../packages/mullvad-vpn/locales has no translation for.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Language: tr\n"
+
+msgid "Copied"
+msgstr "Kopyalandı"
+
+msgid "Cut"
+msgstr "Kes"
+
+msgid "Failed to delete account, please contact Mullvad's support"
+msgstr "Hesap silinemedi, lütfen Mullvad'ın destek ekibiyle iletişime geçin"
+
+msgid "Paste"
+msgstr "Yapıştır"
+
+msgid "Select All"
+msgstr "Tümünü seç"
+
+msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
+msgstr "Mullvad topluluğunun bir parçası olduğunuz için teşekkür ederiz.\\nGizlilik herkes için önemlidir!"
+
+msgid "Unable to verify account number, please contact Mullvad's support"
+msgstr "Hesap numaranız doğrulanamıyor, lütfen Mullvad'ın destek ekibiyle iletişime geçin"
+
+msgid "Unknown"
+msgstr "Bilinmiyor"
+
+msgctxt "api-access-methods-view"
+msgid "Failed to open method"
+msgstr "Yöntem açılamadı"
+
+msgctxt "auth-failure"
+msgid "Unable to authenticate account. You can report this on GitHub."
+msgstr "Hesap doğrulanamıyor. Bunu GitHub'da bildirebilirsiniz."
+
+msgctxt "connect-view"
+msgid "Either buy credit on Mullvad's website or redeem a voucher."
+msgstr "Mullvad'ın web sitesinden kredi satın alın veya kupon kullanın."
+
+msgctxt "home-view"
+msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
+msgstr "Başka bir program Krtek'in güvenlik duvarı tablosunu ele geçirdi, bu nedenle hiçbir şey engellenmiyor. O program tabloyu bıraktığında Krtek yeniden engeller."
+
+msgctxt "home-view"
+msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
+msgstr "Sistem güvenlik duvarını reddetti, bu nedenle hiçbir şey engellenmiyor. Krtek denemeye devam ediyor."
+
+msgctxt "launch-view"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "Bu adımlar işe yaramazsa sorunu GitHub'da bildirebilirsiniz."
+
+msgctxt "launch-view"
+msgid "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:"
+msgstr "Krtek'in sistem hizmeti başlatılamıyor. Hizmet yeniden çalışana kadar ağ engellenmiş kalabilir. Neden başlamadığını görmek için:"
+
+msgctxt "launch-view"
+msgid "To get back online without Krtek:"
+msgstr "Krtek olmadan yeniden çevrimiçi olmak için:"
+
+msgctxt "launch-view"
+msgid "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem."
+msgstr "Krtek sistem hizmetiyle bağlantı kurulamıyor. Bağlantınız güvenli olmayabilir. Sorunu gidermek veya bildirmek için \"Daha fazla bilgi\" seçeneğini kullanın."
+
+msgctxt "local-network-rules-feature"
+msgid "Delete"
+msgstr "Sil"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard"
+msgstr "İptal et"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard changes?"
+msgstr "Değişiklikler iptal edilsin mi?"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit"
+msgstr "Düzenle"
+
+msgctxt "local-network-rules-feature"
+msgid "How it works"
+msgstr "İşleyiş şekli"
+
+msgctxt "local-network-rules-feature"
+msgid "Name"
+msgstr "Ad"
+
+msgctxt "local-network-rules-feature"
+msgid "Private IP ranges"
+msgstr "Özel IP aralıkları"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
+msgstr "Tüm ağ trafiği engellenemiyor. Lütfen sorunu çözmeyi deneyin veya bunu GitHub'da bildirin."
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try updating your kernel or report this on GitHub."
+msgstr "Tüm ağ trafiği engellenemiyor. İşletim sistemi çekirdeğinizi güncellemeyi deneyin veya bunu GitHub'da bildirin."
+
+msgctxt "notifications"
+msgid "Unable to set system DNS server. You can report this on GitHub."
+msgstr "Sistem DNS sunucusu ayarlanamıyor. Bunu GitHub'da bildirebilirsiniz."
+
+msgctxt "notifications"
+msgid "Unable to start tunnel connection. You can report this on GitHub."
+msgstr "Tünel bağlantısı başlatılamıyor. Bunu GitHub'da bildirebilirsiniz."
+
+msgctxt "privacy-policy-view"
+msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
+msgstr "\"Bir sorun bildir\" sayfasındaki GitHub bağlantısı, Krtek'in herkese açık sorun bildirimlerini tarayıcınızda açar. Krtek rapor doldurmaz ve kayıtlarınızı yüklemez."
+
+msgctxt "settings-import"
+msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
+msgstr "VPN sunucularına bağlanırken sorun yaşıyorsanız lütfen Mullvad'ın destek ekibiyle iletişime geçin."
+
+msgctxt "settings-import"
+msgid "On some networks, where various types of censorship are being used, Mullvad's server IP addresses are sometimes blocked."
+msgstr "Farklı sansür türlerinin kullanıldığı bazı ağlarda Mullvad'ın sunucu IP adresleri zaman zaman engellenir."
+
+msgctxt "settings-import"
+msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
+msgstr "Bu sınırlamadan kaçınmak için Konum Seç görünümündeki varsayılan sunucu adreslerini geçersiz kılan yeni IP adreslerine sahip bir dosyayı veya metni (Mullvad'ın destek ekibi tarafından sağlanır) içe aktarabilirsiniz."
+
+msgctxt "split-dns-feature"
+msgid "Automatic"
+msgstr "Otomatik"
+
+msgctxt "split-dns-feature"
+msgid "Off"
+msgstr "Kapalı"
+
+msgctxt "split-dns-feature"
+msgid "On"
+msgstr "Açık"
+
+msgctxt "split-dns-feature"
+msgid "Save"
+msgstr "Kaydet"
+
+msgctxt "split-tunneling-view"
+msgid "Try again or report this on GitHub."
+msgstr "Tekrar deneyin veya bunu GitHub'da bildirin."
+
+msgctxt "split-tunneling-view"
+msgid "You can report this on GitHub."
+msgstr "Bunu GitHub'da bildirebilirsiniz."
+
+msgctxt "support-view"
+msgid "Don't post logs. They can contain server names and addresses."
+msgstr "Uygulama kayıtlarını paylaşmayın. Sunucu adları ve adresler içerebilirler."
+
+msgctxt "support-view"
+msgid "GitHub issues are public."
+msgstr "GitHub'daki sorun bildirimleri herkese açıktır."
+
+msgctxt "support-view"
+msgid "Krtek couldn't collect the logs."
+msgstr "Krtek kayıtları toplayamadı."
+
+msgctxt "support-view"
+msgid "Never include your account number."
+msgstr "Hesap numaranızı asla eklemeyin."
+
+msgctxt "support-view"
+msgid "Open Krtek's issues on GitHub"
+msgstr "Krtek'in GitHub sorun bildirimlerini aç"
+
+msgctxt "support-view"
+msgid "You are using an old version of the app. Try updating first to see if that fixes the problem."
+msgstr "Uygulamanın eski bir sürümünü kullanıyorsunuz. Önce güncelleyin ve sorunun çözülüp çözülmediğine bakın."
+
+msgctxt "tools-feature"
+msgid "%(count)d more sent while the network changed, not counted"
+msgid_plural "%(count)d more sent while the network changed, not counted"
+msgstr[0] "Ağ değişirken %(count)d tane daha gönderildi, sayılmadı"
+msgstr[1] "Ağ değişirken %(count)d tane daha gönderildi, sayılmadı"
+
+msgctxt "tools-feature"
+msgid "The DNS server did not answer."
+msgstr "DNS sunucusu yanıt vermedi."
+
+msgctxt "tools-feature"
+msgid "The DNS server doesn’t know this name."
+msgstr "DNS sunucusu bu adı bilmiyor."
+
+msgctxt "tools-feature"
+msgid "The network changed: %(route)s"
+msgstr "Ağ değişti: %(route)s"
+
+msgctxt "tools-feature"
+msgid "The network changes all the time."
+msgstr "Ağ sürekli değişiyor."
+
+msgctxt "tools-feature"
+msgid "The program “ping” can’t be started: %(reason)s"
+msgstr "\"ping\" programı başlatılamıyor: %(reason)s"
+
+msgctxt "tools-feature"
+msgid "The program “ping” is not installed."
+msgstr "\"ping\" programı yüklü değil."
+
+msgctxt "tools-feature"
+msgid "This name has no address."
+msgstr "Bu adın bir adresi yok."
+
+msgctxt "troubleshoot"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "Bu adımlar işe yaramazsa sorunu GitHub'da bildirebilirsiniz."
+
+msgctxt "wireguard-settings-view"
+msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server."
+msgstr "%(daita)s, Mullvad sunucularının tümünde etkin değildir. Bu nedenle, %(daita)s özelliğini herhangi bir sunucuda etkinleştirmek için otomatik olarak çoklu geçişi kullanırız."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add a group."
+msgstr "Bir grup ekleyin."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add group"
+msgstr "Grup ekle"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any Wi-Fi"
+msgstr "Herhangi bir Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any network"
+msgstr "Herhangi bir ağ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose a network or enter an IP range for each group."
+msgstr "Her grup için bir ağ seçin veya bir IP aralığı girin."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connecting..."
+msgstr "Bağlanılıyor..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete"
+msgstr "Sil"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit"
+msgstr "Düzenle"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Group %(number)d"
+msgstr "Grup %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matches now"
+msgstr "Şu anda eşleşiyor"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Network"
+msgstr "Ağ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "None"
+msgstr "Hiçbiri"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Off"
+msgstr "Kapalı"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "One group is enough, but everything in it has to match."
+msgstr "Bir grup yeterlidir ancak içindeki her şey eşleşmelidir."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Public addresses stay blocked: %(ranges)s"
+msgstr "Genel adresler engellenmiş kalır: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Run WireGuard only on a matching network."
+msgstr "WireGuard'ı yalnızca eşleşen bir ağda çalıştırın."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
+msgstr "Bu aralıklara giden trafik WireGuard üzerinden değil, doğrudan bu ağ üzerinden gider."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "or"
+msgstr "veya"

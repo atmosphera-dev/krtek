@@ -4,11 +4,15 @@
 
 C++ makes a text with translatable(context, id) or translatablePlural(context, one, many), QML with
 Tr.now.text, Tr.now.plural or Tr.now.styled. Context and text have to be written out there.
-new-texts.txt has one text per line, with a tab between context, text and plural.
+new-texts.txt has one text per line, with a tab between context, text and plural. Its texts have a
+translation in every file of locales/, and these files have nothing that the program doesn't use.
 """
 import re
 import sys
 from pathlib import Path
+
+import po
+from po import languages, read_po, read_translations, unescaped
 
 PROGRAM = ("core", "service", "ui", "app")
 # Call, and how many of its arguments make the text.
@@ -31,34 +35,6 @@ COMPARES = re.compile(r"\s*[=!]==?")
 GOES_ON = tuple("?:+&|=<>(,.")
 # A list can come after these.
 KEYWORDS = {"return", "case", "in", "of", "typeof"}
-ESCAPES = {"n": "\n", "t": "\t", "r": "\r"}
-
-
-def unescaped(text):
-    return re.sub(r"\\(.)", lambda match: ESCAPES.get(match.group(1), match.group(1)), text)
-
-
-def read_po(source):
-    """The texts as (context, id, plural or None)."""
-    texts, entry, keyword = set(), {}, None
-
-    def finish():
-        if entry.get("msgid"):
-            texts.add((entry.get("msgctxt", ""), entry["msgid"], entry.get("msgid_plural")))
-        entry.clear()
-
-    for line in map(str.strip, source.splitlines()):
-        match = re.fullmatch(r'(?:(msg\w+(?:\[\d\])?)\s+)?"(.*)"', line)
-        if not match:
-            continue
-        if match.group(1):
-            keyword = match.group(1)
-            if keyword in ("msgctxt", "msgid") and any(key.startswith("msgstr") for key in entry):
-                finish()
-            entry[keyword] = ""
-        entry[keyword] += unescaped(match.group(2))
-    finish()
-    return texts
 
 
 def blank(match):
@@ -173,11 +149,22 @@ def read_new_texts(path):
     return texts
 
 
+def check_translations(own, new, used):
+    """`own` has the translations of the app itself, for each language."""
+    problems, keys = [], {text[:2] for text in used}
+    for language, translated in sorted(own.items()):
+        name = f"locales/{language}/krtek.po"
+        problems += [f"{name}: has no translation: {shown(text)}"
+                     for text in sorted(new, key=shown) if not any(translated.get(text[:2], ()))]
+        problems += [f"{name}: is not used: {shown(key)}" for key in sorted(translated.keys() - keys)]
+    return problems
+
+
 def shown(text):
     return " | ".join(part.replace("\n", "\\n") for part in text if part is not None)
 
 
-def check(root, known, new):
+def check(root, known, new, own):
     used, problems = set(), []
     for path in sorted(path for folder in PROGRAM for path in (root / folder).rglob("*")
                        if path.suffix in (".cpp", ".h", ".qml")):
@@ -197,15 +184,11 @@ def check(root, known, new):
                          for line, text in untranslated(source)]
     problems += [f"new-texts.txt: is in messages.pot: {shown(text)}" for text in new & known]
     problems += [f"new-texts.txt: is not used: {shown(text)}" for text in new - used]
-    return problems
+    return problems + check_translations(own, new, used)
 
 
 def self_test():
-    known = read_po('msgid ""\nmsgstr "Header: x\\n"\n\n#. note\nmsgctxt "home"\nmsgid "Con"\n'
-                    '"nected"\nmsgstr ""\nmsgid "Two\\n\\"lines\\""\nmsgstr ""\n\nmsgid "%d day"\n'
-                    'msgid_plural "%d days"\nmsgstr[0] ""\nmsgstr[1] ""\n')
-    assert known == {("home", "Connected", None), ("", 'Two\n"lines"', None),
-                     ("", "%d day", "%d days")}, known
+    po.self_test()
 
     def texts(source, is_qml=False):
         return [text for _, text in used_texts(source, is_qml)]
@@ -222,6 +205,16 @@ def self_test():
         ("a", "b", None), ("", "c", "d")]
     assert texts('Tr.now.text("a", on ? "b" : "c")', True) == [None]
     assert texts("text: Tr.now.text('', 'Can' + \"cel\")", True) == [("", "Cancel", None)]
+
+    new, used = {("a", "b", None), ("", "c", "d")}, {("a", "b", None), ("", "c", "d"), ("", "e", None)}
+    whole = {("a", "b"): ["B"], ("", "c"): ["C", "D"]}
+    assert not check_translations({"de": whole}, new, used)
+    assert check_translations({"de": whole, "pl": {("a", "b"): ["B"]}}, new, used) == [
+        "locales/pl/krtek.po: has no translation:  | c | d"]
+    assert check_translations({"de": whole | {("a", "b"): [""]}}, new, used) == [
+        "locales/de/krtek.po: has no translation: a | b"]
+    assert check_translations({"de": whole | {("a", "x"): ["X"]}}, new, used) == [
+        "locales/de/krtek.po: is not used: a | x"]
 
     def shown_as_they_are(source):
         return [text for _, text in untranslated(source)]
@@ -250,8 +243,10 @@ if __name__ == "__main__":
         self_test()
     else:
         directory = Path(sys.argv[1])
-        pot = directory / "../packages/mullvad-vpn/locales/messages.pot"
-        found = check(directory, read_po(pot.read_text()),
-                      read_new_texts(directory / "tests/new-texts.txt"))
+        shared = directory / "../packages/mullvad-vpn/locales"
+        own = {language: read_translations(directory / "locales" / language / "krtek.po")
+               for language in languages(shared)}
+        found = check(directory, read_po((shared / "messages.pot").read_text()),
+                      read_new_texts(directory / "tests/new-texts.txt"), own)
         print("\n".join(found))
         sys.exit(1 if found else 0)

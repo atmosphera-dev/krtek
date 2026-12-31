@@ -1,0 +1,294 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The texts of the native app that ../../../packages/mullvad-vpn/locales has no translation for.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"Language: my\n"
+
+msgid "Copied"
+msgstr "ကူးပြီး"
+
+msgid "Cut"
+msgstr "ဖြတ်ယူရန်"
+
+msgid "Failed to delete account, please contact Mullvad's support"
+msgstr "အကောင့်ကို ဖျက်၍ မရခဲ့ပါ၊ Mullvad ၏ ပံ့ပိုးကူညီရေးအဖွဲ့ကို ဆက်သွယ်ပါ"
+
+msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
+msgstr "အကယ်၍ သင်သည် ကျွန်ုပ်တို့၏ VPN သို့ ချိတ်ဆက်ထားခြင်းမရှိပါက ကုဒ်ဝှက်ထားသော DNS ပရောက်စီသည် ချိတ်ဆက်ရာတွင် သင်၏ကိုယ်ပိုင် VPN မဟုတ်သော IP ကို ​​အသုံးပြုပါမည်။ DoH ဆာဗာများကို အောက်ပါဝန်ဆောင်မှုပေးသူများထဲမှ တစ်ခုမှ လက်ခံဆောင်ရွက်ပေးသည်- Quad 9 သို့မဟုတ် Cloudflare ။"
+
+msgid "Paste"
+msgstr "ကူးထည့်ရန်"
+
+msgid "Select All"
+msgstr "အားလုံး ရွေးရန်"
+
+msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
+msgstr "Mullvad ၏ အသိုက်အဝန်းတွင် ပါဝင်ပေးသည့်အတွက် ကျေးဇူးတင်ပါသည်။\\nကိုယ်ရေးလုံခြုံမှုသည် လူတိုင်းအတွက် အရေးကြီးပါသည်။"
+
+msgid "Unable to verify account number, please contact Mullvad's support"
+msgstr "အကောင့်နံပါတ်ကို အတည်ပြု၍မရပါ၊ Mullvad ၏ ပံ့ပိုးကူညီမှုအဖွဲ့ကို ဆက်သွယ်ပါ"
+
+msgid "Unknown"
+msgstr "မသိရပါ"
+
+msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
+msgstr "ထိုအက်ပ်သည် “ကုဒ်ဝှက်ထားသော DNS ပရောက်စီ” နည်းလမ်းအားဖြင့် ကျွန်ုပ်တို့၏ Mullvad API ထံသို့ ပရောက်စီလိပ်စာမှတစ်ဆင့် ဆက်သွယ်ပေးမည်ဖြစ်သည်။ HTTPS (DoH) ဆာဗာရှိ DNS မှ လိပ်စာတစ်ခုကို ပြန်လည်ရယူခြင်းအားဖြင့် ထိုသို့လုပ်ဆောင်ပြီးနောက် ကျွန်ုပ်တို့၏ API ဆာဗာများသို့ရောက်ရှိရန် ၎င်းကို အသုံးပြုသည်။"
+
+msgctxt "api-access-methods-view"
+msgid "Failed to open method"
+msgstr "နည်းလမ်းကို ဖွင့်၍ မရခဲ့ပါ"
+
+msgctxt "auth-failure"
+msgid "Unable to authenticate account. You can report this on GitHub."
+msgstr "အကောင့်ကို စစ်မှန်ကြောင်း အတည်ပြု၍ မရနိုင်ပါ။ ဤအရာကို GitHub တွင် ရီပို့တ်လုပ်နိုင်ပါသည်။"
+
+msgctxt "connect-view"
+msgid "Either buy credit on Mullvad's website or redeem a voucher."
+msgstr "Mullvad ၏ ဝက်ဘ်ဆိုက်တွင် ခရက်ဒစ် ဝယ်ယူပါ သို့မဟုတ် ဘောက်ချာဖြင့် လဲယူပါ။"
+
+msgctxt "home-view"
+msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
+msgstr "အခြားပရိုဂရမ်တစ်ခုက Krtek ၏ Firewall ဇယားကို ရယူထားသဖြင့် မည်သည့်အရာကိုမျှ ပိတ်ဆို့မထားပါ။ ထိုပရိုဂရမ်က ဇယားကို လွှတ်ပေးသောအခါ Krtek က ပြန်လည် ပိတ်ဆို့ပါမည်။"
+
+msgctxt "home-view"
+msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
+msgstr "စနစ်က Firewall ကို ငြင်းပယ်ခဲ့သဖြင့် မည်သည့်အရာကိုမျှ ပိတ်ဆို့မထားပါ။ Krtek သည် ဆက်လက် ကြိုးစားနေပါသည်။"
+
+msgctxt "launch-view"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "ဤအဆင့်များ အလုပ်မဖြစ်ပါက ပြဿနာကို GitHub တွင် ရီပို့တ်လုပ်နိုင်ပါသည်။"
+
+msgctxt "launch-view"
+msgid "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:"
+msgstr "Krtek ၏ စနစ် ဝန်ဆောင်မှုကို စတင်၍ မရနိုင်ပါ။ ၎င်း ပြန်လည် အလုပ်လုပ်သည်အထိ ကွန်ရက်ကို ဆက်လက် ပိတ်ဆို့ထားနိုင်ပါသည်။ အကြောင်းရင်းကို ကြည့်ရန်-"
+
+msgctxt "launch-view"
+msgid "To get back online without Krtek:"
+msgstr "Krtek မပါဘဲ အွန်လိုင်း ပြန်ချိတ်ဆက်ရန်-"
+
+msgctxt "launch-view"
+msgid "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem."
+msgstr "Krtek စနစ် ဝန်ဆောင်မှုကို ဆက်သွယ်၍ မရနိုင်ပါ။ သင့်ချိတ်ဆက်မှုသည် လုံခြုံမှု မရှိနိုင်ပါ။ ပြစ်ချက် ရှာဖွေ ဖယ်ရှားရန် သို့မဟုတ် ပြဿနာကို ရီပို့တ်လုပ်ရန် \"နောက်ထပ် လေ့လာရန်\" ကို ရွေးချယ်ပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete"
+msgstr "ဖျက်ရန်"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard"
+msgstr "ပယ်ဖျက်မည်"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard changes?"
+msgstr "အပြောင်းအလဲများကို ပယ်ဖျက်မည်လား။"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit"
+msgstr "တည်းဖြတ်ရန်"
+
+msgctxt "local-network-rules-feature"
+msgid "How it works"
+msgstr "အလုပ်လုပ်ပုံ"
+
+msgctxt "local-network-rules-feature"
+msgid "Name"
+msgstr "အမည်"
+
+msgctxt "local-network-rules-feature"
+msgid "Private IP ranges"
+msgstr "သီးသန့် IP အပိုင်းအခြားများ"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
+msgstr "ကွန်ရက် ကူးလူးမှု အားလုံးကို ပိတ်ဆို့၍ မရနိုင်ပါ။ ပြစ်ချက် ရှာဖွေဖယ်ရှားပေးပါ သို့မဟုတ် ဤအရာကို GitHub တွင် ရီပို့တ်လုပ်ပါ။"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try updating your kernel or report this on GitHub."
+msgstr "ကွန်ရက် ကူးလူးမှု အားလုံးကို ပိတ်ဆို့၍ မရနိုင်ပါ။ သင့် Kernel ကို အပ်ဒိတ်လုပ်ကြည့်ပါ သို့မဟုတ် ဤအရာကို GitHub တွင် ရီပို့တ်လုပ်ပါ။"
+
+msgctxt "notifications"
+msgid "Unable to set system DNS server. You can report this on GitHub."
+msgstr "စနစ် DNS ဆာဗာကို သတ်မှတ်၍ မရနိုင်ပါ။ ဤအရာကို GitHub တွင် ရီပို့တ်လုပ်နိုင်ပါသည်။"
+
+msgctxt "notifications"
+msgid "Unable to start tunnel connection. You can report this on GitHub."
+msgstr "Tunnel ချိတ်ဆက်မှုကို စတင်၍ မရနိုင်ပါ။ ဤအရာကို GitHub တွင် ရီပို့တ်လုပ်နိုင်ပါသည်။"
+
+msgctxt "privacy-policy-view"
+msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
+msgstr "\"ပြဿနာကို ရီပို့(တ်)လုပ်ရန်\" စာမျက်နှာရှိ GitHub လင့်ခ်သည် Krtek ၏ အများမြင် ပြဿနာစာရင်းကို သင့်ဘရောက်ဇာတွင် ဖွင့်ပေးပါသည်။ Krtek သည် ရီပို့တ်ကို မဖြည့်ပေးပါ၊ သင့်မှတ်တမ်းများကိုလည်း အပ်လုဒ်မလုပ်ပါ။"
+
+msgctxt "settings-import"
+msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
+msgstr "VPN ဆာဗာများကို ချိတ်ဆက်ရာတွင် ပြဿနာများရှိနေပါက Mullvad ၏ အကူအညီပေးရေးအဖွဲ့ကို ဆက်သွယ်ပါ။"
+
+msgctxt "settings-import"
+msgid "On some networks, where various types of censorship are being used, Mullvad's server IP addresses are sometimes blocked."
+msgstr "အမျိုးအမျိုးသော စိစစ်ဖြတ်တောက်မှု အမျိုးအစားများ အသုံးပြုသည့် ကွန်ရက်အချို့တွင် Mullvad ၏ ဆာဗာ IP လိပ်စာများကို တစ်ခါတစ်ရံ ပိတ်ဆို့ထားပါသည်။"
+
+msgctxt "settings-import"
+msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
+msgstr "ဤသည်ကို ရှောင်လွှဲရန် Mullvad ၏ အကူအညီပေးရေးအဖွဲ့မှ ပေးထားသော တည်နေရာ ရွေးရန် ပြသမှုအတွင်းရှိ ဆာဗာများ၏ ပုံသေ လိပ်စာများကို ကျော်လွန် ပယ်ဖျက်သည့် IP လိပ်စာအသစ်များဖြင့် ဖိုင် သို့မဟုတ် စာသားကို သင် ထည့်သွင်းနိုင်ပါသည်။"
+
+msgctxt "split-dns-feature"
+msgid "Automatic"
+msgstr "အလိုအလျောက်"
+
+msgctxt "split-dns-feature"
+msgid "Off"
+msgstr "ပိတ်"
+
+msgctxt "split-dns-feature"
+msgid "On"
+msgstr "ဖွင့်"
+
+msgctxt "split-dns-feature"
+msgid "Save"
+msgstr "သိမ်းမည်"
+
+msgctxt "split-tunneling-view"
+msgid "Try again or report this on GitHub."
+msgstr "ထပ်ကြိုးစားပါ သို့မဟုတ် ဤအရာကို GitHub တွင် ရီပို့တ်လုပ်ပါ။"
+
+msgctxt "split-tunneling-view"
+msgid "You can report this on GitHub."
+msgstr "ဤအရာကို GitHub တွင် ရီပို့တ်လုပ်နိုင်ပါသည်။"
+
+msgctxt "support-view"
+msgid "Don't post logs. They can contain server names and addresses."
+msgstr "မှတ်တမ်းများကို မတင်ပါနှင့်။ ၎င်းတို့တွင် ဆာဗာအမည်များနှင့် လိပ်စာများ ပါဝင်နိုင်ပါသည်။"
+
+msgctxt "support-view"
+msgid "GitHub issues are public."
+msgstr "GitHub ရှိ ပြဿနာစာရင်းများကို လူတိုင်း မြင်နိုင်ပါသည်။"
+
+msgctxt "support-view"
+msgid "Krtek couldn't collect the logs."
+msgstr "Krtek သည် မှတ်တမ်းများကို စုဆောင်း၍ မရခဲ့ပါ။"
+
+msgctxt "support-view"
+msgid "Never include your account number."
+msgstr "သင့်အကောင့်နံပါတ်ကို မည်သည့်အခါမျှ မထည့်ပါနှင့်။"
+
+msgctxt "support-view"
+msgid "Open Krtek's issues on GitHub"
+msgstr "GitHub ရှိ Krtek ပြဿနာစာရင်းကို ဖွင့်ရန်"
+
+msgctxt "support-view"
+msgid "You are using an old version of the app. Try updating first to see if that fixes the problem."
+msgstr "သင်သည် ဤအက်ပ်၏ ဗားရှင်းအဟောင်းကို သုံးနေပါသည်။ ပြဿနာ ပြေလည်သွားခြင်း ရှိ မရှိ ကြည့်ရန် ဦးစွာ အပ်ဒိတ်လုပ်ပါ။"
+
+msgctxt "tools-feature"
+msgid "%(count)d more sent while the network changed, not counted"
+msgid_plural "%(count)d more sent while the network changed, not counted"
+msgstr[0] "ကွန်ရက် ပြောင်းနေစဉ် နောက်ထပ် %(count)d ခု ပို့ခဲ့ပြီး ထည့်မရေတွက်ပါ"
+
+msgctxt "tools-feature"
+msgid "The DNS server did not answer."
+msgstr "DNS ဆာဗာက မတုံ့ပြန်ခဲ့ပါ။"
+
+msgctxt "tools-feature"
+msgid "The DNS server doesn’t know this name."
+msgstr "DNS ဆာဗာသည် ဤအမည်ကို မသိပါ။"
+
+msgctxt "tools-feature"
+msgid "The network changed: %(route)s"
+msgstr "ကွန်ရက် ပြောင်းသွားပါသည်- %(route)s"
+
+msgctxt "tools-feature"
+msgid "The network changes all the time."
+msgstr "ကွန်ရက်သည် အမြဲ ပြောင်းလဲနေပါသည်။"
+
+msgctxt "tools-feature"
+msgid "The program “ping” can’t be started: %(reason)s"
+msgstr "\"ping\" ပရိုဂရမ်ကို စတင်၍ မရနိုင်ပါ- %(reason)s"
+
+msgctxt "tools-feature"
+msgid "The program “ping” is not installed."
+msgstr "\"ping\" ပရိုဂရမ်ကို ထည့်သွင်းမထားပါ။"
+
+msgctxt "tools-feature"
+msgid "This name has no address."
+msgstr "ဤအမည်တွင် လိပ်စာ မရှိပါ။"
+
+msgctxt "troubleshoot"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "ဤအဆင့်များ အလုပ်မဖြစ်ပါက ပြဿနာကို GitHub တွင် ရီပို့တ်လုပ်နိုင်ပါသည်။"
+
+msgctxt "wireguard-settings-view"
+msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server."
+msgstr "Mullvad ၏ ဆာဗာအားလုံးတွင် %(daita)s ကိုဖွင့်ထားခြင်းမရှိပါ။ ထို့ကြောင့် ကျွန်ုပ်တို့သည် မည်သည့်ဆာဗာနှင့်မဆို %(daita)s ကိုဖွင့်ရန် မာလ်တီဟော့ပ်ကို အလိုအလျောက်အသုံးပြုပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add a group."
+msgstr "အုပ်စုတစ်ခု ပေါင်းထည့်ပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add group"
+msgstr "အုပ်စု ပေါင်းထည့်ရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any Wi-Fi"
+msgstr "မည်သည့် Wi-Fi မဆို"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any network"
+msgstr "မည်သည့် ကွန်ရက်မဆို"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose a network or enter an IP range for each group."
+msgstr "အုပ်စုတစ်ခုစီအတွက် ကွန်ရက်တစ်ခု ရွေးပါ သို့မဟုတ် IP အပိုင်းအခြားကို ထည့်သွင်းပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connecting..."
+msgstr "ချိတ်ဆက်နေဆဲ..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete"
+msgstr "ဖျက်ရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit"
+msgstr "တည်းဖြတ်ရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Group %(number)d"
+msgstr "အုပ်စု %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matches now"
+msgstr "ယခု ကိုက်ညီသည်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Network"
+msgstr "ကွန်ရက်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "None"
+msgstr "မရှိ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Off"
+msgstr "ပိတ်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "One group is enough, but everything in it has to match."
+msgstr "အုပ်စုတစ်ခု ကိုက်ညီလျှင် လုံလောက်ပါသည်၊ သို့သော် ၎င်းအတွင်းရှိ အရာအားလုံး ကိုက်ညီရပါမည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Public addresses stay blocked: %(ranges)s"
+msgstr "အများသုံး လိပ်စာများကို ဆက်လက် ပိတ်ဆို့ထားပါသည်- %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Run WireGuard only on a matching network."
+msgstr "ကိုက်ညီသည့် ကွန်ရက်တွင်သာ WireGuard ကို အသုံးပြုပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
+msgstr "ဤအပိုင်းအခြားများသို့ ကူးလူးမှုသည် WireGuard ကို မဖြတ်ဘဲ ဤကွန်ရက်မှ တိုက်ရိုက် သွားပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "or"
+msgstr "သို့မဟုတ်"

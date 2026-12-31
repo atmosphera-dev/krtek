@@ -1,0 +1,292 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The texts of the native app that ../../../packages/mullvad-vpn/locales has no translation for.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Language: da\n"
+
+msgid "Copied"
+msgstr "Kopieret"
+
+msgid "Cut"
+msgstr "Klip"
+
+msgid "Failed to delete account, please contact Mullvad's support"
+msgstr "Kunne ikke slette kontoen. Kontakt Mullvads support"
+
+msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
+msgstr "Hvis du ikke er tilsluttet vores VPN, vil den krypterede DNS-proxy bruge din egen ikke-VPN IP,-adresse når du opretter forbindelse. DoH-serverne hostes af en af følgende udbydere: Quad9 eller Cloudflare."
+
+msgid "Paste"
+msgstr "Sæt ind"
+
+msgid "Select All"
+msgstr "Vælg alle"
+
+msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
+msgstr "Tak, fordi du er en del af Mullvads fællesskab.\\nFor et frit internet!"
+
+msgid "Unable to verify account number, please contact Mullvad's support"
+msgstr "Kan ikke bekræfte kontonummeret. Kontakt Mullvads support"
+
+msgid "Unknown"
+msgstr "Ukendt"
+
+msgctxt "api-access-methods-view"
+msgid "Failed to open method"
+msgstr "Metoden kunne ikke åbnes"
+
+msgctxt "auth-failure"
+msgid "Unable to authenticate account. You can report this on GitHub."
+msgstr "Kan ikke godkende konto. Du kan rapportere dette på GitHub."
+
+msgctxt "connect-view"
+msgid "Either buy credit on Mullvad's website or redeem a voucher."
+msgstr "Køb enten kredit på Mullvads hjemmeside, eller indløs en kupon."
+
+msgctxt "home-view"
+msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
+msgstr "Et andet program har overtaget Krteks firewalltabel, så intet er blokeret. Krtek blokerer igen, når det program slipper den."
+
+msgctxt "home-view"
+msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
+msgstr "Systemet afviste firewallen, så intet er blokeret. Krtek bliver ved med at prøve."
+
+msgctxt "launch-view"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "Hvis disse trin ikke virker, kan du rapportere problemet på GitHub."
+
+msgctxt "launch-view"
+msgid "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:"
+msgstr "Krteks systemtjeneste kan ikke startes. Netværket kan forblive blokeret, indtil den kører igen. Sådan ser du, hvorfor den ikke starter:"
+
+msgctxt "launch-view"
+msgid "To get back online without Krtek:"
+msgstr "Sådan kommer du online igen uden Krtek:"
+
+msgctxt "launch-view"
+msgid "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem."
+msgstr "Kan ikke kontakte Krtek-systemtjenesten. Din forbindelse kan være usikker. Vælg \"Lær mere\" for at foretage fejlfinding eller rapportere problemet."
+
+msgctxt "local-network-rules-feature"
+msgid "Delete"
+msgstr "Slet"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard"
+msgstr "Kassér"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard changes?"
+msgstr "Vil du kassere ændringer?"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit"
+msgstr "Rediger"
+
+msgctxt "local-network-rules-feature"
+msgid "How it works"
+msgstr "Sådan fungerer det"
+
+msgctxt "local-network-rules-feature"
+msgid "Name"
+msgstr "Navn"
+
+msgctxt "local-network-rules-feature"
+msgid "Private IP ranges"
+msgstr "Private IP-intervaller"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
+msgstr "Kan ikke blokere al netværkstrafik. Udfør fejlfinding, eller rapporter dette på GitHub."
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try updating your kernel or report this on GitHub."
+msgstr "Kan ikke blokere al netværkstrafik. Prøv at opdatere din kerne, eller rapporter dette på GitHub."
+
+msgctxt "notifications"
+msgid "Unable to set system DNS server. You can report this on GitHub."
+msgstr "Kan ikke indstille systemets DNS-server. Du kan rapportere dette på GitHub."
+
+msgctxt "notifications"
+msgid "Unable to start tunnel connection. You can report this on GitHub."
+msgstr "Kan ikke starte tunnelforbindelse. Du kan rapportere dette på GitHub."
+
+msgctxt "privacy-policy-view"
+msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
+msgstr "GitHub-linket på siden Rapporter et problem åbner Krteks offentlige issues i din browser. Krtek udfylder ikke en rapport og uploader ikke dine logfiler."
+
+msgctxt "settings-import"
+msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
+msgstr "Hvis du har problemer med at oprette forbindelse til VPN-servere, bedes du kontakte Mullvads support."
+
+msgctxt "settings-import"
+msgid "On some networks, where various types of censorship are being used, Mullvad's server IP addresses are sometimes blocked."
+msgstr "På nogle netværk, hvor der bruges forskellige typer censur, er IP-adresserne på Mullvads servere nogle gange blokeret."
+
+msgctxt "settings-import"
+msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
+msgstr "For at omgå dette kan du importere en fil eller en tekst, leveret af Mullvads supportteam, med nye IP-adresser, der tilsidesætter standardadresserne på serverne i visningen Vælg placering."
+
+msgctxt "split-dns-feature"
+msgid "Automatic"
+msgstr "Automatisk"
+
+msgctxt "split-dns-feature"
+msgid "Off"
+msgstr "Fra"
+
+msgctxt "split-dns-feature"
+msgid "On"
+msgstr "Til"
+
+msgctxt "split-dns-feature"
+msgid "Save"
+msgstr "Gem"
+
+msgctxt "split-tunneling-view"
+msgid "Try again or report this on GitHub."
+msgstr "Prøv igen, eller rapporter dette på GitHub."
+
+msgctxt "split-tunneling-view"
+msgid "You can report this on GitHub."
+msgstr "Du kan rapportere dette på GitHub."
+
+msgctxt "support-view"
+msgid "Don't post logs. They can contain server names and addresses."
+msgstr "Offentliggør ikke logfiler. De kan indeholde servernavne og adresser."
+
+msgctxt "support-view"
+msgid "GitHub issues are public."
+msgstr "Issues på GitHub er offentlige."
+
+msgctxt "support-view"
+msgid "Krtek couldn't collect the logs."
+msgstr "Krtek kunne ikke indsamle logfilerne."
+
+msgctxt "support-view"
+msgid "Never include your account number."
+msgstr "Medtag aldrig dit kontonummer."
+
+msgctxt "support-view"
+msgid "Open Krtek's issues on GitHub"
+msgstr "Åbn Krteks issues på GitHub"
+
+msgctxt "support-view"
+msgid "You are using an old version of the app. Try updating first to see if that fixes the problem."
+msgstr "Du bruger en gammel version af appen. Opdater først, og se, om det løser problemet."
+
+msgctxt "tools-feature"
+msgid "%(count)d more sent while the network changed, not counted"
+msgid_plural "%(count)d more sent while the network changed, not counted"
+msgstr[0] "%(count)d mere sendt, mens netværket skiftede, ikke talt med"
+msgstr[1] "%(count)d mere sendt, mens netværket skiftede, ikke talt med"
+
+msgctxt "tools-feature"
+msgid "The DNS server did not answer."
+msgstr "DNS-serveren svarede ikke."
+
+msgctxt "tools-feature"
+msgid "The DNS server doesn’t know this name."
+msgstr "DNS-serveren kender ikke dette navn."
+
+msgctxt "tools-feature"
+msgid "The network changed: %(route)s"
+msgstr "Netværket skiftede: %(route)s"
+
+msgctxt "tools-feature"
+msgid "The network changes all the time."
+msgstr "Netværket skifter hele tiden."
+
+msgctxt "tools-feature"
+msgid "The program “ping” can’t be started: %(reason)s"
+msgstr "Programmet \"ping\" kan ikke startes: %(reason)s"
+
+msgctxt "tools-feature"
+msgid "The program “ping” is not installed."
+msgstr "Programmet \"ping\" er ikke installeret."
+
+msgctxt "tools-feature"
+msgid "This name has no address."
+msgstr "Dette navn har ingen adresse."
+
+msgctxt "troubleshoot"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "Hvis disse trin ikke virker, kan du rapportere problemet på GitHub."
+
+msgctxt "wireguard-settings-view"
+msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server."
+msgstr "Ikke alle Mullvads servere er %(daita)s-kompatible. Derfor bruger vi automatisk multihop til at aktivere %(daita)s med enhver server."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add a group."
+msgstr "Tilføj en gruppe."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add group"
+msgstr "Tilføj gruppe"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any Wi-Fi"
+msgstr "Ethvert Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any network"
+msgstr "Ethvert netværk"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose a network or enter an IP range for each group."
+msgstr "Vælg et netværk, eller angiv et IP-interval for hver gruppe."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connecting..."
+msgstr "Tilslutter..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete"
+msgstr "Slet"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit"
+msgstr "Rediger"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Group %(number)d"
+msgstr "Gruppe %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matches now"
+msgstr "Matcher nu"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Network"
+msgstr "Netværk"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "None"
+msgstr "Ingen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Off"
+msgstr "Fra"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "One group is enough, but everything in it has to match."
+msgstr "Én gruppe er nok, men alt i den skal passe."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Public addresses stay blocked: %(ranges)s"
+msgstr "Offentlige adresser forbliver blokeret: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Run WireGuard only on a matching network."
+msgstr "Kør kun WireGuard på et matchende netværk."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
+msgstr "Trafik til disse intervaller går direkte over dette netværk, ikke gennem WireGuard."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "or"
+msgstr "eller"

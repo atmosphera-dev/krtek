@@ -43,7 +43,7 @@ private slots:
     void readsEveryFile() {
         QFETCH(QString, language);
         for (const auto &[name, count] :
-             {std::pair{u"messages"_s, 900}, {u"relay-locations"_s, 170}}) {
+             {std::pair{u"messages"_s, 900}, {u"relay-locations"_s, 170}, {u"krtek"_s, 50}}) {
             QFile file(folder + u'/' + language + u'/' + name + u".po"_s);
             QVERIFY(file.open(QIODevice::ReadOnly));
             QString error;
@@ -57,6 +57,30 @@ private slots:
         QCOMPARE(catalog.language(), language);
         QVERIFY(catalog.text(translatable("", "Cancel")) != u"Cancel");
         QVERIFY(!catalog.plural(translatablePlural("", "1 day", "%d days"), 5).contains(u'%'));
+        // From the app's own file.
+        QVERIFY(catalog.text(translatable("", "Copied")) != u"Copied");
+    }
+
+    // The words and the rule for plurals both come from the app's own file.
+    void usesTheAppsOwnFile() {
+        constexpr auto sent = translatablePlural(
+            "tools-feature", "%(count)d more sent while the network changed, not counted",
+            "%(count)d more sent while the network changed, not counted");
+        const auto text = [&sent](const Catalog &catalog, int count) {
+            return catalog.plural(sent, count, {{u"count"_s, count}});
+        };
+        Catalog catalog;
+        QCOMPARE(catalog.text(translatable("", "Copied")), u"Copied"_s);
+        QCOMPARE(text(catalog, 2), u"2 more sent while the network changed, not counted"_s);
+        catalog.setLanguage(u"pl"_s);
+        QCOMPARE(catalog.text(translatable("", "Copied")), u"Skopiowano"_s);
+        QCOMPARE(text(catalog, 1), u"Jeszcze 1 wysłany podczas zmiany sieci, niewliczony"_s);
+        QCOMPARE(text(catalog, 3), u"Jeszcze 3 wysłane podczas zmiany sieci, niewliczone"_s);
+        QCOMPARE(text(catalog, 5), u"Jeszcze 5 wysłanych podczas zmiany sieci, niewliczonych"_s);
+        catalog.setLanguage(u"ja"_s);
+        QCOMPARE(catalog.text(translatable("", "Copied")), u"コピー済み"_s);
+        catalog.setLanguage(u"en"_s);
+        QCOMPARE(catalog.text(translatable("", "Copied")), u"Copied"_s);
     }
 
     void changesTheLanguageWhileRunning() {
