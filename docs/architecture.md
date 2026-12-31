@@ -144,7 +144,9 @@ addresses. Public ones in the ranges stay blocked, because the router would send
 past Mullvad. `LocalNetworkStatus.ranges_direct` says that it is so.
 
 Listed names that go through the tunnel are asked at the same server on this network, if it has a private
-address in one of the ranges (`home_server`).
+address in one of the ranges (`home_server`). A Local rule for a part of a range comes first, and can send
+the server's address into another network that is connected at the same time. Then listed names have no
+answer: that network isn't home, and the rule keeps the question from going home.
 
 Android decides with the same crate and keeps its ranges blocked (`RangesAtHome::Blocked`): its data path
 has no gate that closes with the network.

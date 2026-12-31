@@ -529,6 +529,41 @@ mod tests {
         }
     }
 
+    /// A rule of the user sends the server's address into another network, which is connected too. That
+    /// one is not home, so a listed name must not get there.
+    #[test]
+    fn at_home_no_server_of_another_network_is_asked() {
+        const SERVER: &str = "10.4.20.53";
+        let mut saved = split_dns_through_wireguard(&["10.4.0.0/16"], SERVER);
+        saved.home_tunnels[0].conditions = fixtures::condition("10.4.10.0/24");
+        saved.enabled = true;
+        saved.rules = vec![local_rule("Other", "10.4.20.0/24")];
+        saved.rules[0].ssid_ids = vec![SsidIdentity::from_bytes(b"other".to_vec()).unwrap()];
+        assert!(saved.validate().is_ok());
+        let home = || network(3, Transport::Cable, "10.4.10.104/24", None);
+        let other = network(4, Transport::Wifi, "10.4.20.7/24", Some(b"other"));
+        let here = Some(via(SERVER, Way::Local(InterfaceIndex(3))));
+        for (seen, interface, expected) in [
+            (networks(&[home()]), 3, here),
+            (networks(&[home(), other]), 4, None),
+        ] {
+            let policy = Policy::new(&saved);
+            policy.observe_mullvad(TargetState::Unsecured, TunnelPhase::Disconnected);
+            let _ = policy.observe_networks(observed(Some(&seen)), |_| ());
+            let plan = policy.plan();
+            assert!(plan.ranges.is_at_home());
+            let system = system_plan(1, &plan, None, Some(&seen), &Mullvad::default(), None);
+            let Some(Path::Local(way)) = path_to(&system, ip(SERVER)) else {
+                panic!("the address goes into a network");
+            };
+            assert_eq!(way.connection.interface, InterfaceIndex(interface));
+            assert_eq!(
+                dns_plan(&plan, &system, None, &seen).listed_server,
+                expected
+            );
+        }
+    }
+
     /// The app fills in the server from the preview. The user types the domain that it shows.
     #[tokio::test]
     async fn an_import_with_split_dns_sets_up_what_its_preview_shows() {
