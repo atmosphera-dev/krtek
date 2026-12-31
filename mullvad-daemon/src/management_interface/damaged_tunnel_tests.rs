@@ -86,6 +86,15 @@ async fn through_grpc(
     settings: &mut SettingsPersister,
     call: impl AsyncFnOnce(&ManagementServiceImpl) -> ServiceResult<()>,
 ) -> Result<(), Status> {
+    through_grpc_while(settings, None, call).await
+}
+
+/// `read` is what somebody else has saved only for the moment in which the service reads the settings.
+async fn through_grpc_while(
+    settings: &mut SettingsPersister,
+    read: Option<&LocalNetworkAccess>,
+    call: impl AsyncFnOnce(&ManagementServiceImpl) -> ServiceResult<()>,
+) -> Result<(), Status> {
     let (daemon_tx, mut commands) = mpsc::unbounded();
     let service = ManagementServiceImpl {
         daemon_tx: DaemonCommandSender(Arc::new(daemon_tx)),
@@ -101,7 +110,11 @@ async fn through_grpc(
             };
             let (tx, policy, expected) = match command {
                 DaemonCommand::GetSettings(tx) => {
-                    let _ = tx.send(settings.to_settings());
+                    let mut answer = settings.to_settings();
+                    if let Some(read) = read {
+                        answer.local_network_access = read.clone();
+                    }
+                    let _ = tx.send(answer);
                     continue;
                 }
                 DaemonCommand::SetLocalNetworkAccess(tx, policy, expected) => {
@@ -348,4 +361,23 @@ async fn a_client_that_has_not_seen_the_groups_can_not_overwrite_or_delete_them(
         assert_eq!(result.await.err().map(|status| status.code()), code);
     }
     assert!(loaded.on_disk().await == saved);
+}
+
+/// Somebody adds a range and takes it away again while the service works on the request.
+#[tokio::test]
+async fn the_groups_that_are_kept_are_those_that_the_client_expects() {
+    let saved = with_groups(&[(wifi("alpine"), Some("10.4.0.0/16"))]);
+    let for_a_moment = with_groups(&[(wifi("alpine"), None)]);
+    let mut next = saved.clone();
+    next.home_tunnels[0].enabled = true;
+    let update = types::LocalNetworkPolicyUpdate {
+        policy: Some(without_groups(&next)),
+        expected: Some((&saved).into()),
+    };
+    let mut loaded = Saved::load(saved).await;
+    let result = through_grpc_while(&mut loaded.settings, Some(&for_a_moment), async |service| {
+        service.set_local_network_access(Request::new(update)).await
+    });
+    assert!(result.await.is_ok());
+    assert!(loaded.on_disk().await == next);
 }
