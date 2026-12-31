@@ -1,0 +1,137 @@
+# shellcheck shell=bash
+# NetworkManager leaves Krtek's tunnels alone, from the moment on that the package is installed. A part of
+# check.sh.
+
+tunnel_settings=/usr/lib/NetworkManager/conf.d/krtek.conf
+# Of a user, who has a connection as well.
+user_settings=/etc/NetworkManager/conf.d/zz-user.conf
+
+function device_state {
+    nmcli --terse --fields DEVICE,STATE device | sed -n "s/^$1://p"
+}
+
+function is_listed {
+    nmcli --terse --fields NAME connection show | grep --line-regexp --fixed-strings "$1"
+}
+
+function is_ignored {
+    device_state "$1" && ! is_listed "$1" && [[ $(device_state "$1") == unmanaged ]]
+}
+
+# add_tunnel <name> <address>
+function add_tunnel {
+    ip link add "$1" type wireguard
+    ip address add "$2/32" dev "$1"
+    ip link set "$1" up
+}
+
+function connection_of_user {
+    nmcli --terse --fields NAME,UUID,DBUS-PATH,STATE connection show --active | grep '^of-user:'
+    ip address show of-user
+    ip route show table all dev of-user
+    systemctl show --property MainPID --property NRestarts NetworkManager
+}
+
+function has_address {
+    ip -brief address show "$1" | grep --fixed-strings "$2"
+}
+
+function start_network_manager {
+    # It learns from udev when an interface is complete.
+    systemctl unmask systemd-udevd NetworkManager
+    cat > /etc/NetworkManager/conf.d/00-test.conf <<END
+[main]
+no-auto-default=*
+rc-manager=file
+dns=default
+[device-test]
+match-device=interface-name:eth0;interface-name:cable
+managed=0
+END
+    # The container has a file of its own there.
+    cp /etc/resolv.conf "$state/resolv.conf"
+    umount /etc/resolv.conf 2> /dev/null || true
+    rm -f /etc/resolv.conf
+    systemctl start systemd-udevd NetworkManager
+    within 20 nmcli general
+    nmcli connection add type dummy ifname of-user con-name of-user ipv6.method disabled \
+        ipv4.method manual ipv4.addresses 10.66.0.1/24 ipv4.dns 10.66.0.53
+}
+
+function stop_network_manager {
+    nmcli connection delete of-user
+    systemctl stop NetworkManager
+    # It may not have come to that.
+    ip link delete of-user 2> /dev/null || true
+    systemctl mask NetworkManager systemd-udevd
+    rm -f /etc/NetworkManager/conf.d/00-test.conf "$user_settings"
+    cp --remove-destination "$state/resolv.conf" /etc/resolv.conf
+}
+
+# NetworkManager needs a moment for a new interface, and nothing is listed until then. So this waits for
+# one that was made later and that it does list.
+function has_seen_new_interfaces {
+    ip link delete later 2> /dev/null || true
+    add_tunnel later 10.66.9.1
+    within 10 is_listed later
+}
+
+function beside_network_manager {
+    expect "NetworkManager runs" start_network_manager
+    expect "with a connection of the user" within 10 is_listed of-user
+    start_home
+    # The service doesn't know this one, so it stays as it is.
+    add_tunnel krtek-wg7 10.66.7.1
+    expect "it takes a tunnel for a connection of the user" within 10 is_listed krtek-wg7
+    connection_of_user > "$state/user-before"
+
+    expect "Krtek can be installed" install_krtek
+    expect "a tunnel that was there is ignored" is_ignored krtek-wg7
+    expect "and keeps its address" has_address krtek-wg7 10.66.7.1
+    connection_of_user > "$state/user-after"
+    expect_same "the user's connection is as before" user-before user-after
+    ip link delete krtek-wg7
+
+    [[ $distribution != arch ]] || systemctl enable --now krtek-daemon > /dev/null 2>&1
+    expect "the daemon runs" within 30 is_running
+    connect_home
+    expect "WireGuard connects" within 20 is_connected
+    add_tunnel krtek-mullvad 10.66.8.1
+    expect "NetworkManager lists tunnels of others" has_seen_new_interfaces
+    expect "but not krtek-wg" is_ignored krtek-wg
+    expect "and not krtek-mullvad" is_ignored krtek-mullvad
+    expect_not "it can't disconnect krtek-wg" nmcli device disconnect krtek-wg
+    expect_not "nor krtek-mullvad" nmcli device disconnect krtek-mullvad
+    expect "home answers" within 10 reaches_home
+    ip link delete krtek-mullvad
+
+    # Which replaces Krtek's.
+    printf '[keyfile]\nunmanaged-devices=interface-name:something\n' > "$user_settings"
+    nmcli general reload conf
+    krtek wireguard off > /dev/null
+    krtek wireguard on > /dev/null
+    expect "WireGuard connects with a list of the user's own" within 20 is_connected
+    expect "NetworkManager has seen that" has_seen_new_interfaces
+    expect "krtek-wg is still ignored" is_ignored krtek-wg
+    rm "$user_settings"
+
+    connection_of_user > "$state/user-before"
+    expect "Krtek can be updated" install_krtek
+    expect "the daemon runs after an update" within 30 is_running
+    expect "it connects again" within 20 is_connected
+    expect "NetworkManager has seen the new tunnel" has_seen_new_interfaces
+    expect "it is ignored" is_ignored krtek-wg
+    connection_of_user > "$state/user-after"
+    expect_same "the user's connection is still as before" user-before user-after
+
+    systemctl kill --signal=SIGSTOP NetworkManager
+    expect "Krtek can be updated while NetworkManager hangs" install_krtek
+    systemctl kill --signal=SIGCONT NetworkManager
+    expect "the daemon runs after that" within 30 is_running
+
+    ip link delete later
+    expect "Krtek can be removed" remove_krtek
+    expect "nothing is left" leaves_nothing
+    rm -rf /etc/krtek /var/log/krtek /var/cache/krtek
+    expect "NetworkManager is off again" stop_network_manager
+}

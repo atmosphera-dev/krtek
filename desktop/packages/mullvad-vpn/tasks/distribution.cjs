@@ -209,6 +209,7 @@ function newConfig() {
         distAssets('linux/krtek-daemon.service') + '=/usr/lib/systemd/system/krtek-daemon.service',
         distAssets('linux/krtek-early-boot-blocking.service') +
           '=/usr/lib/systemd/system/krtek-early-boot-blocking.service',
+        distAssets('linux/networkmanager.conf') + '=/usr/lib/NetworkManager/conf.d/krtek.conf',
         distAssets(path.join(getLinuxTargetSubdir(), 'krtek')) + '=/usr/bin/',
         distAssets(path.join(getLinuxTargetSubdir(), 'krtek-daemon')) + '=/usr/bin/',
         distAssets(path.join(getLinuxTargetSubdir(), 'krtek-exclude')) + '=/usr/bin/',
@@ -253,6 +254,7 @@ function newConfig() {
         distAssets('linux/krtek-daemon.service') + '=/usr/lib/systemd/system/krtek-daemon.service',
         distAssets('linux/krtek-early-boot-blocking.service') +
           '=/usr/lib/systemd/system/krtek-early-boot-blocking.service',
+        distAssets('linux/networkmanager.conf') + '=/usr/lib/NetworkManager/conf.d/krtek.conf',
         distAssets(path.join(getLinuxTargetSubdir(), 'krtek')) + '=/usr/bin/',
         distAssets(path.join(getLinuxTargetSubdir(), 'krtek-daemon')) + '=/usr/bin/',
         distAssets(path.join(getLinuxTargetSubdir(), 'krtek-exclude')) + '=/usr/bin/',

@@ -3,6 +3,15 @@ set -eu
 
 chmod u+s "/usr/bin/krtek-exclude"
 
+# So that NetworkManager leaves the tunnels alone from now on, without a restart. It has no say in whether
+# the installation works.
+function reload_network_manager {
+    if systemctl --quiet is-active NetworkManager.service; then
+        timeout 10 nmcli general reload conf || echo "Failed to reload the settings of NetworkManager"
+    fi
+}
+reload_network_manager
+
 # An upgrade keeps the services as they were. The first installation turns them on.
 UPGRADE_MARKER="/run/krtek-upgrade"
 WAS_RUNNING_MARKER="/run/krtek-daemon-was-running"

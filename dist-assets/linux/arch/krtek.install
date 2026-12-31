@@ -4,7 +4,16 @@ _marker=/run/krtek-daemon-was-running
 
 _has_systemd() { [ -d /run/systemd/system ]; }
 
+# So that NetworkManager leaves the tunnels alone from now on, without a restart. It has no say in whether
+# the installation works.
+_reload_network_manager() {
+  if _has_systemd && systemctl --quiet is-active NetworkManager.service; then
+    timeout 10 nmcli general reload conf || echo "Failed to reload the settings of NetworkManager"
+  fi
+}
+
 post_install() {
+  _reload_network_manager
   echo "Krtek's service is off. To turn it on:"
   echo "  sudo systemctl enable --now krtek-daemon"
 }
@@ -23,6 +32,7 @@ pre_upgrade() {
 }
 
 post_upgrade() {
+  _reload_network_manager
   if [ -e "$_marker" ]; then
     rm -f "$_marker"
     systemctl daemon-reload
