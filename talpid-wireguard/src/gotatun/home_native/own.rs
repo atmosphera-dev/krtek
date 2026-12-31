@@ -1,9 +1,13 @@
 //! Whether the tunnel's interface is still as the engine has made it. Another program can set it
 //! down or take its addresses, and the handshakes go on without either.
 
-use super::{retry_delay, underlay::Underlay};
+use super::{
+    retry_delay,
+    underlay::{Underlay, Underlays},
+};
 use std::{
     net::IpAddr,
+    sync::{Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -66,13 +70,19 @@ fn is_as_made(seen: &Seen, made: &Underlay, given: &[IpAddr]) -> bool {
 
 /// How often the interface was lost lately. A handshake doesn't reset it: every new connection has
 /// one, also while some program takes each new interface apart.
-#[derive(Default)]
 pub(super) struct Losses {
     count: u32,
     last: Option<Instant>,
 }
 
 impl Losses {
+    pub(super) const fn new() -> Self {
+        Self {
+            count: 0,
+            last: None,
+        }
+    }
+
     /// How long to wait after one more loss.
     pub(super) fn pause_after(&mut self, now: Instant) -> Duration {
         let last = self.last.replace(now);
@@ -83,6 +93,52 @@ impl Losses {
         self.count = self.count.saturating_add(1);
         pause
     }
+}
+
+/// For Mullvad's tunnel. Its monitor only notices that nothing comes back, which takes more than two
+/// minutes. Returns when the interface is lost, after a pause that grows with every loss: a new
+/// connection asks Mullvad's servers.
+///
+/// `given` are the tunnel's addresses. Those that are not there at the first look don't count.
+pub(crate) async fn until_lost(name: &str, given: &[IpAddr]) {
+    static LOSSES: Mutex<Losses> = Mutex::new(Losses::new());
+    let Ok(underlays) = Underlays::new() else {
+        return std::future::pending().await;
+    };
+    let mut own = None;
+    loop {
+        let look = without_mtu(underlays.look(name).await);
+        if own.is_none() {
+            own = accepted(&look, given);
+        }
+        if own.as_mut().is_some_and(|own| own.is_lost(&look)) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    let pause = LOSSES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .pause_after(Instant::now());
+    tokio::time::sleep(pause).await;
+}
+
+/// The interface as it is at the first look. `None` if there is no answer.
+fn accepted(look: &Look, given: &[IpAddr]) -> Option<Own> {
+    let Look::There(seen) = look else {
+        return None;
+    };
+    let is_there = |address: &&IpAddr| seen.addresses.contains(address);
+    let addresses = given.iter().filter(is_there).copied().collect();
+    Some(Own::new(Some(seen.link.clone()), addresses))
+}
+
+/// Mullvad's tunnel changes its MTU by itself once it has found the best one.
+fn without_mtu(mut look: Look) -> Look {
+    if let Look::There(seen) = &mut look {
+        seen.link.mtu = None;
+    }
+    look
 }
 
 #[cfg(test)]
@@ -158,7 +214,7 @@ mod tests {
 
     #[test]
     fn the_pause_grows_until_nothing_was_lost_for_minutes() {
-        let mut losses = Losses::default();
+        let mut losses = Losses::new();
         let mut now = Instant::now();
         let mut lose_after = |seconds| {
             now += Duration::from_secs(seconds);
@@ -167,5 +223,55 @@ mod tests {
         let pauses = [0, 3, 4, 6, 10, 18, 32, 32].map(&mut lose_after);
         assert_eq!(pauses, [1, 2, 4, 8, 16, 30, 30, 30]);
         assert_eq!([299, 300, 3].map(lose_after), [30, 1, 2]);
+    }
+
+    #[test]
+    fn only_addresses_that_were_there_at_first_can_be_lost() {
+        let given = ips(&["10.64.0.2", "fc00::2"]);
+        let there = |addresses| Look::There(seen(addresses));
+        let mut own = accepted(&there(&["10.64.0.2"]), &given).unwrap();
+        assert_eq!(own.addresses, given[..1]);
+        assert!(!own.is_lost(&there(&["10.64.0.2"])) && !own.is_lost(&there(&["10.64.0.2"])));
+        assert!(!own.is_lost(&there(&[])) && own.is_lost(&there(&[])));
+        for look in [Look::Unknown, Look::Gone] {
+            assert!(accepted(&look, &given).is_none());
+        }
+    }
+
+    fn ip(arguments: &str) {
+        let done = std::process::Command::new("ip")
+            .args(arguments.split(' '))
+            .status();
+        assert!(done.unwrap().success(), "ip {arguments}");
+    }
+
+    #[test]
+    #[ignore = "needs root in a disposable machine"]
+    fn an_interface_of_mullvad_is_lost_without_its_address_or_when_it_is_down_not_with_another_mtu()
+    {
+        const NAME: &str = "krtek-test";
+        const A_WHILE: Duration = Duration::from_secs(4);
+        nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNET).expect("needs root");
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            for command in ["addr flush dev krtek-test", "link set krtek-test down"] {
+                ip("link add krtek-test type dummy");
+                ip("addr add 10.64.0.2/32 dev krtek-test");
+                ip("link set krtek-test up");
+                let given = ips(&["10.64.0.2", "fc00::2"]);
+                let lost = until_lost(NAME, &given);
+                tokio::pin!(lost);
+                assert!(tokio::time::timeout(A_WHILE, &mut lost).await.is_err());
+                ip("link set krtek-test mtu 1300");
+                assert!(tokio::time::timeout(A_WHILE, &mut lost).await.is_err());
+                ip(command);
+                let lost = tokio::time::timeout(Duration::from_secs(20), lost).await;
+                assert!(lost.is_ok(), "ip {command}");
+                ip("link del krtek-test");
+            }
+        });
     }
 }

@@ -46,6 +46,7 @@ use super::{
     },
 };
 
+pub(crate) use own::until_lost;
 pub use problem::Problem;
 pub use sleep::SleepWatch;
 
@@ -164,7 +165,7 @@ impl HomeNative {
             networks: networks.clone(),
             attempts: 0,
             interface: None,
-            losses: Losses::default(),
+            losses: Losses::new(),
             problem: None,
             sleep: SleepWatch::start(),
             observe,
