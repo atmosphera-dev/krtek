@@ -15,7 +15,6 @@
     <string name="add_locations">إضافة المواقع</string>
     <string name="add_method">إضافة طريقة</string>
     <string name="add_time">إضافة وقت</string>
-    <string name="add_time_to_account">يمكنك إما شراء رصيد على موقعنا أو استرداد القسيمة.</string>
     <string name="add_to_list">إضافة إلى القائمة</string>
     <string name="added_to_your_account">تمت إضافة %1$s إلى حسابك.</string>
     <string name="adding_method">جارٍ إضافة الطريقة...</string>
@@ -52,7 +51,6 @@
     <string name="apply">تطبيق</string>
     <string name="applying_changes">يجري تطبيق التغييرات...</string>
     <string name="at_least_on_method_needs_to_enabled">يجب تفعيل طريقة واحدة على الأقل</string>
-    <string name="auth_failed">تتعذَّر مصادقة الحساب. يُرجى إرسال بلاغ بالمشكلة.</string>
     <string name="authentication">المصادقة</string>
     <string name="auto_connect_and_lockdown_mode">الاتصال التلقائي ووضع التأمين</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. بعد النقر على الزر \"الانتقال إلى إعدادات VPN\" أدناه، انقر على الترس الموجود بجوار اسم \"Krtek\".</string>
@@ -151,7 +149,6 @@
     <string name="delete_account_confirm_third_item"><b>لن يكون من الممكن استرداد الحساب.</b></string>
     <string name="delete_account_confirmation_check">باختيار هذه الخانة، أوافق على تحمل المخاطر المتعلقة بحذف حسابي</string>
     <string name="delete_account_confirmation_enter_account_number">لحذف حسابك على Mullvad VPN، يرجى إدخال رقم الحساب أدناه.</string>
-    <string name="delete_account_error">فشل حذف الحساب، يرجى الاتصال بالدعم</string>
     <string name="delete_account_failed_loading_days">تعذر عرض الأيام المتبقية.</string>
     <string name="delete_account_first_item">سوف تفقد صلاحية الوصول إلى هذا الحساب على جميع الأجهزة.</string>
     <string name="delete_account_forth_item">لن يكون من الممكن استرداد الحساب.</string>
@@ -161,7 +158,6 @@
     <string name="delete_account_number_must_match">يجب أن يكون رقم الحساب مطابقًا</string>
     <string name="delete_account_second_item">سيتم إلغاء أي وقت متبقٍ ولن يعتد به.</string>
     <string name="delete_account_third_item">لن يكون من الممكن استرداد الأموال.</string>
-    <string name="delete_account_unable_to_verify">تعذر التحقق من رقم الحساب، يرجى الاتصال بالدعم</string>
     <string name="delete_account_warning"><b>تحذير:</b></string>
     <string name="delete_custom_list_confirmation_description">هل تريد حذف \"%1$s\"؟</string>
     <string name="delete_custom_list_message">تم حذف \"%1$s\"</string>
@@ -194,7 +190,6 @@
     <string name="dns_content_blockers_subtitle">أوقف \"%1$s\" أدناه لتنشيط هذه الإعدادات.</string>
     <string name="dns_settings">إعدادات DNS</string>
     <string name="dns_settings_description_first_item">تمنع الجهاز من الاتصال بمجالات أو مواقع إلكترونية مُعيَّنة معروفة بتوزيع الإعلانات والبرامج الضارة وأدوات التتبُّع وغيرها.</string>
-    <string name="dns_settings_description_second_item">يمكنك استخدام أدوات حظر المحتوى المدمجة لدينا أو استخدام خادم DNS مخصص. قد يتسبب ذلك في حدوث مشكلات في بعض المواقع الإلكترونية والخدمات والتطبيقات.</string>
     <string name="dns_settings_description_title"><b>أدوات حظر محتوى DNS</b></string>
     <string name="dns_settings_description_warning"><b>تنبيه: قد لا يتم تطبيق إعدادات DNS على الفور.</b></string>
     <string name="dns_settings_issues_first_paragraph">قد لا يتم تطبيق إعدادات DNS على الفور.</string>
@@ -226,7 +221,6 @@
     <string name="exit">خروج</string>
     <string name="expand">توسيع</string>
     <string name="external_link">رابط خارجي</string>
-    <string name="failed_to_block_internet">يتعذَّر حظر جميع بيانات الشبكة. يُرجى استكشاف المشكلة وإصلاحها أو إرسال بلاغ بالمشكلة.</string>
     <string name="failed_to_create_account">فشل إنشاء الحساب</string>
     <string name="failed_to_fetch_devices">فشل جلب قائمة الأجهزة</string>
     <string name="failed_to_load_products">فشل تحميل المنتجات، يُرجى إعادة المحاولة</string>
@@ -412,9 +406,6 @@
     <string name="server_ip_overrides_import_by_file">ملف</string>
     <string name="server_ip_overrides_import_by_text">نص</string>
     <string name="server_ip_overrides_inactive">التجاوزات غير نشطة</string>
-    <string name="server_ip_overrides_info_first_paragraph">يتم حظر عناوين IP الخاصة بخادمنا على بعض الشبكات في بعض الأحيان بسبب استخدام أنواع مختلفة من الرقابة.</string>
-    <string name="server_ip_overrides_info_second_paragraph">للتغلب على هذه المشكلة، يمكنك استيراد ملف أو نص، تم توفيره من قِبل فريق الدعم لدينا، مع عناوين IP جديدة تتجاوز العناوين الافتراضية للخوادم في شاشة تحديد الموقع.</string>
-    <string name="server_ip_overrides_info_third_paragraph">إذا كنت تواجه مشكلات في الاتصال بخوادم شبكة VPN، يُرجى التواصل مع الدعم.</string>
     <string name="server_ip_overrides_reset">إعادة تعيين التجاوزات</string>
     <string name="server_ip_overrides_reset_body">ستتم إعادة تعيين كل التجاوزات، وستعود عناوين IP الخاصة بالخوادم في شاشة تحديد الموقع إلى الإعدادات الافتراضية.</string>
     <string name="server_ip_overrides_reset_reset_button">إعادة التعيين</string>
@@ -423,8 +414,6 @@
     <string name="set_as_multihop_entry_unavailable">تعيين كمدخل لقفزات متعددة (غير متوافق)</string>
     <string name="set_as_multihop_exit">تعيين كمخرج لقفزات متعددة</string>
     <string name="set_as_multihop_exit_unavailable">تعيين كمخرج لقفزات متعددة (غير متوافق)</string>
-    <string name="set_dns_error">يتعذَّر ضبط خادم DNS للنظام. يُرجى إرسال بلاغ بالمشكلة.</string>
-    <string name="set_firewall_policy_error">يتعذَّر تطبيق قواعد جدار الحماية. يُرجى استكشاف الأخطاء وإصلاحها أو إرسال بلاغ بالمشكلة.</string>
     <string name="set_multihop_to_always">تعيين القفزات المتعددة إلى \"دائمًا\"</string>
     <string name="settings">الإعدادات</string>
     <string name="settings_account">الحساب</string>
@@ -441,7 +430,6 @@
     <string name="show_system_apps">إظهار تطبيقات النظام</string>
     <string name="split_tunneling_description">يتيح لك تحديد التطبيقات التي يجب أن تصل إلى الإنترنت مباشرةً دون المرور عبر نفق VPN.</string>
     <string name="split_tunneling_description_warning">تنبيه: في حال تفعيل \"حظر الاتصالات دون VPN\"، لن تتمكن التطبيقات المُقسَّمة من الاتصال بالإنترنت. تذكَّر دائمًا أن الانقسام النفقي يُشكِّل خطرًا على الخصوصية.</string>
-    <string name="start_tunnel_error">يتعذَّر بدء اتصال النفق. يُرجى إرسال بلاغ بالمشكلة.</string>
     <string name="submit_button">إرسال</string>
     <string name="suggested_action_button">تغيير إلى \"عند الحاجة\"</string>
     <string name="suggested_action_first_paragraph">لتجنب التعرض للحظر، نوصي بضبط وضع القفزات المتعددة على \"عند الحاجة\".</string>
@@ -485,12 +473,10 @@
     <string name="uri_market_app_not_found">لم يتم تثبيت متجر تطبيقات Android، تعذَّر فتح الرابط</string>
     <string name="use_method">استخدام الطريقة</string>
     <string name="username">اسم المستخدم</string>
-    <string name="verification_failed_dialog_message">تعذر التحقق من آخر عملية شراء أجريتها. يرجى فحص اتصالك بالإنترنت وحاول مرة أخرى. إذا استمرت المشكلة، فيرجى الاتصال بالدعم.</string>
     <string name="verifying_api_method">جار التحقُّق من طريقة واجهة API...</string>
     <string name="verifying_purchase">جارٍ التحقُّق من عملية الشراء</string>
     <string name="verifying_purchase_error">تعذر التحقق من الشراء</string>
     <string name="verifying_purchase_recoverable_error">تعذر علينا التحقق من الشراء. برجاء فحص اتصالك بالإنترنت وإعادة المحاولة.</string>
-    <string name="verifying_purchase_unrecoverable_error">حدث خطأ ما أثناء التحقق من الشراء. برجاء الاتصال بالدعم.</string>
     <string name="verifying_voucher">جارٍ التحقُّق من القسيمة…</string>
     <string name="version">الإصدار</string>
     <string name="via_country_city">عبر %1$s، %2$s</string>

@@ -15,7 +15,6 @@
     <string name="add_locations">Legg til plasseringer</string>
     <string name="add_method">Legg til metode</string>
     <string name="add_time">Legg til tid</string>
-    <string name="add_time_to_account">Du kan enten kjøpe kreditt på nettsiden vår eller løse inn en kupong.</string>
     <string name="add_to_list">Legg til i listen</string>
     <string name="added_to_your_account">%1$s ble lagt til kontoen din.</string>
     <string name="adding_method">Legger til metoden ...</string>
@@ -53,7 +52,6 @@
     <string name="apply">Angi</string>
     <string name="applying_changes">Tar i bruk endringer …</string>
     <string name="at_least_on_method_needs_to_enabled">Minst én metode må være aktivert</string>
-    <string name="auth_failed">Kunne ikke autentisere konto. Send inn en problemrapport.</string>
     <string name="authentication">Autentisering</string>
     <string name="auto_connect_and_lockdown_mode">Automatisk tilkobling og låsemodus</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Etter at du har klikket på «Gå til VPN-innstillinger»-knappen nedenfor, trykker du på tannhjulet ved siden av navnet «Krtek».</string>
@@ -153,7 +151,6 @@
     <string name="delete_account_confirm_third_item"><b>Kontogjenoppretting vil ikke være mulig.</b></string>
     <string name="delete_account_confirmation_check">Ved å merke av i denne boksen godtar jeg risikoene involvert med å slette kontoen min</string>
     <string name="delete_account_confirmation_enter_account_number">For å slette Mullvad VPN-kontoen må du skrive inn kontonummeret nedenfor.</string>
-    <string name="delete_account_error">Kunne ikke slette konto. Kontakt kundestøtte</string>
     <string name="delete_account_failed_loading_days">Kunne ikke vise gjenværende dager.</string>
     <string name="delete_account_first_item">Du vil miste tilgang til denne kontoen på alle enheter.</string>
     <string name="delete_account_forth_item">Kontogjenoppretting vil ikke være mulig.</string>
@@ -163,7 +160,6 @@
     <string name="delete_account_number_must_match">Kontonummeret må stemme overens</string>
     <string name="delete_account_second_item">All gjenværende tid vil være ugyldig.</string>
     <string name="delete_account_third_item">Refusjoner er ikke mulig.</string>
-    <string name="delete_account_unable_to_verify">Kunne ikke verifisere kontonummeret. Kontakt kundestøtte</string>
     <string name="delete_account_warning"><b>Advarsel:</b></string>
     <string name="delete_custom_list_confirmation_description">Slette «%1$s»?</string>
     <string name="delete_custom_list_message">«%1$s» ble slettet</string>
@@ -199,7 +195,6 @@
     <string name="dns_content_blockers_subtitle">Deaktiver «%1$s» nedenfor for å aktivere innstillingene.</string>
     <string name="dns_settings">DNS-innstillinger</string>
     <string name="dns_settings_description_first_item">Forhindrer enheten fra å kontakte bestemte domener og nettsteder som er kjent for å spre annonser, skadelig programvare, sporingsenheter og mer.</string>
-    <string name="dns_settings_description_second_item">Du kan enten bruke våre innebygde innholdsblokkere eller en tilpasset DNS-server. Det kan føre til problemer på enkelte nettsteder, tjenester og apper.</string>
     <string name="dns_settings_description_title"><b>DNS-innholdsblokkering</b></string>
     <string name="dns_settings_description_warning"><b>Merk: DNS-innstillinger vil kanskje ikke tre i kraft umiddelbart.</b></string>
     <string name="dns_settings_issues_first_paragraph">DNS-innstillinger vil kanskje ikke tre i kraft umiddelbart.</string>
@@ -236,7 +231,6 @@
     <string name="exit_filter">Avslutt filter</string>
     <string name="expand">Utvid</string>
     <string name="external_link">Ekstern lenke</string>
-    <string name="failed_to_block_internet">Kunne ikke blokkere all nettverkstrafikk. Feilsøk eller send inn en problemrapport.</string>
     <string name="failed_to_create_account">Kunne ikke opprette konto</string>
     <string name="failed_to_fetch_devices">Kunne ikke hente listen over enheter</string>
     <string name="failed_to_load_products">Kunne ikke laste opp produkter. Prøv på nytt</string>
@@ -434,9 +428,6 @@
     <string name="server_ip_overrides_import_by_file">Fil</string>
     <string name="server_ip_overrides_import_by_text">Tekst</string>
     <string name="server_ip_overrides_inactive">Overstyringer inaktive</string>
-    <string name="server_ip_overrides_info_first_paragraph">På enkelte nettverk der det brukes ulike typer sensur, kan server-IP-adressene av og til være blokkerte.</string>
-    <string name="server_ip_overrides_info_second_paragraph">For å omgå dette kan du importere en fil eller tekst, som du har fått fra kundestøtteteamet, med nye IP-adresser som overstyrer standardadressene til serverne i «Velg plassering».</string>
-    <string name="server_ip_overrides_info_third_paragraph">Hvis du har mistet tilkoblingen til VPN-serverne, kan du ta kontak med kundestøtten.</string>
     <string name="server_ip_overrides_reset">Tilbakestill overstyringer</string>
     <string name="server_ip_overrides_reset_body">Alle overstyringer tilbakestilles, og servernes IP-adresser i visningen «Velg plassering» går tilbake til standardoppsett.</string>
     <string name="server_ip_overrides_reset_reset_button">Tilbakestill</string>
@@ -445,8 +436,6 @@
     <string name="set_as_multihop_entry_unavailable">Angi som multihopp-inngang (ikke kompatibel)</string>
     <string name="set_as_multihop_exit">Angi som multihopp-utgang</string>
     <string name="set_as_multihop_exit_unavailable">Angi som multihopp-utgang (ikke kompatibel)</string>
-    <string name="set_dns_error">Kunne ikke angi DNS-server for systemet. Send inn en problemrapport.</string>
-    <string name="set_firewall_policy_error">Kunne ikke bruke brannmur-regler. Feilsøk eller send inn en problemrapport.</string>
     <string name="set_multihop_to_always">Sett multihopp til «Alltid»</string>
     <string name="settings">Innstillinger</string>
     <string name="settings_account">Konto</string>
@@ -463,7 +452,6 @@
     <string name="show_system_apps">Vis systemapper</string>
     <string name="split_tunneling_description">Lar deg velge apper som skal få tilgang til internett direkte uten å gå gjennom VPN-tunnelen.</string>
     <string name="split_tunneling_description_warning">Merk: Hvis «Blokker tilkoblinger uten VPN» er aktivert, har ikke splittede apper internettilgang. Ha i bakhodet at «split tunneling» er en personvernrisiko.</string>
-    <string name="start_tunnel_error">Kunne ikke starte tunneltilkobling. Send inn en problemrapport.</string>
     <string name="submit_button">Send inn</string>
     <string name="suggested_action_button">Bytt til «Når nødvendig»</string>
     <string name="suggested_action_first_paragraph">For å unngå å bli blokkert anbefaler vi at du stiller inn multihopp-modusen til «Når nødvendig».</string>
@@ -511,12 +499,10 @@
     <string name="uri_market_app_not_found">Ingen Android-appbutikk installert. Kunne ikke åpne koblingen.</string>
     <string name="use_method">Bruk metode</string>
     <string name="username">Brukernavn</string>
-    <string name="verification_failed_dialog_message">Vi kunne ikke bekrefte ditt siste kjøp. Sjekk internettforbindelsen og prøv på nytt. Hvis problemet vedvarer, kan du kontakte kundestøtten.</string>
     <string name="verifying_api_method">Bekrefter API-metode ...</string>
     <string name="verifying_purchase">Bekrefter kjøp</string>
     <string name="verifying_purchase_error">Kunne ikke bekrefte kjøp</string>
     <string name="verifying_purchase_recoverable_error">Vi kunne ikke bekrefte kjøpet ditt. Sjekk internettforbindelsen og prøv på nytt.</string>
-    <string name="verifying_purchase_unrecoverable_error">Det oppstod en feil under bekreftelsen av kjøpet ditt. Ta kontakt med kundestøtten.</string>
     <string name="verifying_voucher">Bekrefter kupong …</string>
     <string name="version">Versjon</string>
     <string name="via_country_city">via %1$s, %2$s</string>

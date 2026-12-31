@@ -15,7 +15,6 @@
     <string name="add_locations">Aggiungi posizioni</string>
     <string name="add_method">Aggiungi metodo</string>
     <string name="add_time">Aggiungi tempo</string>
-    <string name="add_time_to_account">Acquista credito sul nostro sito web o riscatta un voucher.</string>
     <string name="add_to_list">Aggiungi all\'elenco</string>
     <string name="added_to_your_account">%1$s aggiunto al tuo account.</string>
     <string name="adding_method">Aggiunta metodo...</string>
@@ -53,7 +52,6 @@
     <string name="apply">Applica</string>
     <string name="applying_changes">Applicazione modifiche...</string>
     <string name="at_least_on_method_needs_to_enabled">È necessario abilitare almeno un metodo</string>
-    <string name="auth_failed">Impossibile autenticare l\'account. Invia una segnalazione del problema.</string>
     <string name="authentication">Autenticazione</string>
     <string name="auto_connect_and_lockdown_mode">Modalità di connessione automatica e blocco</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Dopo aver cliccato sul pulsante \"Vai alle impostazioni VPN\" in basso, clicca sulla rotella accanto al nome \"Krtek\".</string>
@@ -153,7 +151,6 @@
     <string name="delete_account_confirm_third_item"><b>Non sarà possibile recuperare l\'account.</b></string>
     <string name="delete_account_confirmation_check">Selezionando questa casella, accetto i rischi connessi all\'eliminazione del mio account</string>
     <string name="delete_account_confirmation_enter_account_number">Per eliminare il tuo account Mullvad VPN, inserisci il tuo numero di account qui sotto.</string>
-    <string name="delete_account_error">Impossibile eliminare l\'account, contatta l\'assistenza</string>
     <string name="delete_account_failed_loading_days">Impossibile visualizzare i giorni rimanenti.</string>
     <string name="delete_account_first_item">Perderai l\'accesso a questo account su tutti i dispositivi.</string>
     <string name="delete_account_forth_item">Non sarà possibile recuperare l\'account.</string>
@@ -163,7 +160,6 @@
     <string name="delete_account_number_must_match">Il numero dell\'account deve corrispondere</string>
     <string name="delete_account_second_item">Il tempo rimanente sarà invalidato e annullato.</string>
     <string name="delete_account_third_item">Non sarà possibile ottenere rimborsi.</string>
-    <string name="delete_account_unable_to_verify">Impossibile verificare il numero di account, contatta l\'assistenza</string>
     <string name="delete_account_warning"><b>Attenzione:</b></string>
     <string name="delete_custom_list_confirmation_description">Eliminare \"%1$s\"?</string>
     <string name="delete_custom_list_message">\"%1$s\" eliminato</string>
@@ -199,7 +195,6 @@
     <string name="dns_content_blockers_subtitle">Disabilita \"%1$s\" di seguito per attivare queste impostazioni.</string>
     <string name="dns_settings">Impostazioni DNS</string>
     <string name="dns_settings_description_first_item">Impedisce al dispositivo di contattare determinati domini o siti web noti per la distribuzione di annunci, malware, tracker e altro.</string>
-    <string name="dns_settings_description_second_item">Puoi utilizzare i nostri blocchi dei contenuti integrati oppure un server DNS personalizzato. Quest\'ultima opzione potrebbe causare problemi su alcuni siti web, servizi e app.</string>
     <string name="dns_settings_description_title"><b>Blocchi dei contenuti DNS</b></string>
     <string name="dns_settings_description_warning"><b>Attenzione: le impostazioni DNS potrebbero non avere effetto immediato.</b></string>
     <string name="dns_settings_issues_first_paragraph">Le impostazioni DNS potrebbero non avere effetto immediato.</string>
@@ -236,7 +231,6 @@
     <string name="exit_filter">Filtro di uscita</string>
     <string name="expand">Espandi</string>
     <string name="external_link">Link esterno</string>
-    <string name="failed_to_block_internet">Impossibile bloccare tutto il traffico di rete. Consulta la risoluzione dei problemi o invia una segnalazione del problema.</string>
     <string name="failed_to_create_account">Impossibile creare l\'account</string>
     <string name="failed_to_fetch_devices">Impossibile recuperare l\'elenco dei dispositivi</string>
     <string name="failed_to_load_products">Impossibile caricare i prodotti, riprova</string>
@@ -434,9 +428,6 @@
     <string name="server_ip_overrides_import_by_file">File</string>
     <string name="server_ip_overrides_import_by_text">Testo</string>
     <string name="server_ip_overrides_inactive">Sovrascritture inattive</string>
-    <string name="server_ip_overrides_info_first_paragraph">Su alcune reti, dove vengono utilizzati vari tipi di censura, gli indirizzi IP dei nostri server vengono talvolta bloccati.</string>
-    <string name="server_ip_overrides_info_second_paragraph">Per aggirare questo problema, puoi importare un file o un testo, fornito dal nostro team di supporto, con nuovi indirizzi IP che sovrascrivono gli indirizzi predefiniti dei server nella vista Seleziona posizione.</string>
-    <string name="server_ip_overrides_info_third_paragraph">Se riscontri problemi di connessione ai server VPN, contatta l\'assistenza.</string>
     <string name="server_ip_overrides_reset">Reimposta sovrascritture</string>
     <string name="server_ip_overrides_reset_body">Tutte le sovrascritture verranno ripristinate e gli indirizzi IP dei server nella vista Seleziona posizione torneranno ai valori predefiniti.</string>
     <string name="server_ip_overrides_reset_reset_button">Reimposta</string>
@@ -445,8 +436,6 @@
     <string name="set_as_multihop_entry_unavailable">Imposta come ingresso multihop (incompatibile)</string>
     <string name="set_as_multihop_exit">Imposta come uscita multihop</string>
     <string name="set_as_multihop_exit_unavailable">Imposta come uscita multihop (incompatibile)</string>
-    <string name="set_dns_error">Impossibile impostare il server DNS di sistema. Invia una segnalazione del problema.</string>
-    <string name="set_firewall_policy_error">Impossibile applicare le regole del firewall. Consulta la risoluzione dei problemi o invia una segnalazione del problema.</string>
     <string name="set_multihop_to_always">Imposta il multihop su \"Sempre\"</string>
     <string name="settings">Impostazioni</string>
     <string name="settings_account">Account</string>
@@ -463,7 +452,6 @@
     <string name="show_system_apps">Mostra app di sistema</string>
     <string name="split_tunneling_description">Ti consente di selezionare le app che devono accedere direttamente a Internet senza passare attraverso il tunnel VPN.</string>
     <string name="split_tunneling_description_warning">Attenzione: se è abilitata l\'opzione \"Blocca connessioni senza VPN\", le app divise non avranno Internet. Tieni sempre a mente che lo split tunneling rappresenta un rischio per la privacy.</string>
-    <string name="start_tunnel_error">Impossibile avviare la connessione tunnel. Invia una segnalazione del problema.</string>
     <string name="submit_button">Invia</string>
     <string name="suggested_action_button">Passa a \"Quando necessario\"</string>
     <string name="suggested_action_first_paragraph">Per evitare che la connessione venga bloccata, ti consigliamo di impostare la modalità multihop su \"Quando necessario\".</string>
@@ -511,12 +499,10 @@
     <string name="uri_market_app_not_found">Nessun app store Android installato, impossibile aprire il link</string>
     <string name="use_method">Usa metodo</string>
     <string name="username">Nome utente</string>
-    <string name="verification_failed_dialog_message">Non è stato possibile verificare il tuo ultimo acquisto. Controlla la connessione a Internet e riprova. Se il problema persiste, contatta l\'assistenza.</string>
     <string name="verifying_api_method">Verifica del metodo API...</string>
     <string name="verifying_purchase">Verifica dell\'acquisto</string>
     <string name="verifying_purchase_error">Impossibile verificare l\'acquisto</string>
     <string name="verifying_purchase_recoverable_error">Non è stato possibile verificare il tuo acquisto. Controlla la connessione a Internet e riprova.</string>
-    <string name="verifying_purchase_unrecoverable_error">Si è verificato un problema durante la verifica del tuo acquisto. Contatta l\'assistenza.</string>
     <string name="verifying_voucher">Verifica del voucher…</string>
     <string name="version">Versione</string>
     <string name="via_country_city">via %1$s, %2$s</string>

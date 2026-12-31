@@ -15,7 +15,6 @@
     <string name="add_locations">新增位置</string>
     <string name="add_method">新增方式</string>
     <string name="add_time">增加時間</string>
-    <string name="add_time_to_account">在我們網站上購買點數或兌換憑證。</string>
     <string name="add_to_list">新增至清單</string>
     <string name="added_to_your_account">%1$s 已新增至您的帳戶。</string>
     <string name="adding_method">正在新增方式…</string>
@@ -53,7 +52,6 @@
     <string name="apply">套用</string>
     <string name="applying_changes">正在套用變更…</string>
     <string name="at_least_on_method_needs_to_enabled">至少需要啟用一種方式</string>
-    <string name="auth_failed">無法驗證帳戶。請傳送問題回報。</string>
     <string name="authentication">驗證</string>
     <string name="auto_connect_and_lockdown_mode">自動連線和鎖定模式</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. 按一下下方「前往 VPN 設定」按鈕後，再按一下「Krtek」名稱旁邊的齒輪。</string>
@@ -153,7 +151,6 @@
     <string name="delete_account_confirm_third_item"><b>將無法恢復帳戶。</b></string>
     <string name="delete_account_confirmation_check">勾選此方框即代表我同意承擔刪除我的帳戶會帶來的風險</string>
     <string name="delete_account_confirmation_enter_account_number">若要刪除您的 Mullvad VPN 帳戶，請在下方輸入您的帳號。</string>
-    <string name="delete_account_error">無法刪除帳戶，請聯絡支援團隊</string>
     <string name="delete_account_failed_loading_days">無法顯示剩餘天數。</string>
     <string name="delete_account_first_item">您在所有裝置上都將無法存取此帳戶。</string>
     <string name="delete_account_forth_item">將無法恢復帳戶。</string>
@@ -163,7 +160,6 @@
     <string name="delete_account_number_must_match">帳號必須一致</string>
     <string name="delete_account_second_item">任何剩餘時間都將作廢。</string>
     <string name="delete_account_third_item">無法退款。</string>
-    <string name="delete_account_unable_to_verify">無法驗證帳號，請聯絡支援團隊</string>
     <string name="delete_account_warning"><b>警告：</b></string>
     <string name="delete_custom_list_confirmation_description">要刪除「%1$s」嗎？</string>
     <string name="delete_custom_list_message">「%1$s」已刪除</string>
@@ -199,7 +195,6 @@
     <string name="dns_content_blockers_subtitle">停用下方的「%1$s」以啟動這些設定。</string>
     <string name="dns_settings">DNS 設定</string>
     <string name="dns_settings_description_first_item">防止裝置連線到某些已知會散布廣告、惡意軟體、追蹤器等內容的網域或網站。</string>
-    <string name="dns_settings_description_second_item">您可以使用內建內容封鎖器，或使用自訂 DNS 伺服器。這麼做可能會造成某些網站、服務和應用程式發生問題。</string>
     <string name="dns_settings_description_title"><b>DNS 內容封鎖程式</b></string>
     <string name="dns_settings_description_warning"><b>注意：DNS 設定可能不會立即生效。</b></string>
     <string name="dns_settings_issues_first_paragraph">DNS 設定可能不會立即生效.</string>
@@ -236,7 +231,6 @@
     <string name="exit_filter">出口篩選器</string>
     <string name="expand">展開</string>
     <string name="external_link">外部連結</string>
-    <string name="failed_to_block_internet">無法封鎖所有網路流量。請排除故障或傳送問題回報。</string>
     <string name="failed_to_create_account">無法建立帳戶</string>
     <string name="failed_to_fetch_devices">無法取得裝置清單</string>
     <string name="failed_to_load_products">載入產品失敗，請再試一次</string>
@@ -434,9 +428,6 @@
     <string name="server_ip_overrides_import_by_file">檔案</string>
     <string name="server_ip_overrides_import_by_text">文字</string>
     <string name="server_ip_overrides_inactive">覆寫設定未啟用</string>
-    <string name="server_ip_overrides_info_first_paragraph">在某些採用了各類審查功能的網路上，我們的伺服器 IP 位址有時會遭到封鎖。</string>
-    <string name="server_ip_overrides_info_second_paragraph">為了避免這種情況，您可以匯入由我們支援團隊所提供的檔案或文字，其中的新 IP 位址會覆蓋「選取位置」視圖中伺服器的預設位址。</string>
-    <string name="server_ip_overrides_info_third_paragraph">如果您在連線至 VPN 伺服器時遇到問題，請聯絡支援人員。</string>
     <string name="server_ip_overrides_reset">重設覆寫設定</string>
     <string name="server_ip_overrides_reset_body">所有覆寫內容都將重設，並且在「選擇位置」視圖中，伺服器 IP 位址也將回到預設設定。</string>
     <string name="server_ip_overrides_reset_reset_button">重設</string>
@@ -445,8 +436,6 @@
     <string name="set_as_multihop_entry_unavailable">設為多點跳躍進站點 (不相容)</string>
     <string name="set_as_multihop_exit">設為多點跳躍出站點</string>
     <string name="set_as_multihop_exit_unavailable">設為多點跳躍出站點 (不相容)</string>
-    <string name="set_dns_error">無法設定系統 DNS 伺服器。請傳送問題回報。</string>
-    <string name="set_firewall_policy_error">無法套用防火牆規則。請排除故障或傳送問題回報。</string>
     <string name="set_multihop_to_always">將多點跳躍設為「一律」</string>
     <string name="settings">設定</string>
     <string name="settings_account">帳戶</string>
@@ -463,7 +452,6 @@
     <string name="show_system_apps">顯示系統應用程式</string>
     <string name="split_tunneling_description">允許您選擇不經過 VPN 通道而直接存取網際網路的應用程式。</string>
     <string name="split_tunneling_description_warning">注意：如果啟用了「在沒有 VPN 的情況下封鎖連線」，分割應用程式將無法進行網際網路連線。請謹記，分割通道存在隱私風險。</string>
-    <string name="start_tunnel_error">無法啟動通道連線。請傳送問題回報。</string>
     <string name="submit_button">提交</string>
     <string name="suggested_action_button">變更為「必要時」</string>
     <string name="suggested_action_first_paragraph">為避免被封鎖，建議您將多點跳躍模式設為「必要時」。</string>
@@ -511,12 +499,10 @@
     <string name="uri_market_app_not_found">未安裝 Android 應用程式商店，無法開啟連結</string>
     <string name="use_method">使用方式</string>
     <string name="username">使用者名稱</string>
-    <string name="verification_failed_dialog_message">我們無法驗證您最近一次的購買。請檢查您的網際網路連線並再試一次。如果問題持續發生，請聯絡支援團隊。</string>
     <string name="verifying_api_method">正在驗證 API 方式…</string>
     <string name="verifying_purchase">正在驗證購買</string>
     <string name="verifying_purchase_error">無法驗證購買</string>
     <string name="verifying_purchase_recoverable_error">我們無法驗證您的購買。請檢查您的網際網路連線並再試一次。</string>
-    <string name="verifying_purchase_unrecoverable_error">驗證購買流程時發生問題。請聯絡支援團隊。</string>
     <string name="verifying_voucher">正在驗證優惠券…</string>
     <string name="version">版本</string>
     <string name="via_country_city">透過%1$s (%2$s)</string>

@@ -15,7 +15,6 @@
     <string name="add_locations">Voeg locaties toe</string>
     <string name="add_method">Methode toevoegen</string>
     <string name="add_time">Tijd toevoegen</string>
-    <string name="add_time_to_account">Koop krediet op onze website of wissel een voucher in.</string>
     <string name="add_to_list">Toevoegen aan lijst</string>
     <string name="added_to_your_account">%1$s is toegevoegd aan uw account.</string>
     <string name="adding_method">Methode toevoegen ...</string>
@@ -53,7 +52,6 @@
     <string name="apply">Toevoegen</string>
     <string name="applying_changes">Wijzigingen toepassen...</string>
     <string name="at_least_on_method_needs_to_enabled">Er moet minimaal één methode ingeschakeld zijn</string>
-    <string name="auth_failed">Kan account niet verifiëren. Stuur een probleemrapport.</string>
     <string name="authentication">Authenticatie</string>
     <string name="auto_connect_and_lockdown_mode">Automatisch verbinden en lockdownmodus</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Klik, nadat u op de knop \"Naar VPN-instellingen\" hebt geklikt, op het tandwiel naast de naam \"Krtek\".</string>
@@ -153,7 +151,6 @@
     <string name="delete_account_confirm_third_item"><b>Accountherstel is niet mogelijk.</b></string>
     <string name="delete_account_confirmation_check">Door dit vakje aan te vinken ga ik akkoord met de risico\'s van het verwijderen van mijn account</string>
     <string name="delete_account_confirmation_enter_account_number">Voer hieronder uw accountnummer in om uw Mullvad VPN-account te verwijderen.</string>
-    <string name="delete_account_error">Verwijderen van account mislukt, neem contact op met de ondersteuning</string>
     <string name="delete_account_failed_loading_days">Kan resterend aantal dagen niet weergeven.</string>
     <string name="delete_account_first_item">U verliest de toegang tot dit account op alle apparaten.</string>
     <string name="delete_account_forth_item">Accountherstel is niet mogelijk.</string>
@@ -163,7 +160,6 @@
     <string name="delete_account_number_must_match">Accountnummer moet overeenkomen</string>
     <string name="delete_account_second_item">Eventuele resterende tijd wordt ongeldig.</string>
     <string name="delete_account_third_item">Terugbetaling is niet mogelijk.</string>
-    <string name="delete_account_unable_to_verify">Accountnummer kan niet worden geverifieerd, neem contact op met de ondersteuning</string>
     <string name="delete_account_warning"><b>Waarschuwing:</b></string>
     <string name="delete_custom_list_confirmation_description">\"%1$s\" verwijderen?</string>
     <string name="delete_custom_list_message">\"%1$s\" is verwijderd</string>
@@ -199,7 +195,6 @@
     <string name="dns_content_blockers_subtitle">Schakel hieronder \"%1$s\" uit om deze instellingen te activeren.</string>
     <string name="dns_settings">DNS-instellingen</string>
     <string name="dns_settings_description_first_item">Hiermee wordt voorkomen dat het apparaat contact maakt met bepaalde domeinen of websites waarvan bekend is dat ze advertenties, malware, trackers en meer verspreiden.</string>
-    <string name="dns_settings_description_second_item">U kunt ofwel onze ingebouwde contentblokkeringen gebruiken of een aangepaste DNS-server. Dit kan problemen veroorzaken voor bepaalde websites, services en apps.</string>
     <string name="dns_settings_description_title"><b>DNS-contentblokkeringen</b></string>
     <string name="dns_settings_description_warning"><b>Let op: De DNS-instellingen worden mogelijk niet onmiddellijk van kracht.</b></string>
     <string name="dns_settings_issues_first_paragraph">DNS-instellingen worden mogelijk niet onmiddellijk van kracht.</string>
@@ -236,7 +231,6 @@
     <string name="exit_filter">Uitgangsfilter</string>
     <string name="expand">Uitvouwen</string>
     <string name="external_link">Externe link</string>
-    <string name="failed_to_block_internet">Kan niet alle netwerkverkeer blokkeren. Los problemen op of stuur een probleemmelding.</string>
     <string name="failed_to_create_account">Account aanmaken mislukt</string>
     <string name="failed_to_fetch_devices">Ophalen van lijst van apparaten mislukt</string>
     <string name="failed_to_load_products">Kan producten niet laden. Probeer het opnieuw</string>
@@ -434,9 +428,6 @@
     <string name="server_ip_overrides_import_by_file">Bestand</string>
     <string name="server_ip_overrides_import_by_text">Tekst</string>
     <string name="server_ip_overrides_inactive">Overschrijvingen inactief</string>
-    <string name="server_ip_overrides_info_first_paragraph">Op sommige netwerken, waar verschillende soorten censuur worden gebruikt, worden onze server-IP-adressen soms geblokkeerd.</string>
-    <string name="server_ip_overrides_info_second_paragraph">Om dit te omzeilen, kunt u een door ons ondersteuningsteam verstrekt bestand of tekst importeren, met nieuwe IP-adressen die de standaardadressen van de servers in de weergave Locatie selecteren overschrijven.</string>
-    <string name="server_ip_overrides_info_third_paragraph">Als u problemen hebt met het verbinden met VPN-servers, neem dan contact op met de ondersteuning.</string>
     <string name="server_ip_overrides_reset">Overschrijvingen resetten</string>
     <string name="server_ip_overrides_reset_body">Alle overschrijvingen worden gereset en IP-adressen van servers in Locatie selecteren worden teruggezet naar de standaardwaarden.</string>
     <string name="server_ip_overrides_reset_reset_button">Resetten</string>
@@ -445,8 +436,6 @@
     <string name="set_as_multihop_entry_unavailable">Instellen als multihopingang (incompatibel)</string>
     <string name="set_as_multihop_exit">Instellen als multihopuitgang</string>
     <string name="set_as_multihop_exit_unavailable">Instellen als multihopuitgang (incompatibel)</string>
-    <string name="set_dns_error">Kan DNS-server van systeem niet instellen. Stuur een probleemrapport.</string>
-    <string name="set_firewall_policy_error">Kan firewallregels niet toepassen. Los problemen op of stuur een probleemmelding.</string>
     <string name="set_multihop_to_always">Multihop instellen op \"Altijd\"</string>
     <string name="settings">Instellingen</string>
     <string name="settings_account">Account</string>
@@ -463,7 +452,6 @@
     <string name="show_system_apps">Systeemapps weergeven</string>
     <string name="split_tunneling_description">Hier kunt u apps selecteren die rechtstreeks toegang tot het internet moeten hebben zonder via de VPN-tunnel te gaan.</string>
     <string name="split_tunneling_description_warning">Let op: Als \"Verbindingen zonder VPN blokkeren\" is ingeschakeld, hebben gesplitste apps geen internet. Houd er altijd rekening mee dat split tunneling een privacyrisico vormt.</string>
-    <string name="start_tunnel_error">Kan de tunnelverbinding niet starten. Stuur een probleemrapport.</string>
     <string name="submit_button">Verzenden</string>
     <string name="suggested_action_button">Wijzigen naar \"Wanneer nodig\"</string>
     <string name="suggested_action_first_paragraph">Om te voorkomen dat u wordt geblokkeerd, raden we u aan uw multihopmodus in te stellen op \"Wanneer nodig\".</string>
@@ -511,12 +499,10 @@
     <string name="uri_market_app_not_found">Er is geen Android-appstore geïnstalleerd of de link kan niet worden geopend</string>
     <string name="use_method">Methode gebruiken</string>
     <string name="username">Gebruikersnaam</string>
-    <string name="verification_failed_dialog_message">We kunnen uw laatste aankoop niet verifiëren. Controleer uw internetverbinding en probeer het opnieuw. Als het probleem zich blijft voordoen, neem dan contact op met de ondersteuning.</string>
     <string name="verifying_api_method">API-methode verifiëren ...</string>
     <string name="verifying_purchase">Aankoop verifiëren</string>
     <string name="verifying_purchase_error">Aankoop kan niet worden geverifieerd</string>
     <string name="verifying_purchase_recoverable_error">We kunnen uw aankoop niet verifiëren. Controleer uw internetverbinding en probeer het opnieuw.</string>
-    <string name="verifying_purchase_unrecoverable_error">Er is iets misgegaan bij het verifiëren van uw aankoop. Neem contact op met de ondersteuning.</string>
     <string name="verifying_voucher">Voucher verifiëren …</string>
     <string name="version">Versie</string>
     <string name="via_country_city">via %1$s, %2$s</string>

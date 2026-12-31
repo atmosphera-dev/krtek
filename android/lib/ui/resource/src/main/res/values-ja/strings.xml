@@ -15,7 +15,6 @@
     <string name="add_locations">場所の追加</string>
     <string name="add_method">方法の追加</string>
     <string name="add_time">時間を追加</string>
-    <string name="add_time_to_account">当社ウェブサイトでクレジットを購入するか、バウチャーを使用してください。</string>
     <string name="add_to_list">リストに追加</string>
     <string name="added_to_your_account">ご利用のアカウントに %1$s が追加されました。</string>
     <string name="adding_method">方法を追加しています...</string>
@@ -53,7 +52,6 @@
     <string name="apply">適用</string>
     <string name="applying_changes">変更内容を適用しています…</string>
     <string name="at_least_on_method_needs_to_enabled">方法は少なくとも 1 つは有効化する必要があります</string>
-    <string name="auth_failed">アカウントを認証できません。問題の報告を送信してください。</string>
     <string name="authentication">認証</string>
     <string name="auto_connect_and_lockdown_mode">自動接続とロックダウンモード</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. 下の [VPN設定に移動] ボタンをクリックし、[Krtek] 名の横にある歯車をクリックします。</string>
@@ -153,7 +151,6 @@
     <string name="delete_account_confirm_third_item"><b>アカウントの復旧はできません。</b></string>
     <string name="delete_account_confirmation_check">このボックスにチェックを入れることで、アカウント削除に伴うリスクに同意します</string>
     <string name="delete_account_confirmation_enter_account_number">Mullvad VPNアカウントを削除するには、以下にアカウント番号を入力してください。</string>
-    <string name="delete_account_error">アカウントを削除できません。サポートまでお問い合わせください</string>
     <string name="delete_account_failed_loading_days">残り日数を表示できませんでした。</string>
     <string name="delete_account_first_item">すべてのデバイスでこのアカウントへのアクセス権が失われます。</string>
     <string name="delete_account_forth_item">アカウントの復旧はできません。</string>
@@ -163,7 +160,6 @@
     <string name="delete_account_number_must_match">アカウント番号が一致している必要があります</string>
     <string name="delete_account_second_item">残りの期間はすべて無効となります。</string>
     <string name="delete_account_third_item">返金はできません。</string>
-    <string name="delete_account_unable_to_verify">アカウント番号を確認できません。サポートまでお問い合わせください</string>
     <string name="delete_account_warning"><b>警告：</b></string>
     <string name="delete_custom_list_confirmation_description">\"%1$s\" を削除しますか？</string>
     <string name="delete_custom_list_message">\"%1$s\" は削除されました</string>
@@ -199,7 +195,6 @@
     <string name="dns_content_blockers_subtitle">これらの設定を有効にするには、下の [%1$s] を無効にしてください。</string>
     <string name="dns_settings">DNS設定</string>
     <string name="dns_settings_description_first_item">広告、マルウェア、トラッカーなどを配信する特定のドメインやウェブサイトへの接続を防ぎます。</string>
-    <string name="dns_settings_description_second_item">内蔵のコンテンツブロッカー、またはカスタムDNSサーバーを使用できます。これにより、一部のウェブサイトやサービス、アプリが正常に動作しない場合があります。</string>
     <string name="dns_settings_description_title"><b>DNSコンテンツブロッカー</b></string>
     <string name="dns_settings_description_warning"><b>注意：DNS設定はすぐに反映されない場合があります。</b></string>
     <string name="dns_settings_issues_first_paragraph">DNS設定はすぐに適用されない可能性があります.</string>
@@ -236,7 +231,6 @@
     <string name="exit_filter">出口フィルター</string>
     <string name="expand">展開</string>
     <string name="external_link">外部リンク</string>
-    <string name="failed_to_block_internet">すべてのネットワークトラフィックをブロックできません。問題に対処するか、問題の報告を送信してください。</string>
     <string name="failed_to_create_account">アカウントを作成できませんでした</string>
     <string name="failed_to_fetch_devices">デバイスのリストを取得できませんでした</string>
     <string name="failed_to_load_products">製品を読み込めませんでした。再試行してください</string>
@@ -434,9 +428,6 @@
     <string name="server_ip_overrides_import_by_file">ファイル</string>
     <string name="server_ip_overrides_import_by_text">テキスト</string>
     <string name="server_ip_overrides_inactive">オーバーライドは無効です</string>
-    <string name="server_ip_overrides_info_first_paragraph">各種の検閲が使用されている一部のネットワークでは、サーバーIPアドレスがブロックされる場合があります。</string>
-    <string name="server_ip_overrides_info_second_paragraph">これを回避するには、「場所を選択」ビューでサポートチームが提供したサーバーのデフォルトアドレスをオーバーライドする新しいIPアドレスを含むファイルまたはテキストをインポートできます。</string>
-    <string name="server_ip_overrides_info_third_paragraph">VPNサーバーへの接続に問題が生じている場合は、サポートにお問い合わせください。</string>
     <string name="server_ip_overrides_reset">オーバーライドをリセット</string>
     <string name="server_ip_overrides_reset_body">すべてのオーバーライドはリセットされ、場所の選択ビューのサーバーの IP アドレスはデフォルトに戻ります。</string>
     <string name="server_ip_overrides_reset_reset_button">リセット</string>
@@ -445,8 +436,6 @@
     <string name="set_as_multihop_entry_unavailable">マルチホップの入口に設定（非対応）</string>
     <string name="set_as_multihop_exit">マルチホップの出口に設定</string>
     <string name="set_as_multihop_exit_unavailable">マルチホップの出口に設定（非対応）</string>
-    <string name="set_dns_error">システムのDNSサーバーを設定できません。問題の報告を送信してください。</string>
-    <string name="set_firewall_policy_error">ファイアウォールのルールを適用できません。問題に対処するか、問題の報告を送信してください。</string>
     <string name="set_multihop_to_always">マルチホップを「常に有効」に設定</string>
     <string name="settings">設定</string>
     <string name="settings_account">アカウント</string>
@@ -463,7 +452,6 @@
     <string name="show_system_apps">システムアプリの表示</string>
     <string name="split_tunneling_description">VPN トンネルを経由せずに、直接インターネットにアクセスするアプリを選択できます。</string>
     <string name="split_tunneling_description_warning">注意: [VPNを使用していない接続をブロックする] が有効な場合、スプリット対象のアプリはインターネットを使用できません。スプリットトンネリングにはプライバシーのリスクがあることに常に注意してください。</string>
-    <string name="start_tunnel_error">トンネル接続を開始できません。問題の報告を送信してください。</string>
     <string name="submit_button">送信</string>
     <string name="suggested_action_button">「必要時」に変更</string>
     <string name="suggested_action_first_paragraph">接続がブロックされるのを防ぐため、マルチホップモードを「必要時」に設定することをお勧めします。</string>
@@ -511,12 +499,10 @@
     <string name="uri_market_app_not_found">Androidアプリストアがインストールされていないため、リンクを開けませんでした</string>
     <string name="use_method">この方法を使用する</string>
     <string name="username">ユーザー名</string>
-    <string name="verification_failed_dialog_message">最新の購入内容を確認できませんでした。インターネット接続を確認してから、もう一度お試しください。問題が解決しない場合は、サポートまでお問い合わせください。</string>
     <string name="verifying_api_method">API 接続方法を検証しています...</string>
     <string name="verifying_purchase">購入を確認中</string>
     <string name="verifying_purchase_error">購入を確認できません</string>
     <string name="verifying_purchase_recoverable_error">購入を確認できませんでした。インターネット接続を確認してから、もう一度お試しください。</string>
-    <string name="verifying_purchase_unrecoverable_error">購入の確認中に問題が発生しました。サポートにお問い合わせください。</string>
     <string name="verifying_voucher">バウチャーを確認中…</string>
     <string name="version">バージョン</string>
     <string name="via_country_city">%1$s、%2$s経由</string>
