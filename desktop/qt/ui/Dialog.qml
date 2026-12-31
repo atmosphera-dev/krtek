@@ -17,8 +17,6 @@ T.Popup {
     // For the icons with a wide edge of their own.
     property int iconMargin: 8
     property int buttonMargin: 10
-    // Reserve space around short explanations without making that space scroll.
-    property real preferredBodyHeight: 0
     property bool busy: false
     default property alias body: body.data
     property alias buttons: buttons.data
@@ -131,7 +129,6 @@ T.Popup {
 
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.preferredHeight: Math.max(implicitHeight, root.preferredBodyHeight)
                 contentHeight: body.implicitHeight
                 // The bar is in the padding of the dialog.
                 Layout.rightMargin: -gutter
