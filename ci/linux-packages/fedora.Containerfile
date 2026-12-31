@@ -1,7 +1,7 @@
 FROM registry.fedoraproject.org/fedora:43
 RUN dnf install --assumeyes --setopt install_weak_deps=False \
-    NetworkManager curl dbus-daemon diffutils dbus-libs iproute iputils libXScrnSaver libnotify nftables openssl p11-kit-trust procps-ng \
-    python3 systemd systemd-resolved systemd-udev wireguard-tools
+    NetworkManager curl dbus-daemon diffutils dbus-libs iproute iputils libXScrnSaver libnotify nftables openssl \
+    p11-kit-trust procps-ng python3 systemd systemd-networkd systemd-resolved systemd-udev wireguard-tools
 # Only one of the tests uses each of them.
 RUN systemctl disable systemd-resolved
 RUN systemctl mask NetworkManager systemd-udevd systemd-udev-trigger

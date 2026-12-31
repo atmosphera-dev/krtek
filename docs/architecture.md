@@ -677,7 +677,8 @@ that is its Lockdown mode, or `sudo /opt/Krtek/resources/krtek-setup reset-firew
 NetworkManager would list the tunnels as connections of the user, and "Disconnect" in a desktop's network
 menu would take away their addresses and routes, which the service doesn't notice. So the packages bring
 `/usr/lib/NetworkManager/conf.d/krtek.conf`, which makes it ignore `krtek-mullvad` and `krtek-wg*`, and
-have it read its settings again.
+have it read its settings again. `/usr/lib/systemd/network/00-krtek.network` does the same for
+systemd-networkd, where a file of the user for every name would have that effect.
 
 On macOS, Krtek's rules are in their own `pf` anchor, `krtek`, and removing Krtek leaves the rules in
 Mullvad's anchor `mullvad` alone. Apart from that, running next to Mullvad is **unfinished and

@@ -1,8 +1,7 @@
 # shellcheck shell=bash
-# NetworkManager leaves Krtek's tunnels alone, from the moment on that the package is installed. A part of
-# check.sh.
+# NetworkManager and systemd-networkd leave Krtek's tunnels alone, from the moment on that the package is
+# installed. A part of check.sh.
 
-tunnel_settings=/usr/lib/NetworkManager/conf.d/krtek.conf
 # Of a user, who has a connection as well.
 user_settings=/etc/NetworkManager/conf.d/zz-user.conf
 
@@ -156,4 +155,77 @@ function beside_network_manager {
     expect "nothing is left" leaves_nothing
     rm -rf /etc/krtek /var/log/krtek /var/cache/krtek
     expect "NetworkManager is off again" stop_network_manager
+}
+
+function networkd_state {
+    networkctl --json=short status "$1" | grep --only-matching '"AdministrativeState":"[a-z]*"'
+}
+
+function networkd_ignores {
+    networkd_state "$1" | grep unmanaged
+}
+
+function networkd_manages {
+    networkd_state "$1" | grep --extended-regexp 'configured|configuring'
+}
+
+function interface_of_user {
+    ip address show of-user
+    ip route show table all dev of-user
+    systemctl show --property MainPID --property NRestarts systemd-networkd
+}
+
+# systemd-networkd, with a file of the user that is for every interface.
+function start_networkd {
+    local folder=/etc/systemd/network
+    mkdir -p "$folder"
+    printf '[Match]\nName=eth0 cable\n[Link]\nUnmanaged=yes\n' > "$folder/00-test.network"
+    printf '[Match]\nName=of-user\n[Network]\nAddress=10.66.0.1/24\n' > "$folder/20-test.network"
+    printf '[Match]\nName=*\n[Network]\nDHCP=yes\n' > "$folder/90-test.network"
+    systemctl unmask systemd-udevd
+    # It runs in some of the containers.
+    systemctl is-active systemd-networkd > "$state/networkd" || true
+    systemctl restart systemd-udevd systemd-networkd
+    # It waits for what udev says about an interface, and that is only told of new ones here.
+    ip link add of-user type dummy
+    within 20 has_address of-user 10.66.0.1
+}
+
+function stop_networkd {
+    ip link delete of-user
+    systemctl mask systemd-udevd
+    rm /etc/systemd/network/*-test.network
+    if grep --quiet --line-regexp active "$state/networkd"; then
+        systemctl restart systemd-networkd
+    else
+        systemctl stop systemd-networkd.socket systemd-networkd
+    fi
+}
+
+function beside_networkd {
+    start_home
+    expect "systemd-networkd runs" start_networkd
+    add_tunnel krtek-wg7 10.66.7.1
+    expect "it takes a tunnel for one of the user's networks" within 10 networkd_manages krtek-wg7
+    ip link delete krtek-wg7
+    interface_of_user > "$state/user-before"
+    expect "Krtek can be installed" install_krtek
+    [[ $distribution != arch ]] || systemctl enable --now krtek-daemon > /dev/null 2>&1
+    expect "the daemon runs" within 30 is_running
+    connect_home
+    expect "WireGuard connects" within 20 is_connected
+    add_tunnel later 10.66.9.1
+    expect "systemd-networkd manages a tunnel that came later" within 10 networkd_manages later
+    expect "but not krtek-wg" networkd_ignores krtek-wg
+    expect "home answers" within 10 reaches_home
+    expect "Krtek can be updated" install_krtek
+    expect "it connects again" within 30 is_connected
+    expect "home answers again" within 10 reaches_home
+    interface_of_user > "$state/user-after"
+    expect_same "the user's interface is as before" user-before user-after
+    ip link delete later
+    expect "Krtek can be removed" remove_krtek
+    expect "nothing is left" leaves_nothing
+    rm -rf /etc/krtek /var/log/krtek /var/cache/krtek
+    expect "systemd-networkd is off again" stop_networkd
 }

@@ -1,0 +1,7 @@
+# For systemd-networkd, which does nothing with Krtek's interfaces unless the user has a file that is for
+# every name. Then it takes their addresses and routes away. The first file with a name counts.
+[Match]
+Name=krtek-*
+
+[Link]
+Unmanaged=yes
