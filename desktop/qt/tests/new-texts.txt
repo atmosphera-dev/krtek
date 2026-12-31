@@ -55,3 +55,4 @@ wireguard-tunnel-feature	Matches now
 wireguard-tunnel-feature	Choose a network or enter an IP range for each group.
 wireguard-tunnel-feature	Traffic to these ranges goes directly over this network, not through WireGuard.
 	Copied
+wireguard-tunnel-feature	Run WireGuard only on a matching network.

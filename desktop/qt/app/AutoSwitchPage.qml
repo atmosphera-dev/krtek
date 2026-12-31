@@ -36,7 +36,7 @@ EditorPage {
             {
                 value: Networks.ConditionMode.ConnectOnlyOnMatch,
                 title: Tr.now.text("wireguard-tunnel-feature", "Connect only on matching networks"),
-                help: Tr.now.text("wireguard-tunnel-feature", "Run WireGuard only on a matching Wi-Fi or IP range.")
+                help: Tr.now.text("wireguard-tunnel-feature", "Run WireGuard only on a matching network.")
             }
         ]
         value: root.controller.state.mode
