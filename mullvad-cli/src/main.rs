@@ -6,6 +6,8 @@ use clap::ValueEnum;
 mod cmds;
 mod format;
 #[cfg(target_os = "linux")]
+mod network_manager;
+#[cfg(target_os = "linux")]
 mod service;
 use cmds::*;
 
