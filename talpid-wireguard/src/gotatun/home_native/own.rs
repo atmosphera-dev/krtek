@@ -115,31 +115,25 @@ async fn watch(name: &str, given: &[IpAddr]) {
     let Ok(underlays) = Underlays::new() else {
         return std::future::pending().await;
     };
-    let mut own = None;
+    let mut own = mullvads(given);
     loop {
         let look = without_mtu(underlays.look(name).await);
-        if own.is_none() {
-            own = accepted(&look, given);
-        }
-        if own.as_mut().is_some_and(|own| own.is_lost(&look)) {
+        if own.is_lost(&look) {
             return;
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
 }
 
-/// The interface as it is at the first look. `None` if there is no answer.
+/// Mullvad's interface, which has its IPv4 address from the start, or there would be no tunnel. So
+/// one that is gone or empty at the first look is lost, too.
 ///
-/// Only the IPv4 address counts. The IPv6 one can go without anybody taking the tunnel apart: Krtek
-/// lowers the MTU where large packets get lost, and below 1280 the kernel removes that address for
-/// good. IPv4 goes on, and a new tunnel would only lose it again.
-fn accepted(look: &Look, given: &[IpAddr]) -> Option<Own> {
-    let Look::There(seen) = look else {
-        return None;
-    };
-    let is_there = |address: &&IpAddr| address.is_ipv4() && seen.addresses.contains(address);
-    let addresses = given.iter().filter(is_there).copied().collect();
-    Some(Own::new(Some(seen.link.clone()), addresses))
+/// The IPv6 address doesn't count. It can go without anybody taking the tunnel apart: Krtek lowers
+/// the MTU where large packets get lost, and below 1280 the kernel removes that address for good.
+/// IPv4 goes on, and a new tunnel would only lose it again.
+fn mullvads(given: &[IpAddr]) -> Own {
+    let addresses = given.iter().filter(|address| address.is_ipv4());
+    Own::new(None, addresses.copied().collect())
 }
 
 /// Mullvad's tunnel changes its MTU by itself once it has found the best one.
@@ -222,6 +216,18 @@ mod tests {
     }
 
     #[test]
+    fn it_can_be_lost_before_the_first_look() {
+        for bad in [|| Look::Gone, || Look::There(seen(&[]))] {
+            let given = ips(&["10.64.0.2"]);
+            for mut own in [mullvads(&given), Own::new(None, given.clone())] {
+                assert!(!own.is_lost(&bad()));
+                assert!(!own.is_lost(&Look::Unknown));
+                assert!(own.is_lost(&bad()));
+            }
+        }
+    }
+
+    #[test]
     fn the_pause_grows_until_nothing_was_lost_for_minutes() {
         let mut losses = Losses::new();
         let mut now = Instant::now();
@@ -238,12 +244,10 @@ mod tests {
     fn only_the_ipv4_address_of_mullvads_tunnel_can_be_lost() {
         let given = ips(&["10.64.0.2", "fc00::2"]);
         let there = |addresses| Look::There(seen(addresses));
-        let mut own = accepted(&there(&["10.64.0.2", "fc00::2"]), &given).unwrap();
+        let mut own = mullvads(&given);
+        assert!(!own.is_lost(&there(&["10.64.0.2", "fc00::2"])));
         assert!(!own.is_lost(&there(&["10.64.0.2"])) && !own.is_lost(&there(&["10.64.0.2"])));
-        assert!(!own.is_lost(&there(&[])) && own.is_lost(&there(&[])));
-        for look in [Look::Unknown, Look::Gone] {
-            assert!(accepted(&look, &given).is_none());
-        }
+        assert!(!own.is_lost(&there(&["fc00::2"])) && own.is_lost(&there(&["fc00::2"])));
     }
 
     const NAME: &str = "krtek-test";
@@ -336,6 +340,26 @@ mod tests {
                     assert!(seen.addresses.contains(&given[0]));
                     assert_eq!(seen.addresses.contains(&given[1]), has_ipv6, "{command}");
                     assert!(stays(&mut lost).await, "lost after: {command}");
+                })
+                .await;
+            }
+        });
+    }
+
+    #[test]
+    #[ignore = "needs root in a disposable machine"]
+    fn mullvads_tunnel_is_lost_when_it_was_taken_apart_before_the_first_look() {
+        in_namespace(async || {
+            for command in [
+                "ip addr flush dev krtek-test",
+                "ip link set krtek-test down",
+                "ip link set krtek-test name other",
+            ] {
+                on_each_interface(async |given| {
+                    must(command);
+                    let lost = tokio::time::timeout(A_WHILE, watch(NAME, given));
+                    assert!(lost.await.is_ok(), "{command}");
+                    must("ip link show krtek-test || ip link set other name krtek-test");
                 })
                 .await;
             }
