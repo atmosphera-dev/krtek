@@ -164,7 +164,15 @@ fn describe(
     ]
     .concat();
     text += &describe_blocked(&status.blocked_dns);
-    let no_tunnel = (!is_connected).then_some("WireGuard is not connected");
+    // At home, the tunnel's server is on this network.
+    let is_on_this_network = status.ranges_direct
+        && dns.home_resolver.is_some_and(|server| {
+            policy
+                .selected_home_routes()
+                .any(|range| range.contains(server))
+        });
+    let has_server = is_connected || is_on_this_network;
+    let no_tunnel = (!has_server).then_some("WireGuard is not connected");
     let missing = match (
         uses(SplitDnsPathMode::uses_local),
         uses(SplitDnsPathMode::uses_tunnel),
@@ -576,6 +584,19 @@ mod tests {
             let text = describe(&policy, &status, local, tunnel);
             let is_missing = text.ends_with("so the domains are not found\n");
             assert_eq!(!is_missing, is_found, "{way:?}, {in_use}, {through_tunnel}");
+        }
+        // At home the ranges of the tunnel go directly, and its server with them.
+        let mut at_home = status(&policy, away.clone());
+        at_home.ranges_direct = true;
+        for (range, is_found) in [("192.168.50.0/24", true), ("192.168.60.0/24", false)] {
+            policy.home_tunnels[0].routed_prefixes = vec![range.parse().unwrap()];
+            for way in [Way::Wireguard, Way::Automatic] {
+                let name = (way != Way::Wireguard).then_some("Home");
+                set_way(&mut policy, way, name).unwrap();
+                let tunnel = &HomeTunnelState::Inactive;
+                let text = describe(&policy, &at_home, LocalWay::NotInUse, tunnel);
+                assert_eq!(!text.ends_with("are not found\n"), is_found, "{way:?}");
+            }
         }
         // The rule is in use, but the system refuses the server's address.
         let status = status(&policy, RuleState::Forwarding);

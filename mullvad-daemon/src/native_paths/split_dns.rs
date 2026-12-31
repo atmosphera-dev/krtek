@@ -5,7 +5,7 @@ use krtek_native_paths::{
     DnsManager, DnsPlan, DnsRedirect, InterfaceIndex, Networks, Path, ResolvedGate, RouteKind,
     SystemPlan, Upstream, Way,
 };
-use krtek_private_paths::{Dns, ListedPath, OtherDns, Plan, listed_path};
+use krtek_private_paths::{Dns, ListedPath, LocalServer, OtherDns, Plan, listed_path};
 use mullvad_types::settings::local_network_access::split_dns::SplitDnsPathMode;
 use std::net::IpAddr;
 use talpid_core::private_paths::MullvadConnection;
@@ -56,9 +56,13 @@ enum NoLocalWay {
     Closed,
 }
 
-/// The one server for listed names, on the way that the user wants. Without that they fail.
+/// The one server for listed names, on the way that the user wants. Without that they fail. At home,
+/// the server of the tunnel is on this network.
 fn listed_server(dns: &Dns, system: &SystemPlan) -> Option<Upstream> {
     let through_tunnel = || {
+        if let Some(server) = dns.home_server {
+            return on_this_network(server, system).ok();
+        }
         let way = Way::WireGuard(system.tunnel.as_ref()?.interface.clone());
         let server = dns.tunnel_server?;
         Some(Upstream { server, way })
@@ -76,9 +80,14 @@ fn listed_server(dns: &Dns, system: &SystemPlan) -> Option<Upstream> {
     }
 }
 
-/// Only with the rule that split DNS names, and only where the system has the same way.
+/// Only with the rule that split DNS names.
 fn on_local_network(dns: &Dns, system: &SystemPlan) -> Result<Upstream, NoLocalWay> {
-    let local = dns.local_server.ok_or(NoLocalWay::NotPermitted)?;
+    let server = dns.local_server.ok_or(NoLocalWay::NotPermitted)?;
+    on_this_network(server, system)
+}
+
+/// Only where the system has the same way.
+fn on_this_network(local: LocalServer, system: &SystemPlan) -> Result<Upstream, NoLocalWay> {
     let server = local.address;
     match path_to(system, server) {
         Some(Path::Local(path))
@@ -346,9 +355,12 @@ mod tests {
         system_plan::{Mullvad, system_plan},
     };
     use krtek_native_paths::{LocalPath, Network, Route, Transport, Vpn};
-    use krtek_private_paths::{PathInputs, WireGuardIntent};
-    use mullvad_types::settings::local_network_access::{
-        LocalBypassRule, LocalNetworkAccess, SsidIdentity, split_dns::DnsLane,
+    use krtek_private_paths::{PathInputs, TunnelPhase, WireGuardIntent};
+    use mullvad_types::{
+        settings::local_network_access::{
+            LocalBypassRule, LocalNetworkAccess, SsidIdentity, split_dns::DnsLane,
+        },
+        states::TargetState,
     };
     use talpid_dns::{Endpoint, Resolved, Scope};
 
@@ -454,6 +466,65 @@ mod tests {
                 // The firewall lets nobody past the range to any other one.
                 assert_eq!(redirect.direct.contains(&ip(server)), is_asked);
                 assert!(redirect.advertised.contains(&ip(server)));
+            }
+        }
+    }
+
+    /// The tunnel is paused at home, and its DNS server is on that network.
+    #[test]
+    fn at_home_the_server_of_the_tunnel_is_asked_on_this_network() {
+        const SERVER: &str = "10.4.10.53";
+        let mut saved = split_dns_through_wireguard(&["10.4.0.0/16"], SERVER);
+        saved.home_tunnels[0].conditions = fixtures::condition("10.4.0.0/16");
+        let mut automatic = saved.clone();
+        automatic.rules = vec![local_rule("Other", "10.4.10.0/24")];
+        automatic.rules[0].ssid_ids = vec![SsidIdentity::from_bytes(b"other".to_vec()).unwrap()];
+        automatic.enabled = true;
+        automatic.split_dns.path_mode = Some(SplitDnsPathMode::Automatic);
+        automatic.split_dns.local_rule_id = Some(automatic.rules[0].id);
+        // One that the tunnel reaches without a range of its own is not on this network.
+        let outside = split_dns_through_wireguard(&["10.4.20.0/24"], SERVER);
+        let mut outside = outside;
+        outside.home_tunnels[0].conditions = fixtures::condition("10.4.0.0/16");
+        let on_network = |address| {
+            let mut one = networks(&[network(3, Transport::Cable, address, None)]);
+            one.list[0].dns_servers = vec![ip(SERVER)];
+            one
+        };
+        let home = on_network("10.4.10.104/24");
+        let cafe = on_network("192.168.77.20/24");
+        let here = || Some(via(SERVER, Way::Local(InterfaceIndex(3))));
+        let link = home_link(false);
+        let tunnel = || Some(via(SERVER, Way::WireGuard(link.interface.clone())));
+        for (saved, at_home, away) in [
+            (&saved, here(), tunnel()),
+            (&automatic, here(), tunnel()),
+            (&outside, None, tunnel()),
+        ] {
+            assert!(saved.validate().is_ok());
+            for (seen, link, expected) in [(&home, None, at_home), (&cafe, Some(&link), away)] {
+                let policy = Policy::new(saved);
+                policy.observe_mullvad(TargetState::Unsecured, TunnelPhase::Disconnected);
+                let _ = policy.observe_networks(observed(Some(seen)), |_| ());
+                let plan = policy.plan();
+                let asks = |networks| {
+                    let system = system_plan(1, &plan, link, networks, &Mullvad::default(), None);
+                    (dns_plan(&plan, &system, None, seen), system)
+                };
+                let (plan, system) = asks(Some(seen));
+                assert_eq!(plan.listed_server, expected);
+                // Every other name as without Krtek, and at home the kernel guards the way.
+                let way = match seen == &home && saved != &outside {
+                    true => Way::Local(InterfaceIndex(3)),
+                    false => on(3),
+                };
+                assert_eq!(plan.other_servers, [via(SERVER, way.clone())]);
+                assert!(plan.way_to(ip(SERVER)) == via(SERVER, way));
+                if link.is_none() && saved != &outside {
+                    assert!(!hides_dns_of_network(&system, seen));
+                    // Not opened yet, or being closed.
+                    assert_eq!(asks(None).0.listed_server, None);
+                }
             }
         }
     }

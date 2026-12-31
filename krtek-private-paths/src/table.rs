@@ -53,15 +53,7 @@ pub struct Ranges(PathInputs);
 
 impl Ranges {
     pub fn new(inputs: &PathInputs) -> Self {
-        Self(PathInputs {
-            policy: inputs.policy.clone(),
-            observation: inputs.observation.clone(),
-            observation_confirmed: inputs.observation_confirmed,
-            dns_revision: inputs.dns_revision,
-            dns_mullvad: inputs.dns_mullvad,
-            dns_system: inputs.dns_system,
-            dns_matcher: inputs.dns_matcher.clone(),
-        })
+        Self(inputs.clone())
     }
 
     /// Every private range, as configured. They may overlap.
@@ -117,6 +109,18 @@ impl Ranges {
                 way.map_or(Delivery::Blocked, Delivery::Local)
             }
         })
+    }
+
+    /// Whether the ranges of the tunnel go directly because this is home, as far as the network
+    /// delivers them.
+    pub fn is_at_home(&self) -> bool {
+        self.0.is_at_home()
+    }
+
+    /// Whether a range is one of the tunnel's, or a part of one.
+    pub fn is_of_tunnel(&self, range: IpNetwork) -> bool {
+        let mut tunnel = self.0.policy.selected_home_routes();
+        tunnel.any(|route| route.prefix() <= range.prefix() && route.contains(range.network()))
     }
 
     fn local_way(&self, destination: IpAddr) -> Option<LocalWay> {

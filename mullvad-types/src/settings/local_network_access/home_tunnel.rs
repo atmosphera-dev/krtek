@@ -492,28 +492,102 @@ pub enum HomeConditionDecision {
     WaitForNetwork,
 }
 
+/// Where this machine is, as far as the conditions of the tunnel can tell.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub enum HomePresence {
+    /// On the network of the tunnel's ranges, because one of the groups that pause it matches.
+    AtHome {
+        /// The network that matches.
+        network_handle: i64,
+        group: HomeConditionGroup,
+    },
+    /// There are groups that would say so, and none matches.
+    Elsewhere,
+    /// Nobody can tell. Also with "connect only on these networks": not being on one of them doesn't
+    /// say that this is home.
+    #[default]
+    Unknown,
+}
+
+/// The one look at the conditions and the network. What the tunnel does and where its ranges go both
+/// follow from it.
+enum Look<'a> {
+    TurnedOff,
+    NoNetwork,
+    Matches {
+        network_handle: i64,
+        group: &'a HomeConditionGroup,
+    },
+    NoMatch {
+        is_name_missing: bool,
+    },
+}
+
+impl HomeConditions {
+    fn look(&self, observation: Option<&NetworkObservation>) -> Look<'_> {
+        if !self.enabled {
+            return Look::TurnedOff;
+        }
+        let selected = observation.and_then(|seen| seen.selected_home.as_ref());
+        let network = observation.and_then(HomeConditionNetwork::from_observation);
+        let Some((selected, network)) = selected.zip(network) else {
+            return Look::NoNetwork;
+        };
+        match self.matching_group(&network) {
+            Some(group) => Look::Matches {
+                network_handle: selected.handle,
+                group,
+            },
+            None => Look::NoMatch {
+                is_name_missing: self.needs_name_of(&network),
+            },
+        }
+    }
+}
+
 pub fn evaluate_home_conditions(
     conditions: &HomeConditions,
     observation: Option<&NetworkObservation>,
 ) -> HomeConditionDecision {
     use HomeConditionDecision::*;
-    if !conditions.enabled {
-        return Allow;
-    }
-    let Some(network) = observation.and_then(HomeConditionNetwork::from_observation) else {
-        return WaitForNetwork;
-    };
-    match (conditions.mode, conditions.matching_group(&network)) {
-        (HomeConditionMode::PauseOnMatch, Some(group)) => {
+    use HomeConditionMode::*;
+    match (conditions.look(observation), conditions.mode) {
+        (Look::NoNetwork, _) => WaitForNetwork,
+        (Look::Matches { group, .. }, PauseOnMatch) => {
             Pause(HomePauseReason::MatchingGroup(group.clone()))
         }
-        (HomeConditionMode::ConnectOnlyOnMatch, None) => {
-            Pause(match conditions.needs_name_of(&network) {
-                true => HomePauseReason::Unknown,
-                false => HomePauseReason::NoMatch,
-            })
+        (Look::NoMatch { is_name_missing }, ConnectOnlyOnMatch) => Pause(match is_name_missing {
+            true => HomePauseReason::Unknown,
+            false => HomePauseReason::NoMatch,
+        }),
+        (Look::TurnedOff | Look::Matches { .. } | Look::NoMatch { .. }, _) => Allow,
+    }
+}
+
+/// Doesn't depend on whether the tunnel is on.
+pub fn home_presence(
+    conditions: &HomeConditions,
+    observation: Option<&NetworkObservation>,
+) -> HomePresence {
+    if conditions.mode != HomeConditionMode::PauseOnMatch {
+        return HomePresence::Unknown;
+    }
+    match conditions.look(observation) {
+        Look::Matches {
+            network_handle,
+            group,
+        } => HomePresence::AtHome {
+            network_handle,
+            group: group.clone(),
+        },
+        Look::NoMatch {
+            is_name_missing: false,
+        } => HomePresence::Elsewhere,
+        Look::NoMatch {
+            is_name_missing: true,
         }
-        _ => Allow,
+        | Look::NoNetwork
+        | Look::TurnedOff => HomePresence::Unknown,
     }
 }
 
@@ -988,6 +1062,48 @@ mod tests {
 
         conditions.enabled = false;
         assert_eq!(evaluate_home_conditions(&conditions, None), Allow);
+    }
+
+    #[test]
+    fn home_is_where_a_group_pauses_the_tunnel_and_nowhere_else() {
+        let at_home = wifi_observation();
+        let mut elsewhere = at_home.clone();
+        elsewhere.networks[0] = local_wifi(7, "cafe");
+        elsewhere.selected_home.as_mut().unwrap().addresses.clear();
+        let mut unnamed = elsewhere.clone();
+        unnamed.networks[0].ssid = None;
+        let mut offline = at_home.clone();
+        offline.selected_home = None;
+
+        let mut conditions = configured_conditions();
+        let home = HomePresence::AtHome {
+            network_handle: 7,
+            group: conditions.groups[0].clone(),
+        };
+        for (seen, expected) in [
+            (Some(&at_home), home),
+            (Some(&elsewhere), HomePresence::Elsewhere),
+            (Some(&unnamed), HomePresence::Unknown),
+            (Some(&offline), HomePresence::Unknown),
+            (None, HomePresence::Unknown),
+        ] {
+            let presence = home_presence(&conditions, seen);
+            assert_eq!(presence, expected);
+            let is_paused = matches!(
+                evaluate_home_conditions(&conditions, seen),
+                HomeConditionDecision::Pause(_)
+            );
+            assert_eq!(is_paused, matches!(presence, HomePresence::AtHome { .. }));
+        }
+        conditions.mode = HomeConditionMode::ConnectOnlyOnMatch;
+        for seen in [&at_home, &elsewhere] {
+            let presence = home_presence(&conditions, Some(seen));
+            assert_eq!(presence, HomePresence::Unknown);
+        }
+        conditions.mode = HomeConditionMode::PauseOnMatch;
+        conditions.enabled = false;
+        let presence = home_presence(&conditions, Some(&at_home));
+        assert_eq!(presence, HomePresence::Unknown);
     }
 
     #[test]

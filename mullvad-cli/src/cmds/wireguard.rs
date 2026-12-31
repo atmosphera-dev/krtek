@@ -10,7 +10,7 @@ use mullvad_types::settings::local_network_access::{
         HomeConditionTransport, HomeConditions, HomePauseReason, HomeTunnel, HomeTunnelProblem,
         HomeTunnelState, MAX_CONDITION_GROUPS, OldConditions, PolicyError as TunnelFault,
     },
-    status::UnprotectedReason,
+    status::{LocalNetworkStatus, UnprotectedReason},
 };
 use std::{
     fs::File,
@@ -40,7 +40,8 @@ pub enum Wireguard {
     /// Turn the tunnel on
     On,
 
-    /// Turn the tunnel off. Its ranges stay blocked
+    /// Turn the tunnel off. Its ranges stay blocked, except on networks that pause it: there they go
+    /// directly
     Off,
 
     /// Delete the tunnel and its keys. Its ranges are no longer blocked
@@ -50,7 +51,7 @@ pub enum Wireguard {
         assume_yes: bool,
     },
 
-    /// Manage the address ranges that only the tunnel may reach
+    /// Manage the address ranges that only the tunnel may reach, except on networks that pause it
     #[clap(subcommand)]
     Ranges(Ranges),
 
@@ -67,7 +68,8 @@ pub enum Conditions {
     /// Show the conditions, and the network that they look at
     Get,
 
-    /// Pause the tunnel on these networks, for example at home
+    /// Pause the tunnel on these networks, for example at home. Its ranges go directly there, also
+    /// while the tunnel is off
     PauseOn(NetworkList),
 
     /// Run the tunnel only on these networks
@@ -311,16 +313,14 @@ async fn status() -> Result<()> {
         return Ok(());
     };
     let status = rpc.get_home_tunnel_status().await?;
-    let unprotected = rpc.get_local_network_status().await?.unprotected;
+    let local = rpc.get_local_network_status().await?;
+    let ranges = RangesNow::of(&local);
     let now = chrono::Utc::now().timestamp();
     if is_damaged(&policy) {
         println!("{DAMAGED}");
     }
     let (state, problem) = (&status.state, status.problem);
-    print!(
-        "{}",
-        describe_tunnel(tunnel, state, problem, unprotected, now)
-    );
+    print!("{}", describe_tunnel(tunnel, state, problem, ranges, now));
     Ok(())
 }
 
@@ -334,11 +334,31 @@ fn is_damaged(policy: &LocalNetworkAccess) -> bool {
         .is_some_and(|fault| fault != TunnelFault::InvalidAmnezia)
 }
 
+/// What happens to packets for the tunnel's ranges while it can't take them.
+#[derive(Clone, Copy)]
+enum RangesNow {
+    Blocked,
+    /// This is home.
+    Direct,
+    /// Nobody blocks them, although somebody should.
+    Unprotected(UnprotectedReason),
+}
+
+impl RangesNow {
+    fn of(status: &LocalNetworkStatus) -> Self {
+        match status.unprotected {
+            Some(reason) => Self::Unprotected(reason),
+            None if status.ranges_direct => Self::Direct,
+            None => Self::Blocked,
+        }
+    }
+}
+
 fn describe_tunnel(
     tunnel: &HomeTunnel,
     state: &HomeTunnelState,
     problem: Option<HomeTunnelProblem>,
-    unprotected: Option<UnprotectedReason>,
+    ranges_now: RangesNow,
     now: i64,
 ) -> String {
     let ranges: Vec<_> = tunnel
@@ -348,10 +368,14 @@ fn describe_tunnel(
         .collect();
     let server = endpoint(&tunnel.endpoint_host, tunnel.endpoint_port.into());
     let through_mullvad = BooleanOption::from(tunnel.route_through_mullvad);
+    let unprotected = match ranges_now {
+        RangesNow::Unprotected(reason) => Some(reason),
+        RangesNow::Blocked | RangesNow::Direct => None,
+    };
     [
         line(
             "WireGuard",
-            &describe_state(tunnel.enabled, state, problem, unprotected.is_none(), now),
+            &describe_state(tunnel.enabled, state, problem, ranges_now, now),
         ),
         describe_unprotected(unprotected).to_owned(),
         line("Server", &server),
@@ -365,16 +389,17 @@ fn describe_state(
     enabled: bool,
     state: &HomeTunnelState,
     problem: Option<HomeTunnelProblem>,
-    are_ranges_held: bool,
+    ranges_now: RangesNow,
     now: i64,
 ) -> String {
-    let blocked = |reason: &str| match are_ranges_held {
-        true => format!("{reason}. Its ranges are blocked"),
-        false => reason.to_owned(),
+    let with_ranges = |reason: &str| match ranges_now {
+        RangesNow::Blocked => format!("{reason}. Its ranges are blocked"),
+        RangesNow::Direct => format!("{reason}. Its ranges go directly"),
+        RangesNow::Unprotected(_) => reason.to_owned(),
     };
     // What only another import can put right is said for a tunnel that is off, too.
     if !enabled && *state != HomeTunnelState::CredentialsUnavailable {
-        return blocked("Off");
+        return with_ranges("Off");
     }
     match state {
         HomeTunnelState::Connected {
@@ -384,21 +409,23 @@ fn describe_state(
             format!("Connected, last handshake {seconds} seconds ago")
         }
         HomeTunnelState::Connecting | HomeTunnelState::CarrierFailed => match problem {
-            Some(problem) => blocked(describe_problem(problem)),
+            Some(problem) => with_ranges(describe_problem(problem)),
             None if *state == HomeTunnelState::Connecting => "Connecting".to_owned(),
-            None => blocked("Failed, trying again"),
+            None => with_ranges("Failed, trying again"),
         },
-        HomeTunnelState::Inactive => blocked("Not running"),
-        HomeTunnelState::WaitingForMullvad => blocked("Waiting for Mullvad to connect"),
-        HomeTunnelState::WaitingForNetwork => blocked("Waiting until the network is known"),
+        HomeTunnelState::Inactive => with_ranges("Not running"),
+        HomeTunnelState::WaitingForMullvad => with_ranges("Waiting for Mullvad to connect"),
+        HomeTunnelState::WaitingForNetwork => with_ranges("Waiting until the network is known"),
         HomeTunnelState::CredentialsUnavailable => {
-            blocked("Its keys are gone or damaged. Import the tunnel again")
+            with_ranges("Its keys are gone or damaged. Import the tunnel again")
         }
-        HomeTunnelState::PausedByCondition { reason } => blocked(match reason {
-            HomePauseReason::MatchingGroup(_) => "Paused on this network",
-            HomePauseReason::NoMatch => "Paused, not on one of its networks",
-            HomePauseReason::Unknown => "Paused, the Wi-Fi name is not known",
-        }),
+        HomeTunnelState::PausedByCondition { reason } => match reason {
+            HomePauseReason::MatchingGroup(group) => {
+                with_ranges(&format!("Paused on {}", describe_group(group)))
+            }
+            HomePauseReason::NoMatch => with_ranges("Paused, not on one of its networks"),
+            HomePauseReason::Unknown => with_ranges("Paused, the Wi-Fi name is not known"),
+        },
     }
 }
 
@@ -1010,7 +1037,7 @@ mod tests {
         let connected = HomeTunnelState::Connected {
             last_handshake_unix_seconds: 100,
         };
-        let text = describe_tunnel(&tunnel(), &connected, None, None, 107);
+        let text = describe_tunnel(&tunnel(), &connected, None, RangesNow::Blocked, 107);
         assert_eq!(
             text,
             "WireGuard:       Connected, last handshake 7 seconds ago\n\
@@ -1019,27 +1046,35 @@ mod tests {
              Ranges:          192.168.50.0/24, fd50::/64\n"
         );
         let is_blocked = |enabled, state| {
-            describe_state(enabled, &state, None, true, 107).ends_with(". Its ranges are blocked")
+            describe_state(enabled, &state, None, RangesNow::Blocked, 107)
+                .ends_with(". Its ranges are blocked")
         };
         assert!(is_blocked(false, HomeTunnelState::Inactive));
         let damaged = describe_state(
             false,
             &HomeTunnelState::CredentialsUnavailable,
             None,
-            true,
+            RangesNow::Blocked,
             107,
         );
         assert!(damaged.contains("Import the tunnel again"), "{damaged}");
         assert!(!is_blocked(true, connected));
         let unreadable = Some(HomeTunnelProblem::KeysUnreadable);
-        let text = describe_state(true, &HomeTunnelState::Connecting, unreadable, true, 107);
+        let text = describe_state(
+            true,
+            &HomeTunnelState::Connecting,
+            unreadable,
+            RangesNow::Blocked,
+            107,
+        );
         assert_eq!(
             text,
             "Its keys can't be read now, trying again. Its ranges are blocked"
         );
         let silent = Some(HomeTunnelProblem::NoAnswer);
+        let lost = RangesNow::Unprotected(UnprotectedReason::Interrupted);
         for state in [HomeTunnelState::Connecting, HomeTunnelState::CarrierFailed] {
-            let text = describe_state(true, &state, silent, false, 107);
+            let text = describe_state(true, &state, silent, lost, 107);
             assert_eq!(text, "No answer from the server, trying again");
         }
         for state in [
@@ -1053,8 +1088,33 @@ mod tests {
     }
 
     #[test]
+    fn at_home_the_status_names_the_group_and_says_that_the_ranges_go_directly() {
+        let mut status = LocalNetworkStatus::from_observation(&Default::default(), None);
+        let now = |status: &LocalNetworkStatus, enabled, state: &HomeTunnelState| {
+            describe_state(enabled, state, None, RangesNow::of(status), 107)
+        };
+        let paused = HomeTunnelState::PausedByCondition {
+            reason: HomePauseReason::MatchingGroup(
+                parse_group("ethernet,range=10.4.0.0/16").unwrap(),
+            ),
+        };
+        let off = HomeTunnelState::Inactive;
+        for (is_direct, ranges) in [(false, "are blocked"), (true, "go directly")] {
+            status.ranges_direct = is_direct;
+            let expected = format!("Paused on Ethernet, 10.4.0.0/16. Its ranges {ranges}");
+            assert_eq!(now(&status, true, &paused), expected);
+            assert_eq!(
+                now(&status, false, &off),
+                format!("Off. Its ranges {ranges}")
+            );
+        }
+        status.unprotected = Some(UnprotectedReason::Interrupted);
+        assert_eq!(now(&status, false, &off), "Off");
+    }
+
+    #[test]
     fn ranges_that_are_not_held_are_never_called_blocked() {
-        let unprotected = Some(UnprotectedReason::Interrupted);
+        let unprotected = RangesNow::Unprotected(UnprotectedReason::Interrupted);
         for state in [HomeTunnelState::Inactive, HomeTunnelState::CarrierFailed] {
             for enabled in [true, false] {
                 let tunnel = HomeTunnel {
