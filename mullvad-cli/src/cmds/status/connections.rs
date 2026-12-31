@@ -649,11 +649,11 @@ impl<S: Service> Connected<S> {
         connections_line(Contact::Connected, &self.reading)
     }
 
-    /// Prints each change until the connection is lost. While the service is silent, events change
+    /// Tells each change until the connection is lost. While the service is silent, events change
     /// nothing in that: only an answer shows that all of it is back.
-    async fn follow(mut self, printer: &mut Printer<impl Write>) -> Result<(), End> {
+    async fn follow(mut self, teller: &mut Teller<impl Receiver>) -> Result<(), End> {
         loop {
-            printer.print(self.line())?;
+            teller.tell(self.line())?;
             let mut silent_at = Instant::now() + SILENT_AFTER;
             let mut is_silent = false;
             let status = {
@@ -669,14 +669,14 @@ impl<S: Service> Connected<S> {
                             self.reading.take_event(event?)?;
                             if !is_silent {
                                 let line = connections_line(Contact::Connected, &self.reading);
-                                printer.print_change(line)?;
+                                teller.tell_change(line)?;
                             }
                         }
                         status = &mut answer => break status?,
                         () = sleep_until(silent_at) => {
                             is_silent = true;
                             silent_at += EVERY;
-                            printer.print(connections_line(Contact::Silent, &self.reading))?;
+                            teller.tell(connections_line(Contact::Silent, &self.reading))?;
                         }
                     }
                 }
@@ -728,7 +728,7 @@ impl Absence {
 /// been away for too long.
 async fn wait_for_service<S: Service>(
     connect: &impl AsyncFn() -> RpcResult<S>,
-    printer: &mut Printer<impl Write>,
+    teller: &mut Teller<impl Receiver>,
 ) -> Result<Option<Connected<S>>, End> {
     let mut absence = Absence::silent(Instant::now());
     let mut next_try = Instant::now();
@@ -744,7 +744,7 @@ async fn wait_for_service<S: Service>(
                 result = &mut attempt => break result,
                 () = sleep_until(absence.next_line) => {
                     absence.next_line += EVERY;
-                    printer.print(connections_line(absence.contact, &Reading::default()))?;
+                    teller.tell(connections_line(absence.contact, &Reading::default()))?;
                 }
             }
         };
@@ -759,35 +759,49 @@ async fn wait_for_service<S: Service>(
     Ok(None)
 }
 
-struct Printer<W> {
-    output: W,
-    last: Option<Line>,
+/// Whoever gets the states, one after the other.
+trait Receiver {
+    fn receive(&mut self, line: &Line) -> Result<(), End>;
 }
 
-impl<W: Write> Printer<W> {
-    fn new(output: W) -> Self {
-        Printer { output, last: None }
-    }
+/// One line of JSON for each state.
+struct Printer<W>(W);
 
-    /// Not if it is the same line as before. Many events are about something else.
-    fn print_change(&mut self, line: Option<Line>) -> Result<(), End> {
-        match line == self.last {
-            true => Ok(()),
-            false => self.print(line),
-        }
-    }
-
-    fn print(&mut self, line: Option<Line>) -> Result<(), End> {
-        if line.is_none() {
-            return Ok(());
-        }
-        let text = serde_json::to_string(&line).map_err(|error| End::Output(error.into()))?;
-        let written = writeln!(self.output, "{text}").and_then(|()| self.output.flush());
-        self.last = line;
+impl<W: Write> Receiver for Printer<W> {
+    fn receive(&mut self, line: &Line) -> Result<(), End> {
+        let text = serde_json::to_string(line).map_err(|error| End::Output(error.into()))?;
+        let written = writeln!(self.0, "{text}").and_then(|()| self.0.flush());
         written.map_err(|error| match error.kind() {
             io::ErrorKind::BrokenPipe => End::NobodyReads,
             _ => End::Output(error),
         })
+    }
+}
+
+struct Teller<R> {
+    receiver: R,
+    last: Option<Line>,
+}
+
+impl<R: Receiver> Teller<R> {
+    fn new(receiver: R) -> Self {
+        let last = None;
+        Teller { receiver, last }
+    }
+
+    /// Not if it is the same line as before. Many events are about something else.
+    fn tell_change(&mut self, line: Option<Line>) -> Result<(), End> {
+        match line == self.last {
+            true => Ok(()),
+            false => self.tell(line),
+        }
+    }
+
+    fn tell(&mut self, line: Option<Line>) -> Result<(), End> {
+        match line {
+            Some(line) => self.receiver.receive(self.last.insert(line)),
+            None => Ok(()),
+        }
     }
 }
 
@@ -801,13 +815,13 @@ async fn show<S: Service>(
     listen: bool,
     output: impl Write,
 ) -> Result<()> {
-    let mut printer = Printer::new(output);
+    let mut teller = Teller::new(Printer(output));
     let mut end = match listen {
-        true => print_changes(&connect, &mut printer).await,
-        false => print_once(&connect, &mut printer).await,
+        true => tell_changes(&connect, &mut teller).await,
+        false => tell_once(&connect, &mut teller).await,
     };
     if let Err(End::Away) = end {
-        end = printer.print(connections_line(Contact::Away, &Reading::default()));
+        end = teller.tell(connections_line(Contact::Away, &Reading::default()));
     }
     match end {
         Ok(()) | Err(End::Away | End::NobodyReads) => Ok(()),
@@ -818,24 +832,24 @@ async fn show<S: Service>(
     }
 }
 
-async fn print_once<S: Service>(
+async fn tell_once<S: Service>(
     connect: &impl AsyncFn() -> RpcResult<S>,
-    printer: &mut Printer<impl Write>,
+    teller: &mut Teller<impl Receiver>,
 ) -> Result<(), End> {
     match timeout(FIRST_ANSWER, Connected::new(connect)).await {
-        Ok(connected) => printer.print(connected?.line()),
-        Err(_) => printer.print(connections_line(Contact::Silent, &Reading::default())),
+        Ok(connected) => teller.tell(connected?.line()),
+        Err(_) => teller.tell(connections_line(Contact::Silent, &Reading::default())),
     }
 }
 
 /// Ends with the connection. Whoever listens starts this again then, and gets the version that is
 /// installed now.
-async fn print_changes<S: Service>(
+async fn tell_changes<S: Service>(
     connect: &impl AsyncFn() -> RpcResult<S>,
-    printer: &mut Printer<impl Write>,
+    teller: &mut Teller<impl Receiver>,
 ) -> Result<(), End> {
-    match wait_for_service(connect, printer).await? {
-        Some(connected) => connected.follow(printer).await,
+    match wait_for_service(connect, teller).await? {
+        Some(connected) => connected.follow(teller).await,
         None => Ok(()),
     }
 }
