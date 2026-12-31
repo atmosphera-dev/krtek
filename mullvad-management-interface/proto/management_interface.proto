@@ -722,7 +722,7 @@ message HomeConditions {
   bool enabled = 1;
   Mode mode = 2;
   // The closest old form of the groups, for clients that don't know them. It pauses at least where
-  // the groups do. Ignored if there are groups. Without any, an
+  // the groups do, on networks with an IPv4 address. Ignored if there are groups. Without any, an
   // unchanged old form keeps the saved groups, and another one replaces them. That is for a new
   // policy. An expected one has to have the groups as they were read, or it is not the saved one.
   repeated string ssid_hex = 3 [ (redacted) = true ];

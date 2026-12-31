@@ -308,7 +308,8 @@ impl HomeConditionGroup {
         (network, self.cidr.map_or(0, |cidr| cidr.prefix()))
     }
 
-    /// The narrowest old form that matches wherever this group does.
+    /// The narrowest old form that matches wherever this group does, on every network where this
+    /// machine has an IPv4 address. The old form has no words for any others but a Wi-Fi name.
     fn wider_old_form(&self) -> OldConditions {
         let everywhere = Ipv4Network::new(Ipv4Addr::UNSPECIFIED, 0).ok();
         match &self.network {
@@ -344,6 +345,10 @@ impl HomeConditions {
     /// The closest old form, for older versions and clients. With it, the tunnel is paused at least
     /// where the groups pause it. So a group that the old form can't express counts on more networks
     /// if it pauses the tunnel, and on none if it lets it connect.
+    ///
+    /// There is one exception: "Ethernet" or "any Wi-Fi" without a range, on a network that gives this
+    /// machine no IPv4 address. An older version connects the tunnel there. It never sends the ranges
+    /// directly, so nothing gets out.
     pub fn old_form(&self) -> OldConditions {
         let mut old = OldConditions::default();
         for group in &self.groups {
@@ -1287,7 +1292,8 @@ mod tests {
         }
     }
 
-    /// Whatever the network, the old form never lets a tunnel run that the groups pause.
+    /// Whatever the network, the old form never lets a tunnel run that the groups pause. Only without an
+    /// IPv4 address, it can't say "Ethernet" or "any Wi-Fi".
     #[test]
     fn the_old_form_pauses_at_least_where_the_groups_do() {
         let cidrs = [None, Some("10.4.0.0/16"), Some("10.4.200.0/24")];
@@ -1300,11 +1306,26 @@ mod tests {
             .flat_map(|kind| cidrs.map(|cidr| group(kind.clone(), cidr)))
             .filter(HomeConditionGroup::valid)
             .collect();
-        let mut cable = wifi_observation();
+        let at_home = wifi_observation();
+        let mut cable = at_home.clone();
         cable.selected_home.as_mut().unwrap().transport = HomeConditionTransport::Ethernet;
         let mut elsewhere = cable.clone();
         elsewhere.selected_home.as_mut().unwrap().addresses =
             vec!["172.16.1.2/24".parse().unwrap()];
+        let only_ipv6 = |mut seen: NetworkObservation| {
+            seen.selected_home.as_mut().unwrap().addresses = vec!["fd00::5/64".parse().unwrap()];
+            seen
+        };
+        let [cable_ipv6, wifi_ipv6] = [cable.clone(), at_home.clone()].map(only_ipv6);
+        let has_no_words = |conditions: &HomeConditions, seen: &NetworkObservation| {
+            let network = HomeConditionNetwork::from_observation(seen).unwrap();
+            let named = conditions
+                .matching_group(&network)
+                .map(|group| &group.network);
+            let is_kind = matches!(named, Some(GroupNetwork::AnyWifi | GroupNetwork::Ethernet));
+            network.addresses.is_empty() && is_kind
+        };
+        let mut missed = vec![];
         for mode in [
             HomeConditionMode::PauseOnMatch,
             HomeConditionMode::ConnectOnlyOnMatch,
@@ -1320,16 +1341,22 @@ mod tests {
                         groups: new.old_form().groups(),
                         ..new.clone()
                     };
-                    for seen in [&wifi_observation(), &cable, &elsewhere] {
+                    for seen in [&at_home, &cable, &elsewhere, &cable_ipv6, &wifi_ipv6] {
                         let runs = |conditions| {
                             evaluate_home_conditions(conditions, Some(seen))
                                 == HomeConditionDecision::Allow
                         };
-                        assert!(runs(&new) || !runs(&old), "{mode:?}");
+                        let is_paused = mode == HomeConditionMode::PauseOnMatch;
+                        if !runs(&new) && runs(&old) {
+                            assert!(is_paused && has_no_words(&new, seen), "{mode:?}");
+                            missed.push(seen.selected_home.as_ref().unwrap().transport);
+                        }
                     }
                 }
             }
         }
+        use HomeConditionTransport::{Ethernet, Wifi};
+        assert!(missed.contains(&Ethernet) && missed.contains(&Wifi));
     }
 
     #[test]

@@ -119,7 +119,8 @@ field shows the same as before.
 The conditions of the WireGuard tunnel are groups. All parts of a group have to match (a kind of network
 or a Wi-Fi name, and a range), and one group is enough. Older versions and clients get the closest old
 form of the groups, a list of names and a list of ranges, which pauses the tunnel at least where the
-groups do.
+groups do. Only "Ethernet" and "any Wi-Fi" without a range are missed on a network that gives this
+machine no IPv4 address, because the old form can't say them: an older version connects the tunnel there.
 
 A client that sends no groups keeps the saved ones as long as it leaves the old form alone
 (`keep_condition_groups`). In the policy that it expects to be saved, missing groups are not filled in:
