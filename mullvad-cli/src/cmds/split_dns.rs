@@ -101,15 +101,31 @@ async fn status() -> Result<()> {
     let tunnel = rpc.get_home_tunnel_status().await?.state;
     let route = match policy.split_dns.home_resolver {
         // Not every system can tell.
-        Some(server) if policy.split_dns.local_rule_id.is_some() => {
+        Some(server) => {
             let route = rpc.inspect_ping_route(server).await;
             route.ok().map(|route| route.kind())
         }
-        _ => None,
+        None => None,
     };
-    let local = LocalWay::of(&policy, &status, route);
-    print!("{}", describe(&policy, &status, local, &tunnel));
+    print!("{}", describe(&policy, &status, route, &tunnel));
     Ok(())
+}
+
+/// Whether the server of the tunnel is on this network, because this is home. Not every address in
+/// the ranges is: public ones stay blocked, and the network can have no way to others.
+fn is_at_home(
+    policy: &LocalNetworkAccess,
+    status: &LocalNetworkStatus,
+    route: Option<Kind>,
+) -> bool {
+    let is_in_range = |server| {
+        let mut ranges = policy.selected_home_routes();
+        ranges.any(|range| range.contains(server))
+    };
+    let server = policy.split_dns.home_resolver;
+    status.ranges_direct
+        && server.is_some_and(is_in_range)
+        && matches!(route, None | Some(Kind::LocalWifiDirect))
 }
 
 /// Whether the local rule of split DNS leads to its server.
@@ -145,13 +161,15 @@ impl LocalWay {
     }
 }
 
+/// `route` is the way that an app's packet to the server would take. `None`: nobody can tell.
 fn describe(
     policy: &LocalNetworkAccess,
     status: &LocalNetworkStatus,
-    local: LocalWay,
+    route: Option<Kind>,
     tunnel: &HomeTunnelState,
 ) -> String {
     let dns = &policy.split_dns;
+    let local = LocalWay::of(policy, status, route);
     let mode = resolve_effective_split_dns_mode(dns).ok();
     let server = dns.home_resolver.map(|server| server.to_string());
     let uses = |uses: fn(SplitDnsPathMode) -> bool| mode.is_some_and(uses);
@@ -164,14 +182,7 @@ fn describe(
     ]
     .concat();
     text += &describe_blocked(&status.blocked_dns);
-    // At home, the tunnel's server is on this network.
-    let is_on_this_network = status.ranges_direct
-        && dns.home_resolver.is_some_and(|server| {
-            policy
-                .selected_home_routes()
-                .any(|range| range.contains(server))
-        });
-    let has_server = is_connected || is_on_this_network;
+    let has_server = is_connected || is_at_home(policy, status, route);
     let no_tunnel = (!has_server).then_some("WireGuard is not connected");
     let missing = match (
         uses(SplitDnsPathMode::uses_local),
@@ -551,7 +562,7 @@ mod tests {
             describe(
                 &policy,
                 &status(&policy, away.clone()),
-                LocalWay::NotInUse,
+                Some(Kind::WireguardTunnel),
                 &connected
             ),
             "Split DNS:       On\n\
@@ -580,32 +591,47 @@ mod tests {
                 false => &HomeTunnelState::Connecting,
             };
             let status = status(&policy, state);
-            let local = LocalWay::of(&policy, &status, Some(Kind::LocalWifiDirect));
-            let text = describe(&policy, &status, local, tunnel);
+            let text = describe(&policy, &status, Some(Kind::LocalWifiDirect), tunnel);
             let is_missing = text.ends_with("so the domains are not found\n");
             assert_eq!(!is_missing, is_found, "{way:?}, {in_use}, {through_tunnel}");
         }
         // At home the ranges of the tunnel go directly, and its server with them.
         let mut at_home = status(&policy, away.clone());
         at_home.ranges_direct = true;
-        for (range, is_found) in [("192.168.50.0/24", true), ("192.168.60.0/24", false)] {
-            policy.home_tunnels[0].routed_prefixes = vec![range.parse().unwrap()];
-            for way in [Way::Wireguard, Way::Automatic] {
+        policy.home_tunnels[0].peer_allowed_ips = vec!["0.0.0.0/0".parse().unwrap()];
+        let (direct, refused) = (Some(Kind::LocalWifiDirect), Some(Kind::Blocked));
+        let both = &[Way::Wireguard, Way::Automatic][..];
+        for (server, range, route, ways, is_found) in [
+            ("192.168.50.53", "192.168.50.0/24", direct, both, true),
+            ("192.168.50.53", "192.168.50.0/24", None, both, true),
+            ("192.168.50.53", "192.168.60.0/24", direct, both, false),
+            // The network refuses it, or it is public, while another range does go directly.
+            ("192.168.50.53", "192.168.50.0/24", refused, both, false),
+            ("9.9.9.9", "9.9.9.9/32", refused, &both[..1], false),
+        ] {
+            policy.home_tunnels[0].routed_prefixes =
+                vec![range.parse().unwrap(), "10.4.0.0/16".parse().unwrap()];
+            policy.split_dns.home_resolver = Some(server.parse().unwrap());
+            for &way in ways {
                 let name = (way != Way::Wireguard).then_some("Home");
                 set_way(&mut policy, way, name).unwrap();
                 let tunnel = &HomeTunnelState::Inactive;
-                let text = describe(&policy, &at_home, LocalWay::NotInUse, tunnel);
-                assert_eq!(!text.ends_with("are not found\n"), is_found, "{way:?}");
+                let text = describe(&policy, &at_home, route, tunnel);
+                let is_reachable = !text.ends_with("are not found\n");
+                assert_eq!(is_reachable, is_found, "{way:?}, {server}, {range}");
             }
         }
+        policy.split_dns.home_resolver = Some("192.168.50.53".parse().unwrap());
+        set_way(&mut policy, Way::Local, Some("Home")).unwrap();
         // The rule is in use, but the system refuses the server's address.
         let status = status(&policy, RuleState::Forwarding);
-        let local = LocalWay::of(&policy, &status, Some(Kind::Blocked));
+        let blocked = Some(Kind::Blocked);
+        let local = LocalWay::of(&policy, &status, blocked);
         assert_eq!(local, LocalWay::NotToServer);
         for way in [Way::Local, Way::Automatic] {
             set_way(&mut policy, way, Some("Home")).unwrap();
             for tunnel in [&HomeTunnelState::Connecting, &connected] {
-                let text = describe(&policy, &status, local, tunnel);
+                let text = describe(&policy, &status, blocked, tunnel);
                 let warning = "The local rule does not lead to the server, so the domains are not \
                                found\n";
                 assert!(text.ends_with(warning), "{way:?}: {text}");
