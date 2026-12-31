@@ -254,14 +254,13 @@ async fn main() -> Result<()> {
     handle_sigpipe().unwrap();
 
     let command = Cli::parse();
-    // Trying a way to Mullvad's servers keeps the service busy for longer than any other command.
     #[cfg(target_os = "linux")]
-    let may_take_long = matches!(command, Cli::ApiAccess(_));
+    let is_watched = is_watched(&command);
     let command = run(command);
     #[cfg(target_os = "linux")]
     let result = tokio::select! {
         result = command => result.map_err(service::explain),
-        hanging = service::hangs(), if !may_take_long => {
+        hanging = service::hangs(), if is_watched => {
             // Returning would wait for a question to the user that is still open.
             eprintln!("Error: {hanging}");
             std::process::exit(1);
@@ -270,6 +269,18 @@ async fn main() -> Result<()> {
     #[cfg(not(target_os = "linux"))]
     let result = command.await;
     result
+}
+
+/// Whether a service that doesn't answer ends the command.
+#[cfg(target_os = "linux")]
+fn is_watched(command: &Cli) -> bool {
+    match command {
+        // Trying a way to Mullvad's servers keeps the service busy for longer than any other command.
+        Cli::ApiAccess(_) => false,
+        // It says so itself.
+        Cli::Status { cmd, .. } => !matches!(cmd, Some(status::Status::Connections { .. })),
+        _ => true,
+    }
 }
 
 async fn run(command: Cli) -> Result<()> {
@@ -329,4 +340,24 @@ fn handle_sigpipe() -> Result<(), nix::errno::Errno> {
     // https://pubs.opengroup.org/onlinepubs/9699919799/functions/signal.html
     unsafe { signal(Signal::SIGPIPE, SigHandler::SigDfl) }?;
     Ok(())
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_service_that_hangs_ends_every_command_but_two() {
+        for (command, expected) in [
+            ("krtek status", true),
+            ("krtek status --json listen", true),
+            ("krtek wireguard status", true),
+            ("krtek status --json connections", false),
+            ("krtek status --json connections --listen", false),
+            ("krtek api-access get", false),
+        ] {
+            let parsed = Cli::try_parse_from(command.split(' ')).unwrap();
+            assert_eq!(is_watched(&parsed), expected, "{command}");
+        }
+    }
 }

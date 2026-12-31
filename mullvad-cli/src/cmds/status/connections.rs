@@ -25,11 +25,24 @@ use serde::Serialize;
 use std::{
     io::{self, Write},
     pin::pin,
+    time::Duration,
 };
 use talpid_types::tunnel::{ActionAfterDisconnect, ErrorStateCause};
+use tokio::time::{Instant, sleep, sleep_until, timeout};
 
 /// Goes up when a field is removed or gets another meaning, not when one is added.
 const FORMAT: u32 = 1;
+
+/// The service is asked this often, as the app does, because one that hangs keeps its connections open.
+/// A line comes this often, too, so that whoever listens notices if this program itself hangs.
+const EVERY: Duration = Duration::from_secs(10);
+/// It can be busy for ten seconds, for example with one encrypted DNS question.
+const SILENT_AFTER: Duration = Duration::from_secs(30);
+/// Then a new connection is tried, if there was nothing to say yet.
+const FIRST_ANSWER: Duration = Duration::from_secs(10);
+const RETRY: Duration = Duration::from_secs(3);
+/// Then it ends, so that an old program doesn't wait for a new service.
+const LONGEST_ABSENCE: Duration = Duration::from_secs(5 * 60);
 
 /// Never holds keys, account numbers, addresses of servers or whole settings.
 #[derive(Debug, PartialEq, Serialize)]
@@ -52,6 +65,8 @@ enum Contact {
     Connected,
     /// Nobody is there.
     Away,
+    /// Somebody is there and doesn't answer.
+    Silent,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -564,6 +579,8 @@ trait Service {
 
     async fn events(&mut self) -> RpcResult<Self::Events>;
     async fn answers(&mut self) -> RpcResult<Answers>;
+    /// This question goes through all of the service, and leaves nothing in its log.
+    async fn home_tunnel_status(&mut self) -> RpcResult<HomeTunnelStatus>;
 }
 
 impl Service for MullvadProxyClient {
@@ -583,6 +600,10 @@ impl Service for MullvadProxyClient {
             local: self.get_local_network_status().await?,
         })
     }
+
+    async fn home_tunnel_status(&mut self) -> RpcResult<HomeTunnelStatus> {
+        self.get_home_tunnel_status().await
+    }
 }
 
 async fn next_event(
@@ -591,27 +612,152 @@ async fn next_event(
     Ok(events.next().await.ok_or(End::Away)??)
 }
 
-/// Subscribes first, so that no change is missed in between.
-async fn read<S: Service>(service: &mut S) -> Result<(Reading, S::Events), End> {
-    let mut events = service.events().await?;
-    let mut reading = Reading::default();
-    {
-        let mut answers = pin!(service.answers());
-        loop {
-            tokio::select! {
-                biased;
-                event = next_event(&mut events) => reading.take_event(event?)?,
-                answers = &mut answers => {
-                    reading.take_answers(answers?);
-                    break;
+/// A connection, and what it has said. Subscribes first, so that no change is missed in between.
+struct Connected<S: Service> {
+    service: S,
+    events: S::Events,
+    reading: Reading,
+}
+
+impl<S: Service> Connected<S> {
+    async fn new(connect: &impl AsyncFn() -> RpcResult<S>) -> Result<Self, End> {
+        let mut service = connect().await?;
+        let mut events = service.events().await?;
+        let mut reading = Reading::default();
+        {
+            let mut answers = pin!(service.answers());
+            loop {
+                tokio::select! {
+                    biased;
+                    event = next_event(&mut events) => reading.take_event(event?)?,
+                    answers = &mut answers => {
+                        reading.take_answers(answers?);
+                        break;
+                    }
                 }
             }
         }
+        Ok(Connected {
+            service,
+            events,
+            reading,
+        })
     }
-    Ok((reading, events))
+
+    fn line(&self) -> Option<Line> {
+        connections_line(Contact::Connected, &self.reading)
+    }
+
+    /// Prints each change until the connection is lost. While the service is silent, events change
+    /// nothing in that: only an answer shows that all of it is back.
+    async fn follow(mut self, printer: &mut Printer<impl Write>) -> Result<(), End> {
+        loop {
+            printer.print(self.line())?;
+            let mut silent_at = Instant::now() + SILENT_AFTER;
+            let mut is_silent = false;
+            let status = {
+                let service = &mut self.service;
+                let mut answer = pin!(async {
+                    sleep(EVERY).await;
+                    service.home_tunnel_status().await
+                });
+                loop {
+                    tokio::select! {
+                        biased;
+                        event = next_event(&mut self.events) => {
+                            self.reading.take_event(event?)?;
+                            if !is_silent {
+                                let line = connections_line(Contact::Connected, &self.reading);
+                                printer.print_change(line)?;
+                            }
+                        }
+                        status = &mut answer => break status?,
+                        () = sleep_until(silent_at) => {
+                            is_silent = true;
+                            silent_at += EVERY;
+                            printer.print(connections_line(Contact::Silent, &self.reading))?;
+                        }
+                    }
+                }
+            };
+            self.reading.take_home_tunnel(status);
+        }
+    }
 }
 
-/// Prints the lines, and never the same one twice.
+/// How long there has been no connection, and what is said about it.
+#[derive(Clone, Copy)]
+struct Absence {
+    contact: Contact,
+    since: Instant,
+    next_line: Instant,
+}
+
+impl Absence {
+    fn silent(since: Instant) -> Self {
+        Absence {
+            contact: Contact::Silent,
+            since,
+            next_line: since + SILENT_AFTER,
+        }
+    }
+
+    fn away(since: Instant) -> Self {
+        Absence {
+            contact: Contact::Away,
+            since,
+            next_line: since,
+        }
+    }
+
+    /// After another try with this result. The same absence goes on.
+    fn after(self, result: Self) -> Self {
+        match self.contact == result.contact {
+            true => self,
+            false => result,
+        }
+    }
+
+    fn is_too_long(&self) -> bool {
+        self.contact == Contact::Away && self.since.elapsed() >= LONGEST_ABSENCE
+    }
+}
+
+/// Tries until there is a connection, and says meanwhile that there is none. Nothing if the service has
+/// been away for too long.
+async fn wait_for_service<S: Service>(
+    connect: &impl AsyncFn() -> RpcResult<S>,
+    printer: &mut Printer<impl Write>,
+) -> Result<Option<Connected<S>>, End> {
+    let mut absence = Absence::silent(Instant::now());
+    let mut next_try = Instant::now();
+    while !absence.is_too_long() {
+        let started = next_try;
+        let mut attempt = pin!(async {
+            sleep_until(started).await;
+            timeout(FIRST_ANSWER, Connected::new(connect)).await
+        });
+        let result = loop {
+            tokio::select! {
+                biased;
+                result = &mut attempt => break result,
+                () = sleep_until(absence.next_line) => {
+                    absence.next_line += EVERY;
+                    printer.print(connections_line(absence.contact, &Reading::default()))?;
+                }
+            }
+        };
+        let now = Instant::now();
+        (absence, next_try) = match result {
+            Ok(Ok(connected)) => return Ok(Some(connected)),
+            Ok(Err(End::Away)) => (absence.after(Absence::away(now)), now + RETRY),
+            Ok(Err(end)) => return Err(end),
+            Err(_) => (absence.after(Absence::silent(started)), now),
+        };
+    }
+    Ok(None)
+}
+
 struct Printer<W> {
     output: W,
     last: Option<Line>,
@@ -622,8 +768,16 @@ impl<W: Write> Printer<W> {
         Printer { output, last: None }
     }
 
+    /// Not if it is the same line as before. Many events are about something else.
     fn print_change(&mut self, line: Option<Line>) -> Result<(), End> {
-        if line.is_none() || line == self.last {
+        match line == self.last {
+            true => Ok(()),
+            false => self.print(line),
+        }
+    }
+
+    fn print(&mut self, line: Option<Line>) -> Result<(), End> {
+        if line.is_none() {
             return Ok(());
         }
         let text = serde_json::to_string(&line).map_err(|error| End::Output(error.into()))?;
@@ -647,9 +801,12 @@ async fn show<S: Service>(
     output: impl Write,
 ) -> Result<()> {
     let mut printer = Printer::new(output);
-    let mut end = print_states(connect, listen, &mut printer).await;
+    let mut end = match listen {
+        true => print_changes(&connect, &mut printer).await,
+        false => print_once(&connect, &mut printer).await,
+    };
     if let Err(End::Away) = end {
-        end = printer.print_change(connections_line(Contact::Away, &Reading::default()));
+        end = printer.print(connections_line(Contact::Away, &Reading::default()));
     }
     match end {
         Ok(()) | Err(End::Away | End::NobodyReads) => Ok(()),
@@ -660,19 +817,25 @@ async fn show<S: Service>(
     }
 }
 
-async fn print_states<S: Service>(
-    connect: impl AsyncFn() -> RpcResult<S>,
-    listen: bool,
+async fn print_once<S: Service>(
+    connect: &impl AsyncFn() -> RpcResult<S>,
     printer: &mut Printer<impl Write>,
 ) -> Result<(), End> {
-    let mut service = connect().await?;
-    let (mut reading, mut events) = read(&mut service).await?;
-    loop {
-        printer.print_change(connections_line(Contact::Connected, &reading))?;
-        if !listen {
-            return Ok(());
-        }
-        reading.take_event(next_event(&mut events).await?)?;
+    match timeout(FIRST_ANSWER, Connected::new(connect)).await {
+        Ok(connected) => printer.print(connected?.line()),
+        Err(_) => printer.print(connections_line(Contact::Silent, &Reading::default())),
+    }
+}
+
+/// Ends with the connection. Whoever listens starts this again then, and gets the version that is
+/// installed now.
+async fn print_changes<S: Service>(
+    connect: &impl AsyncFn() -> RpcResult<S>,
+    printer: &mut Printer<impl Write>,
+) -> Result<(), End> {
+    match wait_for_service(connect, printer).await? {
+        Some(connected) => connected.follow(printer).await,
+        None => Ok(()),
     }
 }
 

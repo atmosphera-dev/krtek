@@ -11,7 +11,10 @@ use mullvad_types::{
     },
 };
 use serde_json::{Value, json};
-use std::cell::RefCell;
+use std::{
+    cell::{Cell, RefCell},
+    collections::VecDeque,
+};
 use talpid_types::{
     net::{Endpoint, TransportProtocol, TunnelEndpoint, wireguard::PublicKey},
     tunnel::{ErrorState, FirewallPolicyError, ParameterGenerationError},
@@ -248,11 +251,14 @@ fn there_is_no_line_before_everything_has_been_read() {
 fn an_old_state_is_never_said_without_the_service() {
     let mut reading = Reading::default();
     reading.take_answers(answers());
-    let expected = json!({
-        "format": 1, "service": "away", "service_version": null, "same_version": null, "login": null,
-        "lockdown_mode": null, "nothing_blocked": null, "mullvad": null, "tunnels": null,
-    });
-    assert_eq!(json_of(connections_line(Contact::Away, &reading)), expected);
+    for (contact, word) in [(Contact::Away, "away"), (Contact::Silent, "silent")] {
+        let expected = json!({
+            "format": 1, "service": word, "service_version": null, "same_version": null,
+            "login": null, "lockdown_mode": null, "nothing_blocked": null, "mullvad": null,
+            "tunnels": null,
+        });
+        assert_eq!(json_of(connections_line(contact, &reading)), expected);
+    }
 }
 
 #[test]
@@ -697,37 +703,135 @@ fn device_event(new_state: DeviceState) -> DaemonEvent {
     })
 }
 
-/// A connection to a service that says what the test tells it to.
+type Events = UnboundedSender<RpcResult<DaemonEvent>>;
+
+/// A service that does what the test tells it to.
+#[derive(Default)]
+struct Stage {
+    /// What the next connections run into. After these there is no service.
+    tries: RefCell<VecDeque<Try>>,
+    calls: RefCell<Vec<&'static str>>,
+    is_frozen: Cell<bool>,
+    /// The next answer to the question that is asked again and again.
+    home_tunnel: RefCell<Option<HomeTunnelStatus>>,
+    lines: RefCell<Vec<(u64, Value)>>,
+}
+
+enum Try {
+    Refused,
+    Hangs,
+    Works(UnboundedReceiver<RpcResult<DaemonEvent>>),
+}
+
 struct Fake<'a> {
-    calls: &'a Calls,
+    stage: &'a Stage,
     events: Option<UnboundedReceiver<RpcResult<DaemonEvent>>>,
 }
 
-type Calls = RefCell<Vec<&'static str>>;
-type Events = UnboundedSender<RpcResult<DaemonEvent>>;
+impl Stage {
+    /// The next connection works. The sender ends it.
+    fn add_service(&self) -> Events {
+        let (sender, receiver) = mpsc::unbounded();
+        self.tries.borrow_mut().push_back(Try::Works(receiver));
+        sender
+    }
 
-fn fake(calls: &Calls) -> (Events, Fake<'_>) {
-    let (sender, receiver) = mpsc::unbounded();
-    (
-        sender,
-        Fake {
-            calls,
-            events: Some(receiver),
-        },
-    )
+    fn add(&self, tries: impl IntoIterator<Item = Try>) {
+        self.tries.borrow_mut().extend(tries);
+    }
+
+    async fn connect(&self) -> RpcResult<Fake<'_>> {
+        self.calls.borrow_mut().push("connect");
+        let next = self.tries.borrow_mut().pop_front();
+        match next.unwrap_or(Try::Refused) {
+            Try::Refused => Err(no_service()),
+            Try::Hangs => std::future::pending().await,
+            Try::Works(events) => Ok(Fake {
+                stage: self,
+                events: Some(events),
+            }),
+        }
+    }
+
+    async fn show(&self, listen: bool) -> Result<()> {
+        let output = Recorder {
+            stage: self,
+            started: Instant::now(),
+            text: vec![],
+        };
+        self.show_to(output, listen).await
+    }
+
+    async fn show_to(&self, output: impl Write, listen: bool) -> Result<()> {
+        let hour = Duration::from_secs(3600);
+        let run = show(async || self.connect().await, listen, output);
+        timeout(hour, run).await.expect("it goes on for ever")
+    }
+
+    /// Second and state of each line: the one of Mullvad, or of the service if that is not there.
+    fn lines(&self) -> Vec<(u64, String)> {
+        let word = |line: &Value| {
+            let state = &line["mullvad"]["state"];
+            let word = state.as_str().or(line["service"].as_str());
+            word.unwrap().to_owned()
+        };
+        let lines = self.lines.borrow();
+        lines.iter().map(|(at, line)| (*at, word(line))).collect()
+    }
+}
+
+impl Fake<'_> {
+    async fn thawed(&self) {
+        while self.stage.is_frozen.get() {
+            sleep(Duration::from_secs(1)).await;
+        }
+    }
 }
 
 impl Service for Fake<'_> {
     type Events = UnboundedReceiver<RpcResult<DaemonEvent>>;
 
     async fn events(&mut self) -> RpcResult<Self::Events> {
-        self.calls.borrow_mut().push("events");
+        self.stage.calls.borrow_mut().push("events");
         Ok(self.events.take().expect("subscribed once"))
     }
 
     async fn answers(&mut self) -> RpcResult<Answers> {
-        self.calls.borrow_mut().push("answers");
+        self.stage.calls.borrow_mut().push("answers");
+        self.thawed().await;
         Ok(answers())
+    }
+
+    async fn home_tunnel_status(&mut self) -> RpcResult<HomeTunnelStatus> {
+        self.stage.calls.borrow_mut().push("question");
+        self.thawed().await;
+        let next = self.stage.home_tunnel.borrow_mut().take();
+        Ok(next.unwrap_or(answers().home_tunnel))
+    }
+}
+
+/// Notes when each line was written.
+struct Recorder<'a> {
+    stage: &'a Stage,
+    started: Instant,
+    text: Vec<u8>,
+}
+
+impl Write for Recorder<'_> {
+    fn write(&mut self, text: &[u8]) -> io::Result<usize> {
+        self.text.write(text)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        let text = String::from_utf8(std::mem::take(&mut self.text)).unwrap();
+        let line = text.strip_suffix('\n').expect("a whole line");
+        assert!(!line.contains('\n'));
+        let line = (
+            self.started.elapsed().as_secs(),
+            serde_json::from_str(line).unwrap(),
+        );
+        self.stage.lines.borrow_mut().push(line);
+        Ok(())
     }
 }
 
@@ -735,136 +839,282 @@ fn no_service() -> RpcError {
     Status::unavailable("gone").into()
 }
 
-/// What one run prints. These events are there before the first answer, and those come after the first
-/// line. Then the connection is lost.
-async fn run(listen: bool, before: Vec<DaemonEvent>, after: Vec<DaemonEvent>) -> Vec<Value> {
-    let calls = RefCell::default();
-    let (sender, service) = fake(&calls);
-    let send = |events: Vec<DaemonEvent>| {
-        for event in events {
-            // Nobody listens any more when one line was enough.
-            let _ = sender.unbounded_send(Ok(event));
-        }
-    };
-    send(before);
-    let service = RefCell::new(Some(service));
-    let mut output = vec![];
-    let connect = async || service.take().ok_or_else(no_service);
-    let rest = async {
-        send(after);
-        sender.close_channel();
-    };
-    let (result, ()) = futures::join!(show(connect, listen, &mut output), rest);
-    result.unwrap();
-    assert_eq!(*calls.borrow(), ["events", "answers"]);
-    lines(&output)
+async fn seconds(number: u64) {
+    sleep(Duration::from_secs(number)).await;
 }
 
-fn lines(output: &[u8]) -> Vec<Value> {
-    let text = std::str::from_utf8(output).unwrap();
-    assert!(text.is_empty() || text.ends_with('\n'));
-    text.lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect()
+fn tunnel_event(state: TunnelState) -> RpcResult<DaemonEvent> {
+    Ok(DaemonEvent::TunnelState(state))
 }
 
-/// The state of Mullvad, or of the service if that is not there.
-fn short(lines: &[Value]) -> Vec<&str> {
-    lines
-        .iter()
-        .map(|line| match line["mullvad"]["state"].as_str() {
-            Some(state) => state,
-            None => line["service"].as_str().unwrap(),
-        })
-        .collect()
+/// The clock of these tests goes forward by itself whenever nothing else is left to do. So the seconds
+/// tell what comes after what, and say nothing about speed.
+fn at<const N: usize>(lines: [(u64, &str); N]) -> Vec<(u64, String)> {
+    lines.map(|(at, word)| (at, word.to_owned())).to_vec()
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn without_listening_there_is_one_line() {
-    let after = vec![DaemonEvent::TunnelState(connecting())];
-    assert_eq!(short(&run(false, vec![], after).await), ["connected"]);
+    let stage = Stage::default();
+    let _connection = stage.add_service();
+    stage.show(false).await.unwrap();
+    assert_eq!(stage.lines(), at([(0, "connected")]));
+    assert_eq!(*stage.calls.borrow(), ["connect", "events", "answers"]);
 }
 
-#[tokio::test]
-async fn each_change_is_one_line_and_a_lost_connection_the_last_one() {
-    let after = vec![
-        DaemonEvent::TunnelState(connecting()),
-        // Nothing of this is in a line.
-        DaemonEvent::TunnelState(connecting()),
-        device_event(logged_in()),
-        DaemonEvent::TunnelState(disconnected(false)),
-    ];
-    let lines = run(true, vec![], after).await;
-    assert_eq!(
-        short(&lines),
-        ["connected", "connecting", "disconnected", "away"]
-    );
-}
-
-#[tokio::test]
-async fn a_change_during_the_questions_is_in_the_first_line() {
-    let before = vec![DaemonEvent::TunnelState(disconnected(false))];
-    let lines = run(true, before, vec![]).await;
-    assert_eq!(short(&lines), ["disconnected", "away"]);
-}
-
-#[tokio::test]
-async fn without_a_service_it_says_so() {
-    for listen in [false, true] {
-        let mut output = vec![];
-        let connect = async || Err::<Fake<'_>, _>(no_service());
-        show(connect, listen, &mut output).await.unwrap();
-        assert_eq!(short(&lines(&output)), ["away"]);
+#[tokio::test(start_paused = true)]
+async fn without_listening_a_service_that_is_missing_or_hangs_is_one_line_too() {
+    for (next, expected) in [(Try::Refused, (0, "away")), (Try::Hangs, (10, "silent"))] {
+        let stage = Stage::default();
+        stage.add([next]);
+        stage.show(false).await.unwrap();
+        assert_eq!(stage.lines(), at([expected]));
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn each_change_is_one_line_and_a_lost_connection_the_last_one() {
+    let stage = Stage::default();
+    let connection = stage.add_service();
+    // It must not be used: whoever listens starts the command again.
+    let _next_connection = stage.add_service();
+    let service = async {
+        seconds(1).await;
+        for event in [
+            tunnel_event(connecting()),
+            // Nothing of these is in a line.
+            tunnel_event(connecting()),
+            Ok(device_event(logged_in())),
+            tunnel_event(disconnected(false)),
+        ] {
+            connection.unbounded_send(event).unwrap();
+        }
+        seconds(1).await;
+        connection.close_channel();
+    };
+    let (result, ()) = futures::join!(stage.show(true), service);
+    result.unwrap();
+    let expected = [
+        (0, "connected"),
+        (1, "connecting"),
+        (1, "disconnected"),
+        (2, "away"),
+    ];
+    assert_eq!(stage.lines(), at(expected));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_change_during_the_questions_is_in_the_first_line() {
+    let stage = Stage::default();
+    let connection = stage.add_service();
+    let event = tunnel_event(disconnected(false));
+    connection.unbounded_send(event).unwrap();
+    stage.show(false).await.unwrap();
+    assert_eq!(stage.lines(), at([(0, "disconnected")]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_quiet_service_is_asked_and_the_line_repeated() {
+    let stage = Stage::default();
+    let connection = stage.add_service();
+    let service = async {
+        seconds(15).await;
+        // What an answer says is in the line, too.
+        *stage.home_tunnel.borrow_mut() = Some(status(6, HomeTunnelState::Connecting));
+        seconds(10).await;
+        connection.close_channel();
+    };
+    let (result, ()) = futures::join!(stage.show(true), service);
+    result.unwrap();
+    let expected = [
+        (0, "connected"),
+        (10, "connected"),
+        (20, "connected"),
+        (25, "away"),
+    ];
+    assert_eq!(stage.lines(), at(expected));
+    let lines = stage.lines.borrow();
+    let own = |index: usize| lines[index].1["tunnels"][0]["state"].as_str().unwrap();
+    assert_eq!([own(1), own(2)], ["connected", "connecting"]);
+    let calls = ["connect", "events", "answers", "question", "question"];
+    assert_eq!(*stage.calls.borrow(), calls);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_service_that_hangs_is_silent_until_it_answers() {
+    let stage = Stage::default();
+    let connection = stage.add_service();
+    let service = async {
+        seconds(5).await;
+        stage.is_frozen.set(true);
+        seconds(10).await;
+        // It can still say something in parts. Before it counts as silent, that is news.
+        let event = tunnel_event(connecting());
+        connection.unbounded_send(event).unwrap();
+        seconds(20).await;
+        let event = tunnel_event(disconnected(true));
+        connection.unbounded_send(event).unwrap();
+        // It looks each second whether it can go on.
+        sleep(Duration::from_millis(11_500)).await;
+        stage.is_frozen.set(false);
+        seconds(4).await;
+        connection.close_channel();
+    };
+    let (result, ()) = futures::join!(stage.show(true), service);
+    result.unwrap();
+    let expected = [
+        (0, "connected"),
+        (15, "connecting"),
+        (30, "silent"),
+        (40, "silent"),
+        // With what it has said meanwhile.
+        (47, "disconnected"),
+        (50, "away"),
+    ];
+    assert_eq!(stage.lines(), at(expected));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_service_that_goes_while_it_hangs_is_away() {
+    let stage = Stage::default();
+    let connection = stage.add_service();
+    let service = async {
+        seconds(5).await;
+        stage.is_frozen.set(true);
+        seconds(30).await;
+        connection.close_channel();
+    };
+    let (result, ()) = futures::join!(stage.show(true), service);
+    result.unwrap();
+    let expected = [(0, "connected"), (30, "silent"), (35, "away")];
+    assert_eq!(stage.lines(), at(expected));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_service_that_is_missing_is_waited_for() {
+    let stage = Stage::default();
+    stage.add((0..5).map(|_| Try::Refused));
+    let connection = stage.add_service();
+    let service = async {
+        seconds(16).await;
+        connection.close_channel();
+    };
+    let (result, ()) = futures::join!(stage.show(true), service);
+    result.unwrap();
+    // Tried every 3 seconds, said every 10.
+    let expected = [(0, "away"), (10, "away"), (15, "connected"), (16, "away")];
+    assert_eq!(stage.lines(), at(expected));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_old_program_does_not_wait_for_ever_for_a_new_service() {
+    let stage = Stage::default();
+    stage.show(true).await.unwrap();
+    let expected: Vec<_> = (0..30).map(|line| (line * 10, "away".to_owned())).collect();
+    assert_eq!(stage.lines(), expected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_a_first_answer_another_connection_is_tried() {
+    let stage = Stage::default();
+    // One takes no connection, and one takes it and hangs then.
+    stage.add([Try::Hangs]);
+    let _first = stage.add_service();
+    stage.add([Try::Hangs, Try::Hangs]);
+    let connection = stage.add_service();
+    stage.is_frozen.set(true);
+    let service = async {
+        sleep(Duration::from_millis(41_500)).await;
+        stage.is_frozen.set(false);
+        seconds(4).await;
+        connection.close_channel();
+    };
+    let (result, ()) = futures::join!(stage.show(true), service);
+    result.unwrap();
+    let expected = [
+        (30, "silent"),
+        (40, "silent"),
+        (42, "connected"),
+        (45, "away"),
+    ];
+    assert_eq!(stage.lines(), at(expected));
+}
+
+/// The patience with a silent one starts when it begins to be silent, and not before.
+#[tokio::test(start_paused = true)]
+async fn an_absence_can_change_its_kind() {
+    let stage = Stage::default();
+    stage.add([Try::Refused, Try::Hangs, Try::Hangs, Try::Hangs, Try::Hangs]);
+    stage.add([Try::Refused]);
+    let connection = stage.add_service();
+    let service = async {
+        seconds(47).await;
+        connection.close_channel();
+    };
+    let (result, ()) = futures::join!(stage.show(true), service);
+    result.unwrap();
+    // Nobody at 0, somebody who hangs from 3 to 43, and nobody again.
+    let expected = [
+        (0, "away"),
+        (10, "away"),
+        (33, "silent"),
+        (43, "away"),
+        (46, "connected"),
+        (47, "away"),
+    ];
+    assert_eq!(stage.lines(), at(expected));
+}
+
 /// The state from before is an old one, and the service is not away either.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn what_it_cant_read_ends_it_with_an_error() {
     for event in [
         DaemonEvent::HomeTunnelStatusUnavailable,
         DaemonEvent::LocalNetworkStatusUnavailable,
     ] {
-        let calls = RefCell::default();
-        let (sender, service) = fake(&calls);
-        sender.unbounded_send(Ok(event)).unwrap();
-        sender.close_channel();
-        let service = RefCell::new(Some(service));
-        let mut output = vec![];
-        let connect = async || service.take().ok_or_else(no_service);
-        assert!(show(connect, true, &mut output).await.is_err());
-        assert_eq!(output, b"");
+        let stage = Stage::default();
+        let connection = stage.add_service();
+        connection.unbounded_send(Ok(event)).unwrap();
+        assert!(stage.show(true).await.is_err());
+        assert_eq!(stage.lines(), []);
     }
     let is_unreadable = |error: RpcError| matches!(End::from(error), End::Unreadable(_));
     assert!(is_unreadable(Status::unimplemented("older").into()));
     assert!(!is_unreadable(Status::unavailable("gone").into()));
 }
 
-struct Closed(io::ErrorKind);
+/// Takes the first lines.
+struct Closing(io::ErrorKind, usize);
 
-impl Write for Closed {
-    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
-        Err(self.0.into())
+impl Write for Closing {
+    fn write(&mut self, text: &[u8]) -> io::Result<usize> {
+        match self.1 {
+            0 => Err(self.0.into()),
+            _ => Ok(text.len()),
+        }
     }
 
     fn flush(&mut self) -> io::Result<()> {
+        self.1 -= 1;
         Ok(())
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn it_ends_when_nobody_reads_any_more() {
     for (kind, is_fine) in [
         (io::ErrorKind::BrokenPipe, true),
         (io::ErrorKind::StorageFull, false),
     ] {
-        let calls = RefCell::default();
-        // The connection stays.
-        let (_sender, service) = fake(&calls);
-        let service = RefCell::new(Some(service));
-        let connect = async || service.take().ok_or_else(no_service);
-        let result = show(connect, true, Closed(kind)).await;
-        assert_eq!(result.is_ok(), is_fine);
+        // With a quiet service, without one, and at the first line.
+        for (has_service, taken) in [(true, 1), (false, 1), (true, 0)] {
+            let stage = Stage::default();
+            // The connection stays.
+            let _connection = has_service.then(|| stage.add_service());
+            let output = Closing(kind, taken);
+            let result = stage.show_to(output, true).await;
+            assert_eq!(result.is_ok(), is_fine);
+        }
     }
 }
 
