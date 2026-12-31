@@ -22,6 +22,11 @@ DnsOptions withOtherAddress(DnsOptions options, const QString &old, const QStrin
 // Without the last address, custom DNS is off.
 DnsOptions withoutAddress(DnsOptions options, const QString &address);
 
-using DnsChange = std::function<DnsOptions(const DnsOptions &)>;
+struct DnsChange {
+    // From what the service has.
+    std::function<DnsOptions(const DnsOptions &newest)> make;
+    // Called before the next change is made, and only if the service has taken this one.
+    std::function<void(const DnsOptions &before, const DnsOptions &after)> accepted{};
+};
 
 } // namespace krtek::settings

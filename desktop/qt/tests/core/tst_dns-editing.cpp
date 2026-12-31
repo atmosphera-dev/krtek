@@ -30,8 +30,13 @@ struct Editing : DnsEditing {
     // The changes are made in their order.
     void finishNext(bool worked = true) {
         const auto change = changes.takeFirst();
-        if (worked)
-            stored = change(stored);
+        // Also when the service refuses it then.
+        const auto after = change.make(stored);
+        if (worked) {
+            if (change.accepted)
+                change.accepted(stored, after);
+            stored = after;
+        }
         if (!saves.isEmpty())
             onSaved(saves.takeFirst(), worked);
     }
@@ -160,8 +165,7 @@ private slots:
         dns.remove(0);
         dns.add();
         dns.submit(u"8.8.8.8"_s);
-        const auto removal = dns.changes.takeFirst();
-        dns.stored = removal(dns.stored);
+        dns.stored = dns.changes.takeFirst().make(dns.stored);
         dns.setOptions(dns.stored);
         QVERIFY(dns.isAdding());
         dns.save(false);
@@ -292,6 +296,58 @@ private slots:
         while (!added.changes.isEmpty())
             added.finishNext();
         QCOMPARE(added.stored.addresses, (QStringList{u"8.8.8.8"_s, u"1.1.1.1"_s}));
+    }
+
+    void removesARowInTheSecondTryWhenTheFirstFails() {
+        Editing dns{two};
+        dns.edit(0);
+        dns.submit(u"8.8.8.8"_s);
+        dns.finishNext();
+        // The page still shows the old address.
+        dns.remove(0);
+        dns.finishNext(false);
+        QCOMPARE(dns.stored.addresses, (QStringList{u"8.8.8.8"_s, u"1.1.1.1"_s}));
+        dns.remove(0);
+        dns.finishNext();
+        QCOMPARE(dns.stored.addresses, QStringList{u"1.1.1.1"_s});
+    }
+
+    // The events of the changes before it come while it is on its way.
+    void turnsOffWhileAnAddressIsSavedInAListThatWasEmptied() {
+        const DnsOptions one{.state = DnsState::Custom, .addresses = {u"9.9.9.9"_s}};
+        for (const QString &address : {u"8.8.8.8"_s, u"2001:DB8::1"_s}) {
+            Editing dns{one};
+            dns.remove(0);
+            dns.add();
+            dns.submit(address);
+            dns.setOptions(one);
+            dns.finishNext();
+            dns.setOptions(dns.stored);
+            QVERIFY(dns.stored.addresses.isEmpty());
+            dns.setOn(false);
+            while (!dns.changes.isEmpty())
+                dns.finishNext();
+            QCOMPARE(dns.stored, (DnsOptions{.addresses = {address}}));
+            // Once it is there, nothing is on its way.
+            dns.stored.addresses = {address.toLower()};
+            dns.setOptions(dns.stored);
+            dns.setOptions({});
+            dns.setOn(true);
+            QVERIFY(dns.isAdding());
+        }
+    }
+
+    void followsOnlyWhatHasChanged() {
+        ReplacedAddresses replaced;
+        replaced.follow({u"a"_s, u"x"_s}, {u"b"_s, u"x"_s});
+        replaced.follow({u"b"_s, u"x"_s}, {u"b"_s, u"x"_s});
+        QCOMPARE(replaced.currentOf(u"a"_s, {u"b"_s}), u"b"_s);
+        replaced.follow({u"b"_s, u"x"_s}, {u"x"_s});
+        QCOMPARE(replaced.currentOf(u"a"_s, {u"b"_s}), u"a"_s);
+        replaced.follow({u"a"_s}, {u"b"_s});
+        // Another row gets it.
+        replaced.follow({u"x"_s}, {u"x"_s, u"b"_s});
+        QCOMPARE(replaced.currentOf(u"a"_s, {u"b"_s}), u"a"_s);
     }
 
     void followsAnAddressToTheNewestOne() {

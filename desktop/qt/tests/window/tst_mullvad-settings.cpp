@@ -18,9 +18,9 @@ private slots:
         app.service.takeCalls();
         app.service.holdNext(u"SetDnsOptions"_s);
         const auto first = settings.changeDns(
-            [](const auto &newest) { return withBlocker(newest, Blocker::Ads, true); });
+            {[](const auto &newest) { return withBlocker(newest, Blocker::Ads, true); }});
         const auto second = settings.changeDns(
-            [](const auto &newest) { return withBlocker(newest, Blocker::Malware, true); });
+            {[](const auto &newest) { return withBlocker(newest, Blocker::Malware, true); }});
         const auto third = settings.setMtu(1300);
         QStringList calls;
         QTRY_VERIFY((calls << app.service.takeCalls()).contains(u"SetDnsOptions"_s));
@@ -44,7 +44,7 @@ private slots:
         app.service.failNext(u"GetSettings"_s, u"INTERNAL"_s);
         app.service.failNext(u"SetObfuscationSettings"_s, u"INTERNAL"_s);
         const auto noSettings = settings.changeDns(
-            [](const auto &newest) { return withBlocker(newest, Blocker::Ads, true); });
+            {[](const auto &newest) { return withBlocker(newest, Blocker::Ads, true); }});
         const auto refused = settings.changeObfuscation([](Obfuscation newest) {
             newest.mode = ObfuscationMode::Quic;
             return newest;
@@ -53,6 +53,26 @@ private slots:
         QTRY_VERIFY(good.isFinished());
         QVERIFY(!noSettings.result() && !refused.result() && good.result());
         QTRY_VERIFY(app.session.service.settings().tunnelOptions.daita);
+    }
+
+    void tellsOnlyAboutDnsThatTheServiceHasTaken() {
+        SessionForTests app(u"logged-in"_s);
+        auto &settings = app.session.mullvadSettings;
+        QStringList told;
+        const auto add = [&](const QString &address) {
+            return settings.changeDns(
+                {[address](const DnsOptions &newest) { return withAddress(newest, address); },
+                 [&told](const DnsOptions &before, const DnsOptions &after) {
+                     told << before.addresses.join(u',') + u'>' + after.addresses.join(u',');
+                 }});
+        };
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(u"Changing DNS failed: .*"_s));
+        app.service.failNext(u"SetDnsOptions"_s, u"INTERNAL"_s);
+        const auto refused = add(u"9.9.9.9"_s);
+        const auto good = add(u"8.8.8.8"_s);
+        QTRY_VERIFY(good.isFinished());
+        QVERIFY(!refused.result() && good.result());
+        QCOMPARE(told, QStringList{u">8.8.8.8"_s});
     }
 
     void usesTheWayToTheApiThatWasChosenLast() {

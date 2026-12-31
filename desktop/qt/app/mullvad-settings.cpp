@@ -191,7 +191,14 @@ MullvadSettings::Saved MullvadSettings::setEnableRecents(bool on) {
 
 MullvadSettings::Saved MullvadSettings::changeDns(const settings::DnsChange &change) {
     return addChange("DNS", [this, change](const settings::Settings &newest) {
-        return m_client.setDnsOptions(change(newest.tunnelOptions.dns));
+        const auto &before = newest.tunnelOptions.dns;
+        const auto after = change.make(before);
+        return m_client.setDnsOptions(after).then(this,
+                                                  [change, before, after](const Changed &result) {
+                                                      if (result && change.accepted)
+                                                          change.accepted(before, after);
+                                                      return result;
+                                                  });
     });
 }
 

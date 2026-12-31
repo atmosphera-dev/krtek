@@ -51,9 +51,9 @@ void VpnSettingsController::showBlockers(bool shown) {
 }
 
 void VpnSettingsController::setBlocker(int row, bool on) {
-    m_session.mullvadSettings.changeDns([row, on](const settings::DnsOptions &newest) {
+    m_session.mullvadSettings.changeDns({[row, on](const settings::DnsOptions &newest) {
         return settings::withBlocker(newest, settings::Blocker(row), on);
-    });
+    }});
 }
 
 void VpnSettingsController::chooseIpVersion(int position) {

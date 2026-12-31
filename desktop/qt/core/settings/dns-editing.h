@@ -35,6 +35,8 @@ public:
     void add(const QString &old, const QString &address);
     // Its row is gone, or it gets a new one. So it has nothing to do any more with the rows that had it before.
     void forget(const QString &address);
+    // The service has one list instead of the other. They differ in one row at most.
+    void follow(const QStringList &before, const QStringList &after);
     // What `address` is called in `stored` by now.
     QString currentOf(QString address, const QStringList &stored) const;
 
@@ -91,6 +93,7 @@ private:
     static constexpr qsizetype newAddress = -2;
     void openField(qsizetype field);
     void save(const QString &address);
+    DnsChange changeOfAddresses(std::function<DnsOptions(const DnsOptions &)> make) const;
     bool isSaving() const { return m_openSave != 0; }
 
     DnsOptions m_options;
@@ -99,8 +102,9 @@ private:
     QString m_question;
     int m_lastSave = 0;
     int m_openSave = 0; // the one that the open field waits for, or 0
-    // Saves an address that the settings don't have yet, or 0. The field can be closed meanwhile.
+    // Saves `m_addedAddress`, which the settings don't have yet, or 0. The field can be closed meanwhile.
     int m_addingSave = 0;
+    QString m_addedAddress;
     // For the changes, which are made later and can outlive the page.
     std::shared_ptr<ReplacedAddresses> m_replaced = std::make_shared<ReplacedAddresses>();
     // An address was added, and the settings with it have not arrived. The list stays open until then.

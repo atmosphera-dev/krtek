@@ -1,9 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "settings/dns-editing.h"
 
+#include "private-networks/ip-range.h"
 #include "settings/loose-address.h"
 
+#include <algorithm>
+
 namespace krtek::settings {
+
+namespace {
+
+// The service writes an address in its own way.
+bool hasAddress(const DnsOptions &options, const QString &address) {
+    const auto wanted = networks::normalizeAddress(address);
+    return std::ranges::any_of(options.addresses, [&](const QString &stored) {
+        return stored == address || (wanted && networks::normalizeAddress(stored) == wanted);
+    });
+}
+
+} // namespace
 
 void ReplacedAddresses::add(const QString &old, const QString &address) {
     if (old == address)
@@ -25,6 +40,20 @@ void ReplacedAddresses::forget(const QString &address) {
     }
 }
 
+void ReplacedAddresses::follow(const QStringList &before, const QStringList &after) {
+    const auto missingIn = [](const QStringList &list, const QStringList &from) {
+        const auto address = std::ranges::find_if(
+            from, [&list](const QString &candidate) { return !list.contains(candidate); });
+        return address == from.end() ? QString() : *address;
+    };
+    const auto gone = missingIn(after, before);
+    const auto added = missingIn(before, after);
+    if (!gone.isEmpty() && !added.isEmpty())
+        add(gone, added);
+    else
+        forget(gone.isEmpty() ? added : gone);
+}
+
 QString ReplacedAddresses::currentOf(QString address, const QStringList &stored) const {
     while (!stored.contains(address) && m_next.contains(address))
         address = m_next.value(address);
@@ -32,7 +61,8 @@ QString ReplacedAddresses::currentOf(QString address, const QStringList &stored)
 }
 
 void DnsEditing::setOptions(const DnsOptions &options) {
-    if (!options.addresses.isEmpty())
+    // An older event can come first.
+    if (hasAddress(options, m_addedAddress))
         m_addingSave = 0;
     if (options.addresses != m_options.addresses) {
         m_isAwaited = false;
@@ -75,7 +105,8 @@ void DnsEditing::setOn(bool on) {
     // The first address may be on its way.
     const bool hasAddresses = !m_options.addresses.isEmpty() || m_addingSave != 0;
     if (hasAddresses)
-        emit changeRequested([on](const DnsOptions &newest) { return withCustomDns(newest, on); });
+        emit changeRequested(
+            {[on](const DnsOptions &newest) { return withCustomDns(newest, on); }});
     if (!on) {
         m_isAwaited = false;
         openField(noField);
@@ -91,14 +122,19 @@ void DnsEditing::edit(qsizetype row) {
     openField(row);
 }
 
+// The same row can be changed or removed twice while the page still shows it, and another row can get its address.
+DnsChange DnsEditing::changeOfAddresses(std::function<DnsOptions(const DnsOptions &)> make) const {
+    return {std::move(make),
+            [replaced = m_replaced](const DnsOptions &before, const DnsOptions &after) {
+                replaced->follow(before.addresses, after.addresses);
+            }};
+}
+
 void DnsEditing::remove(qsizetype row) {
-    emit changeRequested([address = m_options.addresses.value(row),
-                          replaced = m_replaced](const DnsOptions &newest) {
-        const auto current = replaced->currentOf(address, newest.addresses);
-        // The same row can be removed twice, and another one can get this address.
-        replaced->forget(current);
-        return withoutAddress(newest, current);
-    });
+    emit changeRequested(changeOfAddresses([address = m_options.addresses.value(row),
+                                            replaced = m_replaced](const DnsOptions &newest) {
+        return withoutAddress(newest, replaced->currentOf(address, newest.addresses));
+    }));
 }
 
 void DnsEditing::onTyped() {
@@ -148,21 +184,17 @@ void DnsEditing::save(const QString &address) {
     emit changed();
     if (isAdding()) {
         m_addingSave = m_openSave;
-        emit saveRequested(m_openSave, [address, replaced = m_replaced](const DnsOptions &newest) {
-            if (!newest.addresses.contains(address))
-                replaced->forget(address);
-            return withAddress(newest, address);
-        });
+        m_addedAddress = address;
+        emit saveRequested(m_openSave, changeOfAddresses([address](const DnsOptions &newest) {
+                               return withAddress(newest, address);
+                           }));
     } else {
-        emit saveRequested(m_openSave, [old = m_options.addresses.value(m_field), address,
-                                        replaced = m_replaced](const DnsOptions &newest) {
-            const auto current = replaced->currentOf(old, newest.addresses);
-            const auto changed = withOtherAddress(newest, current, address);
-            // Not if the list had the new one already.
-            if (changed.addresses != newest.addresses)
-                replaced->add(current, address);
-            return changed;
-        });
+        emit saveRequested(m_openSave,
+                           changeOfAddresses([old = m_options.addresses.value(m_field), address,
+                                              replaced = m_replaced](const DnsOptions &newest) {
+                               return withOtherAddress(
+                                   newest, replaced->currentOf(old, newest.addresses), address);
+                           }));
     }
 }
 
