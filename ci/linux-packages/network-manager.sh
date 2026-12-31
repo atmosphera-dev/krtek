@@ -24,8 +24,10 @@ function add_tunnel {
     ip link set "$1" up
 }
 
+# ACTIVE-PATH is another one after each activation.
 function connection_of_user {
-    nmcli --terse --fields NAME,UUID,DBUS-PATH,STATE connection show --active | grep '^of-user:'
+    nmcli --terse --fields NAME,UUID,DBUS-PATH,ACTIVE-PATH,STATE connection show --active \
+        | grep '^of-user:'
     ip address show of-user
     ip route show table all dev of-user
     systemctl show --property MainPID --property NRestarts NetworkManager
