@@ -76,17 +76,13 @@ class SettingsScreenTest {
             listOf(
                 "net.mullvad.mullvadvpn.feature.lansharing.api.WireGuardSettingsNavKey",
                 "net.mullvad.mullvadvpn.feature.lansharing.api.SplitDnsNavKey",
+                "net.mullvad.mullvadvpn.feature.settings.api.PrivacyPolicyNavKey",
+                "net.mullvad.mullvadvpn.feature.problemreport.api.ProblemReportNavKey",
             ),
-            destinations.dropLast(1).map { it.javaClass.name },
+            destinations.map { it.javaClass.name },
         )
-        assertEquals(PrivacyPolicyNavKey(false), destinations.last())
-        assertEquals(
-            listOf(
-                "https://github.com/atmosphera-dev/krtek/issues/new",
-                "https://github.com/atmosphera-dev/krtek/wiki",
-            ),
-            uriHandler.opened,
-        )
+        assertEquals(PrivacyPolicyNavKey(false), destinations[2])
+        assertEquals(listOf("https://github.com/atmosphera-dev/krtek/wiki"), uriHandler.opened)
     }
 
     @Test

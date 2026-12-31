@@ -1,6 +1,7 @@
 package net.mullvad.mullvadvpn.feature.settings.impl
 
 import androidx.compose.ui.unit.dp
+import net.mullvad.mullvadvpn.feature.problemreport.api.ProblemReportNavKey
 import net.mullvad.mullvadvpn.lib.model.MultihopMode
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.dimensions.defaultDimensions
@@ -38,11 +39,9 @@ class SettingsGroupsTest {
     }
 
     @Test
-    fun `report row should open a new issue of Krtek with nothing filled in`() {
-        assertEquals(
-            "https://github.com/atmosphera-dev/krtek/issues/new",
-            SettingsRow.Report.url,
-        )
+    fun `report row should open the page with the warning instead of a link`() {
+        assertEquals(ProblemReportNavKey, SettingsRow.Report.key)
+        assertNull(SettingsRow.Report.url)
     }
 
     @Test

@@ -95,12 +95,12 @@ count too: as long as one of them names a key, or can't be read, the key stays. 
 ### Problem reports
 
 On Android, problems are reported as public GitHub issues, not at the Mullvad
-report-upload or email endpoints. "Report a problem" in App info opens a page that
-says that issues are public, opens the list of issues in the browser and links to the
-app logs. It has no text field. The link is the bare address of the list: no text, app
-version or device detail goes along, and other help entry points don't add any either.
-Logs are collected when the page opens, shown on a page of their own, and deleted when
-the report page is closed.
+report-upload or email endpoints. "Report a problem" in Settings and in App info opens a
+page that says that issues are public, opens the list of issues in the browser and links
+to the app logs. It has no text field. The link is the bare address of the list: no
+text, app version or device detail goes along, and other help entry points don't add any
+either. Logs are collected when the page opens, shown on a page of their own, and
+deleted when the report page is closed.
 
 Extensive management-event logging retains upstream non-Local payload details.
 Its immutable logging projection removes Local policy before formatting
