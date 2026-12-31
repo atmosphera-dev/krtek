@@ -372,7 +372,8 @@ impl TryFrom<proto::HomeConditionGroup> for HomeConditionGroup {
 }
 
 /// Gives the conditions of a client that doesn't know groups those of `saved`, where it has left
-/// their old form as it was. To be done before `policy` is read, also with an expected policy.
+/// their old form as it was. To be done before `policy` is read. Not with an expected policy: without
+/// groups, that one only equals a saved one whose old form says it all.
 pub fn keep_condition_groups(policy: &mut proto::LocalNetworkAccess, saved: &LocalNetworkAccess) {
     for tunnel in &mut policy.home_tunnels {
         let Some(conditions) = tunnel.conditions.as_mut() else {

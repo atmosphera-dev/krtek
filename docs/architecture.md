@@ -122,7 +122,9 @@ form of the groups, a list of names and a list of ranges, which pauses the tunne
 groups do.
 
 A client that sends no groups keeps the saved ones as long as it leaves the old form alone
-(`keep_condition_groups`).
+(`keep_condition_groups`). In the policy that it expects to be saved, missing groups are not filled in:
+they could have changed since the client has looked, with the same old form. Then its change is refused.
+An app that doesn't show groups, but can meet them, has to return the policy as it has read it.
 
 One look at the conditions and the network (`HomeConditions::look`) says two things: what the tunnel
 does (`HomeConditionDecision`), and where this machine is (`HomePresence`). Whether the tunnel is on
