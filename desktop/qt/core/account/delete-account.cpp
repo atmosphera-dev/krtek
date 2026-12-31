@@ -43,7 +43,7 @@ QString deletionProblemText(DeletionProblem problem, const Catalog &catalog) {
         return catalog.text(translatable("", "Account number must match"));
     case DeletionProblem::NumberUnknown:
         return catalog.text(
-            translatable("", "Unable to verify account number, please contact support"));
+            translatable("", "Unable to verify account number, please contact Mullvad's support"));
     case DeletionProblem::Unreachable:
         return catalog.text(translatable("", "Unable to reach API"));
     case DeletionProblem::MayBeDeleted:
@@ -52,7 +52,8 @@ QString deletionProblemText(DeletionProblem problem, const Catalog &catalog) {
     case DeletionProblem::Failed:
         break;
     }
-    return catalog.text(translatable("", "Failed to delete account, please contact support"));
+    return catalog.text(
+        translatable("", "Failed to delete account, please contact Mullvad's support"));
 }
 
 DeletionWarning deletionWarning(const Catalog &catalog) {
@@ -75,8 +76,8 @@ QStringList deletionProblems(const Catalog &catalog) {
 QString farewellText(const Catalog &catalog) {
     // The line break is written out in the translations.
     return catalog
-        .text(translatable("",
-                           "Thanks for being part of our community.\\nPrivacy is for the people!"))
+        .text(translatable(
+            "", "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"))
         .replace("\\n"_L1, "\n"_L1);
 }
 

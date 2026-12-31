@@ -36,13 +36,13 @@ NoticeContent deviceRemovedNotice(bool unblocks, bool busy, const Catalog &catal
 }
 
 NoticeContent outOfTimeNotice(const Catalog &catalog) {
-    auto notice =
-        box(catalog.text(translatable("connect-view", "Out of time")),
-            catalog.text(
-                translatable("connect-view", "You have no more VPN time left on this account.")) +
-                u' ' +
-                catalog.text(translatable(
-                    "connect-view", "Either buy credit on our website or redeem a voucher.")));
+    auto notice = box(
+        catalog.text(translatable("connect-view", "Out of time")),
+        catalog.text(
+            translatable("connect-view", "You have no more VPN time left on this account.")) +
+            u' ' +
+            catalog.text(translatable(
+                "connect-view", "Either buy credit on Mullvad's website or redeem a voucher.")));
     notice.action = NoticeAction::AddTime;
     notice.actionText = catalog.text(translatable("", "Add time"));
     return notice;

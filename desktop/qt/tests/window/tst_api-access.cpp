@@ -158,7 +158,8 @@ private slots:
         const QStringList texts{
             u"This can be useful when you are not affected by censorship."_s,
             u"This can be useful if the API is censored but Mullvad’s bridge servers are not."_s,
-            u"If you are not connected to our VPN, then the Encrypted DNS proxy will use your own "
+            u"If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use "
+            u"your own "
             "non-VPN IP when connecting. The DoH servers are hosted by one of the following "
             "providers: Quad9 or Cloudflare."_s,
             u"The app communicates with a Mullvad API server via Domain fronting."_s};

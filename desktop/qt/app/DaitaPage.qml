@@ -39,7 +39,7 @@ PageFrame {
                         lead: Tr.now.text("wireguard-settings-view", "If an observer monitors these data packets, %(daita)s makes it significantly harder for them to identify which websites you are visiting or with whom you are communicating.", { daita: root.controller.daitaName })
                         explanation: Tr.now.text("wireguard-settings-view", "%(daita)s does this by carefully adding network noise and making all network packets the same size.", { daita: root.controller.daitaName })
                         glyph: "alt-route"
-                        caption: Tr.now.text("wireguard-settings-view", "Not all our servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server.", { daita: root.controller.daitaName })
+                        caption: Tr.now.text("wireguard-settings-view", "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server.", { daita: root.controller.daitaName })
                     }
                 }
             ]

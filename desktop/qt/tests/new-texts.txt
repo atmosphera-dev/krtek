@@ -34,3 +34,11 @@ notifications	Unable to block all network traffic. Try updating your kernel or r
 notifications	Unable to block all network traffic. Try troubleshooting or report this on GitHub.
 split-tunneling-view	You can report this on GitHub.
 split-tunneling-view	Try again or report this on GitHub.
+	Unable to verify account number, please contact Mullvad's support
+	Failed to delete account, please contact Mullvad's support
+	Thanks for being part of Mullvad's community.\\nPrivacy is for the people!
+connect-view	Either buy credit on Mullvad's website or redeem a voucher.
+settings-import	On some networks, where various types of censorship are being used, Mullvad's server IP addresses are sometimes blocked.
+settings-import	To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view.
+settings-import	If you are having issues connecting to VPN servers, please contact Mullvad's support.
+wireguard-settings-view	Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server.

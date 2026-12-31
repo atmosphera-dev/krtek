@@ -256,7 +256,7 @@ private slots:
         openOverrides(app);
         app.click(u"More information"_s);
         app.waitFor(
-            u"If you are having issues connecting to VPN servers, please contact support."_s);
+            u"If you are having issues connecting to VPN servers, please contact Mullvad's support."_s);
         QVERIFY(app.has(u"Server IP override"_s, QAccessible::Dialog));
     }
 

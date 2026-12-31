@@ -73,15 +73,16 @@ QStringList helpFor(BuiltInMethod method, const Catalog &catalog) {
                                           "This can be useful if the API is censored but Mullvad’s "
                                           "bridge servers are not."))};
     case BuiltInMethod::EncryptedDnsProxy:
-        return {catalog.text(translatable(
-                    "api-access-methods-view",
-                    "With the “Encrypted DNS proxy” method, the app will communicate with our "
-                    "Mullvad API through a proxy address. It does this by retrieving an address "
-                    "from a DNS over HTTPS (DoH) server and then using that to reach our API "
-                    "servers.")),
-                catalog.text(translatable(
-                    "api-access-methods-view",
-                    "If you are not connected to our VPN, then the Encrypted DNS proxy will use "
+        return {
+            catalog.text(translatable(
+                "", // the words of the Android app
+                "With the “Encrypted DNS proxy” method, the app will communicate with the "
+                "Mullvad API through a proxy address. It does this by retrieving an address "
+                "from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API "
+                "servers.")),
+            catalog.text(translatable(
+                "", "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy "
+                    "will use "
                     "your own non-VPN IP when connecting. The DoH servers are hosted by one of the "
                     "following providers: Quad9 or Cloudflare."))};
     case BuiltInMethod::DomainFronting:

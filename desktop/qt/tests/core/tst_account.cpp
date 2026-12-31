@@ -142,9 +142,9 @@ private slots:
         // Nobody may think that nothing has happened.
         QVERIFY(text(DeletionError::MayBeDeleted).contains(u"may already be deleted"));
         QCOMPARE(text(DeletionError::Failed),
-                 u"Failed to delete account, please contact support"_s);
+                 u"Failed to delete account, please contact Mullvad's support"_s);
         QCOMPARE(deletionProblemText(DeletionProblem::NumberUnknown, catalog),
-                 u"Unable to verify account number, please contact support"_s);
+                 u"Unable to verify account number, please contact Mullvad's support"_s);
     }
 
     void explainsWhatDeletingMeans() {
@@ -159,7 +159,7 @@ private slots:
                                    DeletionProblem::MayBeDeleted, DeletionProblem::Failed})
             QVERIFY(footer.contains(deletionProblemText(problem, catalog)));
         QCOMPARE(farewellText(catalog),
-                 u"Thanks for being part of our community.\nPrivacy is for the people!"_s);
+                 u"Thanks for being part of Mullvad's community.\nPrivacy is for the people!"_s);
     }
 
     void putsTheAccountOnItsPage() {
@@ -401,7 +401,7 @@ private slots:
     void offersWhatWorksToAddTime() {
         const auto open = addTimePage({.login = loggedIn}, catalog);
         QCOMPARE(open.title, u"Add time"_s);
-        QCOMPARE(open.message, u"Either buy credit on our website or redeem a voucher."_s);
+        QCOMPARE(open.message, u"Either buy credit on Mullvad's website or redeem a voucher."_s);
         QCOMPARE(open.buyText, u"Buy more credit"_s);
         QVERIFY(open.canBuy && !open.isLockedDown && !open.hasDisconnect);
 
@@ -431,8 +431,9 @@ private slots:
         QCOMPARE(shown.accountNumber, u"4321 4321 4321 4321"_s);
         QCOMPARE(shown.deviceName, u"Device name: Happy Mole"_s);
         QCOMPARE(shown.buyText, u"Buy credit"_s);
-        QCOMPARE(shown.message, u"To start using the app, you first need to add time to your "
-                                "account. Either buy credit on our website or redeem a voucher."_s);
+        QCOMPARE(shown.message,
+                 u"To start using the app, you first need to add time to your "
+                 "account. Either buy credit on Mullvad's website or redeem a voucher."_s);
         // Nobody else gets to see a number.
         QVERIFY(addTimePage({.login = loggedIn, .accountNumber = u"1"_s}, catalog)
                     .accountNumber.isEmpty());

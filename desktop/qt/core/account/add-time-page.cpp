@@ -22,7 +22,7 @@ QString messageOf(const AddTimeInput &input, bool hasDisconnect, const Catalog &
             ? translatable("connect-view", "To add more, you will need to disconnect and access "
                                            "the Internet with an unsecure connection.")
             : translatable("connect-view",
-                           "Either buy credit on our website or redeem a voucher."));
+                           "Either buy credit on Mullvad's website or redeem a voucher."));
     if (input.login.isNewAccount())
         return catalog.text(translatable("connect-view", "To start using the app, you first need "
                                                          "to add time to your account.")) +
