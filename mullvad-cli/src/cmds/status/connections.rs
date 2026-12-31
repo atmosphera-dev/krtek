@@ -629,6 +629,7 @@ impl<S: Service> Connected<S> {
         let mut service = connect().await?;
         let mut events = service.events().await?;
         let mut reading = Reading::default();
+        let has_new_settings;
         {
             let mut answers = pin!(service.answers());
             loop {
@@ -636,11 +637,17 @@ impl<S: Service> Connected<S> {
                     biased;
                     event = next_event(&mut events) => reading.take_event(event?)?,
                     answers = &mut answers => {
-                        reading.take_answers(answers?);
+                        let answers = answers?;
+                        has_new_settings = reading.settings.is_some();
+                        reading.take_answers(answers);
                         break;
                     }
                 }
             }
+        }
+        if has_new_settings {
+            // The answer about the tunnel can be from before them.
+            reading.take_home_tunnel(service.home_tunnel_status().await?);
         }
         Ok(Connected {
             service,
@@ -655,28 +662,42 @@ impl<S: Service> Connected<S> {
 
     /// Prints each change until the connection is lost. While the service is silent, events change
     /// nothing in that: only an answer shows that all of it is back.
+    ///
+    /// New settings can be about another tunnel than the last status. The service uses them before it
+    /// tells them, so it is asked at once, and nothing is said before the answer.
     async fn follow(mut self, printer: &mut Printer<impl Write>) -> Result<(), End> {
         loop {
             printer.print(self.line())?;
             let mut silent_at = Instant::now() + SILENT_AFTER;
             let mut is_silent = false;
-            let status = {
+            let mut has_new_settings = false;
+            let mut pause = EVERY;
+            let status = 'answered: loop {
+                let question = sleep(pause);
                 let service = &mut self.service;
                 let mut answer = pin!(async {
-                    sleep(EVERY).await;
+                    question.await;
                     service.home_tunnel_status().await
                 });
                 loop {
                     tokio::select! {
                         biased;
                         event = next_event(&mut self.events) => {
-                            self.reading.take_event(event?)?;
-                            if !is_silent {
+                            let event = event?;
+                            let is_about_settings = matches!(event, DaemonEvent::Settings(_));
+                            self.reading.take_event(event)?;
+                            if is_about_settings {
+                                has_new_settings = true;
+                                pause = Duration::ZERO;
+                                // A question that is on its way can get an answer from before them.
+                                break;
+                            }
+                            if !is_silent && !has_new_settings {
                                 let line = connections_line(Contact::Connected, &self.reading);
                                 printer.print_change(line)?;
                             }
                         }
-                        status = &mut answer => break status?,
+                        status = &mut answer => break 'answered status?,
                         () = sleep_until(silent_at) => {
                             is_silent = true;
                             silent_at += EVERY;

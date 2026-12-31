@@ -825,6 +825,8 @@ impl Service for Fake<'_> {
     async fn home_tunnel_status(&mut self) -> RpcResult<HomeTunnelStatus> {
         self.stage.calls.borrow_mut().push("question");
         self.thawed().await;
+        // The answer takes its time.
+        sleep(Duration::from_millis(100)).await;
         let next = self.stage.home_tunnel.borrow_mut().take();
         Ok(next.unwrap_or(answers().home_tunnel))
     }
@@ -865,6 +867,10 @@ async fn seconds(number: u64) {
 
 fn tunnel_event(state: TunnelState) -> RpcResult<DaemonEvent> {
     Ok(DaemonEvent::TunnelState(state))
+}
+
+fn settings_event(settings: SettingsRead) -> RpcResult<DaemonEvent> {
+    Ok(DaemonEvent::Settings(Box::new(settings)))
 }
 
 /// The clock of these tests goes forward by itself whenever nothing else is left to do. So the seconds
@@ -958,6 +964,92 @@ async fn a_quiet_service_is_asked_and_the_line_repeated() {
     assert_eq!([own(1), own(2)], ["connected", "connecting"]);
     let calls = ["connect", "events", "answers", "question", "question"];
     assert_eq!(*stage.calls.borrow(), calls);
+}
+
+/// The service tells the settings first, and what the tunnel does with them a moment later.
+#[tokio::test(start_paused = true)]
+async fn a_tunnel_never_has_the_state_of_the_one_before() {
+    // Another one, and the same one after a change that is not in the line.
+    let edited = HomeTunnel {
+        endpoint_port: 1,
+        ..numbered_tunnel(1, true)
+    };
+    for next in [numbered_tunnel(2, true), edited] {
+        let stage = Stage::default();
+        let connection = stage.add_service();
+        let id = next.id.to_string();
+        let service = async {
+            seconds(5).await;
+            *stage.home_tunnel.borrow_mut() = Some(status(6, HomeTunnelState::Connecting));
+            let event = settings_event(saved(vec![next]));
+            connection.unbounded_send(event).unwrap();
+            // Something else happens at the same moment.
+            let event = tunnel_event(connecting());
+            connection.unbounded_send(event).unwrap();
+            seconds(2).await;
+            connection.close_channel();
+        };
+        let (result, ()) = futures::join!(stage.show(true), service);
+        result.unwrap();
+        let expected = [(0, "connected"), (5, "connecting"), (7, "away")];
+        assert_eq!(stage.lines(), at(expected));
+        let tunnel = &stage.lines.borrow()[1].1["tunnels"][0];
+        assert_eq!(tunnel["id"], id);
+        assert_eq!(tunnel["state"], "connecting");
+        assert_eq!(tunnel["ranges"], "blocked");
+    }
+}
+
+/// The answer to a question from before the change says nothing about the tunnel after it.
+#[tokio::test(start_paused = true)]
+async fn a_change_during_a_question_is_a_reason_to_ask_again() {
+    let stage = Stage::default();
+    let connection = stage.add_service();
+    let service = async {
+        sleep(Duration::from_millis(10_050)).await;
+        *stage.home_tunnel.borrow_mut() = Some(status(6, HomeTunnelState::Connecting));
+        let event = settings_event(saved(vec![numbered_tunnel(2, true)]));
+        connection.unbounded_send(event).unwrap();
+        seconds(1).await;
+        connection.close_channel();
+    };
+    let (result, ()) = futures::join!(stage.show(true), service);
+    result.unwrap();
+    let states: Vec<_> = stage
+        .lines
+        .borrow()
+        .iter()
+        .map(|(_, line)| line["tunnels"][0]["state"].clone())
+        .collect();
+    assert_eq!(
+        states,
+        [json!("connected"), json!("connecting"), Value::Null]
+    );
+    let calls = ["connect", "events", "answers", "question", "question"];
+    assert_eq!(*stage.calls.borrow(), calls);
+}
+
+#[tokio::test(start_paused = true)]
+async fn settings_that_change_during_the_first_questions_are_a_reason_to_ask_again() {
+    for listen in [false, true] {
+        let stage = Stage::default();
+        let connection = stage.add_service();
+        *stage.home_tunnel.borrow_mut() = Some(status(6, HomeTunnelState::Connecting));
+        let event = settings_event(saved(vec![numbered_tunnel(2, true)]));
+        connection.unbounded_send(event).unwrap();
+        let service = async {
+            seconds(1).await;
+            connection.close_channel();
+        };
+        let (result, ()) = futures::join!(stage.show(listen), service);
+        result.unwrap();
+        assert_eq!(
+            stage.calls.borrow()[..4],
+            ["connect", "events", "answers", "question"]
+        );
+        let tunnel = &stage.lines.borrow()[0].1["tunnels"][0];
+        assert_eq!(tunnel["state"], "connecting");
+    }
 }
 
 #[tokio::test(start_paused = true)]
