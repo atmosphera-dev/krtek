@@ -36,6 +36,14 @@ function has_address {
     ip -brief address show "$1" | grep --fixed-strings "$2"
 }
 
+function dns_is_from_krtek {
+    grep '^nameserver 127\.0\.10\.53$' /etc/resolv.conf && has_address krtek-names 192.0.0.54
+}
+
+function dns_is_from_user {
+    grep '^nameserver 10\.66\.0\.53$' /etc/resolv.conf
+}
+
 function start_network_manager {
     # It learns from udev when an interface is complete.
     systemctl unmask systemd-udevd NetworkManager
@@ -48,6 +56,8 @@ dns=default
 match-device=interface-name:eth0;interface-name:cable
 managed=0
 END
+    # Or somebody's question over D-Bus starts it, and it manages DNS then.
+    systemctl mask --now systemd-resolved
     # The container has a file of its own there.
     cp /etc/resolv.conf "$state/resolv.conf"
     umount /etc/resolv.conf 2> /dev/null || true
@@ -64,6 +74,7 @@ function stop_network_manager {
     # It may not have come to that.
     ip link delete of-user 2> /dev/null || true
     systemctl mask NetworkManager systemd-udevd
+    systemctl unmask systemd-resolved
     rm -f /etc/NetworkManager/conf.d/00-test.conf "$user_settings"
     cp --remove-destination "$state/resolv.conf" /etc/resolv.conf
 }
@@ -104,6 +115,17 @@ function beside_network_manager {
     expect_not "nor krtek-mullvad" nmcli device disconnect krtek-mullvad
     expect "home answers" within 10 reaches_home
     ip link delete krtek-mullvad
+
+    expect "NetworkManager manages DNS" dns_is_from_user
+    krtek split-dns domains set home.test > /dev/null
+    krtek split-dns server 192.168.50.53 > /dev/null
+    krtek split-dns through wireguard > /dev/null
+    krtek split-dns on > /dev/null
+    expect "the service can set DNS through it" within 20 dns_is_from_krtek
+    sleep 3
+    expect "and it stays set" dns_is_from_krtek
+    krtek split-dns off > /dev/null
+    expect "after that, DNS is as before" within 10 dns_is_from_user
 
     # Which replaces Krtek's.
     printf '[keyfile]\nunmanaged-devices=interface-name:something\n' > "$user_settings"

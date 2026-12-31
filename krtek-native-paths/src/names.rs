@@ -295,6 +295,8 @@ mod tests {
             assert!(tunnels.iter().all(|name| is_covered(list, name)), "{key}");
             assert!(!others.iter().any(|name| is_covered(list, name)), "{key}");
         }
+        let dns_link = format!("match-device=interface-name:{DNS_INTERFACE}\nmanaged=1\n");
+        assert!(SETTINGS.contains(&dns_link));
     }
 
     /// The kernel's limit, with the closing zero.
