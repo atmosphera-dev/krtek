@@ -916,6 +916,8 @@ fn first_revision() -> u64 {
 }
 
 #[cfg(test)]
+mod home_tests;
+#[cfg(test)]
 mod lost_server_tests;
 
 #[cfg(test)]
