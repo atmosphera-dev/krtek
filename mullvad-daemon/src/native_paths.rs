@@ -88,7 +88,12 @@ impl LocalNetworkRuntime {
         tokio::spawn(async move {
             let of_local = |status: &ImplementationStatus| {
                 let ranges = (status.ranges.clone(), status.is_unprotected);
-                (status.dns.clone(), ranges, status.local)
+                (
+                    status.dns.clone(),
+                    ranges,
+                    status.local,
+                    status.ranges_direct,
+                )
             };
             let mut last = of_local(&changes.borrow());
             while changes.changed().await.is_ok() {
@@ -340,6 +345,7 @@ fn with_delivery(
     };
     status.forwarding = availability;
     status.local_guard = system.local;
+    status.ranges_direct = system.ranges_direct;
     let unprotected = system.is_unprotected;
     status.with_unprotected(unprotected.then_some(UnprotectedReason::Interrupted))
 }

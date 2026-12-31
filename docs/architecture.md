@@ -114,6 +114,35 @@ a name, an address or a key. The engine's words are in `home_native::Problem`; "
 the search counts the server as silent. The state stays what it is, so an app that doesn't know the
 field shows the same as before.
 
+#### Home
+
+The conditions of the WireGuard tunnel are groups. All parts of a group have to match (a kind of network
+or a Wi-Fi name, and a range), and one group is enough. Older versions and clients get the closest old
+form of the groups, a list of names and a list of ranges, which pauses the tunnel at least where the
+groups do. A client that sends no groups keeps the saved ones as long as it leaves that form alone
+(`keep_condition_groups`).
+
+One look at the conditions and the network (`HomeConditions::look`) says two things: what the tunnel
+does (`HomeConditionDecision`), and where this machine is (`HomePresence`). Whether the tunnel is on
+makes no difference to the second.
+
+| Where | Ranges of the tunnel |
+|---|---|
+| A group of "pause on these networks" matches: this is home | Directly into the network that matched, also while the tunnel is off |
+| No group matches, or nobody can tell | Into the tunnel, or blocked |
+| "Connect only on these networks" | Into the tunnel, or blocked. Not being on one of them doesn't say that this is home |
+
+At home, a range is a `Path::Local` like that of a Local rule, with everything that belongs to it:
+past Mullvad's firewall, only on that one connection, and closed by the kernel when the network changes.
+"Local network sharing" and the Local rules make no difference to it. As with a Local rule, that is only
+for private addresses. Public ones in the ranges stay blocked, because the router would send them to the
+internet, past Mullvad. Listed names that go through the
+tunnel are asked at the same server on this network, if it is in one of the ranges (`home_server`).
+`LocalNetworkStatus.ranges_direct` says that it is so.
+
+Android decides with the same crate and keeps its ranges blocked (`RangesAtHome::Blocked`): its data path
+has no gate that closes with the network.
+
 #### The system layer on Linux
 
 The `krtek-native-paths` crate brings the system to one `SystemPlan`: every
@@ -280,7 +309,11 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   network like everything else for the rule's range, and end with its permission.
 - **A DNS server that the user runs on this machine** goes on answering other names. Apps
   that ask it get the forwarder, except for excluded ones that ask it by themselves.
-- **On a network whose DNS server is in a private range** the forwarder also runs without
+- **A network's DNS server in a private range** is asked the direct way where the range goes into
+  that network. Elsewhere the forwarder may ask it past the range, but only once the servers of this
+  network have been read, about a second after a change. Until then it can be the one of the network
+  before, and its address belongs to home or to somebody else here.
+- **On a network whose DNS server is out of reach that way** the forwarder also runs without
   split DNS. That needs one of the user's own ranges, blocked, sent through WireGuard, or
   sent into another network by a Local rule: home and a cafe can have the same range. Apps
   can't reach the cafe's router then, and get no opening for it. The forwarder asks it for
@@ -293,7 +326,8 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   nobody can tell what they ask for. Where something else manages DNS, the service runs
   `krtek-daemon --restore-dns`, which gives the system its own servers back.
 
-Listed names over Local need the rule that split DNS names, and the same way in the system.
+At home, those that go through the tunnel are asked at its server on this network. Listed names over
+Local need the rule that split DNS names, and the same way in the system.
 With "local at home, WireGuard when away", only a rule that does not permit it here moves on
 to WireGuard. While the local network is still being opened, the names fail.
 

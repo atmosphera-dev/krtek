@@ -502,15 +502,19 @@ impl Shared {
             self.dns_wanted.notify_one();
         }
         self.guard()
-            .set_needed(plan.has_local_rules && !state.stopped);
+            .set_needed(plan.may_go_directly && !state.stopped);
     }
 
     pub fn current_status(&self) -> ImplementationStatus {
         let state = self.lock();
         let system = self.system.status().borrow().clone();
         let ranges = applied(&system, state.system.revision);
+        let local = guard_of(&system, &state.system, &state.networks);
         ImplementationStatus {
-            local: guard_of(&system, &state.system, &state.networks),
+            ranges_direct: ranges == Applied::Active
+                && local != LocalGuard::Closed
+                && has_direct_ranges(&state.plan, &state.system),
+            local,
             applied: (ranges == Applied::Active || ranges == Applied::Idle)
                 .then_some(state.plan.revision),
             ranges,
@@ -543,7 +547,7 @@ impl Shared {
         }
     }
 
-    /// Counts the changes of the networks, once there are Local rules to carry out.
+    /// Counts the changes of the networks, once a range can go directly somewhere.
     pub fn guard(&self) -> Guard {
         self.system.guard()
     }
@@ -889,6 +893,14 @@ fn guard_of(status: &Status, plan: &SystemPlan, networks: &Networks) -> LocalGua
     }
 }
 
+/// Whether the ranges of the tunnel go into the network that is home, as `system` has it.
+fn has_direct_ranges(plan: &Plan, system: &SystemPlan) -> bool {
+    let mut paths = system.paths.iter();
+    plan.ranges.is_at_home()
+        && paths
+            .any(|(range, path)| matches!(path, Path::Local(_)) && plan.ranges.is_of_tunnel(*range))
+}
+
 /// Such as a bond, or a bridge with two cables. The kernel counts each cable for itself.
 fn has_several_cables(network: &Network) -> bool {
     network.transport == Transport::Cable && network.carrier_losses.is_none()
@@ -903,6 +915,8 @@ fn first_revision() -> u64 {
     u64::try_from(since_boot).unwrap_or_default()
 }
 
+#[cfg(test)]
+mod home_tests;
 #[cfg(test)]
 mod lost_server_tests;
 
@@ -965,6 +979,33 @@ mod tests {
         let nothing = (SystemPlan::off(1), Networks::default());
         let closed = guard_of(&changing, &nothing.0, &nothing.1);
         assert_eq!(closed, LocalGuard::Closed);
+    }
+
+    #[test]
+    fn the_ranges_count_as_direct_only_at_home_and_once_the_system_has_opened_them() {
+        let mut saved = home_policy(&["192.168.7.0/24"]);
+        saved.enabled = true;
+        saved.rules = vec![local_rule("Part", "192.168.7.0/25")];
+        let cable = network(3, Transport::Cable, "192.168.7.5/24", None);
+        let seen = networks(&[cable]);
+        let mullvad = Mullvad::default();
+        for is_home in [true, false] {
+            if is_home {
+                saved.home_tunnels[0].conditions = condition("192.168.7.0/24");
+            } else {
+                // The rule opens a part of the range here, but that is not what this is about.
+                saved.home_tunnels[0].conditions = Default::default();
+            }
+            let policy = Policy::new(&saved);
+            let _ = policy.observe_networks(observed(Some(&seen)), |_| ());
+            let plan = policy.plan();
+            let system = |networks| system_plan(1, &plan, None, networks, &mullvad, None);
+            let open = system(Some(&seen));
+            let mut paths = open.paths.iter();
+            assert!(paths.any(|(_, path)| matches!(path, Path::Local(_))));
+            assert_eq!(has_direct_ranges(&plan, &open), is_home);
+            assert!(!has_direct_ranges(&plan, &system(None)));
+        }
     }
 
     /// The router is also the network's DNS server, as in most homes.

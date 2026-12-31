@@ -2,8 +2,8 @@
 
 use super::observation::Observed;
 use krtek_private_paths::{
-    Cause, ImplementationStatus, IntentChange, OtherDns, PathInputs, Plan, TunnelPhase,
-    WireGuardIntent, other_dns,
+    Cause, ImplementationStatus, IntentChange, OtherDns, PathInputs, Plan, RangesAtHome,
+    TunnelPhase, WireGuardIntent, other_dns,
 };
 use mullvad_types::{
     settings::local_network_access::{
@@ -43,7 +43,8 @@ impl State {
 
 impl Policy {
     pub fn new(policy: &LocalNetworkAccess) -> Self {
-        let inputs = PathInputs::new(policy);
+        // The guard in the kernel closes the network before another one gets a packet.
+        let inputs = PathInputs::new(policy).with_ranges_at_home(RangesAtHome::Direct);
         let mut intent = WireGuardIntent::default();
         // Nobody has seen a status yet, and no tunnel runs.
         let _ = intent.commit(policy);

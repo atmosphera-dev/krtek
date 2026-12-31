@@ -15,7 +15,7 @@ pub fn private_capture_routes(policy: &LocalNetworkAccess) -> Vec<IpNetwork> {
     routes
 }
 
-/// Does the policy need to know about networks and Wi-Fi at all?
+/// Does the policy need to know about networks and Wi-Fi at all, if ranges are blocked at home?
 pub fn needs_policy_observation(policy: &LocalNetworkAccess) -> bool {
     policy.split_dns.enabled
         || !policy.announced_routes().is_empty()
