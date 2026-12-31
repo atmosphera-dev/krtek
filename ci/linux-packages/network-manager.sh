@@ -13,6 +13,11 @@ function is_listed {
     nmcli --terse --fields NAME connection show | grep --line-regexp --fixed-strings "$1"
 }
 
+function is_activated {
+    nmcli --terse --fields NAME,STATE connection show --active \
+        | grep --line-regexp --fixed-strings "$1:activated"
+}
+
 function is_ignored {
     device_state "$1" && ! is_listed "$1" && [[ $(device_state "$1") == unmanaged ]]
 }
@@ -90,7 +95,7 @@ function has_seen_new_interfaces {
 
 function beside_network_manager {
     expect "NetworkManager runs" start_network_manager
-    expect "with a connection of the user" within 10 is_listed of-user
+    expect "with a connection of the user" within 10 is_activated of-user
     start_home
     # The service doesn't know this one, so it stays as it is.
     add_tunnel krtek-wg7 10.66.7.1
