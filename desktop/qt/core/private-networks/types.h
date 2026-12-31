@@ -66,18 +66,36 @@ public:
 enum class ConditionMode { PauseOnMatch, ConnectOnlyOnMatch };
 Q_ENUM_NS(ConditionMode)
 
+enum class GroupNetwork { Any, AnyWifi, Wifi, Ethernet };
+Q_ENUM_NS(GroupNetwork)
+
+// All parts of it have to match.
+struct ConditionGroup {
+    Q_GADGET
+    Q_PROPERTY(krtek::networks::GroupNetwork network MEMBER network)
+    Q_PROPERTY(QString wifiName MEMBER wifiName)
+    Q_PROPERTY(QString range MEMBER range)
+
+public:
+    GroupNetwork network = GroupNetwork::Any;
+    WifiName wifiName{}; // exactly with Wifi
+    QString range{};     // empty for every address, which Any can't have
+
+    bool operator==(const ConditionGroup &) const = default;
+};
+
+inline constexpr qsizetype maxConditionGroups = 32;
+
 struct Conditions {
     Q_GADGET
     Q_PROPERTY(bool enabled MEMBER enabled)
     Q_PROPERTY(krtek::networks::ConditionMode mode MEMBER mode)
-    Q_PROPERTY(QStringList wifiNames MEMBER wifiNames)
-    Q_PROPERTY(QStringList ranges MEMBER ranges)
+    Q_PROPERTY(QList<krtek::networks::ConditionGroup> groups MEMBER groups)
 
 public:
     bool enabled = false;
     ConditionMode mode = ConditionMode::PauseOnMatch;
-    QList<WifiName> wifiNames{};
-    QStringList ranges{};
+    QList<ConditionGroup> groups{}; // one of them is enough
 
     bool operator==(const Conditions &) const = default;
 };
@@ -183,7 +201,7 @@ enum class TunnelProblem {
 };
 Q_ENUM_NS(TunnelProblem)
 
-enum class PauseReason { Unknown, Wifi, Range, NoMatch };
+enum class PauseReason { Unknown, Group, NoMatch };
 Q_ENUM_NS(PauseReason)
 
 struct TunnelStatus {
@@ -191,14 +209,14 @@ struct TunnelStatus {
     Q_PROPERTY(krtek::networks::TunnelPhase phase MEMBER phase)
     Q_PROPERTY(qint64 lastHandshake MEMBER lastHandshake)
     Q_PROPERTY(krtek::networks::PauseReason pauseReason MEMBER pauseReason)
-    Q_PROPERTY(QString pauseMatch MEMBER pauseMatch)
+    Q_PROPERTY(krtek::networks::ConditionGroup pauseGroup MEMBER pauseGroup)
 
 public:
     quint64 revision = 0;
     TunnelPhase phase = TunnelPhase::Inactive;
     qint64 lastHandshake = 0;                       // with Connected, in seconds since 1970
     PauseReason pauseReason = PauseReason::Unknown; // with Paused
-    QString pauseMatch{};                           // the Wi-Fi name or the range of the reason
+    ConditionGroup pauseGroup{};                    // with the reason Group
     TunnelProblem problem = TunnelProblem::None;    // with Connecting and Failed
     std::optional<CurrentNetwork> network{};
 
@@ -298,6 +316,9 @@ public:
     LocalGuard localGuard = LocalGuard::NotReported;
     QList<BlockedDns> blockedDns{}; // one for each server
     std::optional<MullvadTableProblem> mullvadTable{};
+    // The conditions say that this is home, so the ranges of the tunnel are reached without it. Also
+    // while it is switched off.
+    bool rangesDirect = false;
 
     bool operator==(const LocalStatus &) const = default;
 };
@@ -564,7 +585,7 @@ enum class EditorProblem {
     WifiNameInvalid,
     ConditionRangeInvalid,
     Duplicate,
-    PendingEntry,
+    AnyWithoutRange,
     NoCondition,
     // Split DNS
     SplitDnsIncomplete,

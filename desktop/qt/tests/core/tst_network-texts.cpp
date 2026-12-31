@@ -26,11 +26,14 @@ const CurrentNetwork wifi{
 const CurrentNetwork ethernet{.transport = Transport::Ethernet,
                               .addresses = {u"192.168.1.40/24"_s}};
 const Tunnel tunnel = with(wireGuardTunnel(), [](auto &tunnel) {
-    tunnel.conditions = {.enabled = true, .wifiNames = {burrow}, .ranges = {u"10.20.0.0/24"_s}};
+    tunnel.conditions = {.enabled = true,
+                         .groups = {{.network = GroupNetwork::Wifi, .wifiName = burrow},
+                                    {.range = u"10.20.0.0/24"_s}}};
 });
 const Tunnel tunnelOff = with(tunnel, [](auto &tunnel) { tunnel.enabled = false; });
-const TunnelStatus paused{
-    .phase = TunnelPhase::Paused, .pauseReason = PauseReason::Wifi, .pauseMatch = burrow};
+const TunnelStatus paused{.phase = TunnelPhase::Paused,
+                          .pauseReason = PauseReason::Group,
+                          .pauseGroup = {.network = GroupNetwork::Wifi, .wifiName = burrow}};
 const TunnelStatus connected{.phase = TunnelPhase::Connected, .lastHandshake = 1};
 const LocalRule rule = localRule();
 
@@ -124,8 +127,19 @@ private slots:
     void doesNotCallATunnelConnectedWhileItsRangesAreNotProtected() {
         QCOMPARE(statusText(tunnel, connected, {.isUnprotected = true}), u"Not protected"_s);
         QCOMPARE(statusText(tunnelOff, connected, {.isUnprotected = true}), u"Off"_s);
-        QVERIFY(tunnelScopeText(false, catalog).endsWith(u"its traffic is blocked."_s));
-        QVERIFY(tunnelScopeText(true, catalog).startsWith(u"Not protected"_s));
+    }
+
+    void saysWhereTheRangesGoWithoutTheTunnel() {
+        const auto text = [](const LocalStatus &status) {
+            return tunnelScopeText(status, catalog);
+        };
+        QVERIFY(tunnelScopeText({}, catalog).endsWith(u"its traffic is blocked."_s));
+        QVERIFY(text({}).endsWith(u"its traffic is blocked."_s));
+        QCOMPARE(text({.rangesDirect = true}), u"Traffic to these ranges goes directly over this "
+                                               "network, not through WireGuard."_s);
+        // Then nobody can tell where it goes.
+        QVERIFY(text({.unprotected = Unprotected::Interrupted, .rangesDirect = true})
+                    .startsWith(u"Not protected"_s));
     }
 
     void namesTheRangesThatAreOnlyBlocked() {
@@ -152,9 +166,16 @@ private slots:
         QCOMPARE(text(status), u"Paused on cellular"_s);
         status.network = wifi;
         QCOMPARE(text(status), u"Paused on Burrow"_s);
-        status.pauseReason = PauseReason::Range;
-        status.pauseMatch = u"10.20.0.0/24"_s;
+        status.pauseReason = PauseReason::Group;
+        status.pauseGroup = {.range = u"10.20.0.0/24"_s};
         QCOMPARE(text(status), u"Paused on 10.20.0.0/24"_s);
+        status.pauseGroup.network = GroupNetwork::Ethernet;
+        QCOMPARE(text(status), u"Paused on Ethernet, 10.20.0.0/24"_s);
+        status.pauseGroup.network = GroupNetwork::AnyWifi;
+        QCOMPARE(text(status), u"Paused on Wi-Fi, 10.20.0.0/24"_s);
+        status.pauseGroup = {
+            .network = GroupNetwork::Wifi, .wifiName = shed, .range = u"10.0.0.0/8"_s};
+        QCOMPARE(text(status), u"Paused on Shed, 10.0.0.0/8"_s);
         QCOMPARE(text(connected), QString());
         QCOMPARE(pausedText({}, catalog), QString());
     }
@@ -173,7 +194,7 @@ private slots:
         QVERIFY(!isPausedByConditions(tunnelOff, paused));
         const auto without = with(tunnel, [](auto &tunnel) { tunnel.conditions.enabled = false; });
         QCOMPARE(text(without, paused), u"Off"_s);
-        const auto one = with(tunnel, [](auto &tunnel) { tunnel.conditions.ranges.clear(); });
+        const auto one = with(tunnel, [](auto &tunnel) { tunnel.conditions.groups.removeLast(); });
         QCOMPARE(text(one, connecting), u"1 condition"_s);
     }
 

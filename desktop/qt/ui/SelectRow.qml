@@ -19,6 +19,10 @@ FormRow {
 
     signal chosen(value: var)
 
+    function focusButton() {
+        button.forceActiveFocus(Qt.TabFocusReason);
+    }
+
     focused: button.activeFocus
     onPressed: button.forceActiveFocus(Qt.MouseFocusReason)
 

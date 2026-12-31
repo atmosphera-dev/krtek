@@ -66,6 +66,19 @@ struct RulesInput {
 RulesPage rulesPage(const RulesInput &input, const Catalog &catalog);
 QString deleteRuleText(const LocalRule &rule, const Catalog &catalog);
 
+// A Wi-Fi name of a rule. It keeps its key while it is typed.
+struct TextRow {
+    Q_GADGET
+    Q_PROPERTY(QString key MEMBER key)
+    Q_PROPERTY(QString text MEMBER text)
+
+public:
+    QString key{};
+    QString text{};
+
+    bool operator==(const TextRow &) const = default;
+};
+
 struct RulePage {
     Q_GADGET
     Q_PROPERTY(QString name MEMBER name)

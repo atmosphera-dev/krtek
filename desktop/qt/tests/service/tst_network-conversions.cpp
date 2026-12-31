@@ -22,12 +22,28 @@ const QString burrow = u"427572726f77"_s;
 const QString binaryName = u"ff00fe"_s; // bytes that are no text
 const QByteArray publicKey(32, 9);
 
+rpc::HomeConditionGroup groupOf(rpc::HomeConditionGroup::Network network, const QString &name,
+                                const QString &range) {
+    rpc::HomeConditionGroup group;
+    group.setNetwork(network);
+    if (!name.isNull())
+        group.setSsidHex(name);
+    if (!range.isNull())
+        group.setCidr(range);
+    return group;
+}
+
 rpc::HomeTunnel storedTunnel() {
+    using Network = rpc::HomeConditionGroup::Network;
     rpc::HomeConditions conditions;
     conditions.setEnabled(true);
     conditions.setMode(rpc::HomeConditions::Mode::CONNECT_ONLY_ON_MATCH);
+    // For older clients. What counts are the groups.
     conditions.setSsidHex({binaryName});
-    conditions.setCidrs({u"192.168.1.0/24"_s});
+    conditions.setCidrs({u"0.0.0.0/0"_s});
+    conditions.setGroups({groupOf(Network::WIFI, binaryName, u"192.168.1.0/24"_s),
+                          groupOf(Network::ETHERNET, {}, {}), groupOf(Network::ANY_WIFI, {}, {}),
+                          groupOf(Network::ANY, {}, u"10.0.0.0/8"_s)});
     rpc::HomeTunnel tunnel;
     tunnel.setId_proto(tunnelId);
     tunnel.setSecretRef(secretRef);
@@ -135,8 +151,12 @@ private slots:
                          .routedRanges = {u"10.3.0.0/16"_s, u"10.3.0.0/16"_s},
                          .conditions = {.enabled = true,
                                         .mode = ConditionMode::ConnectOnlyOnMatch,
-                                        .wifiNames = {binaryName},
-                                        .ranges = {u"192.168.1.0/24"_s}},
+                                        .groups = {{.network = GroupNetwork::Wifi,
+                                                    .wifiName = binaryName,
+                                                    .range = u"192.168.1.0/24"_s},
+                                                   {.network = GroupNetwork::Ethernet},
+                                                   {.network = GroupNetwork::AnyWifi},
+                                                   {.range = u"10.0.0.0/8"_s}}},
                          .allowedIps = {u"0.0.0.0/0"_s},
                          .addresses = {u"10.0.0.2/24"_s},
                          .endpointHost = u"home.example"_s,
@@ -219,8 +239,13 @@ private slots:
         tunnel("port", [](auto &t) { t.setEndpointPort(65536); });
         tunnel("MTU", [](auto &t) { t.setMtu(65536); });
         tunnel("reference to the keys", [](auto &t) { t.setSecretRef(QString()); });
-        conditions("Wi-Fi name", [](auto &c) { c.setSsidHex({u"xyz"_s}); });
-        conditions("range of IPv6", [](auto &c) { c.setCidrs({u"fd00::/8"_s}); });
+        using Network = rpc::HomeConditionGroup::Network;
+        const auto group = [&conditions](const char *name, const rpc::HomeConditionGroup &group) {
+            conditions(name, [group](auto &c) { c.setGroups({group}); });
+        };
+        group("Wi-Fi name", groupOf(Network::WIFI, u"xyz"_s, {}));
+        group("range of IPv6", groupOf(Network::ANY, {}, u"fd00::/8"_s));
+        group("network of a group", groupOf(Network(9), {}, u"10.0.0.0/8"_s));
         conditions("mode", [](auto &c) { c.setMode(rpc::HomeConditions::Mode(9)); });
     }
 
@@ -267,12 +292,16 @@ private slots:
         auto splitDns = extended(storedSplitDns());
         splitDns.setHomeTunnel(association);
         auto tunnel = extended(storedTunnel());
-        tunnel.setConditions(extended(storedTunnel().conditions()));
+        auto conditions = storedTunnel().conditions();
+        auto groups = conditions.groups();
+        groups[0] = extended(groups[0]);
+        conditions.setGroups(groups);
+        tunnel.setConditions(extended(conditions));
         auto stored = extended(storedPolicy());
         stored.setRules({extended(storedRule())});
         stored.setSplitDns(splitDns);
         stored.setHomeTunnels({tunnel});
-        QCOMPARE(write(stored).count(unknown), 6);
+        QCOMPARE(write(stored).count(unknown), 7);
 
         Policy policy = read(stored);
         policy.enabled = false;
@@ -281,14 +310,28 @@ private slots:
         policy.splitDns.path = SplitDnsPath::Local;
         policy.tunnels[0].conditions.enabled = false;
         const auto saved = writePolicy(stored, policy).value();
-        QCOMPARE(write(saved).count(unknown), 6);
+        QCOMPARE(write(saved).count(unknown), 7);
         QCOMPARE(saved.rules()[0].name(), u"Other"_s);
         QCOMPARE(saved.rules()[1].id_proto(), tunnelId);
 
         // What the user deletes is gone with all of it.
         policy.rules.clear();
         policy.splitDns.tunnel.reset();
-        QCOMPARE(write(writePolicy(stored, policy).value()).count(unknown), 4);
+        QCOMPARE(write(writePolicy(stored, policy).value()).count(unknown), 5);
+    }
+
+    // Without groups, what is there for older clients would bring them back.
+    void removesTheLastGroupForOlderClientsToo() {
+        Policy policy = read(storedPolicy());
+        const auto save = [&policy] {
+            return writePolicy(storedPolicy(), policy).value().homeTunnels().first().conditions();
+        };
+        policy.tunnels[0].conditions.groups.resize(1);
+        QCOMPARE(save().groups().size(), 1);
+        QCOMPARE(save().ssidHex(), QStringList{binaryName});
+        policy.tunnels[0].conditions = {};
+        QVERIFY(save().groups().isEmpty() && save().ssidHex().isEmpty());
+        QVERIFY(save().cidrs().isEmpty());
     }
 
     void turnsOffWhatIsNoLongerSet() {
@@ -387,6 +430,9 @@ private slots:
         status.setRevision(3);
         status.setCurrentWifi(wifi);
         QVERIFY(!readLocalStatus(status).mullvadTable);
+        QVERIFY(!readLocalStatus(status).rangesDirect);
+        status.setRangesDirect(true);
+        QVERIFY(readLocalStatus(status).rangesDirect);
         status.setMullvadTable(Problem::MULLVAD_TABLE_PROBLEM_REFUSED);
         QCOMPARE(readLocalStatus(status).mullvadTable, MullvadTableProblem::Refused);
         status.setMullvadTable(Problem::MULLVAD_TABLE_PROBLEM_OWNED_BY_ANOTHER);
@@ -407,11 +453,17 @@ private slots:
         };
         const auto byRange = paused([](auto &p) { p.setMatchingCidr(u"10.4.200.0/26"_s); });
         QCOMPARE(byRange->phase, TunnelPhase::Paused);
-        QCOMPARE(byRange->pauseReason, PauseReason::Range);
-        QCOMPARE(byRange->pauseMatch, u"10.4.200.0/26"_s);
+        QCOMPARE(byRange->pauseReason, PauseReason::Group);
+        QCOMPARE(byRange->pauseGroup, ConditionGroup{.range = u"10.4.200.0/26"_s});
         const auto byWifi = paused([](auto &p) { p.setMatchingSsidHex(burrow); });
-        QCOMPARE(byWifi->pauseReason, PauseReason::Wifi);
-        QCOMPARE(byWifi->pauseMatch, burrow);
+        QCOMPARE(byWifi->pauseReason, PauseReason::Group);
+        const ConditionGroup named{.network = GroupNetwork::Wifi, .wifiName = burrow};
+        QCOMPARE(byWifi->pauseGroup, named);
+        const auto wired = groupOf(rpc::HomeConditionGroup::Network::ETHERNET, {}, u"10.0.0.0/8"_s);
+        const auto byGroup = paused([&wired](auto &p) { p.setMatchingGroup(wired); });
+        QCOMPARE(byGroup->pauseReason, PauseReason::Group);
+        QCOMPARE(byGroup->pauseGroup,
+                 (ConditionGroup{.network = GroupNetwork::Ethernet, .range = u"10.0.0.0/8"_s}));
         QCOMPARE(paused([](auto &p) { p.setNoMatch({}); })->pauseReason, PauseReason::NoMatch);
         QCOMPARE(paused([](auto &p) { p.setUnknown({}); })->pauseReason, PauseReason::Unknown);
         QVERIFY(!paused([](auto &) {}));

@@ -47,11 +47,11 @@ Message problemMessage(EditorProblem problem) {
         return translatable("wireguard-tunnel-feature", "Enter an IP range like 192.168.1.0/24.");
     case EditorProblem::Duplicate:
         return translatable("wireguard-tunnel-feature", "Already added");
-    case EditorProblem::PendingEntry:
+    case EditorProblem::AnyWithoutRange:
         return translatable("wireguard-tunnel-feature",
-                            "Add or clear the pending entry before saving.");
+                            "Choose a network or enter an IP range for each group.");
     case EditorProblem::NoCondition:
-        return translatable("wireguard-tunnel-feature", "Add a Wi-Fi name or IP range.");
+        return translatable("wireguard-tunnel-feature", "Add a group.");
     case EditorProblem::SplitDnsIncomplete:
         return translatable("split-dns-feature", "Check the domains, DNS server IP and network.");
     case EditorProblem::InvalidDomain:

@@ -8,6 +8,7 @@ below it is what `control <socket> scenes` prints.
 import datetime
 
 import clock
+import conditions
 import relays
 from messages import new, update
 
@@ -347,13 +348,20 @@ def tunnel_connected(service):
     service.settings.local_network_access.home_tunnels[0].enabled = True
 
 
+def set_conditions(service, **form):
+    """In the form with groups or in the old one, which the service turns into groups."""
+    stored = service.settings.local_network_access.home_tunnels[0].conditions
+    stored.Clear()
+    update(stored, {"enabled": True, **form})
+    conditions.complete(stored)
+
+
 @scene
 def tunnel_paused(service):
     """The WireGuard tunnel waits, because the computer is in the Wi-Fi of the conditions"""
     tunnel_connected(service)
     service.wifi = WIFI
-    update(service.settings.local_network_access.home_tunnels[0].conditions,
-           {"enabled": True, "ssid_hex": [WIFI.hex()]})
+    set_conditions(service, groups=[{"network": "WIFI", "ssid_hex": WIFI.hex()}])
 
 
 def tunnel_in_phase(service, **phase):
@@ -411,8 +419,24 @@ def tunnel_waits_for_mullvad(service):
 def tunnel_with_conditions(service):
     """The WireGuard tunnel is connected, and has conditions that don't apply here"""
     tunnel_connected(service)
-    update(service.settings.local_network_access.home_tunnels[0].conditions,
-           {"enabled": True, "ssid_hex": [WIFI.hex()], "cidrs": ["172.16.0.0/16"]})
+    set_conditions(service, ssid_hex=[WIFI.hex()], cidrs=["172.16.0.0/16"])
+
+
+@scene
+def tunnel_paused_on_ethernet(service):
+    """The WireGuard tunnel waits at home, where its ranges are reached directly"""
+    tunnel_connected(service)
+    service.settings.local_network_access.home_tunnels[0].routed_prefixes[:] = ["192.168.0.0/16"]
+    set_conditions(service, groups=[{"network": "WIFI", "ssid_hex": WIFI.hex(), "cidr": "192.168.0.0/16"},
+                                    {"network": "ETHERNET", "cidr": "192.168.0.0/16"}])
+
+
+@scene
+def tunnel_with_many_groups(service):
+    """As many groups as there can be"""
+    tunnel_connected(service)
+    set_conditions(service, groups=[{"network": "ETHERNET", "cidr": f"10.4.{number}.0/24"}
+                                    for number in range(conditions.MOST_GROUPS)])
 
 
 @scene
@@ -530,7 +554,7 @@ def long_names(service):
     policy = service.settings.local_network_access
     service.wifi = b"An unusually long Wi-Fi name 32b"
     tunnel = policy.home_tunnels[0]
-    tunnel.conditions.ssid_hex[:] = [service.wifi.hex()]
+    set_conditions(service, groups=[{"network": "WIFI", "ssid_hex": service.wifi.hex()}])
     tunnel.endpoint_host = "a-very-long-name-of-a-server.somewhere.in.the.meadow.example.net"
     tunnel.routed_prefixes[:] = ["10.8.0.0/24", "192.168.0.0/16", "172.16.0.0/12", "fd00:1234::/32"]
     policy.rules[0].name = "The rule for the printer in the workshop behind the old barn x64"

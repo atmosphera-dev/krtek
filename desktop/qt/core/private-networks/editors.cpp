@@ -58,7 +58,7 @@ void RangesEditor::rebase(const Policy &policy) {
 }
 
 ConditionsEditor::ConditionsEditor(PolicyAccess &access, const Tunnel &tunnel, QObject *parent)
-    : Editor(access, parent), m_draft{.conditions = tunnel.conditions}, m_shown(tunnel) {}
+    : Editor(access, parent), m_draft(conditionsDraft(tunnel.conditions)), m_shown(tunnel) {}
 
 void ConditionsEditor::setDraft(const ConditionsDraft &draft) {
     m_draft = draft;
@@ -66,7 +66,7 @@ void ConditionsEditor::setDraft(const ConditionsDraft &draft) {
 }
 
 bool ConditionsEditor::hasChanges() const {
-    return hasPendingEntry(m_draft) || m_draft.conditions != m_shown.conditions;
+    return !sameConditionsDraft(m_draft, conditionsDraft(m_shown.conditions));
 }
 
 PrepareChange ConditionsEditor::prepareChange() const {

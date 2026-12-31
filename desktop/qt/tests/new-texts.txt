@@ -42,3 +42,15 @@ settings-import	On some networks, where various types of censorship are being us
 settings-import	To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view.
 settings-import	If you are having issues connecting to VPN servers, please contact Mullvad's support.
 wireguard-settings-view	Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server.
+wireguard-tunnel-feature	One group is enough, but everything in it has to match.
+wireguard-tunnel-feature	Add group
+wireguard-tunnel-feature	Add a group.
+wireguard-tunnel-feature	or
+wireguard-tunnel-feature	Group %(number)d
+wireguard-tunnel-feature	Network
+wireguard-tunnel-feature	Any network
+wireguard-tunnel-feature	Any Wi-Fi
+wireguard-tunnel-feature	Wi-Fi with this name
+wireguard-tunnel-feature	Matches now
+wireguard-tunnel-feature	Choose a network or enter an IP range for each group.
+wireguard-tunnel-feature	Traffic to these ranges goes directly over this network, not through WireGuard.

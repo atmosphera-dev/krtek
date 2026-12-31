@@ -13,6 +13,9 @@ namespace krtek::networks {
 // "Paused on Burrow", or empty while the tunnel isn't paused.
 QString pausedText(const std::optional<TunnelStatus> &status, const Catalog &catalog);
 
+// A group in one line, such as "Ethernet, 10.4.0.0/16".
+QString groupText(const ConditionGroup &group, const Catalog &catalog);
+
 // Why WireGuard and local ranges are not blocked. On computers there is only one reason.
 QString unprotectedText(const Catalog &catalog);
 
@@ -29,8 +32,8 @@ struct TunnelSurroundings {
 QString tunnelStatusText(const Tunnel &tunnel, const std::optional<TunnelStatus> &status,
                          const TunnelSurroundings &surroundings, const Catalog &catalog);
 
-// What the switch does to the ranges of the tunnel. They are only blocked while that works.
-QString tunnelScopeText(bool isUnprotected, const Catalog &catalog);
+// Where the traffic to the ranges of the tunnel goes while the tunnel doesn't carry it.
+QString tunnelScopeText(const std::optional<LocalStatus> &status, const Catalog &catalog);
 
 // What a tunnel can't carry of its ranges, or empty if it carries all of them.
 QString blockedRangesText(const QStringList &ranges, const QStringList &allowedIps,

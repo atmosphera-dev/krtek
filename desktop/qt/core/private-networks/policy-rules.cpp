@@ -50,14 +50,17 @@ std::optional<PolicyFault> ruleReplacementFault(const Policy &policy, const Poli
 }
 
 bool areValid(const Conditions &conditions) {
-    const auto isNetwork = [](const QString &range) {
-        return std::holds_alternative<Cidr>(parseNetwork(range));
+    const auto isValid = [&conditions](const ConditionGroup &group) {
+        const bool hasName = !group.wifiName.isEmpty();
+        const bool hasRange = !group.range.isEmpty();
+        return hasName == (group.network == GroupNetwork::Wifi) &&
+               (hasRange || group.network != GroupNetwork::Any) &&
+               (!hasRange || normalizeIpv4Cidr(group.range) == group.range) &&
+               conditions.groups.count(group) == 1;
     };
-    const auto hasDoubles = [](QStringList texts) { return texts.removeDuplicates() > 0; };
-    return (!conditions.enabled || !conditions.wifiNames.isEmpty() ||
-            !conditions.ranges.isEmpty()) &&
-           !hasDoubles(conditions.wifiNames) && !hasDoubles(conditions.ranges) &&
-           std::ranges::all_of(conditions.ranges, isNetwork);
+    return (!conditions.enabled || !conditions.groups.isEmpty()) &&
+           conditions.groups.size() <= maxConditionGroups &&
+           std::ranges::all_of(conditions.groups, isValid);
 }
 
 // Each range that the tunnel can't have. One can have both faults, so that each can be put right alone.

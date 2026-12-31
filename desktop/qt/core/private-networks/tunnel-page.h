@@ -127,12 +127,9 @@ struct ConditionsPage {
     Q_PROPERTY(QString network MEMBER network)
     Q_PROPERTY(QString live MEMBER live)
     Q_PROPERTY(QString future MEMBER future)
-    Q_PROPERTY(QString typedWifi MEMBER typedWifi)
-    Q_PROPERTY(QString wifiProblem MEMBER wifiProblem)
+    Q_PROPERTY(bool canAddGroup MEMBER canAddGroup)
     Q_PROPERTY(QString addWifiText MEMBER addWifiText)
     Q_PROPERTY(bool canAddWifi MEMBER canAddWifi)
-    Q_PROPERTY(QString typedRange MEMBER typedRange)
-    Q_PROPERTY(QString rangeProblem MEMBER rangeProblem)
     Q_PROPERTY(QString addRangeText MEMBER addRangeText)
     Q_PROPERTY(bool canAddRange MEMBER canAddRange)
 
@@ -141,13 +138,10 @@ public:
     ConditionMode mode = ConditionMode::PauseOnMatch;
     QString network{};
     QString live{};
-    QString future{}; // empty while there is nothing to save
-    QString typedWifi{};
-    QString wifiProblem{};
+    QString future{};         // empty while there is nothing to save
+    bool canAddGroup = false; // there is room for another one
     QString addWifiText{};
-    bool canAddWifi = false; // the current one: it is known, and not in the list
-    QString typedRange{};
-    QString rangeProblem{};
+    bool canAddWifi = false; // the current one: it is known, and not a group yet
     QString addRangeText{};
     bool canAddRange = false;
 
@@ -165,19 +159,38 @@ ConditionsPage conditionsPage(const ConditionsInput &input, const Catalog &catal
 QString conditionsErrorText(const ConditionsDraft &draft, const MaybeProblem &problem,
                             const Catalog &catalog);
 
-// A name or a range in a list. Names that look the same are told apart by their key.
-struct TextRow {
+// A group on the page. It keeps its key while it is edited.
+struct GroupRow {
     Q_GADGET
     Q_PROPERTY(QString key MEMBER key)
-    Q_PROPERTY(QString text MEMBER text)
+    Q_PROPERTY(krtek::networks::GroupNetwork network MEMBER network)
+    Q_PROPERTY(QString wifiName MEMBER wifiName)
+    Q_PROPERTY(bool hasWifiName MEMBER hasWifiName)
+    Q_PROPERTY(QString wifiProblem MEMBER wifiProblem)
+    Q_PROPERTY(QString range MEMBER range)
+    Q_PROPERTY(QString rangeProblem MEMBER rangeProblem)
+    Q_PROPERTY(QString rangePlaceholder MEMBER rangePlaceholder)
+    Q_PROPERTY(QString mark MEMBER mark)
+    Q_PROPERTY(bool markIsProblem MEMBER markIsProblem)
+    Q_PROPERTY(bool hasProblem MEMBER hasProblem)
 
 public:
     QString key{};
-    QString text{};
+    GroupNetwork network = GroupNetwork::Any;
+    QString wifiName{};
+    bool hasWifiName = false; // it is asked for
+    QString wifiProblem{};
+    QString range{};
+    QString rangeProblem{};
+    QString rangePlaceholder{}; // an example, or that there need not be one
+    QString mark{};             // that it matches now, or that it is there twice
+    bool markIsProblem = false;
+    bool hasProblem =
+        false; // it can't be saved, and can be removed even while the conditions are off
 
-    bool operator==(const TextRow &) const = default;
+    bool operator==(const GroupRow &) const = default;
 };
-QList<TextRow> wifiRows(const QList<WifiName> &names);
-QList<TextRow> rangeRows(const QStringList &ranges);
+QList<GroupRow> groupRows(const ConditionsDraft &draft,
+                          const std::optional<CurrentNetwork> &network, const Catalog &catalog);
 
 } // namespace krtek::networks

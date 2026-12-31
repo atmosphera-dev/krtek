@@ -159,12 +159,19 @@ private slots:
             return fault([&conditions](auto &tunnel) { tunnel.conditions = conditions; });
         };
         QVERIFY(!conditions({.enabled = false}));
-        QVERIFY(!conditions({.enabled = true, .wifiNames = {burrow}}));
-        for (const Conditions &damaged :
-             {Conditions{.enabled = true}, Conditions{.wifiNames = {burrow, burrow}},
-              Conditions{.ranges = {u"10.0.0.0/8"_s, u"10.0.0.0/8"_s}},
-              Conditions{.ranges = {u"10.0.0.1/8"_s}}})
-            QCOMPARE(conditions(damaged), PolicyFault::InvalidConditions);
+        using enum GroupNetwork;
+        const ConditionGroup named{.network = Wifi, .wifiName = burrow};
+        const ConditionGroup range{.range = u"10.0.0.0/8"_s};
+        QVERIFY(!conditions({.enabled = true, .groups = {named, range, {.network = Ethernet}}}));
+        QCOMPARE(conditions({.enabled = true}), PolicyFault::InvalidConditions);
+        QList<ConditionGroup> many;
+        for (int i = 0; i <= maxConditionGroups; ++i)
+            many << ConditionGroup{.range = u"10.4.%1.0/24"_s.arg(i)};
+        for (const QList<ConditionGroup> &damaged :
+             {QList{named, named}, QList{ConditionGroup{.range = u"10.0.0.1/8"_s}},
+              QList{ConditionGroup{}}, QList{ConditionGroup{.network = Wifi}},
+              QList{ConditionGroup{.network = Ethernet, .wifiName = burrow}}, many})
+            QCOMPARE(conditions({.groups = damaged}), PolicyFault::InvalidConditions);
         const auto second = with(wireGuardTunnel(), [](auto &tunnel) { tunnel.id = otherRuleId; });
         QCOMPARE(tunnelFault(policyWith({}, {wireGuardTunnel(), second})),
                  PolicyFault::TooManyTunnels);

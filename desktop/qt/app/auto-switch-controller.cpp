@@ -28,8 +28,7 @@ void AutoSwitchController::update() {
          .status = networks.tunnel,
          .observesNetworks = networks::observesNetworks(networks.local)},
         m_session.catalog);
-    m_wifiNames.setRows(networks::wifiRows(draft.conditions.wifiNames));
-    m_ranges.setRows(networks::rangeRows(draft.conditions.ranges));
+    m_groups.setRows(networks::groupRows(draft, network(), m_session.catalog));
     setFooter({.isDirty = m_editor->isDirty(),
                .outlastsService = true,
                .isSaving = m_editor->isSaving(),
@@ -53,54 +52,68 @@ void AutoSwitchController::edit(
 
 void AutoSwitchController::setEnabled(bool on) {
     edit([on](ConditionsDraft draft) {
-        draft.conditions.enabled = on;
+        draft.enabled = on;
         return draft;
     });
 }
 
 void AutoSwitchController::chooseMode(networks::ConditionMode mode) {
     edit([mode](ConditionsDraft draft) {
-        draft.conditions.mode = mode;
+        draft.mode = mode;
         return draft;
     });
 }
 
-void AutoSwitchController::typeWifiName(const QString &text) {
-    edit(
-        [&text](const ConditionsDraft &draft) { return networks::withTypedWifiName(draft, text); });
+void AutoSwitchController::add(
+    const std::function<ConditionsDraft(const ConditionsDraft &)> &change) {
+    if (!m_editor)
+        return;
+    const ConditionsDraft before = m_editor->draft();
+    edit(change);
+    const auto position = networks::addedGroup(before, m_editor->draft());
+    if (position < m_editor->draft().groups.size())
+        emit groupAdded(int(position));
 }
 
-void AutoSwitchController::addWifiName() {
-    edit([](const ConditionsDraft &draft) { return networks::addTypedWifiName(draft); });
+void AutoSwitchController::addGroup() {
+    add([](const ConditionsDraft &draft) { return networks::withNewGroup(draft); });
+}
+
+void AutoSwitchController::add(const std::optional<networks::ConditionGroup> &group) {
+    if (group)
+        add([&group](const ConditionsDraft &draft) { return networks::withGroup(draft, *group); });
 }
 
 void AutoSwitchController::addCurrentWifi() {
-    const auto current = network();
-    edit([&current](const ConditionsDraft &draft) {
-        return networks::addWifiName(draft, current ? current->wifiName : std::nullopt);
-    });
-}
-
-void AutoSwitchController::removeWifiName(const QString &key) {
-    edit([&key](const ConditionsDraft &draft) { return networks::removeWifiName(draft, key); });
-}
-
-void AutoSwitchController::typeRange(const QString &text) {
-    edit([&text](const ConditionsDraft &draft) { return networks::withTypedRange(draft, text); });
-}
-
-void AutoSwitchController::addRange() {
-    edit([](const ConditionsDraft &draft) { return networks::addTypedRange(draft); });
+    add(networks::currentWifiGroup(network()));
 }
 
 void AutoSwitchController::addCurrentSubnet() {
-    if (const auto subnet = networks::currentSubnet(network()))
-        edit(
-            [&subnet](const ConditionsDraft &draft) { return networks::addRange(draft, *subnet); });
+    add(networks::currentSubnetGroup(network()));
 }
 
-void AutoSwitchController::removeRange(const QString &key) {
-    edit([&key](const ConditionsDraft &draft) { return networks::removeRange(draft, key); });
+void AutoSwitchController::chooseNetwork(const QString &key, networks::GroupNetwork network) {
+    edit([&](const ConditionsDraft &draft) {
+        return networks::withGroupNetwork(draft, key.toULongLong(), network);
+    });
+}
+
+void AutoSwitchController::typeWifiName(const QString &key, const QString &text) {
+    edit([&](const ConditionsDraft &draft) {
+        return networks::withGroupWifiName(draft, key.toULongLong(), text);
+    });
+}
+
+void AutoSwitchController::typeRange(const QString &key, const QString &text) {
+    edit([&](const ConditionsDraft &draft) {
+        return networks::withGroupRange(draft, key.toULongLong(), text);
+    });
+}
+
+void AutoSwitchController::removeGroup(const QString &key) {
+    edit([&key](const ConditionsDraft &draft) {
+        return networks::withoutGroup(draft, key.toULongLong());
+    });
 }
 
 void AutoSwitchController::save() {

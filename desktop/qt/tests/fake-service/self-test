@@ -8,11 +8,12 @@ from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
 
 import clock
+import conditions
 import relays
 import scenes
 import service
 import wireguard
-from messages import calls, message_class, new
+from messages import calls, message_class, new, update
 from service import Code, Refusal, Service
 
 # The program has no name that "import" knows.
@@ -107,8 +108,42 @@ def check_paused_route():
     prefix = fake.policy.home_tunnels[0].routed_prefixes[0]
     route = fake._route_to(  # pylint: disable=protected-access
         ipaddress.ip_interface(prefix).network[1])
+    check(route["kind"] == "LOCAL_WIFI_DIRECT", f"a tunnel that is paused at home gives {route}")
+    fake.policy.home_tunnels[0].conditions.mode = 1
+    fake.wifi = None
+    route = fake._route_to(  # pylint: disable=protected-access
+        ipaddress.ip_interface(prefix).network[1])
     check(route == {"kind": "BLOCKED", "block_reason": "WIREGUARD_UNAVAILABLE"},
-          f"a paused tunnel gives {route}")
+          f"a tunnel that is paused elsewhere gives {route}")
+
+
+def check_conditions():
+    """The groups that the service keeps, whatever form a client sends."""
+    fake = Service()
+    fake.show("tunnel-with-conditions")
+
+    def save(change):
+        request = new("LocalNetworkPolicyUpdate", {})
+        request.policy.CopyFrom(fake.policy)
+        change(request.policy.home_tunnels[0].conditions)
+        fake.SetLocalNetworkAccess(request)
+        return [(group.network, group.ssid_hex, group.cidr)
+                for group in fake.policy.home_tunnels[0].conditions.groups]
+
+    name = scenes.WIFI.hex()
+    both = [(conditions.WIFI, name, ""), (conditions.ANY, "", "172.16.0.0/16")]
+    check(save(lambda form: form.ClearField("groups")) == both, "an old client loses the groups")
+    check(save(lambda form: (form.ClearField("groups"), form.ClearField("ssid_hex"))) == both[1:],
+          "a change by an old client is lost")
+    check(save(lambda form: form.Clear()) == [], "the last group can't be removed")
+    for groups in ([{"network": "ANY"}], [{"network": "WIFI"}], [{"network": "ETHERNET"}] * 2,
+                   [{"network": "ETHERNET", "ssid_hex": name}],
+                   [{"network": "ANY", "cidr": "10.0.0.1/8"}]):
+        try:
+            save(lambda form, groups=groups: (form.Clear(), update(form, {"groups": groups})))
+        except Refusal:
+            continue
+        check(False, f"{groups} are saved")
 
 
 def check_capture():
@@ -186,6 +221,7 @@ if __name__ == "__main__":
     check_import()
     check_endpoint()
     check_paused_route()
+    check_conditions()
     check_capture()
     check_two_hops()
     asyncio.run(check_freeze())

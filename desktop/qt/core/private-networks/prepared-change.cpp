@@ -115,18 +115,19 @@ PreparedChange prepareRanges(const Policy &policy, const Tunnel &shown, const QS
 
 PreparedChange prepareConditions(const Policy &policy, const Tunnel &shown,
                                  const ConditionsDraft &draft) {
-    if (const auto problem = conditionsProblem(draft))
-        return refused(*problem);
+    const auto conditions = conditionsFromDraft(draft);
+    if (!conditions)
+        return refused(conditionsProblem(draft).value_or(EditorProblem::SaveFailed));
     const auto tunnel = tunnelOf(policy);
     if (!tunnel)
         return refused(EditorProblem::SaveFailed);
     if (!isSameTunnel(tunnel, shown))
         return {.kind = Kind::Conflict};
-    if (tunnel->conditions == draft.conditions)
+    if (tunnel->conditions == *conditions)
         return {.kind = Kind::Unchanged};
     if (tunnel->conditions != shown.conditions)
         return {.kind = Kind::Conflict};
-    return changeTo(withTunnel(policy, {.conditions = draft.conditions}), policy);
+    return changeTo(withTunnel(policy, {.conditions = *conditions}), policy);
 }
 
 PreparedChange prepareRule(const Policy &policy, const std::optional<LocalRule> &original,

@@ -9,6 +9,7 @@ from pathlib import Path
 import grpc
 
 import clock
+import conditions
 import relays
 import scenes
 import wireguard
@@ -606,14 +607,11 @@ class Service:
             return {"inactive": {}}
         if self.tunnel_phase is not None:
             return self.tunnel_phase
-        conditions = tunnel.conditions
-        if conditions.enabled:
-            own = self.wifi.hex() if self.wifi is not None else None
-            matches = own in conditions.ssid_hex
-            if matches and conditions.mode == 0:
-                return {"paused_by_condition": {"matching_ssid_hex": own}}
-            if not matches and conditions.mode == 1:
-                return {"paused_by_condition": {"no_match": {}}}
+        group = conditions.matching(tunnel.conditions, self._network())
+        if group is not None and tunnel.conditions.mode == 0:
+            return {"paused_by_condition": conditions.pause(group)}
+        if group is None and tunnel.conditions.enabled and tunnel.conditions.mode == 1:
+            return {"paused_by_condition": {"no_match": {}}}
         if tunnel.route_through_mullvad and not self.tunnel.HasField("connected"):
             return {"error": "WAITING_FOR_MULLVAD"}
         return {"last_handshake_unix_seconds": int(clock.now().timestamp())}
@@ -621,6 +619,12 @@ class Service:
     def GetHomeTunnelStatus(self, _request):
         return new("HomeTunnelStatus", {"revision": self.revision, "network": self._network(),
                                         **self._tunnel_phase()})
+
+    def _ranges_are_direct(self):
+        """At home, whether the tunnel is on or off."""
+        return any(tunnel.conditions.mode == 0 and
+                   conditions.matching(tunnel.conditions, self._network()) is not None
+                   for tunnel in self.policy.home_tunnels)
 
     def _rule_status(self, rule):
         reason = None
@@ -645,7 +649,7 @@ class Service:
             "forwarding": "ACTIVE" if is_open else "OFF", "rules": rules,
             "current_wifi": {}, "local_guard": "LOCAL_GUARD_SYSTEM" if is_open
                                                else "LOCAL_GUARD_CLOSED",
-            "blocked_dns": self.blocked_dns,
+            "blocked_dns": self.blocked_dns, "ranges_direct": self._ranges_are_direct(),
             "split_dns": "SPLIT_DNS_ACTIVE" if self.policy.split_dns.enabled else "SPLIT_DNS_OFF"})
         if self.wifi is None:
             status.current_wifi.unknown = 2
@@ -675,7 +679,14 @@ class Service:
             raise Refusal(Code.INVALID_ARGUMENT, problem)
         if request.HasField("expected"):
             self._check_expected(request)
-        self._save_policy(request.policy)
+        policy = type(self.policy)()
+        policy.CopyFrom(request.policy)
+        saved = {tunnel.id: tunnel.conditions for tunnel in self.policy.home_tunnels}
+        for tunnel in policy.home_tunnels:
+            conditions.complete(tunnel.conditions, saved.get(tunnel.id))
+            if problem := conditions.fault(tunnel.conditions):
+                raise Refusal(Code.INVALID_ARGUMENT, problem)
+        self._save_policy(policy)
 
     def DeleteHomeTunnel(self, request):
         if not request.HasField("expected"):
@@ -760,6 +771,9 @@ class Service:
                          if address in ipaddress.ip_interface(text).network), None)
         for tunnel in self.policy.home_tunnels:
             prefix = is_inside(tunnel.routed_prefixes) if tunnel.enabled else None
+            if is_inside(tunnel.routed_prefixes) and self._ranges_are_direct():
+                return {"kind": "LOCAL_WIFI_DIRECT", "interface_name": "eth0",
+                        "range": is_inside(tunnel.routed_prefixes)}
             if prefix and self.GetHomeTunnelStatus(None).HasField("paused_by_condition"):
                 return {"kind": "BLOCKED", "block_reason": "WIREGUARD_UNAVAILABLE"}
             if prefix:

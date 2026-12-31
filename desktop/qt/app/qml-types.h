@@ -163,6 +163,12 @@ struct ConditionsPageForQml {
     QML_ANONYMOUS
 };
 
+struct GroupRowForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::networks::GroupRow)
+    QML_ANONYMOUS
+};
+
 struct RulesPageForQml {
     Q_GADGET
     QML_FOREIGN(krtek::networks::RulesPage)

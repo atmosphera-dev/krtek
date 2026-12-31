@@ -498,28 +498,38 @@ private slots:
         app.session.navigation.push(Route::WireGuardAutoSwitch);
         app::AutoSwitchController page(app.session);
         page.setEnabled(true);
-        QCOMPARE(page.errorText(), u"Add a Wi-Fi name or IP range."_s);
+        QCOMPARE(page.errorText(), u"Add a group."_s);
         QVERIFY(!page.canSave());
         page.chooseMode(networks::ConditionMode::ConnectOnlyOnMatch);
-        page.typeWifiName(u"Shed"_s);
-        QCOMPARE(page.errorText(), u"Add or clear the pending entry before saving."_s);
-        page.addWifiName();
-        QCOMPARE(page.wifiNames()->rowCount(), 1);
-        page.typeRange(u"nope"_s);
-        page.addRange();
-        QVERIFY(!page.state().rangeProblem.isEmpty());
-        page.typeRange(u"172.16.5.9/16"_s);
-        page.addRange();
-        QCOMPARE(page.addressRanges()->rowCount(), 1);
-        page.removeRange(u"172.16.0.0/16"_s);
-        QCOMPARE(page.addressRanges()->rowCount(), 0);
+        QSignalSpy added(&page, &app::AutoSwitchController::groupAdded);
+        page.addGroup();
+        QCOMPARE(added.takeFirst().first(), 0);
+        QVERIFY(!page.canSave());
+        const auto key = [&page](int row) {
+            return page.groups()
+                ->index(row, 0)
+                .data(page.groups()->roleNames().key("key"))
+                .toString();
+        };
+        page.chooseNetwork(key(0), networks::GroupNetwork::Wifi);
+        page.typeWifiName(key(0), u"Shed"_s);
+        page.typeRange(key(0), u"172.16.5.9/16"_s);
+        page.addCurrentSubnet();
+        QCOMPARE(added.takeFirst().first(), 1);
+        page.typeRange(key(1), u"nope"_s);
+        QCOMPARE(page.errorText(), u"Enter an IP range like 192.168.1.0/24."_s);
+        page.removeGroup(key(1));
+        QCOMPARE(page.groups()->rowCount(), 1);
         QVERIFY(page.canSave());
         page.save();
         QTRY_COMPARE(app.route(), Route::Main);
+        const networks::ConditionGroup named{.network = networks::GroupNetwork::Wifi,
+                                             .wifiName = u"53686564"_s,
+                                             .range = u"172.16.0.0/16"_s};
         QTRY_COMPARE(app.policy().tunnels.first().conditions,
                      (networks::Conditions{.enabled = true,
                                            .mode = networks::ConditionMode::ConnectOnlyOnMatch,
-                                           .wifiNames = {u"53686564"_s}}));
+                                           .groups = {named}}));
     }
 
     void offersNothingThatAnOldServiceCanNotDo() {

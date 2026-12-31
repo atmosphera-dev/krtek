@@ -13,10 +13,8 @@ namespace krtek::networks {
 namespace {
 
 QString pausedOn(const TunnelStatus &status, const Catalog &catalog) {
-    if (status.pauseReason == PauseReason::Wifi)
-        return wifiNameText(status.pauseMatch);
-    if (status.pauseReason == PauseReason::Range)
-        return status.pauseMatch;
+    if (status.pauseReason == PauseReason::Group)
+        return groupText(status.pauseGroup, catalog);
     if (status.network && status.network->wifiName)
         return wifiNameText(*status.network->wifiName);
     if (status.network && status.network->transport == Transport::Cellular)
@@ -128,7 +126,28 @@ QString liveStateText(const Tunnel &tunnel, const std::optional<TunnelStatus> &s
     return phaseText(phase, catalog);
 }
 
+// Empty for any network, which only stands beside a range.
+QString groupNetworkText(const ConditionGroup &group, const Catalog &catalog) {
+    switch (group.network) {
+    case GroupNetwork::Any:
+        return {};
+    case GroupNetwork::AnyWifi:
+        return transportText(Transport::Wifi, catalog);
+    case GroupNetwork::Wifi:
+        return wifiNameText(group.wifiName);
+    case GroupNetwork::Ethernet:
+        return transportText(Transport::Ethernet, catalog);
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
 } // namespace
+
+QString groupText(const ConditionGroup &group, const Catalog &catalog) {
+    QStringList parts{groupNetworkText(group, catalog), group.range};
+    parts.removeAll(QString());
+    return parts.join(u", "_s);
+}
 
 QString pausedText(const std::optional<TunnelStatus> &status, const Catalog &catalog) {
     if (!status || status->phase != TunnelPhase::Paused)
@@ -171,13 +190,18 @@ QString tunnelStatusText(const Tunnel &tunnel, const std::optional<TunnelStatus>
     return phaseText(phase, catalog);
 }
 
-QString tunnelScopeText(bool isUnprotected, const Catalog &catalog) {
-    return catalog.text(
-        isUnprotected
-            ? translatable("wireguard-tunnel-feature",
-                           "Not protected: traffic to these ranges can go out directly.")
-            : translatable("wireguard-tunnel-feature", "If the WireGuard tunnel is off or "
-                                                       "unavailable, its traffic is blocked."));
+QString tunnelScopeText(const std::optional<LocalStatus> &status, const Catalog &catalog) {
+    if (status && status->unprotected)
+        return catalog.text(
+            translatable("wireguard-tunnel-feature",
+                         "Not protected: traffic to these ranges can go out directly."));
+    if (status && status->rangesDirect)
+        return catalog.text(translatable("wireguard-tunnel-feature",
+                                         "Traffic to these ranges goes directly over this network, "
+                                         "not through WireGuard."));
+    return catalog.text(translatable("wireguard-tunnel-feature",
+                                     "If the WireGuard tunnel is off or unavailable, its traffic "
+                                     "is blocked."));
 }
 
 QString blockedRangesText(const QStringList &ranges, const QStringList &allowedIps,
@@ -204,7 +228,7 @@ QString conditionsText(const Tunnel &tunnel, const std::optional<TunnelStatus> &
         return catalog.text(translatable("wireguard-tunnel-feature", "WireGuard off"));
     if (isPausedByConditions(tunnel, status))
         return pausedText(status, catalog);
-    const qint64 count = tunnel.conditions.wifiNames.size() + tunnel.conditions.ranges.size();
+    const qint64 count = tunnel.conditions.groups.size();
     const QString conditions =
         catalog.plural(translatablePlural("wireguard-tunnel-feature", "%(count)d condition",
                                           "%(count)d conditions"),

@@ -62,9 +62,10 @@ private slots:
         TunnelPageInput input{
             .tunnel = tunnel,
             .splitDnsOn = true,
-            .status = TunnelStatus{.phase = TunnelPhase::Paused,
-                                   .pauseReason = PauseReason::Wifi,
-                                   .pauseMatch = burrow},
+            .status =
+                TunnelStatus{.phase = TunnelPhase::Paused,
+                             .pauseReason = PauseReason::Group,
+                             .pauseGroup = {.network = GroupNetwork::Wifi, .wifiName = burrow}},
         };
         auto page = tunnelPage(input, catalog);
         QCOMPARE(page.status, u"Paused on Burrow"_s);
@@ -146,29 +147,29 @@ private slots:
         const CurrentNetwork cable{.transport = Transport::Ethernet,
                                    .addresses = {u"192.168.1.40/24"_s}};
         ConditionsInput input{
-            .draft = {.conditions = {.enabled = true}},
+            .draft = {.enabled = true},
             .tunnel = tunnel,
             .status = TunnelStatus{.phase = TunnelPhase::Connected, .network = cable},
         };
         auto page = conditionsPage(input, catalog);
         QCOMPARE(page.live, u"WireGuard active"_s);
         QCOMPARE(page.future, QString());
-        QCOMPARE(conditionsErrorText(input.draft, {}, catalog), u"Add a Wi-Fi name or IP range."_s);
+        QCOMPARE(conditionsErrorText(input.draft, {}, catalog), u"Add a group."_s);
         QVERIFY(!page.canAddWifi && page.canAddRange);
         QCOMPARE(page.addWifiText, u"Add current Wi-Fi"_s);
         QCOMPARE(page.addRangeText, u"Add current subnet (192.168.1.0/24)"_s);
 
-        input.draft = addRange(input.draft, u"192.168.1.0/24"_s);
+        input.draft = withGroup(input.draft, *currentSubnetGroup(cable));
         page = conditionsPage(input, catalog);
         QCOMPARE(page.future, u"After saving: WireGuard will pause"_s);
         QVERIFY(!page.canAddRange);
         QCOMPARE(conditionsErrorText(input.draft, {}, catalog), QString());
         // They do nothing while they are off.
-        input.draft.conditions.enabled = false;
+        input.draft.enabled = false;
         QCOMPARE(conditionsPage(input, catalog).future, QString());
 
         // Nobody knows what saving would do on this network.
-        input.draft.conditions.enabled = true;
+        input.draft.enabled = true;
         input.observesNetworks = false;
         page = conditionsPage(input, catalog);
         QCOMPARE(page.network, unsupported);
@@ -178,21 +179,58 @@ private slots:
                  u"Not saved. The settings from before still apply."_s);
     }
 
+    void marksTheGroupThatMatchesNow() {
+        const CurrentNetwork cable{.transport = Transport::Ethernet,
+                                   .addresses = {u"192.168.1.40/24"_s}};
+        const ConditionGroup named{
+            .network = GroupNetwork::Wifi, .wifiName = burrow, .range = u"192.168.0.0/16"_s};
+        const ConditionGroup wired{.network = GroupNetwork::Ethernet, .range = named.range};
+        auto draft = conditionsDraft({.enabled = true, .groups = {named, wired}});
+        auto rows = groupRows(draft, cable, catalog);
+        QCOMPARE(rows.size(), 2);
+        QCOMPARE(rows[0].wifiName, u"Burrow"_s);
+        QVERIFY(rows[0].hasWifiName && !rows[1].hasWifiName);
+        QCOMPARE(rows[0].mark, QString());
+        QCOMPARE(rows[1].mark, u"Matches now"_s);
+        QVERIFY(!rows[1].markIsProblem && !rows[1].hasProblem);
+        QCOMPARE(rows[1].rangePlaceholder, u"Any"_s);
+        // They match nothing while they are off.
+        draft.enabled = false;
+        QCOMPARE(groupRows(draft, cable, catalog)[1].mark, QString());
+
+        draft = withNewGroup(conditionsDraft({.enabled = true, .groups = {wired, wired}}));
+        rows = groupRows(draft, cable, catalog);
+        QCOMPARE(rows[1].mark, u"Already added"_s);
+        QVERIFY(rows[1].markIsProblem && rows[1].hasProblem && !rows[0].hasProblem);
+        // Nothing is wrong with what was not typed yet, but it can't be saved.
+        QCOMPARE(rows[2].rangeProblem, QString());
+        QVERIFY(rows[2].hasProblem);
+        QCOMPARE(rows[2].rangePlaceholder, u"192.168.1.0/24"_s);
+        draft = withGroupRange(draft, draft.groups[2].id, u"nope"_s);
+        QCOMPARE(groupRows(draft, cable, catalog)[2].rangeProblem,
+                 u"Enter an IP range like 192.168.1.0/24."_s);
+        // A row stays the same one while it is typed in.
+        QCOMPARE(groupRows(draft, cable, catalog)[2].key, rows[2].key);
+    }
+
     // A control character is shown as the replacement character, which is a name of its own.
     void tellsNamesApartThatLookTheSame() {
-        const WifiName control = u"410142"_s;
-        const WifiName replacement = u"41efbfbd42"_s;
-        const auto rows = wifiRows({control, replacement});
-        QCOMPARE(rows[0].text, rows[1].text);
-        QVERIFY(rows[0].key != rows[1].key);
+        const auto group = [](const WifiName &name) {
+            return ConditionGroup{.network = GroupNetwork::Wifi, .wifiName = name};
+        };
+        const auto control = group(u"410142"_s);
+        const auto replacement = group(u"41efbfbd42"_s);
+        const auto draft = conditionsDraft({.groups = {control, replacement}});
+        const auto rows = groupRows(draft, {}, catalog);
+        QCOMPARE(rows[0].wifiName, rows[1].wifiName);
+        QVERIFY(rows[0].key != rows[1].key && !rows[1].hasProblem);
         const auto page = conditionsPage(
-            {.draft = {.conditions = {.wifiNames = {control}}},
+            {.draft = conditionsDraft({.groups = {control}}),
              .status = TunnelStatus{.network = CurrentNetwork{.transport = Transport::Wifi,
-                                                              .wifiName = replacement}}},
+                                                              .wifiName = replacement.wifiName}}},
             catalog);
-        QCOMPARE(page.addWifiText, u"Add current Wi-Fi (%1)"_s.arg(rows[0].text));
+        QCOMPARE(page.addWifiText, u"Add current Wi-Fi (%1)"_s.arg(rows[0].wifiName));
         QVERIFY(page.canAddWifi);
-        QCOMPARE(rangeRows({u"10.0.0.0/8"_s}), QList{(TextRow{u"10.0.0.0/8"_s, u"10.0.0.0/8"_s})});
     }
 
     void listsTheRules() {

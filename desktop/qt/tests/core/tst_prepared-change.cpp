@@ -32,7 +32,8 @@ const Policy newer = with(policy, [](auto &policy) {
     policy.tunnels.first().enabled = false;
     policy.rules.first().name = u"Changed"_s;
 });
-const ConditionsDraft conditions{.conditions = {.wifiNames = {burrow}}};
+const Conditions named{.groups = {{.network = GroupNetwork::Wifi, .wifiName = burrow}}};
+const ConditionsDraft conditions = conditionsDraft(named);
 const RuleDraft editedRule = with(ruleDraft(rule), [](auto &draft) { draft.name = u"Mine"_s; });
 const Tunnel otherTunnel = with(tunnel, [](auto &tunnel) { tunnel.id = otherRuleId; });
 const Tunnel importedAgain =
@@ -52,10 +53,9 @@ private slots:
         QCOMPARE(prepareRanges(newer, tunnel, newRanges), changeTo(with(newer, [](auto &policy) {
                      policy.tunnels.first().routedRanges = newRanges;
                  })));
-        QCOMPARE(prepareConditions(newer, tunnel, conditions),
-                 changeTo(with(newer, [](auto &policy) {
-                     policy.tunnels.first().conditions = conditions.conditions;
-                 })));
+        QCOMPARE(
+            prepareConditions(newer, tunnel, conditions),
+            changeTo(with(newer, [](auto &policy) { policy.tunnels.first().conditions = named; })));
         const auto otherRule = with(rule, [](auto &rule) {
             rule.id = otherRuleId;
             rule.ranges = {u"10.20.0.0/24"_s};
@@ -75,7 +75,7 @@ private slots:
                      tunnel, newRanges),
                  conflict);
         QCOMPARE(prepareConditions(withTunnel([](auto &tunnel) {
-                                       tunnel.conditions.ranges = {u"192.168.1.0/24"_s};
+                                       tunnel.conditions.groups = {{.range = u"192.168.1.0/24"_s}};
                                    }),
                                    tunnel, conditions),
                  conflict);
@@ -84,7 +84,7 @@ private slots:
         // Another tunnel has its own ranges and conditions, even if they look the same.
         for (const Tunnel &other : {otherTunnel, importedAgain}) {
             const auto alike = with(other, [](auto &tunnel) {
-                tunnel.conditions = conditions.conditions;
+                tunnel.conditions = named;
                 tunnel.routedRanges = newRanges;
             });
             for (const Tunnel &replacement : {other, alike}) {
@@ -119,7 +119,7 @@ private slots:
         const auto saved = with(policy, [](auto &policy) {
             policy.rules.first().name = u"Mine"_s;
             policy.tunnels.first().routedRanges = {u"fd00::/8"_s};
-            policy.tunnels.first().conditions = conditions.conditions;
+            policy.tunnels.first().conditions = named;
         });
         QCOMPARE(prepareRanges(saved, tunnel, {u"FD00:0::/8"_s}), unchanged);
         QCOMPARE(prepareConditions(saved, tunnel, conditions), unchanged);
@@ -247,8 +247,8 @@ private slots:
                  refused(EditorProblem::DefaultRoute));
         QCOMPARE(prepareRanges(policy, tunnel, {u"192.168.1.0/24"_s}),
                  refused(EditorProblem::RangeIsLocal));
-        QCOMPARE(prepareConditions(policy, tunnel, {.wifiText = u"Sh"_s}),
-                 refused(EditorProblem::PendingEntry));
+        QCOMPARE(prepareConditions(policy, tunnel, withNewGroup({})),
+                 refused(EditorProblem::AnyWithoutRange));
         const auto notLocal =
             with(ruleDraft(rule), [](auto &draft) { draft.ranges = {u"8.8.8.8/32"_s}; });
         QCOMPARE(prepareRule(policy, rule, notLocal), refused(EditorProblem::InvalidRule));
@@ -256,7 +256,7 @@ private slots:
 
     void closesWithoutSavingWhenNothingChanged() {
         QCOMPARE(prepareRanges(policy, tunnel, {u"10.0.0.0/24"_s}), unchanged);
-        QCOMPARE(prepareConditions(policy, tunnel, {.conditions = tunnel.conditions}), unchanged);
+        QCOMPARE(prepareConditions(policy, tunnel, conditionsDraft(tunnel.conditions)), unchanged);
         QCOMPARE(prepareRule(policy, rule, ruleDraft(rule)), unchanged);
     }
 

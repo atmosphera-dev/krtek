@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import Krtek.Ui
@@ -51,7 +53,7 @@ EditorPage {
         }
 
         Note {
-            text: Tr.now.text("wireguard-tunnel-feature", "Any one match is enough.")
+            text: Tr.now.text("wireguard-tunnel-feature", "One group is enough, but everything in it has to match.")
             opacity: currentLines.opacity
         }
 
@@ -93,36 +95,78 @@ EditorPage {
         }
     }
 
-    ConditionList {
-        title: Tr.now.text("wireguard-tunnel-feature", "Wi-Fi networks (SSID)")
-        entries: root.controller.wifiNames
-        label: Tr.now.text("wireguard-tunnel-feature", "Wi-Fi name")
-        typed: root.controller.state.typedWifi
-        problemText: root.controller.state.wifiProblem
-        addCurrentText: root.controller.state.addWifiText
-        canAddCurrent: root.controller.state.canAddWifi
-        dimmed: !root.controller.state.isEnabled
-        locked: root.conditionsLocked
-        onEdited: text => root.controller.typeWifiName(text)
-        onAddRequested: root.controller.addWifiName()
-        onAddCurrentRequested: root.controller.addCurrentWifi()
-        onRemoveRequested: key => root.controller.removeWifiName(key)
+    ColumnLayout {
+        Layout.fillWidth: true
+        spacing: Theme.sectionGap
+
+        Repeater {
+            id: cards
+
+            model: root.controller.groups
+
+            ConditionGroupCard {
+                required property int index
+
+                position: index
+                dimmed: !root.controller.state.isEnabled
+                locked: root.conditionsLocked
+                // What keeps the page from being saved can go also while the conditions are off.
+                removable: !root.controller.isSaving && (root.controller.state.isEnabled || hasProblem)
+                onNetworkChosen: network => root.controller.chooseNetwork(key, network)
+                onWifiNameEdited: text => root.controller.typeWifiName(key, text)
+                onRangeEdited: text => root.controller.typeRange(key, text)
+                onRemoveRequested: root.removeGroup(index, key)
+            }
+        }
+
+        TextAction {
+            id: addGroup
+
+            iconName: "add"
+            text: Tr.now.text("wireguard-tunnel-feature", "Add group")
+            enabled: !root.conditionsLocked && root.controller.state.canAddGroup
+            onClicked: root.controller.addGroup()
+        }
+
+        AddCurrent {
+            text: root.controller.state.addWifiText
+            enabled: !root.conditionsLocked && root.controller.state.canAddWifi
+            onClicked: root.controller.addCurrentWifi()
+        }
+
+        AddCurrent {
+            text: root.controller.state.addRangeText
+            enabled: !root.conditionsLocked && root.controller.state.canAddRange
+            onClicked: root.controller.addCurrentSubnet()
+        }
     }
 
-    ConditionList {
-        title: Tr.now.text("wireguard-tunnel-feature", "DHCP IP ranges (CIDR)")
-        entries: root.controller.addressRanges
-        label: Tr.now.text("wireguard-tunnel-feature", "IP range")
-        typed: root.controller.state.typedRange
-        problemText: root.controller.state.rangeProblem
-        addCurrentText: root.controller.state.addRangeText
-        canAddCurrent: root.controller.state.canAddRange
-        dimmed: !root.controller.state.isEnabled
-        locked: root.conditionsLocked
-        onEdited: text => root.controller.typeRange(text)
-        onAddRequested: root.controller.addRange()
-        onAddCurrentRequested: root.controller.addCurrentSubnet()
-        onRemoveRequested: key => root.controller.removeRange(key)
+    Connections {
+        target: root.controller
+
+        function onGroupAdded(position: int) {
+            (cards.itemAt(position) as ConditionGroupCard).focusNetwork();
+        }
+    }
+
+    // The button goes away with its group. The focus moves to the group that takes its place, or the last one.
+    function removeGroup(position: int, key: string) {
+        controller.removeGroup(key);
+        const next = cards.itemAt(Math.min(position, cards.count - 1)) as ConditionGroupCard;
+        if (next && next.removable)
+            next.focusRemove();
+        else if (addGroup.enabled)
+            addGroup.forceActiveFocus(Qt.TabFocusReason);
+        else
+            focusTitle();
+    }
+
+    // The name changes with the network, and must not change the height of the page.
+    component AddCurrent: TextAction {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Layout.maximumWidth: implicitWidth
+        singleLine: true
     }
 
     component LiveLine: LineText {

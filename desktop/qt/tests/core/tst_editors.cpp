@@ -25,10 +25,11 @@ void changeEverything(Policy &policy) {
     policy.rules.first().name = u"Theirs"_s;
     policy.tunnels.first().enabled = false;
     policy.tunnels.first().routedRanges = {u"10.7.0.0/16"_s};
-    policy.tunnels.first().conditions.ranges = {u"172.16.0.0/16"_s};
+    policy.tunnels.first().conditions.groups = {{.range = u"172.16.0.0/16"_s}};
     policy.splitDns.suffixes = {u"theirs."_s};
 }
 
+const ConditionGroup named{.network = GroupNetwork::Wifi, .wifiName = burrow};
 const LocalRule anywhere = with(localRule(), [](auto &rule) { rule.wifiNames.clear(); });
 
 QStringList namesOf(const RuleEditor &editor) {
@@ -84,10 +85,10 @@ private slots:
         {
             FakePolicyAccess access(opened);
             ConditionsEditor editor(access, tunnel);
-            editor.setDraft(addWifiName(editor.draft(), burrow));
+            editor.setDraft(withGroup(editor.draft(), named));
             saveTwice(editor, access);
             QCOMPARE(access.stored, expected([](auto &policy) {
-                         policy.tunnels.first().conditions = {.wifiNames = {burrow}};
+                         policy.tunnels.first().conditions = {.groups = {named}};
                      }));
         }
         {
@@ -222,10 +223,10 @@ private slots:
         FakePolicyAccess access(opened);
         ConditionsEditor editor(access, tunnel);
         QVERIFY(!editor.isDirty());
-        editor.setDraft(withTypedWifiName(editor.draft(), u"Sh"_s));
+        editor.setDraft(withNewGroup(editor.draft()));
         QVERIFY(editor.isDirty());
         editor.save();
-        QCOMPARE(editor.problem(), EditorProblem::PendingEntry);
+        QCOMPARE(editor.problem(), EditorProblem::AnyWithoutRange);
     }
 
     void fillsInTheConnectedNetworkExactlyAndOnlyOnce() {

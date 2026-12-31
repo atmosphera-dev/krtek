@@ -299,8 +299,9 @@ QList<NetworkPicture> tunnelPictures() {
         {u"S17_question-deleting"_s, u"tunnel-saved"_s,
          askToDelete + hold(u"DeleteHomeTunnel"_s) + answer(u"Delete"_s)},
     };
-    for (const auto *name : {"saved", "connected", "connecting", "failed", "without-keys",
-                             "without-network", "waits-for-mullvad", "paused", "with-conditions"}) {
+    for (const auto *name :
+         {"saved", "connected", "connecting", "failed", "without-keys", "without-network",
+          "waits-for-mullvad", "paused", "paused-on-ethernet", "with-conditions"}) {
         const QString scene = u"tunnel-"_s + QString::fromLatin1(name);
         pictures << NetworkPicture{u"S17_"_s + scene, scene, wire, scene == u"tunnel-connected"};
     }
@@ -340,6 +341,11 @@ QList<NetworkPicture> autoSwitchPictures() {
     const Steps conditions = wire + [](App &app) { app.open({u"Auto-switch conditions"_s}); };
     const Steps enable = press(u"Enable conditional switching"_s);
     const Steps otherMode = press(u"Connect only on matching networks"_s);
+    const Steps chooseWifi = [](App &app) {
+        app.push(u"Network"_s, 2);
+        app.choose(u"Wi-Fi with this name"_s);
+        app.enter(u"Wi-Fi name"_s, u"Burrow"_s, 2);
+    };
     return {
         {u"S19_off"_s, u"tunnel-saved"_s, conditions, isLong},
         {u"S19_paused"_s, u"tunnel-paused"_s, conditions, isLong},
@@ -348,12 +354,21 @@ QList<NetworkPicture> autoSwitchPictures() {
         {u"S19_changed"_s, u"tunnel-connected"_s,
          conditions + enable + press(u"Add current subnet (192.168.1.0/24)"_s), isLong},
         {u"S19_only-on-matching"_s, u"tunnel-paused"_s, conditions + otherMode},
-        {u"S19_typed-not-added"_s, u"tunnel-paused"_s,
-         conditions + fill(u"Wi-Fi name"_s, u"Shed"_s) + toTop(), isLong},
+        {u"S19_unfinished"_s, u"tunnel-paused"_s, conditions + press(u"Add group"_s) + toTop(),
+         isLong},
         {u"S19_bad-range"_s, u"tunnel-paused"_s,
-         conditions + fill(u"IP range"_s, u"nonsense"_s) + hit(Qt::Key_Return) + toTop(), isLong},
+         conditions + fill(u"IP range"_s, u"nonsense"_s) + toTop(), isLong},
         {u"S19_already-added"_s, u"tunnel-paused"_s,
-         conditions + fill(u"Wi-Fi name"_s, u"Burrow"_s) + hit(Qt::Key_Return) + toTop(), isLong},
+         conditions + press(u"Add group"_s) + chooseWifi + toTop(), isLong},
+        {u"S19_at-home"_s, u"tunnel-paused-on-ethernet"_s, conditions, isLong},
+        {u"S19_name-unknown"_s, u"tunnel-with-conditions"_s,
+         status(u"home_tunnel_status"_s,
+                {{u"last_handshake_unix_seconds"_s, QDateTime::currentSecsSinceEpoch()},
+                 {u"network"_s, QJsonObject{{u"transport"_s, u"WIFI"_s},
+                                            {u"addresses"_s, QJsonArray{u"192.168.1.7/24"_s}}}}}) +
+             conditions,
+         isLong},
+        {u"S19_many"_s, u"tunnel-with-many-groups"_s, conditions, isLong},
         {u"S19_saving"_s, u"tunnel-paused"_s,
          conditions + hold(u"SetLocalNetworkAccess"_s) + otherMode + press(u"Save"_s)},
         {u"S19_not-saved"_s, u"tunnel-paused"_s,

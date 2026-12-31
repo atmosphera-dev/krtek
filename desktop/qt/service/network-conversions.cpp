@@ -123,12 +123,47 @@ std::optional<ConditionMode> readMode(rpc::HomeConditions::Mode mode) {
     return {};
 }
 
+template <typename To, typename From, typename Convert>
+std::optional<QList<To>> readAll(const QList<From> &from, Convert convert) {
+    QList<To> all;
+    for (const auto &each : from) {
+        const auto converted = convert(each);
+        if (!converted)
+            return {};
+        all << *converted;
+    }
+    return all;
+}
+
+std::optional<GroupNetwork> readGroupNetwork(rpc::HomeConditionGroup::Network network) {
+    switch (network) {
+    case rpc::HomeConditionGroup::Network::ANY:
+        return GroupNetwork::Any;
+    case rpc::HomeConditionGroup::Network::ANY_WIFI:
+        return GroupNetwork::AnyWifi;
+    case rpc::HomeConditionGroup::Network::WIFI:
+        return GroupNetwork::Wifi;
+    case rpc::HomeConditionGroup::Network::ETHERNET:
+        return GroupNetwork::Ethernet;
+    }
+    return {};
+}
+
+std::optional<ConditionGroup> readGroup(const rpc::HomeConditionGroup &from) {
+    ConditionGroup group{.range = from.hasCidr() ? from.cidr() : QString()};
+    const bool isReadable =
+        take(group.network, readGroupNetwork(from.network())) &&
+        (!from.hasSsidHex() || take(group.wifiName, wifiNameFromHex(from.ssidHex()))) &&
+        (!from.hasCidr() || isIpv4Prefix(group.range));
+    return isReadable ? std::optional(group) : std::nullopt;
+}
+
+// Without the names and ranges beside the groups. Those are for clients that don't know groups.
 std::optional<Conditions> readConditions(const rpc::HomeConditions &from) {
-    Conditions conditions{.enabled = from.enabled(), .ranges = from.cidrs()};
+    Conditions conditions{.enabled = from.enabled()};
     const bool isReadable =
         take(conditions.mode, readMode(from.mode())) &&
-        std::ranges::all_of(conditions.ranges, isIpv4Prefix) &&
-        take(conditions.wifiNames, readWifiNames(from.ssidHex(), wifiNameFromHex));
+        take(conditions.groups, readAll<ConditionGroup>(from.groups(), readGroup));
     return isReadable ? std::optional(conditions) : std::nullopt;
 }
 
@@ -173,18 +208,6 @@ std::optional<Tunnel> readTunnel(const rpc::HomeTunnel &from) {
     return tunnel;
 }
 
-template <typename To, typename From, typename Convert>
-std::optional<QList<To>> readAll(const QList<From> &from, Convert convert) {
-    QList<To> all;
-    for (const auto &each : from) {
-        const auto converted = convert(each);
-        if (!converted)
-            return {};
-        all << *converted;
-    }
-    return all;
-}
-
 // The stored one with this id, to keep what the app doesn't know about it.
 template <typename Stored>
 std::optional<Stored> findStored(const QList<Stored> &all, const QString &id) {
@@ -213,13 +236,53 @@ rpc::LocalBypassRule writeRule(rpc::LocalBypassRule rule, const LocalRule &from)
     return rule;
 }
 
+rpc::HomeConditionGroup::Network writeGroupNetwork(GroupNetwork network) {
+    switch (network) {
+    case GroupNetwork::Any:
+        return rpc::HomeConditionGroup::Network::ANY;
+    case GroupNetwork::AnyWifi:
+        return rpc::HomeConditionGroup::Network::ANY_WIFI;
+    case GroupNetwork::Wifi:
+        return rpc::HomeConditionGroup::Network::WIFI;
+    case GroupNetwork::Ethernet:
+        return rpc::HomeConditionGroup::Network::ETHERNET;
+    }
+    Q_UNREACHABLE_RETURN(rpc::HomeConditionGroup::Network::ANY);
+}
+
+// A group has no id. The same one keeps what the app doesn't know about it.
+rpc::HomeConditionGroup storedGroup(const QList<rpc::HomeConditionGroup> &all,
+                                    const ConditionGroup &group) {
+    const auto same = std::ranges::find_if(
+        all, [&group](const auto &stored) { return readGroup(stored) == group; });
+    return same == all.end() ? rpc::HomeConditionGroup() : *same;
+}
+
+rpc::HomeConditionGroup writeGroup(rpc::HomeConditionGroup group, const ConditionGroup &from) {
+    group.setNetwork(writeGroupNetwork(from.network));
+    group.clearSsidHex();
+    if (!from.wifiName.isEmpty())
+        group.setSsidHex(from.wifiName);
+    group.clearCidr();
+    if (!from.range.isEmpty())
+        group.setCidr(from.range);
+    return group;
+}
+
 rpc::HomeConditions writeConditions(rpc::HomeConditions conditions, const Conditions &from) {
     conditions.setEnabled(from.enabled);
     conditions.setMode(from.mode == ConditionMode::PauseOnMatch
                            ? rpc::HomeConditions::Mode::PAUSE_ON_MATCH
                            : rpc::HomeConditions::Mode::CONNECT_ONLY_ON_MATCH);
-    conditions.setSsidHex(from.wifiNames);
-    conditions.setCidrs(from.ranges);
+    QList<rpc::HomeConditionGroup> groups;
+    for (const ConditionGroup &group : from.groups)
+        groups << writeGroup(storedGroup(conditions.groups(), group), group);
+    conditions.setGroups(groups);
+    // With groups the service doesn't look at them. Without any, they would bring the old groups back.
+    if (groups.isEmpty()) {
+        conditions.setSsidHex({});
+        conditions.setCidrs({});
+    }
     return conditions;
 }
 
@@ -274,14 +337,20 @@ std::optional<TunnelPhase> readStatusError(rpc::HomeTunnelStatus::Error error) {
 
 bool readPause(TunnelStatus &status, const rpc::HomeConditionPause &pause) {
     status.phase = TunnelPhase::Paused;
+    // A group that is only a name or only a range comes in the form that old clients know.
     if (pause.hasMatchingSsidHex()) {
-        status.pauseReason = PauseReason::Wifi;
-        return take(status.pauseMatch, wifiNameFromHex(pause.matchingSsidHex()));
+        status.pauseReason = PauseReason::Group;
+        status.pauseGroup.network = GroupNetwork::Wifi;
+        return take(status.pauseGroup.wifiName, wifiNameFromHex(pause.matchingSsidHex()));
     }
     if (pause.hasMatchingCidr()) {
-        status.pauseReason = PauseReason::Range;
-        status.pauseMatch = pause.matchingCidr();
-        return normalizeIpv4Cidr(status.pauseMatch) == status.pauseMatch;
+        status.pauseReason = PauseReason::Group;
+        status.pauseGroup.range = pause.matchingCidr();
+        return normalizeIpv4Cidr(status.pauseGroup.range) == status.pauseGroup.range;
+    }
+    if (pause.hasMatchingGroup()) {
+        status.pauseReason = PauseReason::Group;
+        return take(status.pauseGroup, readGroup(pause.matchingGroup()));
     }
     status.pauseReason = pause.hasNoMatch() ? PauseReason::NoMatch : PauseReason::Unknown;
     return pause.hasNoMatch() || pause.hasUnknown();
@@ -517,6 +586,7 @@ LocalStatus readLocalStatus(const rpc::LocalNetworkStatus &from) {
     if (from.hasMullvadTable())
         status.mullvadTable = sameValue(from.mullvadTable(), MullvadTableProblem::OwnedByAnother)
                                   .value_or(MullvadTableProblem::Refused);
+    status.rangesDirect = from.rangesDirect();
     const bool isReadable =
         take(status.forwarding, sameValue(from.forwarding(), Forwarding::Failed)) &&
         take(status.connectedWifi,

@@ -10,13 +10,9 @@
 #include <algorithm>
 
 namespace krtek::networks {
-namespace {
-
-std::optional<WifiName> nameOf(const WifiRow &row) {
+std::optional<WifiName> wifiNameOf(const WifiRow &row) {
     return row.exactName ? row.exactName : wifiNameFromText(row.text);
 }
-
-} // namespace
 
 WifiRow typedWifiRow(const QString &text) {
     return {.id = createRow().id, .text = text};
@@ -52,7 +48,7 @@ std::optional<LocalRule> ruleFromDraft(const RuleDraft &draft) {
     }
     for (const WifiRow &row : draft.wifiNames) {
         // An empty field is refused, since without a name the rule would apply everywhere.
-        const auto name = nameOf(row);
+        const auto name = wifiNameOf(row);
         if (!name)
             return {};
         rule.wifiNames << *name;
@@ -83,7 +79,7 @@ bool sameRuleDraft(const RuleDraft &a, const RuleDraft &b) {
 }
 
 std::optional<QList<WifiRow>> withWifiName(const QList<WifiRow> &rows, const WifiName &name) {
-    if (std::ranges::any_of(rows, [&name](const WifiRow &row) { return nameOf(row) == name; }))
+    if (std::ranges::any_of(rows, [&name](const WifiRow &row) { return wifiNameOf(row) == name; }))
         return rows;
     QList<WifiRow> changed = rows;
     const auto empty = std::ranges::find_if(changed, &QString::isEmpty, &WifiRow::text);

@@ -54,6 +54,7 @@ Item {
         anchors.leftMargin: 17
         anchors.rightMargin: 17
         spacing: 0
+        opacity: root.enabled ? 1 : Theme.dimmed
 
         UiText {
             Layout.fillWidth: true

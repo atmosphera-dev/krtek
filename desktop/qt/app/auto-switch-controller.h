@@ -13,42 +13,43 @@ class AutoSwitchController : public EditorController {
     QML_ELEMENT
     QML_UNCREATABLE("C++ makes it")
     Q_PROPERTY(krtek::networks::ConditionsPage state READ state NOTIFY changed)
-    // Rows of {key, text}. Names can look the same, so they are removed by their key.
-    Q_PROPERTY(QAbstractItemModel *wifiNames READ wifiNames CONSTANT)
-    Q_PROPERTY(QAbstractItemModel *addressRanges READ addressRanges CONSTANT)
+    // Rows of networks::GroupRow
+    Q_PROPERTY(QAbstractItemModel *groups READ groups CONSTANT)
 
 public:
     explicit AutoSwitchController(Session &session);
 
     const networks::ConditionsPage &state() const { return m_state; }
-    QAbstractItemModel *wifiNames() { return &m_wifiNames; }
-    QAbstractItemModel *addressRanges() { return &m_ranges; }
+    QAbstractItemModel *groups() { return &m_groups; }
 
     Q_INVOKABLE void setEnabled(bool on);
     Q_INVOKABLE void chooseMode(krtek::networks::ConditionMode mode);
-    Q_INVOKABLE void typeWifiName(const QString &text);
-    Q_INVOKABLE void addWifiName(); // what was typed
+    Q_INVOKABLE void addGroup();
     Q_INVOKABLE void addCurrentWifi();
-    Q_INVOKABLE void removeWifiName(const QString &key);
-    Q_INVOKABLE void typeRange(const QString &text);
-    Q_INVOKABLE void addRange();
     Q_INVOKABLE void addCurrentSubnet();
-    Q_INVOKABLE void removeRange(const QString &key);
+    Q_INVOKABLE void chooseNetwork(const QString &key, krtek::networks::GroupNetwork network);
+    Q_INVOKABLE void typeWifiName(const QString &key, const QString &text);
+    Q_INVOKABLE void typeRange(const QString &key, const QString &text);
+    Q_INVOKABLE void removeGroup(const QString &key);
     Q_INVOKABLE void save() override;
 
 signals:
     void changed();
+    // The user goes on with this one.
+    void groupAdded(int position);
 
 private:
     void update();
     std::optional<networks::CurrentNetwork> network() const;
     void
     edit(const std::function<networks::ConditionsDraft(const networks::ConditionsDraft &)> &change);
+    void
+    add(const std::function<networks::ConditionsDraft(const networks::ConditionsDraft &)> &change);
+    void add(const std::optional<networks::ConditionGroup> &group);
 
     std::unique_ptr<networks::ConditionsEditor> m_editor;
     networks::ConditionsPage m_state;
-    RowsOf<networks::TextRow> m_wifiNames;
-    RowsOf<networks::TextRow> m_ranges;
+    RowsOf<networks::GroupRow> m_groups;
 };
 
 } // namespace krtek::app
