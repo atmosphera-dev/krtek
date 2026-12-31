@@ -70,7 +70,7 @@ private slots:
         app.push(u"Add group"_s);
         QCOMPARE(app.focusName(), networkField);
         QCOMPARE(app.errorText(), u"Choose a network or enter an IP range for each group."_s);
-        QVERIFY(!app.onPage(wifiField)->isEnabled());
+        QVERIFY(!app.has(wifiField, QAccessible::EditableText));
         choose(app, 1, wifiField);
         app.enter(wifiField, u"Shed"_s);
         app.enter(rangeField, u"192.168.0.0/16"_s);
@@ -205,20 +205,72 @@ private slots:
         QTRY_COMPARE(stored(app).groups.size(), 2);
     }
 
-    // Choosing another network, a match and a problem have their places from the start.
-    void movesNothingWhenAGroupChanges() {
+    // It is asked for only when it counts, and comes back as it was typed.
+    void asksForTheNameOnlyOfAWifi() {
+        NetworkApp app(u"tunnel-paused"_s);
+        app.open(toConditions);
+        app.enter(wifiField, QString(40, u'x'));
+        QCOMPARE(app.errorText(), u"Enter a Wi-Fi name of 1 to 32 bytes."_s);
+        for (const auto &network : {u"Ethernet"_s, u"Any Wi-Fi"_s}) {
+            choose(app, 1, network);
+            QCOMPARE(app.focusName(), networkField);
+            QVERIFY(!app.has(wifiField, QAccessible::EditableText));
+            QCOMPARE(app.errorText(), QString());
+            app.press(Qt::Key_Tab);
+            QCOMPARE(app.focusName(), rangeField);
+            choose(app, 1, wifiField);
+            QCOMPARE(app.focusName(), networkField);
+            QCOMPARE(app.valueOf(wifiField), QString(40, u'x'));
+            QCOMPARE(app.errorText(), u"Enter a Wi-Fi name of 1 to 32 bytes."_s);
+            app.press(Qt::Key_Tab);
+            QCOMPARE(app.focusName(), wifiField);
+        }
+        // Two that are the same, although a name was typed in one of them.
+        choose(app, 1, u"Any Wi-Fi"_s);
+        app.push(u"Add group"_s);
+        choose(app, 2, u"Any Wi-Fi"_s);
+        QCOMPARE(app.errorText(), u"Already added"_s);
+        app.push(u"Remove Group 2"_s);
+        app.push(u"Save"_s);
+        QTRY_COMPARE(app.route(), Route::WireGuardSettings);
+        QTRY_COMPARE(stored(app).groups, QList{ConditionGroup{.network = GroupNetwork::AnyWifi}});
+        app.open({u"Auto-switch conditions"_s});
+        choose(app, 1, wifiField);
+        QCOMPARE(app.valueOf(wifiField), QString());
+    }
+
+    // The row of the name comes and goes below it. A match and a problem have their places from the start.
+    void keepsTheNetworkInItsPlaceWhenAGroupChanges() {
         NetworkApp app(u"tunnel-paused"_s);
         app.open(toConditions);
         app.push(u"Add group"_s);
         for (const auto &size : bothSizes) {
             app.resize(size);
-            app.scroll(0);
-            const auto expected = app.positions();
-            for (const auto &network :
-                 {u"Ethernet"_s, u"Any Wi-Fi"_s, wifiField, u"Any network"_s}) {
-                choose(app, 2, network);
-                app.scroll(0);
-                QCOMPARE(app.positions(), expected);
+            for (const int group : {1, 2}) {
+                // Also at the end of the page, where there is nothing below that could move up.
+                for (const bool isAtTheEnd : {false, true}) {
+                    app.scroll(0);
+                    choose(app, group, wifiField);
+                    while (isAtTheEnd && app.scrollOn()) {
+                    }
+                    auto *field = app.onPage(networkField, group);
+                    const auto placeOf = [&] {
+                        app.window.grabWindow();
+                        return field->mapRectToScene(QRectF({}, field->size()));
+                    };
+                    const auto place = placeOf();
+                    // With the keys, because a click of the test would scroll there first.
+                    QCOMPARE(app.window.activeFocusItem(), field);
+                    QSet<QString> seen;
+                    for (const auto key : {Qt::Key_End, Qt::Key_Up, Qt::Key_Up, Qt::Key_Down,
+                                           Qt::Key_Home, Qt::Key_End, Qt::Key_Up}) {
+                        app.press(key);
+                        QCOMPARE(placeOf(), place);
+                        seen << field->property("description").toString();
+                    }
+                    QCOMPARE(seen.size(), 4);
+                    QCOMPARE(field->property("description").toString(), wifiField);
+                }
             }
         }
     }

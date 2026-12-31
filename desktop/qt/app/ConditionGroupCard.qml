@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Layouts
 import Krtek.Ui
 
-// One group of conditions. All of its rows are always there, so nothing moves when another network is chosen.
+// One group of conditions. It only asks for the name of a Wi-Fi network if that is what has to match.
 ColumnLayout {
     id: root
 
@@ -117,7 +117,7 @@ ColumnLayout {
 
         FieldRow {
             title: Tr.now.text("wireguard-tunnel-feature", "Wi-Fi name")
-            enabled: root.hasWifiName
+            visible: root.hasWifiName
             value: root.wifiName
             problemText: root.wifiProblem
             onEdited: text => root.wifiNameEdited(text)

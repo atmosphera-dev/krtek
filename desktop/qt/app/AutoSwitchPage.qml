@@ -112,7 +112,10 @@ EditorPage {
                 locked: root.conditionsLocked
                 // What keeps the page from being saved can go also while the conditions are off.
                 removable: !root.controller.isSaving && (root.controller.state.isEnabled || hasProblem)
-                onNetworkChosen: network => root.controller.chooseNetwork(key, network)
+                onNetworkChosen: network => {
+                    root.scrollArea.keepPlace();
+                    root.controller.chooseNetwork(key, network);
+                }
                 onWifiNameEdited: text => root.controller.typeWifiName(key, text)
                 onRangeEdited: text => root.controller.typeRange(key, text)
                 onRemoveRequested: root.removeGroup(index, key)

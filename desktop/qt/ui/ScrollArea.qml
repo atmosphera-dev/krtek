@@ -14,9 +14,11 @@ Item {
     property real contentHeight: flick.contentItem.childrenRect.height
     readonly property real viewWidth: flick.width
     // A single pixel is only space under the last line.
-    readonly property bool overflows: contentHeight > height + 1
+    readonly property bool overflows: flick.contentHeight > height + 1
     // The space on the right that belongs to the bar alone.
     property real gutter: 0
+    // How far it stays scrolled, see `keepPlace`.
+    property real heldPlace: 0
 
     function show(item: Item) {
         follower.show(item);
@@ -28,6 +30,12 @@ Item {
 
     function pageKey(key: int, modifiers: int): bool {
         return follower.pageKey(key, modifiers);
+    }
+
+    // To be called before the content gets shorter below what was just used, or the area higher. Near the end everything
+    // would move down. With this there is some space at the end instead, until the user scrolls up.
+    function keepPlace() {
+        heldPlace = flick.contentY;
     }
 
     // The user has been taken to it: it is at the top, and all but it gets darker for a moment.
@@ -45,7 +53,11 @@ Item {
         anchors.fill: parent
         anchors.rightMargin: root.gutter
         contentWidth: width
-        contentHeight: root.contentHeight
+        contentHeight: root.heldPlace > 0 ? Math.max(root.contentHeight, root.heldPlace + height) : root.contentHeight
+        onContentYChanged: {
+            if (root.heldPlace > contentY)
+                root.heldPlace = contentY;
+        }
         interactive: root.overflows
         clip: interactive
         boundsBehavior: Flickable.StopAtBounds
