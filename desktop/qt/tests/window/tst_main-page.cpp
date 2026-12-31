@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the controls of the main page do. From test/e2e/mocked/main-layout, tunnel-state and
 // feature-indicators.
-#include "app-for-tests.h"
+#include "network-app.h"
 
+#include <QJsonArray>
 #include <QJsonObject>
 
 using namespace Qt::StringLiterals;
@@ -117,6 +118,70 @@ private slots:
         QCOMPARE(app.service.takeCalls().count(u"SetLocalNetworkAccess"_s), 1);
         app.click(u"WireGuard"_s, QAccessible::CheckBox);
         QTRY_VERIFY(!app.isChecked(u"WireGuard"_s));
+    }
+
+    // A click is a press and a release. What the service tells between the two takes nothing away from it.
+    void aClickOnWireGuardIsNotLost_data() {
+        QTest::addColumn<QString>("event");
+        QTest::addColumn<QSize>("size");
+        for (const auto &size : bothSizes) {
+            for (const auto &event :
+                 {u"nothing"_s, u"no status yet"_s, u"tunnel"_s, u"local"_s, u"settings"_s,
+                  u"Mullvad"_s, u"notice"_s, u"focus elsewhere"_s, u"window gets active"_s,
+                  u"window gets inactive"_s})
+                QTest::addRow("%s, %d", qPrintable(event), size.width()) << event << size;
+        }
+    }
+    void aClickOnWireGuardIsNotLost() {
+        QFETCH(QString, event);
+        QFETCH(QSize, size);
+        NetworkApp app(
+            {.scene = u"tunnel-saved"_s, .prepareService = [&event](FakeService &service) {
+                 if (event != u"no status yet"_s)
+                     return;
+                 service.holdNext(u"GetHomeTunnelStatus"_s);
+                 service.holdNext(u"GetLocalNetworkStatus"_s);
+             }});
+        app.resize(size);
+        if (event == u"no status yet"_s)
+            QVERIFY(!app.session.service.networks().tunnel);
+        QWindow other;
+        for (const bool on : {true, false}) {
+            QTRY_VERIFY(app.isEnabled(u"WireGuard"_s));
+            auto *control = app.control(u"WireGuard"_s, QAccessible::CheckBox);
+            const auto place = control->mapToScene({control->width() / 2, 4}).toPoint();
+            app.service.takeCalls();
+            if (event == u"focus elsewhere"_s)
+                app.control(u"Settings"_s)->forceActiveFocus(Qt::TabFocusReason);
+            if (event == u"window gets active"_s) {
+                other.show();
+                other.requestActivate();
+                QVERIFY(QTest::qWaitForWindowActive(&other));
+            }
+            QTest::mouseMove(&app.window, place);
+            QTest::mousePress(&app.window, Qt::LeftButton, {}, place);
+            if (event == u"tunnel"_s)
+                app.sendStatus(u"home_tunnel_status"_s, {{u"connecting"_s, QJsonObject()}});
+            if (event == u"local"_s)
+                app.sendStatus(u"local_network_status"_s, {{u"forwarding"_s, u"ACTIVE"_s}});
+            if (event == u"settings"_s)
+                app.changePolicy(
+                    {{u"split_dns"_s,
+                      QJsonObject{{u"suffixes"_s, QJsonArray{on ? u"a"_s : u"b"_s}}}}});
+            if (event == u"Mullvad"_s)
+                app.session.connection.run(on ? home::MullvadAction::Connect
+                                              : home::MullvadAction::Disconnect);
+            if (event == u"notice"_s)
+                app.sendStatus(u"home_tunnel_status"_s, {{u"error"_s, u"CARRIER_FAILED"_s}});
+            if (event == u"window gets active"_s) {
+                app.window.requestActivate();
+                QVERIFY(QTest::qWaitForWindowActive(&app.window));
+            }
+            app.window.grabWindow();
+            QTest::mouseRelease(&app.window, Qt::LeftButton, {}, place);
+            QTRY_COMPARE(app.isChecked(u"WireGuard"_s), on);
+            QCOMPARE(app.service.takeCalls().count(u"SetLocalNetworkAccess"_s), 1);
+        }
     }
 
     // Both are actions that a screen reader finds on a switch.
