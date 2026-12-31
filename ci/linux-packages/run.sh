@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Installs, uses, updates and removes a package of Krtek on a real system in a container: alone, with split
-# DNS, beside another WireGuard VPN, beside Mullvad VPN, on a bare system, and as an update of the package
-# with the Electron app. Changes nothing outside of the container. Needs root, for the container.
+# DNS, beside NetworkManager and systemd-networkd, beside another WireGuard VPN, beside Mullvad VPN, on a bare
+# system, and as an update of the package with the Electron app. Changes nothing outside of the container. Needs
+# root, for the container.
 #
 # Usage: run.sh <debian|fedora|arch> <package> [<package with the Electron app> [<folder of pages.sh>]]
 #        run.sh --going-back <debian|fedora|arch> <package> <older package>
@@ -98,6 +99,8 @@ check broken_service_after_reboot
 restart
 check alone_after_reboot
 check split_dns
+check beside_network_manager
+check beside_networkd
 check beside_vpn
 check beside_mullvad
 restart

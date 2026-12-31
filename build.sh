@@ -491,6 +491,8 @@ function build_service_files {
     cp --no-dereference dist-assets/linux/problem-report-link "$files/usr/bin/krtek-problem-report"
     install -D --mode 644 --target-directory "$files/usr/lib/systemd/system" \
         dist-assets/linux/krtek-daemon.service dist-assets/linux/krtek-early-boot-blocking.service
+    install -D --mode 644 dist-assets/linux/networkmanager.conf "$files/usr/lib/NetworkManager/conf.d/krtek.conf"
+    install -D --mode 644 --target-directory "$files/usr/lib/systemd/network" dist-assets/linux/00-krtek.network
     install -D --mode 644 build/shell-completions/krtek.bash "$share/bash-completion/completions/krtek"
     install -D --mode 644 build/shell-completions/_krtek "$share/zsh/site-functions/_krtek"
     install -D --mode 644 build/shell-completions/krtek.fish "$share/fish/vendor_completions.d/krtek.fish"

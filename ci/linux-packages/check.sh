@@ -228,7 +228,7 @@ function leaves_nothing {
     ! nft list tables | grep krtek \
         && ! ip rule | grep -vE 'lookup (local|main|default)' \
         && ! ip link show krtek-wg \
-        && ! find /etc/systemd /usr/lib/systemd/system -name '*krtek*' | grep . \
+        && ! find /etc/systemd /usr/lib/systemd /usr/lib/NetworkManager -name '*krtek*' | grep . \
         && ! command -v krtek-daemon
 }
 
@@ -1131,5 +1131,7 @@ function from_electron {
 
 # shellcheck source=split-dns.sh
 source /test/split-dns.sh
+# shellcheck source=network-manager.sh
+source /test/network-manager.sh
 
 "$2"

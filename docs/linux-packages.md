@@ -51,6 +51,9 @@ It makes no difference whether another VPN is installed, also not Mullvad's own 
 set up in Krtek, its running service changes nothing for others: no firewall rule, route, DNS server or
 other service.
 
+NetworkManager and systemd-networkd ignore Krtek's tunnels from then on. If they run, they read their settings
+again for that, which interrupts no connection.
+
 An update restarts the daemon if it was running, and otherwise leaves the services as they are. Private
 ranges stay blocked meanwhile, also when the daemon doesn't answer. If the app is open, it is ended and
 not started again.
@@ -62,8 +65,8 @@ Fedora and with `apt purge`.
 ## Tests
 
 `ci/linux-packages/run.sh` checks all this with a real package in a container with systemd: alone with a
-WireGuard server, beside another VPN with the default route, beside the real Mullvad VPN with Lockdown
-mode, with updates, reboots and removal. Before that, on a system with nothing that Krtek needs: the
+WireGuard server, beside NetworkManager and systemd-networkd, beside another VPN with the default route,
+beside the real Mullvad VPN with Lockdown mode, with updates, reboots and removal. Before that, on a system with nothing that Krtek needs: the
 package has to bring everything, and the app has to open. With a package of the Electron app as well, it
 updates from that one while its app is running. With the program that `ci/linux-packages/pages.sh` builds,
 it also opens every page of the app. `ci/linux-packages/named-by-app.py` finds in the app's code which

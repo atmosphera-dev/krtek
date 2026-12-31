@@ -4,6 +4,18 @@ set -eu
 chmod u+s "/usr/bin/krtek-exclude"
 ln -sf /opt/Krtek/resources/krtek-problem-report /usr/bin/krtek-problem-report
 
+# So that they leave Krtek's interfaces alone from now on, without a restart. They have no say in whether the
+# installation works.
+function reload_network_managers {
+    if systemctl --quiet is-active NetworkManager.service; then
+        timeout 10 nmcli general reload conf || echo "Failed to reload the settings of NetworkManager"
+    fi
+    if systemctl --quiet is-active systemd-networkd.service; then
+        timeout 10 networkctl reload || echo "Failed to reload the settings of systemd-networkd"
+    fi
+}
+reload_network_managers
+
 # An upgrade keeps the services as they were. The first installation turns them on.
 UPGRADE_MARKER="/run/krtek-upgrade"
 WAS_RUNNING_MARKER="/run/krtek-daemon-was-running"

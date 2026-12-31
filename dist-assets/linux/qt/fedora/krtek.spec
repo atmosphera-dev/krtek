@@ -55,6 +55,8 @@ install -D --mode 644 %{krtek_license} %{buildroot}%{_datadir}/licenses/krtek/LI
 %{_bindir}/krtek-problem-report
 %{_prefix}/lib/systemd/system/krtek-daemon.service
 %{_prefix}/lib/systemd/system/krtek-early-boot-blocking.service
+%{_prefix}/lib/systemd/network/00-krtek.network
+%{_prefix}/lib/NetworkManager/conf.d/krtek.conf
 %{_datadir}/applications/io.github.alexindigo.krtek.desktop
 %{_datadir}/bash-completion/completions/krtek
 %{_datadir}/fish/vendor_completions.d/krtek.fish
