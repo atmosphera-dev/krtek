@@ -44,6 +44,7 @@ settings-import	If you are having issues connecting to VPN servers, please conta
 wireguard-settings-view	Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server.
 wireguard-tunnel-feature	One group is enough, but everything in it has to match.
 wireguard-tunnel-feature	Add group
+wireguard-tunnel-feature	Public addresses stay blocked: %(ranges)s
 wireguard-tunnel-feature	Add a group.
 wireguard-tunnel-feature	or
 wireguard-tunnel-feature	Group %(number)d

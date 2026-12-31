@@ -38,6 +38,8 @@ QString tunnelScopeText(const std::optional<LocalStatus> &status, const Catalog 
 // What a tunnel can't carry of its ranges, or empty if it carries all of them.
 QString blockedRangesText(const QStringList &ranges, const QStringList &allowedIps,
                           const Catalog &catalog);
+// What stays blocked of its ranges while they go directly, or empty.
+QString blockedPublicText(const QStringList &ranges, const Catalog &catalog);
 
 // The value of the row "Auto-switch conditions".
 QString conditionsText(const Tunnel &tunnel, const std::optional<TunnelStatus> &status,

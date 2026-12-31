@@ -42,8 +42,8 @@ struct TunnelPage {
     Q_PROPERTY(QString splitDns MEMBER splitDns)
     Q_PROPERTY(QString scope MEMBER scope)
     Q_PROPERTY(bool scopeIsProblem MEMBER scopeIsProblem)
-    Q_PROPERTY(QString blockedRanges MEMBER blockedRanges)
-    Q_PROPERTY(bool rangesDirect MEMBER rangesDirect)
+    Q_PROPERTY(QStringList blockedTexts MEMBER blockedTexts)
+    Q_PROPERTY(int blockedShown MEMBER blockedShown)
     Q_PROPERTY(bool canSwitch MEMBER canSwitch)
     Q_PROPERTY(bool canChange MEMBER canChange)
     Q_PROPERTY(bool canDelete MEMBER canDelete)
@@ -62,8 +62,10 @@ public:
     QString splitDns{};
     QString scope{};
     bool scopeIsProblem = false;
-    QString blockedRanges{};   // empty when there are none
-    bool rangesDirect = false; // then not even these are blocked
+    // What can be blocked of the ranges, on any network, and which of these texts is true on this one. None
+    // is -1.
+    QStringList blockedTexts{};
+    int blockedShown = -1;
     bool canSwitch = false;
     bool canChange = false; // for everything but the switch and Delete
     bool canDelete = false;

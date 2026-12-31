@@ -43,12 +43,9 @@ void choose(NetworkApp &app, int group, const QString &network) {
     app.choose(network);
 }
 
-// Whether a screen reader is told a text with this in it.
-bool isRead(NetworkApp &app, const QString &part) {
-    return std::ranges::any_of(app.items(u"InsetNote"_s), [&part](QQuickItem *note) {
-        auto *text = QAccessible::queryAccessibleInterface(note);
-        return note->opacity() > 0 && text && text->text(QAccessible::Name).contains(part);
-    });
+// What is said about blocked ranges.
+QString toldAsBlocked(AppForTests &app) {
+    return app.items(u"SteadyText"_s).first()->property("spokenText").toString();
 }
 
 const networks::Conditions &stored(const NetworkApp &app) {
@@ -136,24 +133,23 @@ private slots:
         QCOMPARE(app.pageText().count(u"Matches now"_s), 1);
     }
 
-    // The note about them would be wrong then. The buttons below it stay where they are.
-    void callsNoRangeBlockedAtHome() {
+    // Something else than elsewhere. The buttons below it stay where they are.
+    void saysWhatStaysBlockedAtHome() {
         NetworkApp app(u"tunnel-saved"_s);
         auto tunnel =
             app.service.control(u"settings"_s)[u"local_network_access"_s][u"home_tunnels"_s][0]
                 .toObject();
-        tunnel[u"routed_prefixes"_s] = QJsonArray{u"10.8.0.0/16"_s};
+        tunnel[u"routed_prefixes"_s] = QJsonArray{u"10.8.0.0/16"_s, u"8.8.8.0/24"_s};
         app.changePolicy({{u"home_tunnels"_s, QJsonArray{tunnel}}});
         app.open({u"Routed ranges"_s});
-        const auto isTold = [&app] { return isRead(app, u"so only blocked:"_s); };
-        QVERIFY(isTold());
+        QVERIFY(toldAsBlocked(app).startsWith(u"Not in the Allowed IPs of the tunnel"_s));
         const auto expected = app.positions();
         app.sendStatus(u"local_network_status"_s,
                        {{u"observer_available"_s, true},
                         {u"forwarding"_s, u"OFF"_s},
                         {u"current_wifi"_s, QJsonObject{{u"unknown"_s, u"NOT_ON_WIFI"_s}}},
                         {u"ranges_direct"_s, true}});
-        QTRY_VERIFY(!isTold());
+        QTRY_COMPARE(toldAsBlocked(app), u"Public addresses stay blocked: 8.8.8.0/24"_s);
         QCOMPARE(app.positions(), expected);
     }
 

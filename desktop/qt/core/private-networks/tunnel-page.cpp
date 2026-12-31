@@ -61,6 +61,12 @@ TunnelPage tunnelPage(const TunnelPageInput &input, const Catalog &catalog) {
     const Tunnel &tunnel = input.tunnel;
     const bool isUnprotected = input.local && input.local->unprotected;
     const bool canChange = canChangePolicy(input.condition) && !input.isBusy;
+    const QString byTunnel = blockedRangesText(tunnel.routedRanges, tunnel.allowedIps, catalog);
+    const QString atHome = blockedPublicText(tunnel.routedRanges, catalog);
+    const bool isDirect = !isUnprotected && input.local && input.local->rangesDirect;
+    const QString &blocked = isDirect ? atHome : byTunnel;
+    QStringList blockedTexts{byTunnel, atHome};
+    blockedTexts.removeAll(QString());
     return {
         .isOn = tunnel.enabled,
         .status = tunnelStatusText(tunnel, input.status,
@@ -81,8 +87,8 @@ TunnelPage tunnelPage(const TunnelPageInput &input, const Catalog &catalog) {
                                     catalog),
         .scope = tunnelScopeText(input.local, catalog),
         .scopeIsProblem = isUnprotected,
-        .blockedRanges = blockedRangesText(tunnel.routedRanges, tunnel.allowedIps, catalog),
-        .rangesDirect = !isUnprotected && input.local && input.local->rangesDirect,
+        .blockedTexts = blockedTexts,
+        .blockedShown = blocked.isEmpty() ? -1 : int(blockedTexts.indexOf(blocked)),
         .canSwitch = canChange && canSwitchTunnel(tunnel, input.status),
         .canChange = canChange,
         .canDelete = canChange && input.deletion != Supported::No,

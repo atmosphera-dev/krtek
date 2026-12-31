@@ -22,6 +22,10 @@ MaybeProblem rangesProblem(const QStringList &ranges, const Policy &policy);
 // out. They are blocked all the same.
 QStringList rangesOutside(const QStringList &ranges, const QStringList &allowedIps);
 
+// The parts that are neither private nor link-local. They never go directly, because the router would send
+// them to the internet.
+QStringList publicParts(const QStringList &ranges);
+
 // Whether these are the same ranges in the same order, however they are spelled.
 bool sameRanges(const QStringList &a, const QStringList &b);
 

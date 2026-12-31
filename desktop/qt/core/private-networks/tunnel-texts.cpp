@@ -141,6 +141,15 @@ QString groupNetworkText(const ConditionGroup &group, const Catalog &catalog) {
     Q_UNREACHABLE_RETURN({});
 }
 
+// The rest of a large range can be in many pieces.
+QString piecesText(const QStringList &pieces) {
+    constexpr qsizetype mostShown = 4;
+    QStringList shown = pieces.first(std::min(pieces.size(), mostShown));
+    if (pieces.size() > mostShown)
+        shown << u"..."_s;
+    return shown.join(u", "_s);
+}
+
 } // namespace
 
 QString groupText(const ConditionGroup &group, const Catalog &catalog) {
@@ -209,15 +218,19 @@ QString blockedRangesText(const QStringList &ranges, const QStringList &allowedI
     const QStringList blocked = rangesOutside(ranges, allowedIps);
     if (blocked.isEmpty())
         return {};
-    // The rest of a large range can be in many pieces.
-    constexpr qsizetype mostShown = 4;
-    QStringList shown = blocked.first(std::min(blocked.size(), mostShown));
-    if (blocked.size() > mostShown)
-        shown << u"..."_s;
     return catalog.text(
         translatable("wireguard-tunnel-feature",
                      "Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s"),
-        {{u"ranges"_s, shown.join(u", "_s)}});
+        {{u"ranges"_s, piecesText(blocked)}});
+}
+
+QString blockedPublicText(const QStringList &ranges, const Catalog &catalog) {
+    const QStringList blocked = publicParts(ranges);
+    if (blocked.isEmpty())
+        return {};
+    return catalog.text(
+        translatable("wireguard-tunnel-feature", "Public addresses stay blocked: %(ranges)s"),
+        {{u"ranges"_s, piecesText(blocked)}});
 }
 
 QString conditionsText(const Tunnel &tunnel, const std::optional<TunnelStatus> &status,

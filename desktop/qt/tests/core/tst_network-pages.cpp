@@ -113,11 +113,23 @@ private slots:
         // At home nothing of its ranges is blocked, also not what the tunnel can't carry.
         input = {.tunnel = tunnel, .local = LocalStatus{.rangesDirect = true}};
         page = tunnelPage(input, catalog);
-        QVERIFY(page.rangesDirect && !page.scopeIsProblem);
+        QVERIFY(!page.scopeIsProblem);
+        QCOMPARE(page.blockedShown, -1);
         QVERIFY(page.scope.startsWith(u"Traffic to these ranges goes directly"_s));
-        input.local->unprotected = Unprotected::Interrupted;
-        QVERIFY(!tunnelPage(input, catalog).rangesDirect);
-        QVERIFY(!tunnelPage({.tunnel = tunnel}, catalog).rangesDirect);
+        input.tunnel.routedRanges = {u"10.9.0.0/16"_s, u"8.8.8.0/24"_s};
+        page = tunnelPage(input, catalog);
+        QCOMPARE(page.blockedTexts.size(), 2);
+        QCOMPARE(page.blockedTexts[page.blockedShown],
+                 u"Public addresses stay blocked: 8.8.8.0/24"_s);
+        // What the tunnel can't carry counts elsewhere, and there is room for both.
+        input.local->rangesDirect = false;
+        const auto elsewhere = tunnelPage(input, catalog);
+        QCOMPARE(elsewhere.blockedTexts, page.blockedTexts);
+        QCOMPARE(
+            elsewhere.blockedTexts[elsewhere.blockedShown],
+            u"Not in the Allowed IPs of the tunnel, so only blocked: 10.9.0.0/16, 8.8.8.0/24"_s);
+        input.local = LocalStatus{.unprotected = Unprotected::Interrupted, .rangesDirect = true};
+        QCOMPARE(tunnelPage(input, catalog).blockedShown, elsewhere.blockedShown);
     }
 
     void reviewsAnImport() {
