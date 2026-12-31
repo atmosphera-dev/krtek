@@ -38,6 +38,17 @@ class ServiceVersionsTest : public QObject {
     Q_OBJECT
 
 private slots:
+    // What users read, and not the hints for those who write it.
+    void saysWhatIsNew() {
+        const auto changes = versions::parseChangelog(app::Versions::writtenChanges());
+        QCOMPARE_GT(changes.size(), 0);
+        QCOMPARE_LE(changes.size(), 8);
+        for (const QString &change : changes) {
+            QVERIFY2(change.endsWith(u'.') && !change.startsWith(u'['), qPrintable(change));
+            QVERIFY2(!change.contains(u"release"_s, Qt::CaseInsensitive), qPrintable(change));
+        }
+    }
+
     void saysThatTheTunnelCanNotStart_data() {
         QTest::addColumn<QJsonObject>("more");
         QTest::newRow("older service") << QJsonObject();

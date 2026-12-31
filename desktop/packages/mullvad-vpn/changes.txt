@@ -1,5 +1,8 @@
-CHANGE THIS BEFORE A RELEASE
-Each line is treated as a separate change item shown in the GUI the first time it runs after install.
-Start each line with a capital letter and end each line with a period.
-[macOS, Windows, linux] To make an entry platform specific, start the line with an angle bracket enclosed comma separated list of platforms to show the entry on.
-Only point out the major changes.
+[linux] A new app for Linux. Your settings stay.
+[linux] Your own WireGuard tunnel, also beside Mullvad.
+[linux] WireGuard can pause on networks you choose.
+[linux] While it is paused, your home stays reachable.
+[linux] Rules for single addresses in your local network.
+[linux] Your own DNS server for your own domains.
+[linux] Ping and DNS check show which way traffic goes.
+[linux] Report problems on GitHub, in your own words.
