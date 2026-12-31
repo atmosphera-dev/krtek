@@ -897,8 +897,9 @@ fn guard_of(status: &Status, plan: &SystemPlan, networks: &Networks) -> LocalGua
 fn has_direct_ranges(plan: &Plan, system: &SystemPlan) -> bool {
     let mut paths = system.paths.iter();
     plan.ranges.is_at_home()
-        && paths
-            .any(|(range, path)| matches!(path, Path::Local(_)) && plan.ranges.is_of_tunnel(*range))
+        && paths.any(|(range, path)| {
+            matches!(path, Path::Local(_)) && plan.ranges.overlaps_tunnel(*range)
+        })
 }
 
 /// Such as a bond, or a bridge with two cables. The kernel counts each cable for itself.
@@ -1006,6 +1007,25 @@ mod tests {
             assert_eq!(has_direct_ranges(&plan, &open), is_home);
             assert!(!has_direct_ranges(&plan, &system(None)));
         }
+    }
+
+    /// Then both have one way, and are one path that is wider than the range of the tunnel.
+    #[test]
+    fn a_wider_rule_does_not_hide_that_the_ranges_go_directly() {
+        let mut saved = home_policy(&["192.168.7.0/26"]);
+        saved.enabled = true;
+        saved.rules = vec![local_rule("Wide", "192.168.7.0/24")];
+        saved.home_tunnels[0].conditions = condition("192.168.7.0/24");
+        assert!(saved.validate().is_ok());
+        let seen = networks(&[network(3, Transport::Cable, "192.168.7.5/24", None)]);
+        let policy = Policy::new(&saved);
+        let _ = policy.observe_networks(observed(Some(&seen)), |_| ());
+        let plan = policy.plan();
+        let system = system_plan(1, &plan, None, Some(&seen), &Mullvad::default(), None);
+        let of_tunnel = saved.home_tunnels[0].routed_prefixes[0];
+        let mut paths = system.paths.iter();
+        assert!(paths.all(|(range, _)| *range != of_tunnel), "they are one");
+        assert!(has_direct_ranges(&plan, &system));
     }
 
     /// The router is also the network's DNS server, as in most homes.
