@@ -187,7 +187,9 @@ private slots:
         QTRY_COMPARE(app.options().size(), 0);
         QCOMPARE(app.dialogText(), QString());
         QCOMPARE(app.route(), Route::SplitDnsEditor);
+        // The pointer still rests where it has chosen, and that is in the menu again.
         app.press(Qt::Key_Return);
+        QTRY_COMPARE(app.options().size(), 3);
         app.press(Qt::Key_End);
         app.press(Qt::Key_Return);
         QTRY_COMPARE(chosen(app, connection), localDirectly);

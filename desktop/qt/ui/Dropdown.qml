@@ -54,6 +54,7 @@ BaseButton {
 
         options: root.options
         value: root.value
+        window: root.Window.window
         onChosen: value => root.chosen(value)
         onMoved: index => list.showHighlighted()
         onChanged: {
@@ -168,7 +169,7 @@ BaseButton {
                 }
 
                 HoverHandler {
-                    onPointChanged: choice.highlight(option.index)
+                    onPointChanged: choice.pointAt(option.index)
                 }
 
                 TapHandler {

@@ -191,6 +191,69 @@ ControlCase {
         verify(!dropdown.open && other.activeFocus);
     }
 
+    // Qt tells what is under the pointer again with new pictures, also when nobody has moved it.
+    function test_aPointerThatRestsDoesNotChoose() {
+        const { dropdown } = make(dropdowns);
+        const chosen = spy(dropdown, "chosen");
+        const card = menuOf(dropdown);
+        dropdown.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        tryVerify(() => card.opened);
+        waitForRendering(card.contentItem);
+        const first = middle(card.contentItem.itemAtIndex(0));
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !card.visible);
+        mouseMove(test, first.x, first.y);
+        // Where the menu opens now.
+        keyClick(Qt.Key_Return);
+        tryVerify(() => card.opened);
+        wait(50); // for some pictures
+        keyClick(Qt.Key_End);
+        wait(50);
+        keyClick(Qt.Key_Return);
+        compare(chosen.count, 1);
+        compare(chosen.signalArguments[0][0], "direct");
+        // Once it moves, it counts again.
+        keyClick(Qt.Key_Return);
+        keyClick(Qt.Key_End);
+        mouseMove(test, first.x + 3, first.y);
+        const option = card.contentItem.itemAtIndex(0);
+        tryVerify(() => Qt.colorEqual(option.color, Theme.menuEdge));
+        keyClick(Qt.Key_Return);
+        compare(chosen.signalArguments[1][0], "tunnel");
+    }
+
+    // Nothing waits here for a menu or a dialog to have come in.
+    function test_aKeyRightAfterOpeningIsNotLost() {
+        const { dropdown } = make(dropdowns);
+        const chosen = spy(dropdown, "chosen");
+        dropdown.forceActiveFocus(Qt.TabFocusReason);
+        const { button, remove } = make(menus);
+        const removed = spy(remove, "triggered");
+        const { opener, dialog } = make(dialogs);
+        const confirmed = spy(dialog, "confirmed");
+        for (let i = 1; i <= 3; ++i) {
+            dropdown.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Return);
+            keyClick(Qt.Key_End);
+            keyClick(Qt.Key_Return);
+            compare(chosen.count, i);
+            compare(chosen.signalArguments[i - 1][0], "direct");
+            button.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Return);
+            keyClick(Qt.Key_End);
+            keyClick(Qt.Key_Return);
+            tryCompare(removed, "count", i);
+            opener.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Return);
+            keyClick(Qt.Key_Tab);
+            keyClick(Qt.Key_Return);
+            compare(confirmed.count, i);
+            dialog.shown = false;
+            tryVerify(() => !dialog.visible);
+        }
+    }
+
     function test_theMenuOfADropdownOpensWhereItFits() {
         const { dropdown } = make(dropdowns);
         const card = menuOf(dropdown);
