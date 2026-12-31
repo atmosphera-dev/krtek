@@ -165,6 +165,7 @@ void PingSession::pingAddress(const QString &address) {
     m_state.destination = address;
     readRoute([this](const std::optional<Route> &route) {
         m_state.route = route.value_or(Route());
+        m_state.firstRoute = m_state.route;
         if (m_state.route->kind == networks::RouteKind::Blocked)
             return finish();
         if (announce())

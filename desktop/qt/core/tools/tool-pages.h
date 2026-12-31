@@ -79,6 +79,8 @@ struct PingPage {
     Q_PROPERTY(QString routeNote MEMBER routeNote)
     Q_PROPERTY(bool hasResults MEMBER hasResults)
     Q_PROPERTY(QString destination MEMBER destination)
+    Q_PROPERTY(QString firstRoute MEMBER firstRoute)
+    Q_PROPERTY(bool hasRouteChanged MEMBER hasRouteChanged)
     Q_PROPERTY(QString counts MEMBER counts)
     Q_PROPERTY(QString average MEMBER average)
     Q_PROPERTY(QString leftOut MEMBER leftOut)
@@ -93,6 +95,9 @@ public:
     QString routeNote{}; // takes the place of the route while there is none
     bool hasResults = false;
     QString destination{};
+    // Above the packets. It has its space from the start, but says something only once there was another route.
+    QString firstRoute{};
+    bool hasRouteChanged = false;
     QString counts{}; // only at the end, as the average
     QString average{};
     QString leftOut{};

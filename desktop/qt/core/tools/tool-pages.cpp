@@ -70,6 +70,10 @@ PingPage pingPage(const PingState &state, networks::Supported support, const Cat
     if (state.message)
         page.message = pingMessageText(*state.message, state.reason, catalog);
     page.hasResults = page.isAvailable && ((state.destination && state.route) || state.message);
+    page.hasRouteChanged = !state.changes.isEmpty();
+    // If nothing was sent and it has ended, no packets will come.
+    if (state.firstRoute && (state.isRunning || page.hasRouteChanged || !state.probes.isEmpty()))
+        page.firstRoute = routeTitle(*state.firstRoute, catalog);
     if (state.destination && !state.isRunning) {
         const PingSummary summary = summarizeProbes(state.probes);
         page.counts = pingCountsText(summary, catalog);

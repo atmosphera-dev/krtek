@@ -122,6 +122,7 @@ private slots:
         QCOMPARE(session.state().changes,
                  (QList<RouteChange>{{.route = on(2), .after = 1}, {.route = on(3), .after = 2}}));
         QCOMPARE(session.state().route, on(3));
+        QCOMPARE(session.state().firstRoute, on(1));
         QCOMPARE(session.state().leftOut, 1);
         QCOMPARE(m_calls.pinged.size(), 5);
         QVERIFY(!session.state().message);

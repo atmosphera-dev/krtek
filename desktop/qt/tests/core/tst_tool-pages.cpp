@@ -39,6 +39,7 @@ private slots:
         page = pingPage(state, Supported::Yes, catalog);
         QVERIFY(page.hasResults);
         QCOMPARE(page.counts, QString());
+        QCOMPARE(page.firstRoute, QString());
         QCOMPARE(probeRows(state, catalog),
                  (QList<ProbeRow>{{u"1"_s, u"seq=1"_s, u"14.2 ms"_s, false},
                                   {u"2"_s, u"seq=2"_s, u"Timeout"_s, true}}));
@@ -46,6 +47,9 @@ private slots:
         PingState changed = state;
         changed.changes = {{.route = {.kind = RouteKind::WireGuard}, .after = 1}};
         changed.leftOut = 1;
+        changed.firstRoute = state.route;
+        QCOMPARE(pingPage(changed, Supported::Yes, catalog).firstRoute, u"Direct (no VPN)"_s);
+        QVERIFY(pingPage(changed, Supported::Yes, catalog).hasRouteChanged);
         const auto rows = probeRows(changed, catalog);
         QCOMPARE(rows.size(), 3);
         QCOMPARE(rows[1],
@@ -63,6 +67,20 @@ private slots:
         page = pingPage(state, Supported::Yes, catalog);
         QCOMPARE(page.counts, u"2 sent / 1 received / 50% loss"_s);
         QCOMPARE(page.average, u"avg 14.2 ms"_s);
+    }
+
+    // Its space is there before the first packet, but not where none will come.
+    void hasRoomForTheFirstRouteWhilePacketsCanCome() {
+        PingState state{.isRunning = true, .destination = u"192.168.1.20"_s};
+        state.route = state.firstRoute = Route{.kind = RouteKind::Local};
+        auto page = pingPage(state, Supported::Yes, catalog);
+        QCOMPARE(page.firstRoute, u"Local network (direct)"_s);
+        QVERIFY(!page.hasRouteChanged);
+        state.probes = {reply};
+        state.isRunning = false;
+        QVERIFY(!pingPage(state, Supported::Yes, catalog).firstRoute.isEmpty());
+        state.probes.clear();
+        QCOMPARE(pingPage(state, Supported::Yes, catalog).firstRoute, QString());
     }
 
     void tellsScreenReadersOfAPingWhatIsNew() {

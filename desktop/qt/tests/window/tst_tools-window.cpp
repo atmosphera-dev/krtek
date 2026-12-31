@@ -42,6 +42,16 @@ void answerRoute(NetworkApp &app, const QJsonObject &route) {
                                       {u"times"_s, 20}});
 }
 
+// A line on the page that can be seen.
+const QQuickItem *lineWith(NetworkApp &app, const QString &text) {
+    app.window.grabWindow();
+    for (const auto *item : app.items(u"UiText"_s)) {
+        if (item->property("text").toString() == text && item->opacity() > 0)
+            return item;
+    }
+    return nullptr;
+}
+
 } // namespace
 
 class ToolsWindowTest : public QObject {
@@ -115,6 +125,42 @@ private slots:
             QCOMPARE(place(u"Stop"_s), expected);
             app.push(u"Stop"_s);
             QTRY_VERIFY(app.has(u"Ping"_s, QAccessible::Button));
+        }
+    }
+
+    void saysWhichWayThePacketsBeforeAChangeWent() {
+        for (const auto &size : bothSizes) {
+            NetworkApp app({.scene = u"logged-in"_s, .pingProgram = script(waiting)});
+            app.resize(size);
+            app.open(Route::Ping);
+            app.enter(target, u"192.0.2.10"_s);
+            app.push(u"Ping"_s);
+            goOn(1);
+            QTRY_VERIFY(lineWith(app, u"seq=1"_s));
+            const auto distance = [&app](const QString &from, const QString &to) {
+                return lineWith(app, to)->mapToScene({}).y() -
+                       lineWith(app, from)->mapToScene({}).y();
+            };
+            const auto before = distance(u"Resolved IP"_s, u"seq=1"_s);
+            const QString change = u"The network changed: Mullvad VPN"_s;
+            const QString first = u"Direct (no VPN)"_s;
+            const auto linesWithFirst = [&] {
+                return std::ranges::count_if(
+                    app.items(u"Note"_s), [&first](const QQuickItem *item) {
+                        return item->property("text").toString() == first && item->opacity() > 0;
+                    });
+            };
+            QCOMPARE(linesWithFirst(), 0);
+            QVERIFY(!app.has(change));
+            // It changes while the second packet is on its way.
+            app.showScene(u"connected"_s);
+            goOn(2);
+            QTRY_VERIFY(lineWith(app, change));
+            QCOMPARE(linesWithFirst(), 1);
+            QCOMPARE(distance(u"Resolved IP"_s, u"seq=1"_s), before);
+            QVERIFY(distance(first, u"seq=1"_s) > 0);
+            QVERIFY(distance(u"seq=1"_s, change) > 0);
+            QCOMPARE(app.stickingOut(), QStringList());
         }
     }
 

@@ -60,6 +60,13 @@ ToolPage {
                     text: root.controller.state.destination
                 }
 
+                Note {
+                    visible: text !== ""
+                    text: root.controller.state.firstRoute
+                    opacity: root.controller.state.hasRouteChanged ? 1 : 0
+                    Accessible.ignored: !root.controller.state.hasRouteChanged
+                }
+
                 Repeater {
                     model: root.controller.probes
 

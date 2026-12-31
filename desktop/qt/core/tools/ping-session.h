@@ -61,6 +61,8 @@ struct PingState {
     bool isInvalid = false;
     std::optional<QString> destination{};
     std::optional<networks::Route> route{};
+    // Of the packets before the first of the `changes`.
+    std::optional<networks::Route> firstRoute{};
     QList<PingProbe> probes{};
     QList<RouteChange> changes{};
     // Sent while the network changed. Nobody knows which way they took.
