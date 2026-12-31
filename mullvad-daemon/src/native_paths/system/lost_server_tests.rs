@@ -20,12 +20,12 @@ const NOBODY_ASKS: Duration = Duration::from_secs(12);
 /// More than the longest search, and than what is still under way before it.
 const SEARCH_ENDS: Duration = Duration::from_secs(5 * 60);
 /// Enough for an answer, and much shorter than any pause.
-const AT_ONCE: Duration = Duration::from_secs(20);
+pub(super) const AT_ONCE: Duration = Duration::from_secs(20);
 const FIRST_PAUSE: Duration = Duration::from_secs(60);
 const SECOND_PAUSE: Duration = Duration::from_secs(120);
 const UNUSED_CHECK: Duration = Duration::from_secs(15 * 60);
 
-fn must(command: &str) {
+pub(super) fn must(command: &str) {
     let done = std::process::Command::new("sh")
         .args(["-ec", command])
         .output()
@@ -35,8 +35,8 @@ fn must(command: &str) {
 }
 
 /// The server of [`home_policy`], in a network of its own behind a cable.
-struct Server {
-    namespace: String,
+pub(super) struct Server {
+    pub namespace: String,
 }
 
 impl Server {
@@ -115,11 +115,11 @@ impl Drop for Server {
 }
 
 /// A tunnel without a persistent keepalive, and an app that uses it when it is told to.
-struct Client {
+pub(super) struct Client {
     paths: LinuxPaths,
     policy: Policy,
     saved: LocalNetworkAccess,
-    status: watch::Receiver<ImplementationStatus>,
+    pub status: watch::Receiver<ImplementationStatus>,
     app: UdpSocket,
     directory: PathBuf,
 }
@@ -153,7 +153,7 @@ impl Client {
         is_connected(&self.status.borrow())
     }
 
-    async fn becomes(&mut self, connected: bool, within: Duration) {
+    pub async fn becomes(&mut self, connected: bool, within: Duration) {
         let expected = self
             .status
             .wait_for(|status| is_connected(status) == connected);
@@ -172,7 +172,7 @@ impl Client {
         self.paths.apply(plan, Cause::UserOrTunnel).await;
     }
 
-    async fn stop(mut self) {
+    pub async fn stop(mut self) {
         self.paths.shutdown().await.unwrap();
         std::fs::remove_dir_all(&self.directory).unwrap();
     }
@@ -182,7 +182,7 @@ fn is_connected(status: &ImplementationStatus) -> bool {
     matches!(status.wireguard, Some(HomeTunnelState::Connected { .. }))
 }
 
-async fn start() -> (Server, Client) {
+pub(super) async fn start() -> (Server, Client) {
     let (server_key, key) = (PrivateKey::new_from_random(), PrivateKey::new_from_random());
     let server = Server::start(&server_key, &key);
     let mut client = Client::start(&key, &server_key).await;

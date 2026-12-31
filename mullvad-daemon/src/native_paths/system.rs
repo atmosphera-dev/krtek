@@ -920,6 +920,8 @@ fn first_revision() -> u64 {
 mod home_tests;
 #[cfg(test)]
 mod lost_server_tests;
+#[cfg(test)]
+mod stripped_tests;
 
 #[cfg(test)]
 mod tests {

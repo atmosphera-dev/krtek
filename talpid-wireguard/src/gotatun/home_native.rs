@@ -29,6 +29,7 @@ use tunnel_obfuscation::amnezia::Codec;
 
 use self::{
     interface::{Interface, InterfaceError, InterfaceReceive, InterfaceSend},
+    own::{Losses, Own},
     problem::SOMEWHERE,
     search::{Next, Search, Seen},
     socket::{InsideMullvad, OneSocket, OuterSocket, Permission},
@@ -49,6 +50,7 @@ pub use problem::Problem;
 pub use sleep::SleepWatch;
 
 mod interface;
+mod own;
 mod problem;
 mod search;
 mod sleep;
@@ -162,6 +164,7 @@ impl HomeNative {
             networks: networks.clone(),
             attempts: 0,
             interface: None,
+            losses: Losses::default(),
             problem: None,
             sleep: SleepWatch::start(),
             observe,
@@ -234,8 +237,8 @@ struct Connection {
     server: Server,
     permission: Arc<Permission>,
     endpoint: IpAddr,
-    /// The tunnel's own interface, and what carries the outer packets.
-    interface: Option<Underlay>,
+    interface: Own,
+    /// What carries the outer packets.
     underlay: Option<Underlay>,
     underlays: Underlays,
 }
@@ -271,6 +274,8 @@ enum End {
     Changed,
     /// The server is to be looked up and asked again, after this many searches in vain.
     StartOver(u32),
+    /// Something took the interface away, or apart.
+    Lost,
     Failed,
 }
 
@@ -318,6 +323,7 @@ struct Worker<S> {
     attempts: i64,
     /// Kept over a reconnect, so that routes to it and open connections survive.
     interface: Option<Interface>,
+    losses: Losses,
     /// What went wrong last. It stays the reason until the server answers or an input changes.
     problem: Option<Problem>,
     /// Longer than a connection, so that a sleep which ends one doesn't count for the next one too.
@@ -388,16 +394,25 @@ impl<S: HomeSystem> Worker<S> {
                     unanswered = searches;
                     self.connecting(self.problem.filter(|_| searches > 0));
                 }
+                End::Lost => {
+                    let delay = self.losses.pause_after(Instant::now());
+                    self.fail(delay).await;
+                }
                 End::Failed => {
-                    self.close_interface().await;
-                    self.publish(Observation::Failed(self.problem));
                     let delay = retry_delay(failures);
                     failures = failures.saturating_add(1);
-                    let _ = self.inputs.unless_changed(tokio::time::sleep(delay)).await;
+                    self.fail(delay).await;
                 }
             }
         }
         self.close_interface().await;
+    }
+
+    /// Until the next try, which gets a new interface.
+    async fn fail(&mut self, delay: Duration) {
+        self.close_interface().await;
+        self.publish(Observation::Failed(self.problem));
+        let _ = self.inputs.unless_changed(tokio::time::sleep(delay)).await;
     }
 
     fn publish(&self, observation: Observation) {
@@ -562,7 +577,10 @@ impl<S: HomeSystem> Worker<S> {
             server,
             permission,
             endpoint: address,
-            interface: underlays.interface(&self.names.interface).await,
+            interface: Own::new(
+                underlays.interface(&self.names.interface).await,
+                addresses_of(assigned),
+            ),
             underlay,
             underlays,
         })
@@ -615,7 +633,7 @@ impl<S: HomeSystem> Worker<S> {
                 _ = connection.device.wait() => {
                     log::warn!("The interface of the WireGuard tunnel is gone");
                     self.problem = Some(Problem::SystemRefused);
-                    return (End::Failed, handshake.is_some());
+                    return (End::Lost, handshake.is_some());
                 }
                 found = finished(&mut lookup) => Some(found),
                 _ = tick.tick() => None,
@@ -641,12 +659,12 @@ impl<S: HomeSystem> Worker<S> {
                 last_handshake = Instant::now();
                 connection.requests.clear();
             }
-            // An idle device does not notice that its interface was deleted or changed.
-            let own = connection.underlays.interface(&self.names.interface).await;
-            if own.is_none() || own != connection.interface {
+            // The device does not notice that its interface was deleted or changed.
+            let look = connection.underlays.look(&self.names.interface).await;
+            if connection.interface.is_lost(&look) {
                 log::warn!("Something changed or removed the interface of the WireGuard tunnel");
                 self.problem = Some(Problem::SystemRefused);
-                return (End::Failed, handshake.is_some());
+                return (End::Lost, handshake.is_some());
             }
             // Mullvad can also lower the MTU of its interface while it is connected.
             let now = self
