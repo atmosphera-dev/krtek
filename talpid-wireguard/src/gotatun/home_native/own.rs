@@ -99,9 +99,19 @@ impl Losses {
 /// minutes. Returns when the interface is lost, after a pause that grows with every loss: a new
 /// connection asks Mullvad's servers.
 ///
-/// `given` are the tunnel's addresses. Those that are not there at the first look don't count.
+/// `given` are the tunnel's addresses.
 pub(crate) async fn until_lost(name: &str, given: &[IpAddr]) {
     static LOSSES: Mutex<Losses> = Mutex::new(Losses::new());
+    watch(name, given).await;
+    let pause = LOSSES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .pause_after(Instant::now());
+    tokio::time::sleep(pause).await;
+}
+
+/// Returns as soon as the interface is lost.
+async fn watch(name: &str, given: &[IpAddr]) {
     let Ok(underlays) = Underlays::new() else {
         return std::future::pending().await;
     };
@@ -112,23 +122,22 @@ pub(crate) async fn until_lost(name: &str, given: &[IpAddr]) {
             own = accepted(&look, given);
         }
         if own.as_mut().is_some_and(|own| own.is_lost(&look)) {
-            break;
+            return;
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    let pause = LOSSES
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .pause_after(Instant::now());
-    tokio::time::sleep(pause).await;
 }
 
 /// The interface as it is at the first look. `None` if there is no answer.
+///
+/// Only the IPv4 address counts. The IPv6 one can go without anybody taking the tunnel apart: Krtek
+/// lowers the MTU where large packets get lost, and below 1280 the kernel removes that address for
+/// good. IPv4 goes on, and a new tunnel would only lose it again.
 fn accepted(look: &Look, given: &[IpAddr]) -> Option<Own> {
     let Look::There(seen) = look else {
         return None;
     };
-    let is_there = |address: &&IpAddr| seen.addresses.contains(address);
+    let is_there = |address: &&IpAddr| address.is_ipv4() && seen.addresses.contains(address);
     let addresses = given.iter().filter(is_there).copied().collect();
     Some(Own::new(Some(seen.link.clone()), addresses))
 }
@@ -226,11 +235,10 @@ mod tests {
     }
 
     #[test]
-    fn only_addresses_that_were_there_at_first_can_be_lost() {
+    fn only_the_ipv4_address_of_mullvads_tunnel_can_be_lost() {
         let given = ips(&["10.64.0.2", "fc00::2"]);
         let there = |addresses| Look::There(seen(addresses));
-        let mut own = accepted(&there(&["10.64.0.2"]), &given).unwrap();
-        assert_eq!(own.addresses, given[..1]);
+        let mut own = accepted(&there(&["10.64.0.2", "fc00::2"]), &given).unwrap();
         assert!(!own.is_lost(&there(&["10.64.0.2"])) && !own.is_lost(&there(&["10.64.0.2"])));
         assert!(!own.is_lost(&there(&[])) && own.is_lost(&there(&[])));
         for look in [Look::Unknown, Look::Gone] {
@@ -238,39 +246,98 @@ mod tests {
         }
     }
 
-    fn ip(arguments: &str) {
-        let done = std::process::Command::new("ip")
-            .args(arguments.split(' '))
-            .status();
-        assert!(done.unwrap().success(), "ip {arguments}");
+    const NAME: &str = "krtek-test";
+    /// Enough for the two looks that end it.
+    const A_WHILE: Duration = Duration::from_secs(4);
+
+    fn must(command: &str) {
+        let done = std::process::Command::new("sh")
+            .args(["-ec", command])
+            .output()
+            .unwrap();
+        let error = String::from_utf8_lossy(&done.stderr);
+        assert!(done.status.success(), "{command}: {error}");
+    }
+
+    /// Runs in a network of its own.
+    fn in_namespace(test: impl AsyncFnOnce()) {
+        nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNET).expect("needs root");
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(test());
+    }
+
+    /// Mullvad's tunnel with both addresses, as the kernel and as GotaTun have it.
+    async fn on_each_interface(test: impl AsyncFn(&[IpAddr])) {
+        for add in [
+            "link add krtek-test type wireguard",
+            "tuntap add krtek-test mode tun",
+        ] {
+            must(&format!(
+                "ip {add}; ip addr add 10.64.0.2/32 dev krtek-test
+                 ip addr add fc00::2/128 dev krtek-test; ip link set krtek-test up"
+            ));
+            test(&ips(&["10.64.0.2", "fc00::2"])).await;
+            must("ip link del krtek-test");
+        }
+    }
+
+    async fn stays(lost: &mut std::pin::Pin<&mut impl Future<Output = ()>>) -> bool {
+        tokio::time::timeout(A_WHILE, lost).await.is_err()
     }
 
     #[test]
     #[ignore = "needs root in a disposable machine"]
-    fn an_interface_of_mullvad_is_lost_without_its_address_or_when_it_is_down_not_with_another_mtu()
-    {
-        const NAME: &str = "krtek-test";
-        const A_WHILE: Duration = Duration::from_secs(4);
-        nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNET).expect("needs root");
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        runtime.block_on(async {
-            for command in ["addr flush dev krtek-test", "link set krtek-test down"] {
-                ip("link add krtek-test type dummy");
-                ip("addr add 10.64.0.2/32 dev krtek-test");
-                ip("link set krtek-test up");
-                let given = ips(&["10.64.0.2", "fc00::2"]);
-                let lost = until_lost(NAME, &given);
-                tokio::pin!(lost);
-                assert!(tokio::time::timeout(A_WHILE, &mut lost).await.is_err());
-                ip("link set krtek-test mtu 1300");
-                assert!(tokio::time::timeout(A_WHILE, &mut lost).await.is_err());
-                ip(command);
-                let lost = tokio::time::timeout(Duration::from_secs(20), lost).await;
-                assert!(lost.is_ok(), "ip {command}");
-                ip("link del krtek-test");
+    fn mullvads_tunnel_is_lost_without_its_address_or_when_it_is_down() {
+        in_namespace(async || {
+            for command in [
+                "ip addr flush dev krtek-test",
+                "ip link set krtek-test down",
+            ] {
+                on_each_interface(async |given| {
+                    let mut lost = std::pin::pin!(watch(NAME, given));
+                    assert!(stays(&mut lost).await);
+                    must(command);
+                    let lost = tokio::time::timeout(A_WHILE, lost).await;
+                    assert!(lost.is_ok(), "{command}");
+                })
+                .await;
+            }
+        });
+    }
+
+    /// Krtek lowers the MTU by itself after "Connected", and below 1280 the kernel takes the IPv6
+    /// address. It doesn't come back with a larger one. Turning IPv6 off takes it, too.
+    #[test]
+    #[ignore = "needs root in a disposable machine"]
+    fn mullvads_tunnel_stays_when_the_kernel_takes_its_ipv6_address() {
+        in_namespace(async || {
+            for (command, has_ipv6) in [
+                ("ip link set krtek-test mtu 1300", true),
+                ("ip link set krtek-test mtu 1200", false),
+                (
+                    "ip link set krtek-test mtu 1200; ip link set krtek-test mtu 1300",
+                    false,
+                ),
+                (
+                    "echo 1 > /proc/sys/net/ipv6/conf/krtek-test/disable_ipv6",
+                    false,
+                ),
+            ] {
+                on_each_interface(async |given| {
+                    let mut lost = std::pin::pin!(watch(NAME, given));
+                    assert!(stays(&mut lost).await);
+                    must(command);
+                    let Look::There(seen) = Underlays::new().unwrap().look(NAME).await else {
+                        panic!("no interface");
+                    };
+                    assert!(seen.addresses.contains(&given[0]));
+                    assert_eq!(seen.addresses.contains(&given[1]), has_ipv6, "{command}");
+                    assert!(stays(&mut lost).await, "lost after: {command}");
+                })
+                .await;
             }
         });
     }
