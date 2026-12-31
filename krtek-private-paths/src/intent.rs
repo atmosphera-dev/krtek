@@ -202,7 +202,7 @@ impl WireGuardIntent {
             && self.profile.as_ref().is_some_and(|profile| {
                 profile.conditions.enabled
                     && profile.conditions.mode == HomeConditionMode::PauseOnMatch
-                    && !profile.conditions.ssids.is_empty()
+                    && profile.conditions.looks_at_names()
             })
             && self
                 .observation
@@ -236,11 +236,14 @@ pub(crate) fn tunnel_resolver(policy: &LocalNetworkAccess, profile: &HomeTunnel)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::home_profile;
+    use crate::fixtures::{condition, home_profile};
     use mullvad_types::settings::local_network_access::{
         SsidIdentity,
         eligibility::{PermissionState, PhysicalNetwork, PhysicalTransport},
-        home_tunnel::{HomeAmnezia, HomeConditions, HomePauseReason, HomeTunnelState},
+        home_tunnel::{
+            GroupNetwork, HomeAmnezia, HomeConditionGroup, HomeConditions, HomePauseReason,
+            HomeTunnelState,
+        },
         split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
     };
     use uuid::Uuid;
@@ -278,8 +281,11 @@ mod tests {
         }
     }
 
-    fn home_ssid() -> SsidIdentity {
-        SsidIdentity::from_bytes(b"home".to_vec()).unwrap()
+    fn by_name() -> HomeConditionGroup {
+        HomeConditionGroup {
+            network: GroupNetwork::Wifi(SsidIdentity::from_bytes(b"home".to_vec()).unwrap()),
+            cidr: None,
+        }
     }
 
     fn pause_at_home() -> LocalNetworkAccess {
@@ -287,8 +293,7 @@ mod tests {
         policy.home_tunnels[0].conditions = HomeConditions {
             enabled: true,
             mode: HomeConditionMode::PauseOnMatch,
-            ssids: vec![home_ssid()],
-            cidrs: vec![],
+            groups: vec![by_name()],
         };
         policy
     }
@@ -478,7 +483,7 @@ mod tests {
         assert_eq!(intent.observe_selected(wifi()), STATUS_ONLY);
         assert_eq!(
             intent.decision,
-            HomeConditionDecision::Pause(HomePauseReason::MatchingSsid(home_ssid()))
+            HomeConditionDecision::Pause(HomePauseReason::MatchingGroup(by_name()))
         );
 
         assert_eq!(intent.observe_networks(sample("cafe"), true), RESTART);
@@ -541,8 +546,7 @@ mod tests {
         only_at_work.home_tunnels[0].conditions = HomeConditions {
             enabled: true,
             mode: HomeConditionMode::ConnectOnlyOnMatch,
-            ssids: vec![home_ssid()],
-            cidrs: vec!["10.4.0.0/16".parse().unwrap()],
+            groups: vec![by_name(), condition("10.4.0.0/16").groups.remove(0)],
         };
         let _ = intent.commit(&only_at_work);
         let _ = intent.observe_both(unnamed(elsewhere), false);

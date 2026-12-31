@@ -1,4 +1,6 @@
-use mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel;
+use mullvad_types::settings::local_network_access::home_tunnel::{
+    GroupNetwork, HomeConditionGroup, HomeConditions, HomeTunnel,
+};
 use uuid::Uuid;
 
 pub(crate) fn home_profile(enabled: bool) -> HomeTunnel {
@@ -18,5 +20,17 @@ pub(crate) fn home_profile(enabled: bool) -> HomeTunnel {
         dns_servers: vec![],
         secret_ref: Uuid::from_u128(2),
         amnezia: None,
+    }
+}
+
+/// The tunnel pauses where this machine has an address in `range`.
+pub(crate) fn condition(range: &str) -> HomeConditions {
+    HomeConditions {
+        enabled: true,
+        groups: vec![HomeConditionGroup {
+            network: GroupNetwork::Any,
+            cidr: Some(range.parse().unwrap()),
+        }],
+        ..Default::default()
     }
 }

@@ -13,6 +13,7 @@ fun homePauseStatus(reason: HomePauseReason, network: HomeConditionNetwork?): St
         when (reason) {
             is HomePauseReason.MatchingSsid -> reason.ssid.displayText()
             is HomePauseReason.MatchingCidr -> reason.cidr
+            HomePauseReason.MatchingKind,
             HomePauseReason.NoMatch,
             HomePauseReason.Unknown ->
                 network?.ssid?.displayText()

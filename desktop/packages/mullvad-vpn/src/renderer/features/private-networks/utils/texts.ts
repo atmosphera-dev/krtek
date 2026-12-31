@@ -324,6 +324,7 @@ function pausedOn(reason: PauseReason, network?: CurrentNetwork): string {
       return wifiNameText(reason.wifiName);
     case 'range':
       return reason.cidr;
+    case 'this-kind':
     case 'no-match':
     case 'unknown':
       if (network?.wifiName !== undefined) {

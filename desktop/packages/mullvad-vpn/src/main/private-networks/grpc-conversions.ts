@@ -359,6 +359,8 @@ function convertFromPause(pause: grpcTypes.HomeConditionPause): PauseReason {
       check(normalizeIpv4Cidr(cidr) === cidr);
       return { type: 'range', cidr };
     }
+    case ReasonCase.MATCHING_GROUP:
+      return convertFromGroup(required(pause.getMatchingGroup()));
     case ReasonCase.NO_MATCH:
       return { type: 'no-match' };
     case ReasonCase.UNKNOWN:
@@ -366,6 +368,16 @@ function convertFromPause(pause: grpcTypes.HomeConditionPause): PauseReason {
     default:
       return unreadable();
   }
+}
+
+/** This app has no groups, so it names the part that says most. */
+function convertFromGroup(group: grpcTypes.HomeConditionGroup): PauseReason {
+  const [name, cidr] = [group.getSsidHex(), group.getCidr()];
+  check(!cidr || normalizeIpv4Cidr(cidr) === cidr);
+  if (name) {
+    return { type: 'wifi', wifiName: required(wifiNameFromHex(name)) };
+  }
+  return cidr ? { type: 'range', cidr } : { type: 'this-kind' };
 }
 
 function convertFromCurrentNetwork(network: grpcTypes.HomeConditionNetwork): CurrentNetwork {

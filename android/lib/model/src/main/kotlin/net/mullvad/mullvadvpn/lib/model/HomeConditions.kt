@@ -40,6 +40,9 @@ sealed interface HomePauseReason {
         override fun toString(): String = "MatchingCidr(redacted)"
     }
 
+    /** Any Wi-Fi network, or Ethernet. */
+    data object MatchingKind : HomePauseReason
+
     data object NoMatch : HomePauseReason
 
     data object Unknown : HomePauseReason

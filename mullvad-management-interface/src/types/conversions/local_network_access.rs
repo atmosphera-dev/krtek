@@ -1,6 +1,7 @@
 use crate::types::{FromProtobufTypeError, proto};
 use mullvad_types::settings::local_network_access::home_tunnel::{
-    HomeAmnezia, HomeConditionMode, HomeConditions, HomeTunnel, PolicyError as TunnelError,
+    GroupNetwork, HomeAmnezia, HomeConditionGroup, HomeConditionMode, HomeConditions, HomeTunnel,
+    MAX_CONDITION_GROUPS, OldConditions, PolicyError as TunnelError,
 };
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalNetworkAccess, MAX_CIDRS_PER_RULE, MAX_RULE_NAME_CHARS, MAX_RULES,
@@ -96,6 +97,22 @@ fn local_policy_for_update(
     if policy.rules.len() > MAX_RULES || policy.home_tunnels.len() > 1 {
         return Err(FromProtobufTypeError::invalid_argument(
             "too many Local or Home records",
+        ));
+    }
+    let mut tunnels = policy.home_tunnels.iter();
+    let has_too_many_groups = |tunnel: &proto::HomeTunnel| {
+        let conditions = tunnel.conditions.as_ref();
+        conditions.is_some_and(|conditions| {
+            let old = conditions.ssid_hex.len() + conditions.cidrs.len();
+            match conditions.groups.len() {
+                0 => old > MAX_CONDITION_GROUPS,
+                groups => groups > MAX_CONDITION_GROUPS,
+            }
+        })
+    };
+    if tunnels.any(has_too_many_groups) {
+        return Err(FromProtobufTypeError::invalid_argument(
+            "too many Home conditions",
         ));
     }
     Ok(LocalNetworkAccess {
@@ -255,15 +272,13 @@ impl From<&HomeConditions> for proto::HomeConditions {
                 proto::home_conditions::Mode::ConnectOnlyOnMatch
             }
         };
+        let old = conditions.old_form();
         Self {
             enabled: conditions.enabled,
             mode: mode.into(),
-            ssid_hex: conditions
-                .ssids
-                .iter()
-                .map(SsidIdentity::encoded_bytes)
-                .collect(),
-            cidrs: conditions.cidrs.iter().map(ToString::to_string).collect(),
+            ssid_hex: old.ssids.iter().map(SsidIdentity::encoded_bytes).collect(),
+            cidrs: old.cidrs.iter().map(ToString::to_string).collect(),
+            groups: conditions.groups.iter().map(Into::into).collect(),
         }
     }
 }
@@ -278,20 +293,101 @@ impl TryFrom<proto::HomeConditions> for HomeConditions {
             Mode::PauseOnMatch => HomeConditionMode::PauseOnMatch,
             Mode::ConnectOnlyOnMatch => HomeConditionMode::ConnectOnlyOnMatch,
         };
+        let groups = if conditions.groups.is_empty() {
+            read_old_conditions(&conditions)?.groups()
+        } else {
+            let groups = conditions.groups.into_iter();
+            groups
+                .map(HomeConditionGroup::try_from)
+                .collect::<Result<_, _>>()?
+        };
         Ok(Self {
             enabled: conditions.enabled,
             mode,
-            ssids: conditions
-                .ssid_hex
-                .iter()
-                .map(|text| SsidIdentity::from_encoded_bytes(text).ok_or_else(invalid))
-                .collect::<Result<_, _>>()?,
-            cidrs: conditions
-                .cidrs
-                .iter()
-                .map(|text| super::arg_from_str(text, "invalid Home condition prefix"))
-                .collect::<Result<_, _>>()?,
+            groups,
         })
+    }
+}
+
+fn read_old_conditions(
+    conditions: &proto::HomeConditions,
+) -> Result<OldConditions, FromProtobufTypeError> {
+    let cidrs = conditions.cidrs.iter();
+    Ok(OldConditions {
+        ssids: conditions
+            .ssid_hex
+            .iter()
+            .map(|name| read_condition_name(name))
+            .collect::<Result<_, _>>()?,
+        cidrs: cidrs
+            .map(|text| super::arg_from_str(text, "invalid Home condition prefix"))
+            .collect::<Result<_, _>>()?,
+    })
+}
+
+fn read_condition_name(name: &str) -> Result<SsidIdentity, FromProtobufTypeError> {
+    SsidIdentity::from_encoded_bytes(name)
+        .ok_or_else(|| FromProtobufTypeError::invalid_argument("invalid Home condition"))
+}
+
+impl From<&HomeConditionGroup> for proto::HomeConditionGroup {
+    fn from(group: &HomeConditionGroup) -> Self {
+        use proto::home_condition_group::Network;
+        let (network, ssid) = match &group.network {
+            GroupNetwork::Any => (Network::Any, None),
+            GroupNetwork::AnyWifi => (Network::AnyWifi, None),
+            GroupNetwork::Wifi(ssid) => (Network::Wifi, Some(ssid)),
+            GroupNetwork::Ethernet => (Network::Ethernet, None),
+        };
+        Self {
+            network: network.into(),
+            ssid_hex: ssid.map(SsidIdentity::encoded_bytes),
+            cidr: group.cidr.map(|cidr| cidr.to_string()),
+        }
+    }
+}
+
+impl TryFrom<proto::HomeConditionGroup> for HomeConditionGroup {
+    type Error = FromProtobufTypeError;
+
+    fn try_from(group: proto::HomeConditionGroup) -> Result<Self, Self::Error> {
+        use proto::home_condition_group::Network;
+        let invalid = || FromProtobufTypeError::invalid_argument("invalid Home condition");
+        let network = Network::try_from(group.network).map_err(|_| invalid())?;
+        let network = match (network, &group.ssid_hex) {
+            (Network::Any, None) => GroupNetwork::Any,
+            (Network::AnyWifi, None) => GroupNetwork::AnyWifi,
+            (Network::Wifi, Some(name)) => GroupNetwork::Wifi(read_condition_name(name)?),
+            (Network::Ethernet, None) => GroupNetwork::Ethernet,
+            _ => return Err(invalid()),
+        };
+        Ok(Self {
+            network,
+            cidr: group
+                .cidr
+                .map(|text| super::arg_from_str(&text, "invalid Home condition prefix"))
+                .transpose()?,
+        })
+    }
+}
+
+/// Gives the conditions of a client that doesn't know groups those of `saved`, where it has left
+/// their old form as it was. To be done before `policy` is read, also with an expected policy.
+pub fn keep_condition_groups(policy: &mut proto::LocalNetworkAccess, saved: &LocalNetworkAccess) {
+    for tunnel in &mut policy.home_tunnels {
+        let Some(conditions) = tunnel.conditions.as_mut() else {
+            continue;
+        };
+        let id = tunnel.id.parse().ok();
+        let mut saved = saved.home_tunnels.iter();
+        let Some(saved) = saved.find(|saved| Some(saved.id) == id) else {
+            continue;
+        };
+        let has_same_old_form =
+            read_old_conditions(conditions).is_ok_and(|old| old == saved.conditions.old_form());
+        if conditions.groups.is_empty() && has_same_old_form {
+            conditions.groups = saved.conditions.groups.iter().map(Into::into).collect();
+        }
     }
 }
 
@@ -597,17 +693,146 @@ mod tests {
         let conditions = HomeConditions {
             enabled: true,
             mode: HomeConditionMode::ConnectOnlyOnMatch,
-            ssids: vec![SsidIdentity::from_bytes(b" Home Wi-Fi ".to_vec()).unwrap()],
-            cidrs: vec![
-                "0.0.0.0/0".parse().unwrap(),
-                "192.168.42.1/32".parse().unwrap(),
+            groups: vec![
+                HomeConditionGroup {
+                    network: GroupNetwork::Wifi(ssid(" Home Wi-Fi ")),
+                    cidr: None,
+                },
+                HomeConditionGroup {
+                    network: GroupNetwork::Any,
+                    cidr: Some("0.0.0.0/0".parse().unwrap()),
+                },
+                HomeConditionGroup {
+                    network: GroupNetwork::Any,
+                    cidr: Some("192.168.42.1/32".parse().unwrap()),
+                },
             ],
         };
         let wire = proto::HomeConditions::from(&conditions);
         assert!(!format!("{wire:?}").contains("192.168.42.1"));
+        assert_eq!((wire.ssid_hex.len(), wire.cidrs.len()), (1, 2));
         assert_eq!(HomeConditions::try_from(wire.clone()).unwrap(), conditions);
         let invalid = proto::HomeConditions { mode: 12, ..wire };
         assert!(HomeConditions::try_from(invalid).is_err());
+    }
+
+    fn ssid(name: &str) -> SsidIdentity {
+        SsidIdentity::from_bytes(name.as_bytes().to_vec()).unwrap()
+    }
+
+    #[test]
+    fn groups_round_trip_and_wrong_ones_are_refused() {
+        use proto::home_condition_group::Network;
+        let group = |network: Network, ssid: Option<&str>, cidr: Option<&str>| {
+            HomeConditionGroup::try_from(proto::HomeConditionGroup {
+                network: network.into(),
+                ssid_hex: ssid.map(str::to_owned),
+                cidr: cidr.map(str::to_owned),
+            })
+        };
+        const RANGE: Option<&str> = Some("10.4.0.0/16");
+        const NAME: Option<&str> = Some("616c70696e65");
+        for (network, name) in [
+            (Network::Any, None),
+            (Network::AnyWifi, None),
+            (Network::Wifi, NAME),
+            (Network::Ethernet, None),
+        ] {
+            let read = group(network, name, RANGE).unwrap();
+            let wire = proto::HomeConditionGroup::from(&read);
+            assert!(wire.network() == network);
+            assert_eq!(
+                (wire.ssid_hex.as_deref(), wire.cidr.as_deref()),
+                (name, RANGE)
+            );
+            let other = if name.is_some() { None } else { NAME };
+            assert!(group(network, other, RANGE).is_err());
+            assert!(group(network, name, Some("home")).is_err());
+        }
+        let unknown = proto::HomeConditionGroup {
+            network: 9,
+            ..Default::default()
+        };
+        assert!(HomeConditionGroup::try_from(unknown).is_err());
+    }
+
+    /// The Electron and the Android app send back only what they know.
+    #[test]
+    fn a_client_without_groups_keeps_them_unless_it_changes_their_old_form() {
+        let mut saved = policy();
+        let range = Some("10.4.0.0/16".parse().unwrap());
+        let groups = vec![
+            HomeConditionGroup {
+                network: GroupNetwork::Wifi(ssid("alpine")),
+                cidr: range,
+            },
+            HomeConditionGroup {
+                network: GroupNetwork::Ethernet,
+                cidr: range,
+            },
+        ];
+        saved.home_tunnels = vec![HomeTunnel {
+            id: "00000000-0000-0000-0000-000000000007".parse().unwrap(),
+            enabled: true,
+            route_through_mullvad: false,
+            conditions: HomeConditions {
+                enabled: true,
+                mode: HomeConditionMode::PauseOnMatch,
+                groups: groups.clone(),
+            },
+            routed_prefixes: vec!["10.4.0.0/16".parse().unwrap()],
+            peer_allowed_ips: vec![],
+            addresses: vec![],
+            endpoint_host: "home.example".into(),
+            endpoint_port: 51820,
+            peer_public_key: [0; 32],
+            persistent_keepalive: None,
+            mtu: None,
+            dns_servers: vec![],
+            secret_ref: "00000000-0000-0000-0000-000000000008".parse().unwrap(),
+            amnezia: None,
+        }];
+
+        let mut old_client = proto::LocalNetworkAccess::from(&saved);
+        let conditions =
+            |wire: &mut proto::LocalNetworkAccess| wire.home_tunnels[0].conditions.take().unwrap();
+        let mut sent = conditions(&mut old_client);
+        sent.groups.clear();
+        let read = |sent: &proto::HomeConditions| {
+            let mut wire = old_client.clone();
+            wire.home_tunnels[0].conditions = Some(sent.clone());
+            keep_condition_groups(&mut wire, &saved);
+            let read = local_policy_for_compare_set(wire).unwrap();
+            read.home_tunnels[0].conditions.clone()
+        };
+        assert_eq!(read(&sent), saved.home_tunnels[0].conditions);
+
+        // Another setting is not about the groups, and the old form of the mode is another one.
+        let mut other_mode = sent.clone();
+        other_mode.enabled = false;
+        other_mode.mode = proto::home_conditions::Mode::ConnectOnlyOnMatch.into();
+        let changed = read(&other_mode);
+        assert_eq!(changed.groups, groups);
+        assert!(!changed.enabled && changed.mode == HomeConditionMode::ConnectOnlyOnMatch);
+
+        let mut other_range = sent.clone();
+        other_range.cidrs = vec!["10.5.0.0/16".into()];
+        let changed = read(&other_range);
+        let expected = OldConditions {
+            ssids: vec![ssid("alpine")],
+            cidrs: vec!["10.5.0.0/16".parse().unwrap()],
+        };
+        assert_eq!(changed.groups, expected.groups());
+
+        let mut without = sent.clone();
+        without.ssid_hex.clear();
+        without.cidrs.clear();
+        assert_eq!(read(&without).groups, []);
+
+        // A client that knows groups need not keep the old form.
+        let mut new_client = without;
+        new_client.groups = vec![(&groups[1]).into()];
+        assert_eq!(read(&new_client).groups, groups[1..]);
     }
 
     fn policy() -> LocalNetworkAccess {

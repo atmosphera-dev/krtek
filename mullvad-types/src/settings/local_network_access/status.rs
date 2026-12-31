@@ -130,6 +130,9 @@ pub struct LocalNetworkStatus {
     pub blocked_dns: Vec<BlockedDnsServer>,
     /// Concerns everything, not only these settings, in every state of Mullvad's tunnel. Only on Linux.
     pub mullvad_table: Option<MullvadTableProblem>,
+    /// The ranges of the WireGuard tunnel go directly into the network of this machine, because the
+    /// conditions of the tunnel say that it is home. Also while the tunnel is off. Only on Linux.
+    pub ranges_direct: bool,
 }
 
 /// Why Mullvad's firewall table is not in place although it should be. So nothing is blocked.
@@ -298,6 +301,7 @@ impl LocalNetworkStatus {
             settings_source: SettingsSource::default(),
             blocked_dns: vec![],
             mullvad_table: None,
+            ranges_direct: false,
         }
     }
 }

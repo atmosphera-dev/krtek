@@ -6,9 +6,9 @@ use mullvad_management_interface::{Code, Error as RpcError, MullvadProxyClient, 
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, SsidIdentity,
     home_tunnel::{
-        HomeConditionMode, HomeConditionNetwork, HomeConditionTransport, HomeConditions,
-        HomePauseReason, HomeTunnel, HomeTunnelProblem, HomeTunnelState,
-        PolicyError as TunnelFault,
+        GroupNetwork, HomeConditionGroup, HomeConditionMode, HomeConditionNetwork,
+        HomeConditionTransport, HomeConditions, HomePauseReason, HomeTunnel, HomeTunnelProblem,
+        HomeTunnelState, MAX_CONDITION_GROUPS, OldConditions, PolicyError as TunnelFault,
     },
     status::UnprotectedReason,
 };
@@ -80,15 +80,21 @@ pub enum Conditions {
     Off,
 }
 
-/// The networks of a condition. One of them is enough.
+/// The networks of a condition. One group is enough, and all parts of it have to match.
 #[derive(Args, Debug)]
 #[group(required = true, multiple = true)]
 pub struct NetworkList {
-    /// Name of a Wi-Fi network. Can be repeated
+    /// A kind of network and the range that this computer's address is in, for example
+    /// "wifi=Home,range=192.168.1.0/24". The network is "wifi=NAME", "wifi" for any Wi-Fi, or
+    /// "ethernet". The range can be left out, or be alone. Can be repeated
+    #[arg(long, value_parser = parse_group)]
+    group: Vec<HomeConditionGroup>,
+
+    /// Name of a Wi-Fi network, a group by itself. Can be repeated
     #[arg(long)]
     wifi: Vec<String>,
 
-    /// Range that this computer's address is in, for example 192.168.1.0/24. Can be repeated
+    /// Range that this computer's address is in, a group by itself. Can be repeated
     #[arg(long)]
     range: Vec<Ipv4Network>,
 }
@@ -389,8 +395,7 @@ fn describe_state(
             blocked("Its keys are gone or damaged. Import the tunnel again")
         }
         HomeTunnelState::PausedByCondition { reason } => blocked(match reason {
-            HomePauseReason::MatchingSsid(_) => "Paused on this Wi-Fi network",
-            HomePauseReason::MatchingCidr(_) => "Paused on this network",
+            HomePauseReason::MatchingGroup(_) => "Paused on this network",
             HomePauseReason::NoMatch => "Paused, not on one of its networks",
             HomePauseReason::Unknown => "Paused, the Wi-Fi name is not known",
         }),
@@ -473,7 +478,7 @@ fn set_conditions(conditions: &mut HomeConditions, command: Conditions) -> Resul
         }
         Conditions::On => {
             ensure!(
-                !conditions.ssids.is_empty() || !conditions.cidrs.is_empty(),
+                !conditions.groups.is_empty(),
                 "There are no conditions. Set them with \"pause-on\" or \"only-on\""
             );
             conditions.enabled = true;
@@ -482,20 +487,72 @@ fn set_conditions(conditions: &mut HomeConditions, command: Conditions) -> Resul
         Conditions::PauseOn(networks) => (HomeConditionMode::PauseOnMatch, networks),
         Conditions::OnlyOn(networks) => (HomeConditionMode::ConnectOnlyOnMatch, networks),
     };
-    let mut ranges = vec![];
-    for range in networks.range {
-        let range = Ipv4Network::new(range.network(), range.prefix())?;
-        if !ranges.contains(&range) {
-            ranges.push(range);
-        }
-    }
+    let groups = networks.groups()?;
+    ensure!(
+        groups.len() <= MAX_CONDITION_GROUPS,
+        "At most {MAX_CONDITION_GROUPS} groups are possible"
+    );
     *conditions = HomeConditions {
         enabled: true,
         mode,
-        ssids: wifi_names(&networks.wifi)?,
-        cidrs: ranges,
+        groups,
     };
     Ok(())
+}
+
+impl NetworkList {
+    /// Each one once.
+    fn groups(self) -> Result<Vec<HomeConditionGroup>> {
+        let mut groups = vec![];
+        let cidrs = self.range.into_iter().map(canonical).collect();
+        let alone = OldConditions {
+            ssids: wifi_names(&self.wifi)?,
+            cidrs,
+        };
+        for group in self.group.into_iter().chain(alone.groups()) {
+            if !groups.contains(&group) {
+                groups.push(group);
+            }
+        }
+        Ok(groups)
+    }
+}
+
+/// The range that an address with a prefix is in.
+fn canonical(range: Ipv4Network) -> Ipv4Network {
+    Ipv4Network::new(range.network(), range.prefix()).expect("the same prefix")
+}
+
+/// `wifi=NAME`, `wifi`, `ethernet` or `range=RANGE`, and the first three also with `,range=RANGE`. A
+/// name can have a comma.
+fn parse_group(text: &str) -> Result<HomeConditionGroup> {
+    let (network, range) = match text.strip_prefix("range=") {
+        Some(range) => (None, Some(range)),
+        None => match text.rsplit_once(",range=") {
+            Some((network, range)) => (Some(network), Some(range)),
+            None => (Some(text), None),
+        },
+    };
+    let network = match network {
+        None => GroupNetwork::Any,
+        Some("wifi") => GroupNetwork::AnyWifi,
+        Some("ethernet") => GroupNetwork::Ethernet,
+        Some(network) => {
+            let name = network.strip_prefix("wifi=").with_context(|| {
+                "A group is \"wifi=NAME\", \"wifi\", \"ethernet\" or \"range=RANGE\", \
+                 and can end with \",range=RANGE\""
+            })?;
+            GroupNetwork::Wifi(wifi_names(&[name.to_owned()])?.remove(0))
+        }
+    };
+    let range = range.map(|range| {
+        let range = range.parse::<Ipv4Network>();
+        range.context("A range is written like 192.168.1.0/24")
+    });
+    Ok(HomeConditionGroup {
+        network,
+        cidr: range.transpose()?.map(canonical),
+    })
 }
 
 fn describe_conditions(
@@ -506,22 +563,30 @@ fn describe_conditions(
         HomeConditionMode::PauseOnMatch => "Paused on these networks",
         HomeConditionMode::ConnectOnlyOnMatch => "Only on these networks",
     };
-    let names: Vec<_> = conditions.ssids.iter().map(wifi_name).collect();
-    let ranges: Vec<_> = conditions
-        .cidrs
-        .iter()
-        .map(Ipv4Network::to_string)
-        .collect();
     let mut text = line(
         "Conditions",
         &BooleanOption::from(conditions.enabled).to_string(),
     );
-    if !names.is_empty() || !ranges.is_empty() {
+    if !conditions.groups.is_empty() {
         text += &line("Tunnel", mode);
-        text += &line("Wi-Fi", &list_or_none(&names));
-        text += &line("Ranges", &list_or_none(&ranges));
+    }
+    for (index, group) in conditions.groups.iter().enumerate() {
+        text += &line(&format!("Group {}", index + 1), &describe_group(group));
     }
     text + &line("This network", &describe_network(network))
+}
+
+fn describe_group(group: &HomeConditionGroup) -> String {
+    let network = match &group.network {
+        GroupNetwork::Any => "Any network".to_owned(),
+        GroupNetwork::AnyWifi => "Any Wi-Fi".to_owned(),
+        GroupNetwork::Wifi(name) => format!("Wi-Fi {}", wifi_name(name)),
+        GroupNetwork::Ethernet => "Ethernet".to_owned(),
+    };
+    match group.cidr {
+        Some(range) => format!("{network}, {range}"),
+        None => network,
+    }
 }
 
 fn describe_network(network: Option<&HomeConditionNetwork>) -> String {
@@ -531,7 +596,7 @@ fn describe_network(network: Option<&HomeConditionNetwork>) -> String {
     let kind = match (network.transport, &network.ssid) {
         (HomeConditionTransport::Wifi, Some(name)) => format!("Wi-Fi {}", wifi_name(name)),
         (HomeConditionTransport::Wifi, None) => "Wi-Fi, its name is not known".to_owned(),
-        (HomeConditionTransport::Ethernet, _) => "Cable".to_owned(),
+        (HomeConditionTransport::Ethernet, _) => "Ethernet".to_owned(),
         (HomeConditionTransport::Cellular, _) => "Cellular".to_owned(),
         (HomeConditionTransport::Other, _) => "Other".to_owned(),
     };
@@ -749,16 +814,42 @@ mod tests {
         assert!(run("conditions on").is_err(), "there are none yet");
         let paused = run("conditions pause-on --wifi Home --range 192.168.1.7/24").unwrap();
         assert!(paused.enabled && paused.mode == HomeConditionMode::PauseOnMatch);
-        assert_eq!(paused.cidrs, ["192.168.1.0/24".parse().unwrap()]);
+        let described = |conditions: &HomeConditions| -> Vec<_> {
+            conditions.groups.iter().map(describe_group).collect()
+        };
+        let expected = ["Wi-Fi Home", "Any network, 192.168.1.0/24"];
+        assert_eq!(described(&paused), expected);
         let off = run("conditions off").unwrap();
-        assert!(!off.enabled && off.ssids == paused.ssids);
+        assert!(!off.enabled && off.groups == paused.groups);
         assert!(run("conditions on").unwrap() == paused);
         let only = run("conditions only-on --wifi Work").unwrap();
         assert_eq!(only.mode, HomeConditionMode::ConnectOnlyOnMatch);
-        assert!(only.cidrs.is_empty());
-        for wrong in ["conditions pause-on", "conditions only-on --range home"] {
+        assert_eq!(described(&only), ["Wi-Fi Work"]);
+        let groups = run(
+            "conditions pause-on --group wifi=a,b,range=10.4.0.7/16 --group ethernet \
+             --group ethernet --group wifi,range=10.4.0.0/16 --group range=10.5.0.0/16 \
+             --range 10.5.0.0/16",
+        );
+        let expected = [
+            "Wi-Fi a,b, 10.4.0.0/16",
+            "Ethernet",
+            "Any Wi-Fi, 10.4.0.0/16",
+            "Any network, 10.5.0.0/16",
+        ];
+        assert_eq!(described(&groups.unwrap()), expected);
+        for wrong in [
+            "conditions pause-on",
+            "conditions only-on --range home",
+            "conditions pause-on --group home",
+            "conditions pause-on --group wifi=",
+            "conditions pause-on --group ethernet,range=home",
+        ] {
             assert!(parse(wrong).is_err(), "{wrong}");
         }
+        let too_many =
+            (0..=MAX_CONDITION_GROUPS).map(|index| format!(" --range 10.{index}.0.0/16"));
+        let too_many = "conditions pause-on".to_owned() + &too_many.collect::<String>();
+        assert!(run(&too_many).is_err());
 
         let network = HomeConditionNetwork {
             transport: HomeConditionTransport::Wifi,
@@ -769,8 +860,8 @@ mod tests {
             describe_conditions(&paused, Some(&network)),
             "Conditions:      on\n\
              Tunnel:          Paused on these networks\n\
-             Wi-Fi:           Home\n\
-             Ranges:          192.168.1.0/24\n\
+             Group 1:         Wi-Fi Home\n\
+             Group 2:         Any network, 192.168.1.0/24\n\
              This network:    Wi-Fi (bytes ff63616665), 192.168.7.5/24\n"
         );
     }

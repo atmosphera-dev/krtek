@@ -49,6 +49,7 @@ impl From<&LocalNetworkStatus> for proto::LocalNetworkStatus {
             mullvad_table: status.mullvad_table.map(|problem| {
                 proto::local_network_status::MullvadTableProblem::from(problem) as i32
             }),
+            ranges_direct: status.ranges_direct,
         }
     }
 }
@@ -136,6 +137,7 @@ impl TryFrom<proto::LocalNetworkStatus> for LocalNetworkStatus {
                 .into_iter()
                 .map(BlockedDnsServer::try_from)
                 .collect::<Result<_, _>>()?,
+            ranges_direct: status.ranges_direct,
             mullvad_table: status
                 .mullvad_table
                 .map(|problem| {
@@ -350,6 +352,7 @@ mod tests {
                 settings_source: SettingsSource::File,
                 blocked_dns: vec![],
                 mullvad_table: None,
+                ranges_direct: false,
             })
             .collect()
     }
@@ -498,6 +501,22 @@ mod tests {
             let mut wire = wire.clone();
             change(&mut wire.blocked_dns[0]);
             assert!(LocalNetworkStatus::try_from(wire).is_err());
+        }
+    }
+
+    #[test]
+    fn that_the_ranges_go_directly_is_an_additional_field_that_others_leave_out() {
+        let policy = Default::default();
+        for ranges_direct in [true, false] {
+            let sample = LocalNetworkStatus {
+                ranges_direct,
+                ..LocalNetworkStatus::from_observation(&policy, None)
+            };
+            let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+            assert_eq!(encoded.ends_with(&[13 << 3, 1]), ranges_direct);
+            let decoded = proto::LocalNetworkStatus::decode(encoded.as_slice()).unwrap();
+            let read = LocalNetworkStatus::try_from(decoded).unwrap();
+            assert_eq!(read.ranges_direct, ranges_direct);
         }
     }
 

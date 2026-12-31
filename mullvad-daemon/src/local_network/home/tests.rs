@@ -9,7 +9,7 @@ use crate::{
 use futures::FutureExt;
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, SsidIdentity,
-    home_tunnel::{HomeAmnezia, HomeConditionMode, HomeConditions, HomePauseReason},
+    home_tunnel::{HomeAmnezia, HomeConditionMode, HomeConditions, HomePauseReason, OldConditions},
     split_dns::SplitDnsPolicy,
 };
 use std::{
@@ -360,16 +360,38 @@ fn home_ssid() -> SsidIdentity {
     SsidIdentity::from_bytes(b"home".to_vec()).unwrap()
 }
 
+/// The reason of a group that is only the name "home", or only the range of [`conditional`].
+fn matching(old: OldConditions) -> HomePauseReason {
+    HomePauseReason::MatchingGroup(old.groups().remove(0))
+}
+
+fn by_name() -> HomePauseReason {
+    matching(OldConditions {
+        ssids: vec![home_ssid()],
+        cidrs: vec![],
+    })
+}
+
+fn by_range() -> HomePauseReason {
+    matching(OldConditions {
+        ssids: vec![],
+        cidrs: vec!["10.4.0.0/16".parse().unwrap()],
+    })
+}
+
 fn conditional(mode: HomeConditionMode, ssids: bool, cidrs: bool) -> LocalNetworkAccess {
     let mut policy = enabled(1);
     policy.home_tunnels[0].conditions = HomeConditions {
         enabled: true,
         mode,
-        ssids: ssids.then(home_ssid).into_iter().collect(),
-        cidrs: cidrs
-            .then(|| "10.4.0.0/16".parse().unwrap())
-            .into_iter()
-            .collect(),
+        groups: OldConditions {
+            ssids: ssids.then(home_ssid).into_iter().collect(),
+            cidrs: cidrs
+                .then(|| "10.4.0.0/16".parse().unwrap())
+                .into_iter()
+                .collect(),
+        }
+        .groups(),
     };
     assert!(policy.validate().is_ok());
     policy
@@ -599,16 +621,8 @@ fn home_policy_conditions_restart_only_when_crossing_allow() {
     use HomeConditionDecision::{Allow, Pause, WaitForNetwork};
     let pause_on_match = [
         (wifi(OTHER_WIFI), Allow),
-        (
-            wifi(HOME_WIFI),
-            Pause(HomePauseReason::MatchingSsid(home_ssid())),
-        ),
-        (
-            selected(3, ETHERNET, "10.4.1.2"),
-            Pause(HomePauseReason::MatchingCidr(
-                "10.4.0.0/16".parse().unwrap(),
-            )),
-        ),
+        (wifi(HOME_WIFI), Pause(by_name())),
+        (selected(3, ETHERNET, "10.4.1.2"), Pause(by_range())),
         (None, WaitForNetwork),
     ];
     let connect_on_match = [
@@ -657,15 +671,12 @@ fn home_policy_network_changes_without_a_profile_wake_nobody() {
     );
     // What was seen before the commit still decides.
     harness.commit(&conditional(HomeConditionMode::PauseOnMatch, true, false));
-    assert_eq!(
-        harness.decision(),
-        HomeConditionDecision::Pause(HomePauseReason::MatchingSsid(home_ssid()))
-    );
+    assert_eq!(harness.decision(), HomeConditionDecision::Pause(by_name()));
 }
 
 #[test]
 fn home_policy_incomplete_sample_can_pause_but_not_resume() {
-    let paused = HomeConditionDecision::Pause(HomePauseReason::MatchingSsid(home_ssid()));
+    let paused = HomeConditionDecision::Pause(by_name());
     let harness = Harness::new();
     harness.commit(&conditional(HomeConditionMode::PauseOnMatch, true, false));
     harness.sample(inventory(None));
@@ -694,7 +705,7 @@ fn home_policy_incomplete_sample_can_pause_but_not_resume() {
 
 #[test]
 fn home_policy_pending_wifi_name_keeps_a_pause() {
-    let paused = HomeConditionDecision::Pause(HomePauseReason::MatchingSsid(home_ssid()));
+    let paused = HomeConditionDecision::Pause(by_name());
     let paused_with_pending_name = |ssids, cidrs| {
         let harness = Harness::new();
         harness.commit(&conditional(HomeConditionMode::PauseOnMatch, ssids, cidrs));
@@ -762,7 +773,7 @@ fn home_policy_range_match_resumes_while_the_wifi_name_is_pending() {
 /// Today's behavior in three corners that look surprising. Kept as they are.
 #[test]
 fn home_policy_missing_wifi_name_today() {
-    let paused = HomeConditionDecision::Pause(HomePauseReason::MatchingSsid(home_ssid()));
+    let paused = HomeConditionDecision::Pause(by_name());
 
     // "Pause on this Wi-Fi" resumes when the observer goes away.
     for lost in [

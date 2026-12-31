@@ -227,10 +227,9 @@ pub trait PrivatePaths: Send {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::home_profile;
-    use mullvad_types::settings::local_network_access::{
-        home_tunnel,
-        split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
+    use crate::fixtures::{condition, home_profile};
+    use mullvad_types::settings::local_network_access::split_dns::{
+        SplitDnsPolicy, TunnelDnsAssociation,
     };
 
     fn policy(enabled: bool) -> LocalNetworkAccess {
@@ -276,11 +275,7 @@ mod tests {
     fn conditions_wait_for_a_network_and_ask_for_observation() {
         let mut policy = policy(true);
         assert!(!plan(&policy, |_| ()).observe);
-        policy.home_tunnels[0].conditions = home_tunnel::HomeConditions {
-            enabled: true,
-            cidrs: vec!["192.168.8.0/24".parse().unwrap()],
-            ..Default::default()
-        };
+        policy.home_tunnels[0].conditions = condition("192.168.8.0/24");
         let plan = plan(&policy, |_| ());
         assert_eq!(plan.wireguard, WireGuard::WaitingForNetwork);
         assert!(plan.observe);
