@@ -10,6 +10,7 @@ use mullvad_types::settings::local_network_access::{
         HomeConditionTransport, HomeConditions, HomePauseReason, HomeTunnel, HomeTunnelProblem,
         HomeTunnelState, MAX_CONDITION_GROUPS, OldConditions, PolicyError as TunnelFault,
     },
+    is_in_local_scope,
     status::{LocalNetworkStatus, UnprotectedReason},
 };
 use std::{
@@ -40,8 +41,8 @@ pub enum Wireguard {
     /// Turn the tunnel on
     On,
 
-    /// Turn the tunnel off. Its ranges stay blocked, except on networks that pause it: there they go
-    /// directly
+    /// Turn the tunnel off. Its ranges stay blocked. Only on networks that pause it, their private
+    /// addresses go directly
     Off,
 
     /// Delete the tunnel and its keys. Its ranges are no longer blocked
@@ -51,7 +52,8 @@ pub enum Wireguard {
         assume_yes: bool,
     },
 
-    /// Manage the address ranges that only the tunnel may reach, except on networks that pause it
+    /// Manage the address ranges that only the tunnel may reach. Only on networks that pause it, their
+    /// private addresses go directly
     #[clap(subcommand)]
     Ranges(Ranges),
 
@@ -68,8 +70,8 @@ pub enum Conditions {
     /// Show the conditions, and the network that they look at
     Get,
 
-    /// Pause the tunnel on these networks, for example at home. Its ranges go directly there, also
-    /// while the tunnel is off
+    /// Pause the tunnel on these networks, for example at home. The private addresses in its ranges go
+    /// directly there, also while the tunnel is off
     PauseOn(NetworkList),
 
     /// Run the tunnel only on these networks
@@ -314,7 +316,7 @@ async fn status() -> Result<()> {
     };
     let status = rpc.get_home_tunnel_status().await?;
     let local = rpc.get_local_network_status().await?;
-    let ranges = RangesNow::of(&local);
+    let ranges = RangesNow::of(&local, tunnel);
     let now = chrono::Utc::now().timestamp();
     if is_damaged(&policy) {
         println!("{DAMAGED}");
@@ -339,16 +341,22 @@ fn is_damaged(policy: &LocalNetworkAccess) -> bool {
 enum RangesNow {
     Blocked,
     /// This is home.
-    Direct,
+    Direct {
+        /// Some of their addresses are public, and those stay blocked.
+        has_public: bool,
+    },
     /// Nobody blocks them, although somebody should.
     Unprotected(UnprotectedReason),
 }
 
 impl RangesNow {
-    fn of(status: &LocalNetworkStatus) -> Self {
+    fn of(status: &LocalNetworkStatus, tunnel: &HomeTunnel) -> Self {
+        let mut ranges = tunnel.routed_prefixes.iter();
         match status.unprotected {
             Some(reason) => Self::Unprotected(reason),
-            None if status.ranges_direct => Self::Direct,
+            None if status.ranges_direct => Self::Direct {
+                has_public: ranges.any(|range| !is_in_local_scope(*range)),
+            },
             None => Self::Blocked,
         }
     }
@@ -370,7 +378,7 @@ fn describe_tunnel(
     let through_mullvad = BooleanOption::from(tunnel.route_through_mullvad);
     let unprotected = match ranges_now {
         RangesNow::Unprotected(reason) => Some(reason),
-        RangesNow::Blocked | RangesNow::Direct => None,
+        RangesNow::Blocked | RangesNow::Direct { .. } => None,
     };
     [
         line(
@@ -394,7 +402,10 @@ fn describe_state(
 ) -> String {
     let with_ranges = |reason: &str| match ranges_now {
         RangesNow::Blocked => format!("{reason}. Its ranges are blocked"),
-        RangesNow::Direct => format!("{reason}. Its ranges go directly"),
+        RangesNow::Direct { has_public: false } => format!("{reason}. Its ranges go directly"),
+        RangesNow::Direct { has_public: true } => {
+            format!("{reason}. Its ranges go directly, but public addresses stay blocked")
+        }
         RangesNow::Unprotected(_) => reason.to_owned(),
     };
     // What only another import can put right is said for a tunnel that is off, too.
@@ -1091,7 +1102,7 @@ mod tests {
     fn at_home_the_status_names_the_group_and_says_that_the_ranges_go_directly() {
         let mut status = LocalNetworkStatus::from_observation(&Default::default(), None);
         let now = |status: &LocalNetworkStatus, enabled, state: &HomeTunnelState| {
-            describe_state(enabled, state, None, RangesNow::of(status), 107)
+            describe_state(enabled, state, None, RangesNow::of(status, &tunnel()), 107)
         };
         let paused = HomeTunnelState::PausedByCondition {
             reason: HomePauseReason::MatchingGroup(
@@ -1110,6 +1121,29 @@ mod tests {
         }
         status.unprotected = Some(UnprotectedReason::Interrupted);
         assert_eq!(now(&status, false, &off), "Off");
+    }
+
+    #[test]
+    fn the_status_says_that_public_addresses_stay_blocked_at_home() {
+        let mut status = LocalNetworkStatus::from_observation(&Default::default(), None);
+        status.ranges_direct = true;
+        let exception = ", but public addresses stay blocked";
+        for (list, has_public) in [
+            (&["10.4.0.0/16", "fd50::/64"][..], false),
+            (&["10.4.0.0/16", "9.9.9.9/32"], true),
+            (&["0.0.0.0/1"], true),
+            (&["100.64.0.0/10"], true),
+        ] {
+            let tunnel = HomeTunnel {
+                routed_prefixes: ranges(list),
+                enabled: false,
+                ..tunnel()
+            };
+            let now = RangesNow::of(&status, &tunnel);
+            let text = describe_tunnel(&tunnel, &HomeTunnelState::Inactive, None, now, 107);
+            assert!(text.contains("Its ranges go directly"), "{text}");
+            assert_eq!(text.contains(exception), has_public, "{text}");
+        }
     }
 
     #[test]

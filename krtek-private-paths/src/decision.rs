@@ -5,7 +5,7 @@ use mullvad_types::settings::local_network_access::{
         NetworkLease, NetworkObservation, evaluate, evaluate_associated, evaluate_on_network,
     },
     home_tunnel::{HomeConditionMode, HomePresence, home_presence},
-    local_scopes,
+    is_in_local_scope,
     split_dns::SuffixMatcher,
 };
 use std::{net::IpAddr, sync::Arc};
@@ -214,9 +214,7 @@ impl PathInputs {
             return None;
         };
         let observation = self.observation.as_ref()?;
-        let mut scopes = local_scopes().into_iter();
-        let is_local = scopes.any(|scope| scope.contains(destination));
-        (is_local && self.is_in_tunnel_range(destination))
+        (is_in_local_scope(destination.into()) && self.is_in_tunnel_range(destination))
             .then(|| evaluate_on_network(observation, destination, network_handle).ok())
             .flatten()
     }

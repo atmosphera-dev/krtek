@@ -722,8 +722,8 @@ message HomeConditions {
   bool enabled = 1;
   Mode mode = 2;
   // The closest old form of the groups, for clients that don't know them. It pauses at least where
-  // the groups do. Ignored if there are groups. Without any, an unchanged old form keeps the saved
-  // groups, and another one replaces them.
+  // the groups do. Ignored if there are groups. Without any, an
+  // unchanged old form keeps the saved groups, and another one replaces them.
   repeated string ssid_hex = 3 [ (redacted) = true ];
   repeated string cidrs = 4 [ (redacted) = true ];
   // One of them is enough.
@@ -1253,7 +1253,8 @@ message LocalNetworkStatus {
   optional MullvadTableProblem mullvad_table = 12;
   // The ranges of the WireGuard tunnel go directly into the network that this
   // machine is on, because its conditions say that this is home. Also while the
-  // tunnel is switched off. Only on Linux.
+  // tunnel is switched off. Public addresses in them stay blocked. Only on
+  // Linux.
   bool ranges_direct = 13;
 }
 

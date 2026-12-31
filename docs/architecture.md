@@ -119,7 +119,9 @@ field shows the same as before.
 The conditions of the WireGuard tunnel are groups. All parts of a group have to match (a kind of network
 or a Wi-Fi name, and a range), and one group is enough. Older versions and clients get the closest old
 form of the groups, a list of names and a list of ranges, which pauses the tunnel at least where the
-groups do. A client that sends no groups keeps the saved ones as long as it leaves that form alone
+groups do.
+
+A client that sends no groups keeps the saved ones as long as it leaves the old form alone
 (`keep_condition_groups`).
 
 One look at the conditions and the network (`HomeConditions::look`) says two things: what the tunnel
@@ -134,11 +136,12 @@ makes no difference to the second.
 
 At home, a range is a `Path::Local` like that of a Local rule, with everything that belongs to it:
 past Mullvad's firewall, only on that one connection, and closed by the kernel when the network changes.
-"Local network sharing" and the Local rules make no difference to it. As with a Local rule, that is only
-for private addresses. Public ones in the ranges stay blocked, because the router would send them to the
-internet, past Mullvad. Listed names that go through the
-tunnel are asked at the same server on this network, if it is in one of the ranges (`home_server`).
-`LocalNetworkStatus.ranges_direct` says that it is so.
+"Local network sharing" makes no difference to it. As with a Local rule, that is only for private
+addresses. Public ones in the ranges stay blocked, because the router would send them to the internet,
+past Mullvad. `LocalNetworkStatus.ranges_direct` says that it is so.
+
+Listed names that go through the tunnel are asked at the same server on this network, if it has a private
+address in one of the ranges (`home_server`).
 
 Android decides with the same crate and keeps its ranges blocked (`RangesAtHome::Blocked`): its data path
 has no gate that closes with the network.
