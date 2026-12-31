@@ -3,7 +3,6 @@
 
 use super::*;
 use crate::{InternalDaemonEvent, settings::SettingsPersister};
-use krtek_private_paths::deletable_profile;
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalNetworkAccess, SsidIdentity,
     home_tunnel::{GroupNetwork, HomeAmnezia, HomeConditionGroup, HomeConditions, HomeTunnel},
@@ -109,8 +108,10 @@ async fn through_grpc(
                     (tx, policy, expected)
                 }
                 // Without the vault.
+                #[cfg(any(target_os = "android", target_os = "linux"))]
                 DaemonCommand::DeleteHomeTunnel(tx, expected) => {
-                    let deletable = deletable_profile(&settings.local_network_access, &expected);
+                    let saved = &settings.local_network_access;
+                    let deletable = krtek_private_paths::deletable_profile(saved, &expected);
                     let _ = tx.send(deletable.map(|_| ()).map_err(Into::into));
                     continue;
                 }
@@ -332,6 +333,8 @@ async fn a_client_that_has_not_seen_the_groups_can_not_overwrite_or_delete_them(
         let refused = set_through_grpc(&mut loaded.settings, update).await;
         assert_eq!(refused.unwrap_err().code(), Code::Aborted);
     }
+    // Only these systems can delete one.
+    #[cfg(any(target_os = "android", target_os = "linux"))]
     for (expected, code) in [
         (without_groups(&seen), Some(Code::Aborted)),
         ((&saved).into(), None),
