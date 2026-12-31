@@ -5,6 +5,7 @@ use mullvad_types::settings::local_network_access::{
         NetworkLease, NetworkObservation, evaluate, evaluate_associated, evaluate_on_network,
     },
     home_tunnel::{HomeConditionMode, HomePresence, home_presence},
+    local_scopes,
     split_dns::SuffixMatcher,
 };
 use std::{net::IpAddr, sync::Arc};
@@ -206,13 +207,16 @@ impl PathInputs {
         by_rule.or_else(|| self.home_lease(destination))
     }
 
-    /// The network that is home, for an address in the ranges of the tunnel.
+    /// The network that is home, for an address in the ranges of the tunnel. As for a Local rule, no
+    /// public address: the router would pass it on to the internet, past Mullvad.
     pub fn home_lease(&self, destination: IpAddr) -> Option<NetworkLease> {
         let HomePresence::AtHome { network_handle, .. } = self.presence else {
             return None;
         };
         let observation = self.observation.as_ref()?;
-        self.is_in_tunnel_range(destination)
+        let mut scopes = local_scopes().into_iter();
+        let is_local = scopes.any(|scope| scope.contains(destination));
+        (is_local && self.is_in_tunnel_range(destination))
             .then(|| evaluate_on_network(observation, destination, network_handle).ok())
             .flatten()
     }
@@ -509,6 +513,26 @@ mod tests {
                     assert_eq!(to(true), expected, "{index}");
                 }
             }
+        }
+    }
+
+    /// The router would send them to the internet, although Mullvad may be on.
+    #[test]
+    fn public_addresses_in_the_ranges_stay_blocked_at_home() {
+        let mut inputs = at_home(true);
+        let mut policy = inputs.policy.clone();
+        policy.home_tunnels[0].routed_prefixes =
+            vec!["0.0.0.0/1".parse().unwrap(), "128.0.0.0/1".parse().unwrap()];
+        assert!(inputs.set_policy(&policy).is_some() && inputs.is_at_home());
+        for (address, expected) in [
+            ("10.4.20.5", Destination::Local),
+            ("192.168.9.9", Destination::Local),
+            ("9.9.9.9", Destination::Blocked),
+            ("203.0.113.80", Destination::Blocked),
+            ("100.64.0.7", Destination::Blocked),
+        ] {
+            let to = inputs.decide(ip(address), &[], || true, || false);
+            assert_eq!(to, expected, "{address}");
         }
     }
 

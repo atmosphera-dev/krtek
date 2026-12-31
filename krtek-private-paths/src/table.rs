@@ -3,6 +3,7 @@ use ipnetwork::IpNetwork;
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule,
     eligibility::{DeliveryRefusal, RouteDelivery, evaluate},
+    local_scopes,
     status::{InactiveReason, LocalRuleStatus, RuleState, rule_statuses},
 };
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -205,7 +206,7 @@ impl Ranges {
     /// same decision.
     fn boundaries(&self, coverage: &[IpNetwork], reserved: &[IpNetwork]) -> Vec<IpNetwork> {
         let special = SPECIAL.map(|range| range.parse().expect("a valid range"));
-        let mut boundaries = [coverage, reserved, &special].concat();
+        let mut boundaries = [coverage, reserved, &special, &local_scopes()].concat();
         let networks = self.0.observation.iter().flat_map(|seen| &seen.networks);
         for network in networks {
             for address in &network.addresses {
@@ -268,13 +269,17 @@ fn halves(range: IpNetwork) -> Option<[IpNetwork; 2]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::home_profile;
+    use crate::{
+        RangesAtHome,
+        fixtures::{condition, home_profile},
+    };
     use mullvad_types::settings::local_network_access::{
         LocalBypassRule, LocalNetworkAccess, SsidIdentity,
         eligibility::{
             NetworkObservation, PermissionState, PhysicalAddress, PhysicalNetwork, PhysicalRoute,
-            PhysicalTransport, RouteKind,
+            PhysicalTransport, RouteKind, SelectedNetwork,
         },
+        home_tunnel::HomeConditionTransport,
     };
     use uuid::Uuid;
 
@@ -341,7 +346,11 @@ mod tests {
                 ],
                 ssid: None,
             }],
-            ..Default::default()
+            selected_home: Some(SelectedNetwork {
+                handle: 1,
+                transport: HomeConditionTransport::Ethernet,
+                addresses: vec!["10.0.2.15/24".parse().unwrap()],
+            }),
         }
     }
 
@@ -392,10 +401,21 @@ mod tests {
             ),
         ];
         let reserved = ranges(&RESERVED);
-        for (index, policy) in policies.iter().enumerate() {
+        let is_home = |policy: &LocalNetworkAccess| {
+            let mut policy = policy.clone();
+            policy.home_tunnels[0].conditions = condition("10.0.0.0/8");
+            policy
+        };
+        let homes = policies.each_ref().map(is_home);
+        for (index, policy) in policies.iter().chain(&homes).enumerate() {
             assert!(policy.validate().is_ok());
-            for observed in [None, Some(false), Some(true)] {
-                let inputs = inputs(policy, observed);
+            // Only a complete look can say that this is home.
+            let all = [None, Some(false), Some(true)];
+            let first = if index < policies.len() { 0 } else { 2 };
+            for &observed in &all[first..] {
+                let inputs = inputs(policy, observed).with_ranges_at_home(RangesAtHome::Direct);
+                let is_home = index >= policies.len();
+                assert_eq!(inputs.is_at_home(), is_home);
                 let private = Ranges::new(&inputs);
                 for bits in 0..8 {
                     let live = Live {

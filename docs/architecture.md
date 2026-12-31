@@ -134,7 +134,9 @@ makes no difference to the second.
 
 At home, a range is a `Path::Local` like that of a Local rule, with everything that belongs to it:
 past Mullvad's firewall, only on that one connection, and closed by the kernel when the network changes.
-"Local network sharing" and the Local rules make no difference to it. Listed names that go through the
+"Local network sharing" and the Local rules make no difference to it. As with a Local rule, that is only
+for private addresses. Public ones in the ranges stay blocked, because the router would send them to the
+internet, past Mullvad. Listed names that go through the
 tunnel are asked at the same server on this network, if it is in one of the ranges (`home_server`).
 `LocalNetworkStatus.ranges_direct` says that it is so.
 
