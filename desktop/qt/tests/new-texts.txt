@@ -54,3 +54,4 @@ wireguard-tunnel-feature	Any Wi-Fi
 wireguard-tunnel-feature	Matches now
 wireguard-tunnel-feature	Choose a network or enter an IP range for each group.
 wireguard-tunnel-feature	Traffic to these ranges goes directly over this network, not through WireGuard.
+	Copied

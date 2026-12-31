@@ -18,4 +18,11 @@ void CopyMark::copy(const QString &text) {
     emit changed();
 }
 
+void CopyMark::forget() {
+    if (!isCopied())
+        return;
+    m_shown.stop();
+    emit changed();
+}
+
 } // namespace krtek::app

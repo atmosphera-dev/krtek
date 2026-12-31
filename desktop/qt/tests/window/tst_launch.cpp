@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // From test/e2e/mocked/launch.
-#include "app-for-tests.h"
+#include "copy-mark.h"
+#include "network-app.h"
 
 #include <QClipboard>
+#include <QElapsedTimer>
 #include <QTemporaryDir>
 
 using namespace Qt::StringLiterals;
@@ -29,6 +31,37 @@ void copyNext(AppForTests &app, const QString &text) {
     app.press(Qt::Key_A, Qt::ControlModifier);
     app.press(Qt::Key_C, Qt::ControlModifier);
     QCOMPARE(QGuiApplication::clipboard()->text(), text);
+    // The button beside it does the same.
+    QGuiApplication::clipboard()->setText(u"something else"_s);
+    app.press(Qt::Key_Tab);
+    QTRY_COMPARE(app.focusName(), u"Copy"_s);
+    app.press(Qt::Key_Return);
+    QCOMPARE(QGuiApplication::clipboard()->text(), text);
+}
+
+// Of all boxes, from top to bottom.
+QList<QQuickItem *> copyButtons(AppForTests &app) {
+    app.window.grabWindow();
+    auto buttons = app.items(u"IconButton"_s);
+    buttons.removeIf(
+        [](const QQuickItem *button) { return button->property("text").toString() != u"Copy"_s; });
+    return buttons;
+}
+
+bool saysCopied(QQuickItem *button) {
+    return button->property("iconName").toString() == u"check"_s;
+}
+
+// Everything in the window that can be seen, also what has only its space.
+QHash<const QQuickItem *, QRectF> places(QQuickItem *from) {
+    QHash<const QQuickItem *, QRectF> all;
+    for (auto *item : from->childItems()) {
+        if (!item->isVisible())
+            continue;
+        all.insert(item, item->mapRectToScene(QRectF({}, item->size())));
+        all.insert(places(item));
+    }
+    return all;
 }
 
 } // namespace
@@ -114,13 +147,94 @@ private slots:
             QVERIFY(area->property("contentY").toReal() > 0);
             app.press(Qt::Key_PageUp);
             app.press(Qt::Key_Backtab, Qt::ShiftModifier);
+            QTRY_COMPARE(app.focusName(), u"Copy"_s);
+            app.press(Qt::Key_Backtab, Qt::ShiftModifier);
             QTRY_COMPARE(app.focusName(), text);
             app.press(Qt::Key_A, Qt::ControlModifier);
             app.press(Qt::Key_C, Qt::ControlModifier);
             QCOMPARE(QGuiApplication::clipboard()->text(), text);
             app.press(Qt::Key_Tab);
+            QCOMPARE(app.focusName(), u"Copy"_s);
+            app.press(Qt::Key_Tab);
             QCOMPARE(app.focusName(), u"Learn more"_s);
         }
+    }
+
+    void copiesTheCommandsWithTheMouse_data() {
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<QString>("state");
+        for (const auto &language : {u"system"_s, u"de"_s, u"ja"_s}) {
+            for (const auto &state : {u"inactive"_s, u"failed"_s})
+                QTest::addRow("%s, %s", qPrintable(state), qPrintable(language))
+                    << language << state;
+        }
+    }
+    void copiesTheCommandsWithTheMouse() {
+        QFETCH(QString, language);
+        QFETCH(QString, state);
+        AppForTests app(
+            {.startService = false, .serviceCommand = {u"echo"_s, u"ActiveState="_s + state}});
+        const bool isOnlyOff = state == u"inactive"_s;
+        const auto commands =
+            isOnlyOff ? QStringList{command} : QStringList{logCommand, resetCommands};
+        app.waitFor(commands.last());
+        for (const auto &size : bothSizes) {
+            app.resize(size);
+            QTRY_VERIFY(std::ranges::none_of(copyButtons(app), saysCopied));
+            // The way to it is by its English name.
+            const auto buttons = copyButtons(app);
+            QCOMPARE(buttons.size(), commands.size());
+            app.preferences.change([&](auto &values) { values.preferredLocale = language; });
+            app.window.grabWindow();
+            const auto before = places(app.window.contentItem());
+            for (qsizetype i = 0; i < buttons.size(); ++i) {
+                auto *spoken = QAccessible::queryAccessibleInterface(buttons[i]);
+                QCOMPARE(spoken->text(QAccessible::Description), commands[i]);
+                app.takeAnnouncements();
+                app.click(buttons[i]);
+                QCOMPARE(QGuiApplication::clipboard()->text(), commands[i]);
+                QVERIFY(saysCopied(buttons[i]));
+                // Again, while it still says so.
+                app.click(buttons[i]);
+                const auto announced = app.takeAnnouncements();
+                QVERIFY2(announced.count(app.catalog.text(translatable("", "Copied"))) == 1,
+                         qPrintable(announced.join(u'|')));
+                app.window.grabWindow();
+                QCOMPARE(places(app.window.contentItem()), before);
+            }
+            app.preferences.change([](auto &values) { values.preferredLocale = u"system"_s; });
+        }
+    }
+
+    void keepsWhatWasCopiedWhenTheServiceComes() {
+        AppForTests app(
+            {.startService = false, .serviceCommand = {u"echo"_s, u"ActiveState=inactive"_s}});
+        app.waitFor(command);
+        QVERIFY(!app.has(u"Copied"_s));
+        app.click(u"Copy"_s);
+        QVERIFY(app.has(u"Copied"_s, QAccessible::StaticText));
+        app.service.start();
+        QTRY_COMPARE_WITH_TIMEOUT(app.route(), Route::Main, 20'000);
+        QTRY_VERIFY(!app.has(command));
+        QCOMPARE(QGuiApplication::clipboard()->text(), command);
+    }
+
+    void saysOnlyForAMomentThatItHasCopied() {
+        app::CopyMark mark;
+        QVERIFY(!mark.isCopied());
+        mark.copy(u"a"_s);
+        QTest::qWait(1000);
+        mark.copy(u"b"_s);
+        QElapsedTimer sinceTheSecond;
+        sinceTheSecond.start();
+        QCOMPARE(QGuiApplication::clipboard()->text(), u"b"_s);
+        QTRY_VERIFY(!mark.isCopied());
+        // The time has started anew.
+        QCOMPARE_GT(sinceTheSecond.elapsed(), 1500);
+        mark.copy(u"c"_s);
+        mark.forget();
+        QVERIFY(!mark.isCopied());
+        QCOMPARE(QGuiApplication::clipboard()->text(), u"c"_s);
     }
 
     // systemd gives up only after some time.

@@ -143,6 +143,12 @@ void takeLaunchPictures(const Target &target, const QString &only) {
             for (const auto &size : sizes)
                 save(app, target, name, size);
         }
+        if (state != u"active" && isWanted(name + u"-copied"_s, only)) {
+            for (const auto &size : sizes) {
+                app.click(app.items(u"CommandBox"_s).last()->findChild<QQuickItem *>(u"copy"_s));
+                save(app, target, name + u"-copied"_s, size);
+            }
+        }
         if (dialog != name && isWanted(dialog, only)) {
             app.click(u"Learn more"_s);
             for (const auto &size : sizes)
@@ -157,6 +163,19 @@ void takeLaunchPictures(const Target &target, const QString &only) {
                 save(app, target, u"launch-long"_s, size);
         }
     }
+}
+
+// It runs, but doesn't answer.
+void takeSilentPictures(const Target &target, const QString &only) {
+    const auto name = u"launch-silent"_s;
+    if (!isWanted(name, only))
+        return;
+    AppForTests app({.startService = false, .isImpatient = true, .now = now});
+    app.service.start();
+    app.service.control(u"freeze"_s);
+    app.waitFor(u"sudo systemctl restart krtek-daemon"_s);
+    for (const auto &size : sizes)
+        save(app, target, name, size);
 }
 
 QHash<QString, qreal> readScrolls(const QString &path) {
@@ -256,5 +275,6 @@ int main(int argc, char **argv) {
         QTextStream(stdout) << picture.name << Qt::endl;
     }
     takeLaunchPictures(target, only);
+    takeSilentPictures(target, only);
     return 0;
 }

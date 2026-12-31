@@ -14,46 +14,6 @@ Page {
     scrollArea: area
     Keys.onPressed: event => event.accepted = area.pageKey(event.key, event.modifiers)
 
-    component Card: Rectangle {
-        default property alias contents: inside.data
-
-        Layout.fillWidth: true
-        implicitHeight: inside.implicitHeight + inside.anchors.topMargin + inside.anchors.bottomMargin
-        radius: Theme.radius
-        color: Theme.panel
-        border.color: Theme.edge
-
-        ColumnLayout {
-            id: inside
-
-            anchors.fill: parent
-            anchors.leftMargin: 17
-            anchors.rightMargin: anchors.leftMargin
-            anchors.topMargin: 13
-            anchors.bottomMargin: anchors.topMargin
-        }
-    }
-
-    component Commands: Card {
-        id: card
-
-        required property string commands
-
-        SelectableText {
-            id: command
-
-            Layout.fillWidth: true
-            activeFocusOnTab: true
-            look: Theme.strongText
-            text: card.commands
-
-            FocusRing {
-                visible: command.activeFocus
-                innerRadius: 4
-            }
-        }
-    }
-
     ColumnLayout {
         anchors.fill: parent
         anchors.topMargin: 24
@@ -94,7 +54,7 @@ Page {
                         alert: true
                     }
 
-                    Card {
+                    TextCard {
                         visible: !instructions.known
                         color: Theme.noticeTrack
                         border.color: Theme.noticeEdge
@@ -144,7 +104,7 @@ Page {
                         Accessible.ignored: true
                     }
 
-                    Commands {
+                    CommandBox {
                         visible: instructions.known || root.controller.isServiceSilent
                         commands: root.controller.isServiceOff ? root.controller.startCommand
                             : root.controller.isServiceFailing ? root.controller.logCommand
@@ -158,7 +118,7 @@ Page {
                         wrapMode: Text.Wrap
                     }
 
-                    Commands {
+                    CommandBox {
                         id: recovery
 
                         visible: root.controller.isServiceFailing && commands !== ""
