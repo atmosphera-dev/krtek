@@ -2,10 +2,11 @@
 //! network menu does. With a real WireGuard server.
 
 use super::{
-    lost_server_tests::{AT_ONCE, Server, must, start},
+    lost_server_tests::{AT_ONCE, Client, Server, must, start, start_with},
     tests::{in_namespace, sh},
     *,
 };
+use mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel;
 use std::net::UdpSocket;
 
 /// In the range of the tunnel: the server itself, and one that only a leak would reach.
@@ -81,5 +82,56 @@ fn a_tunnel_that_was_taken_apart_ends_and_is_made_again_without_a_leak() {
         client.stop().await;
         send_to_the_range();
         assert_ne!(plain_packets(&server), 0);
+    });
+}
+
+/// Longer than two looks and the first pauses.
+const A_WHILE: Duration = Duration::from_secs(15);
+
+async fn stays_connected(client: &mut Client) {
+    let ends = client
+        .status
+        .wait_for(|status| !matches!(status.wireguard, Some(HomeTunnelState::Connected { .. })));
+    assert!(tokio::time::timeout(A_WHILE, ends).await.is_err());
+}
+
+fn add_ipv6(tunnel: &mut HomeTunnel) {
+    tunnel.addresses.push("fd50::2/128".parse().unwrap());
+}
+
+fn has_ipv6() -> bool {
+    sh("ip addr show dev krtek-wg").contains("inet6 fd50::2/")
+}
+
+/// The kernel takes the IPv6 address then. The new interface comes without one.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn turning_ipv6_off_costs_one_connection_and_not_more() {
+    in_namespace(async || {
+        let (_server, mut client) = start_with(add_ipv6).await;
+        stays_connected(&mut client).await;
+        assert!(has_ipv6());
+        must("echo 1 > /proc/sys/net/ipv6/conf/all/disable_ipv6");
+        assert!(!has_ipv6());
+        client.becomes(false, AT_ONCE).await;
+        client.becomes(true, AT_ONCE).await;
+        stays_connected(&mut client).await;
+        client.stop().await;
+    });
+}
+
+/// Below 1280 the kernel has no IPv6 on an interface.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_small_mtu_is_no_loss_of_the_ipv6_address() {
+    in_namespace(async || {
+        let small = |tunnel: &mut HomeTunnel| {
+            add_ipv6(tunnel);
+            tunnel.mtu = Some(1200);
+        };
+        let (_server, mut client) = start_with(small).await;
+        assert!(!has_ipv6());
+        stays_connected(&mut client).await;
+        client.stop().await;
     });
 }

@@ -10,7 +10,7 @@ use crate::{
     settings::file_vault::FileVault,
 };
 use krtek_private_paths::Credentials;
-use mullvad_types::settings::local_network_access::LocalNetworkAccess;
+use mullvad_types::settings::local_network_access::{LocalNetworkAccess, home_tunnel::HomeTunnel};
 use std::path::PathBuf;
 use talpid_types::net::wireguard::PrivateKey;
 use tokio::{net::UdpSocket, time::sleep};
@@ -125,13 +125,18 @@ pub(super) struct Client {
 }
 
 impl Client {
-    async fn start(key: &PrivateKey, server: &PrivateKey) -> Self {
+    async fn start(
+        key: &PrivateKey,
+        server: &PrivateKey,
+        change: impl FnOnce(&mut HomeTunnel),
+    ) -> Self {
         let directory = std::env::temp_dir().join(format!("lost-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&directory).unwrap();
         let vault = Arc::new(FileVault::new(&directory));
         let mut saved = home_policy(&["10.0.0.0/8"]);
         let tunnel = &mut saved.home_tunnels[0];
         tunnel.peer_public_key = *server.public_key().as_bytes();
+        change(tunnel);
         let keys = Credentials::new(&key.to_bytes(), None);
         vault.stage(CredentialRef::from(&*tunnel), &keys).unwrap();
         let policy = Policy::new(&saved);
@@ -183,9 +188,14 @@ fn is_connected(status: &ImplementationStatus) -> bool {
 }
 
 pub(super) async fn start() -> (Server, Client) {
+    start_with(|_| ()).await
+}
+
+/// With a tunnel that is not quite the one of [`home_policy`].
+pub(super) async fn start_with(change: impl FnOnce(&mut HomeTunnel)) -> (Server, Client) {
     let (server_key, key) = (PrivateKey::new_from_random(), PrivateKey::new_from_random());
     let server = Server::start(&server_key, &key);
-    let mut client = Client::start(&key, &server_key).await;
+    let mut client = Client::start(&key, &server_key, change).await;
     client.becomes(true, AT_ONCE).await;
     (server, client)
 }
