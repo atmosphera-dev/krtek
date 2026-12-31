@@ -447,7 +447,6 @@
     <string name="settings_patch_error_unable_to_parse">Kan ikke fortolke patch</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Ukendt eller ikke-tilladt nøgle \"%1$s\"</string>
     <string name="settings_patch_success">Importen lykkedes, tilsidesættelser aktive</string>
-    <string name="share">Del…</string>
     <string name="show_account_number">Vis kontonummer</string>
     <string name="show_system_apps">Vis systemapps</string>
     <string name="split_tunneling_description">Giver dig mulighed for at vælge apps, der skal have direkte adgang til internettet uden at gå gennem VPN-tunnelen.</string>

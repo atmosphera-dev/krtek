@@ -447,7 +447,6 @@
     <string name="settings_patch_error_unable_to_parse">Kunne ikke analysere oppdatering</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Ukjent eller forbudt nøkkel «%1$s»</string>
     <string name="settings_patch_success">Importering vellykket. Overstyringer aktive</string>
-    <string name="share">Del …</string>
     <string name="show_account_number">Vis kontonummer</string>
     <string name="show_system_apps">Vis systemapper</string>
     <string name="split_tunneling_description">Lar deg velge apper som skal få tilgang til internett direkte uten å gå gjennom VPN-tunnelen.</string>

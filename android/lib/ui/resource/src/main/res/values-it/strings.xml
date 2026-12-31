@@ -447,7 +447,6 @@
     <string name="settings_patch_error_unable_to_parse">Impossibile analizzare la patch</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Chiave \"%1$s\" sconosciuta o vietata</string>
     <string name="settings_patch_success">Importazione riuscita, sovrascritture attiva</string>
-    <string name="share">Condividi…</string>
     <string name="show_account_number">Mostra numero di account</string>
     <string name="show_system_apps">Mostra app di sistema</string>
     <string name="split_tunneling_description">Ti consente di selezionare le app che devono accedere direttamente a Internet senza passare attraverso il tunnel VPN.</string>

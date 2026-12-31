@@ -425,7 +425,6 @@
     <string name="settings_patch_error_unable_to_parse">يتعذَّر تحليل التصحيح</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">مفتاح غير معروف أو محظور \"%1$s\"</string>
     <string name="settings_patch_success">تم الاستيراد بنجاح، التجاوزات نشطة</string>
-    <string name="share">مشاركة…</string>
     <string name="show_account_number">إظهار رقم الحساب</string>
     <string name="show_system_apps">إظهار تطبيقات النظام</string>
     <string name="split_tunneling_description">يتيح لك تحديد التطبيقات التي يجب أن تصل إلى الإنترنت مباشرةً دون المرور عبر نفق VPN.</string>

@@ -4496,9 +4496,6 @@ msgstr ""
 msgid "Settings Migrated"
 msgstr ""
 
-msgid "Share…"
-msgstr ""
-
 msgid "Show location in notification"
 msgstr ""
 

@@ -447,7 +447,6 @@
     <string name="settings_patch_error_unable_to_parse">No se puede analizar el parche</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Clave «%1$s» desconocida o prohibida</string>
     <string name="settings_patch_success">Importación realizada correctamente. Anulaciones activas</string>
-    <string name="share">Compartir…</string>
     <string name="show_account_number">Mostrar número de cuenta</string>
     <string name="show_system_apps">Mostrar aplicaciones del sistema</string>
     <string name="split_tunneling_description">Le permite seleccionar aplicaciones que deberían acceder a Internet directamente sin pasar por el túnel VPN.</string>

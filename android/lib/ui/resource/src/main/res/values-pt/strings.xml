@@ -447,7 +447,6 @@
     <string name="settings_patch_error_unable_to_parse">Não foi possível analisar a correção</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Chave \"%1$s\" desconhecida ou proibida</string>
     <string name="settings_patch_success">Importação bem-sucedida: substituições ativas</string>
-    <string name="share">Partilhar…</string>
     <string name="show_account_number">Mostrar número de conta</string>
     <string name="show_system_apps">Mostrar aplicações do sistema</string>
     <string name="split_tunneling_description">Permite-lhe selecionar aplicações que devem aceder diretamente à Internet sem passar pelo túnel VPN.</string>

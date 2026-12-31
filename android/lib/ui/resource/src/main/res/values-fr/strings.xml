@@ -447,7 +447,6 @@
     <string name="settings_patch_error_unable_to_parse">Impossible d\'analyser le correctif</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Clé « %1$s » inconnue ou interdite</string>
     <string name="settings_patch_success">Importation réussie, les substitutions sont actives</string>
-    <string name="share">Partager…</string>
     <string name="show_account_number">Afficher le numéro de compte</string>
     <string name="show_system_apps">Afficher les applications système</string>
     <string name="split_tunneling_description">Vous permet de sélectionner les applications qui doivent accéder directement à Internet sans passer par le tunnel VPN.</string>

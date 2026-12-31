@@ -447,7 +447,6 @@
     <string name="settings_patch_error_unable_to_parse">Yama ayrıştırılamıyor</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Bilinmeyen veya yasaklanmış \"%1$s\" anahtarı</string>
     <string name="settings_patch_success">İçe aktarma başarılı, geçersiz kılmalar etkin</string>
-    <string name="share">Paylaş…</string>
     <string name="show_account_number">Hesap numarasını göster</string>
     <string name="show_system_apps">Sistem uygulamalarını göster</string>
     <string name="split_tunneling_description">VPN tünelinden geçmeden doğrudan internete erişmesi gereken uygulamaları seçmenizi sağlar.</string>

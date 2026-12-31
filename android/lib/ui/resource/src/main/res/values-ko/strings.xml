@@ -447,7 +447,6 @@
     <string name="settings_patch_error_unable_to_parse">패치를 파싱할 수 없음</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">\"%1$s\" 키는 알 수 없거나 금지되었습니다</string>
     <string name="settings_patch_success">가져오기 성공, 재정의 활성화</string>
-    <string name="share">공유…</string>
     <string name="show_account_number">계정 번호 표시</string>
     <string name="show_system_apps">시스템 앱 표시</string>
     <string name="split_tunneling_description">VPN 터널을 거치지 않고 인터넷에서 바로 액세스할 앱을 선택할 수 있습니다.</string>

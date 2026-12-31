@@ -1,6 +1,8 @@
 package net.mullvad.mullvadvpn.feature.problemreport.impl
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.platform.app.InstrumentationRegistry
@@ -26,6 +28,7 @@ class ViewLogsScreenTest {
         onNodeWithText("No logs available").assertExists()
         val resources = InstrumentationRegistry.getInstrumentation().targetContext.resources
         onNodeWithContentDescription(resources.getString(R.string.copy)).assertExists()
-        onNodeWithContentDescription(resources.getString(R.string.share)).assertExists()
+        // The only actions are Back and Copy: logs should not be easy to share.
+        onAllNodes(hasClickAction()).assertCountEquals(2)
     }
 }

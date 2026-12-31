@@ -447,7 +447,6 @@
     <string name="settings_patch_error_unable_to_parse">Не удалось проанализировать патч</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Неизвестный или запрещенный ключ «%1$s»</string>
     <string name="settings_patch_success">Импортировано, переопределения активны</string>
-    <string name="share">Поделиться…</string>
     <string name="show_account_number">Показать номер учетной записи</string>
     <string name="show_system_apps">Показывать системные приложения</string>
     <string name="split_tunneling_description">Позволяет выбрать приложения, которые должны получать доступ к Интернету напрямую, не проходя через VPN-туннель.</string>

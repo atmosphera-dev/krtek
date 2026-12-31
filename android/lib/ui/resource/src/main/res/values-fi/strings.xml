@@ -447,7 +447,6 @@
     <string name="settings_patch_error_unable_to_parse">Muutostiedoston jäsentäminen ei onnistu</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Tuntematon tai kielletty avain \"%1$s\"</string>
     <string name="settings_patch_success">Tuonti onnistui ja ohituksia on käytössä</string>
-    <string name="share">Jaa…</string>
     <string name="show_account_number">Näytä tilin numero</string>
     <string name="show_system_apps">Näytä järjestelmäsovellukset</string>
     <string name="split_tunneling_description">Voit valita sovelluksia, joiden pitäisi muodostaa yhteys Internetiin suoraan kulkematta VPN-tunnelin läpi.</string>
