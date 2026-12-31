@@ -1,5 +1,6 @@
 //! The state of Mullvad and of the user's own tunnels for other programs, as one line of JSON for
 //! each change.
+//! `docs/status-json.md` describes the format.
 
 use crate::cmds::wireguard::{is_damaged, wifi_name};
 use anyhow::{Result, anyhow};
