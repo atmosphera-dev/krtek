@@ -32,28 +32,30 @@ function pass {
     echo "PASS $*"
 }
 
+# Runs a command, and keeps in `result` how that ended. Each failure in a function counts then. Bash
+# forgets `errexit` in a function after "if" and before "||" or "&&", and only its last command would
+# count. So this can't stand there, either.
+function try {
+    set +e
+    (set -e; "$@")
+    result=$?
+    set -e
+}
+
 # expect <what> <command...>
-#
-# A function fails with the first command in it that does. Bash would go on after that one if this stood
-# in a condition, so it doesn't.
 function expect {
     local what=$1 result
     shift
-    set +e
-    (set -e; "$@") > "$state/output" 2>&1
-    result=$?
-    set -e
+    try "$@" > "$state/output" 2>&1
     [[ $result == 0 ]] || { cat "$state/output" >&2; fail "$what"; }
     pass "$what"
 }
 
 function expect_not {
-    local what=$1
+    local what=$1 result
     shift
-    if "$@" > "$state/output" 2>&1; then
-        cat "$state/output" >&2
-        fail "$what"
-    fi
+    try "$@" > "$state/output" 2>&1
+    [[ $result != 0 ]] || { cat "$state/output" >&2; fail "$what"; }
     pass "$what"
 }
 
@@ -68,10 +70,11 @@ function no_known_faults {
 }
 
 function within {
-    local seconds=$1
+    local seconds=$1 result
     shift
     for _ in $(seq $((seconds * 2))); do
-        if "$@" > /dev/null 2>&1; then return 0; fi
+        try "$@" > /dev/null 2>&1
+        [[ $result != 0 ]] || return 0
         sleep 0.5
     done
     return 1
@@ -341,7 +344,7 @@ function vpn_works {
 # another VPN, while a command runs and two programs keep sending. One of them has bound its socket to
 # the cable. Fails if the command does.
 function packets_outside {
-    local result=0 device devices=""
+    local result device devices=""
     for device in far vpn-server; do
         if ip -n home link show "$device" > /dev/null 2>&1; then devices+="\"$device\", "; fi
     done
@@ -360,7 +363,7 @@ END
     ping -i 0.1 192.168.50.20 > /dev/null 2>&1 &
     ping -i 0.1 -I cable 192.168.50.20 > /dev/null 2>&1 &
     sleep 1
-    "$@" >&2 || result=$?
+    try "$@" >&2
     sleep 2
     pkill ping || true
     ip netns exec home nft list counter netdev outside to-home | sed -n 's/.*packets \([0-9]*\) bytes.*/\1/p'
@@ -787,7 +790,10 @@ function forget_krtek {
 
 function reconnect_vpn {
     for _ in 1 2 3; do
-        wg-quick-for-tests down vpn && sleep 1 && wg-quick-for-tests up vpn && sleep 2
+        wg-quick-for-tests down vpn
+        sleep 1
+        wg-quick-for-tests up vpn
+        sleep 2
     done
 }
 
