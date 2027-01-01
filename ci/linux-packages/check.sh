@@ -21,8 +21,10 @@ done
 
 function fail {
     echo "FAIL $*" >&2
-    systemctl --no-pager status krtek-daemon krtek-early-boot-blocking mullvad-daemon >&2 || true
+    systemctl --no-pager status krtek-daemon krtek-early-boot-blocking krtek-network-manager mullvad-daemon >&2 \
+        || true
     journalctl --boot --no-pager --unit krtek-daemon --lines 30 >&2 || true
+    journalctl --boot --no-pager --unit krtek-network-manager --lines 30 >&2 || true
     exit 1
 }
 
@@ -136,6 +138,12 @@ function prepare {
     expect "what the package needs is there" install_what_it_needs "${package[0]}"
 }
 
+function prepare_older {
+    local older
+    older=(/older/*)
+    expect "what the older package needs is there" install_what_it_needs "${older[0]}"
+}
+
 function remove_krtek {
     case $distribution in
         debian) dpkg --remove krtek ;;
@@ -201,6 +209,7 @@ function expect_same {
 function is_off {
     ! systemctl is-active --quiet krtek-daemon \
         && ! systemctl is-active --quiet krtek-early-boot-blocking \
+        && ! systemctl is-active --quiet krtek-network-manager \
         && ! systemctl is-enabled --quiet krtek-daemon \
         && ! systemctl is-enabled --quiet krtek-early-boot-blocking \
         && ! pgrep --exact krtek-daemon
@@ -228,7 +237,9 @@ function leaves_nothing {
     ! nft list tables | grep krtek \
         && ! ip rule | grep -vE 'lookup (local|main|default)' \
         && ! ip link show krtek-wg \
-        && ! find /etc/systemd /usr/lib/systemd /usr/lib/NetworkManager -name '*krtek*' | grep . \
+        && ! find /etc/systemd /usr/lib/systemd /usr/lib/NetworkManager /usr/share/dbus-1 /run/NetworkManager \
+            -iname '*krtek*' | grep . \
+        && no_program \
         && ! command -v krtek-daemon
 }
 
@@ -689,7 +700,6 @@ function while_the_newer_hangs {
 function going_back {
     local older
     older=(/older/*)
-    expect "what the older package needs is there" install_what_it_needs "${older[0]}"
     start_home
     install_krtek "${older[0]}" > /dev/null 2>&1
     systemctl enable --now krtek-daemon > /dev/null 2>&1
@@ -1133,5 +1143,7 @@ function from_electron {
 source /test/split-dns.sh
 # shellcheck source=network-manager.sh
 source /test/network-manager.sh
+# shellcheck source=network-manager-entries.sh
+source /test/network-manager-entries.sh
 
 "$2"

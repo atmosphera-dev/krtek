@@ -9,7 +9,7 @@ use super::{
     entries::{SERVICE, Saved, Settings},
     rules::{Call, Id, Input, Refusal, Show},
 };
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use futures::StreamExt;
 use std::{collections::HashMap, time::Duration};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -17,7 +17,7 @@ use uuid::Uuid;
 use zbus::{
     Connection, Message, MessageStream,
     connection::Builder,
-    message::{Flags, Type},
+    message::{Flags, Sequence, Type},
     zvariant::{DynamicType, ObjectPath, OwnedObjectPath, OwnedValue, Value},
 };
 
@@ -87,7 +87,8 @@ impl Bus {
     }
 }
 
-/// Everything about NetworkManager as a whole comes from this connection.
+/// Everything about NetworkManager as a whole comes from this connection. Each word has its place among
+/// the messages, because an answer and a signal can overtake each other on the way to the program.
 pub(super) async fn follow(bus: &Bus, events: UnboundedSender<Event>) -> Result<Connection> {
     let connection = bus.connect().await;
     let connection = connection.context("The system bus can't be reached")?;
@@ -97,7 +98,7 @@ pub(super) async fn follow(bus: &Bus, events: UnboundedSender<Event>) -> Result<
     tokio::spawn(async move {
         while let Some(Ok(message)) = messages.next().await {
             for what in news_of(&message) {
-                let _ = news.send(Event::News(what));
+                let _ = news.send(Event::News(what, message.recv_position()));
             }
         }
         let _ = news.send(Event::BusLost);
@@ -128,9 +129,13 @@ pub(super) async fn follow(bus: &Bus, events: UnboundedSender<Event>) -> Result<
             &NETWORK_MANAGER,
         )
         .await;
-    // Without an owner this is an error.
-    let owner = owner.ok().and_then(|owner| owner.body().deserialize().ok());
-    let _ = events.send(Event::News(News::Owner(owner)));
+    let (owner, at) = match owner {
+        Ok(answer) => (answer.body().deserialize().ok(), answer.recv_position()),
+        // It is not running.
+        Err(zbus::Error::MethodError(_, _, answer)) => (None, answer.recv_position()),
+        Err(error) => bail!("The system bus doesn't answer: {error}"),
+    };
+    let _ = events.send(Event::News(News::Owner(owner), at));
     Ok(connection)
 }
 
@@ -230,15 +235,17 @@ impl NetworkManager {
     }
 
     async fn property(&self, path: &str, interface: &str, name: &str) -> zbus::Result<OwnedValue> {
-        let answer = self
-            .call(path, PROPERTIES, "Get", &(interface, name))
-            .await?;
+        let question = (interface, name);
+        let answer = self.call(path, PROPERTIES, "Get", &question).await?;
         answer.body().deserialize()
     }
 
-    pub(super) async fn active(&self) -> zbus::Result<Vec<OwnedObjectPath>> {
-        let paths = self.property(ROOT, NETWORK_MANAGER, "ActiveConnections");
-        Ok(paths.await?.try_into()?)
+    /// All activations, and when NetworkManager said so.
+    pub(super) async fn active(&self) -> zbus::Result<(Vec<OwnedObjectPath>, Sequence)> {
+        let question = (NETWORK_MANAGER, "ActiveConnections");
+        let answer = self.call(ROOT, PROPERTIES, "Get", &question).await?;
+        let paths: OwnedValue = answer.body().deserialize()?;
+        Ok((paths.try_into()?, answer.recv_position()))
     }
 
     pub(super) async fn uuid_of_active(&self, id: Id) -> Option<Uuid> {
@@ -529,4 +536,4 @@ impl<F: Fn(Input)> Listener<'_, F> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

@@ -6,8 +6,10 @@ RUN useradd --create-home tester
 
 FROM bare
 RUN dnf install --assumeyes --setopt install_weak_deps=False \
-    NetworkManager curl diffutils dbus-libs findutils iproute iputils libXScrnSaver libnotify nftables openssl \
-    p11-kit-trust procps-ng python3 systemd-networkd systemd-resolved systemd-udev wireguard-tools
+    NetworkManager curl diffutils dbus-libs findutils iproute iputils libXScrnSaver libnotify libselinux-utils \
+    nftables openssl p11-kit-trust polkit procps-ng python3 python3-dbus python3-gobject-base \
+    selinux-policy-targeted setools-console systemd-networkd systemd-pam systemd-resolved systemd-udev \
+    wireguard-tools
 # Only one of the tests uses each of them.
 RUN systemctl disable systemd-resolved
 RUN systemctl mask NetworkManager systemd-udevd systemd-udev-trigger

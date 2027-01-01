@@ -52,7 +52,8 @@ set up in Krtek, its running service changes nothing for others: no firewall rul
 other service.
 
 NetworkManager and systemd-networkd ignore Krtek's tunnels from then on. If they run, they read their settings
-again for that, which interrupts no connection.
+again for that, which interrupts no connection. The menus of NetworkManager get
+[entries that switch Krtek](network-manager.md) instead.
 
 An update restarts the daemon if it was running, and otherwise leaves the services as they are. Private
 ranges stay blocked meanwhile, also when the daemon doesn't answer. If the app is open, it is ended and
@@ -66,11 +67,13 @@ Fedora and with `apt purge`.
 
 `ci/linux-packages/run.sh` checks all this with a real package in a container with systemd: alone with a
 WireGuard server, beside NetworkManager and systemd-networkd, beside another VPN with the default route,
-beside the real Mullvad VPN with Lockdown mode, with updates, reboots and removal. Before that, on a system with nothing that Krtek needs: the
-package has to bring everything, and the app has to open. With a package of the Electron app as well, it
-updates from that one while its app is running. With the program that `ci/linux-packages/pages.sh` builds,
-it also opens every page of the app. `ci/linux-packages/named-by-app.py` finds in the app's code which
-files, services and programs it starts or tells the user to run, and those have to be there.
+beside the real Mullvad VPN with Lockdown mode, with updates, reboots and removal. With the real
+NetworkManager, it ends the entries in every way that isn't a click, and Krtek has to stay on. Before that,
+on a system with nothing that Krtek needs: the package has to bring everything, and the app has to open. With
+a package of the Electron app as well, it updates from that one while its app is running. With the program
+that `ci/linux-packages/pages.sh` builds, it also opens every page of the app.
+`ci/linux-packages/named-by-app.py` finds in the app's code which files, services and programs it starts or
+tells the user to run, and those have to be there.
 
 A fault of the service that is understood but not fixed yet is reported as `KNOWN FAULT OF THE SERVICE`.
 The checks go on after it, and still fail in the end.
@@ -89,3 +92,8 @@ page is built from the build folder of the package, so that one has to stay:
     ci/linux-packages/pages.sh build/qt-app build/qt-pages
     sudo ci/linux-packages/run.sh arch dist/qt/krtek-bin-<version>-1-x86_64.pkg.tar.zst \
         dist/krtek-bin-<version>-1-x86_64.pkg.tar.zst build/qt-pages
+
+With `--going-back`, it checks the update from an older package and going back to it, and nothing else:
+
+    sudo ci/linux-packages/run.sh --going-back arch dist/qt/krtek-bin-<version>-1-x86_64.pkg.tar.zst \
+        <older package>

@@ -11,14 +11,14 @@ use tokio::{
 const RUN: u32 = 3;
 
 /// A real bus, with a stand-in for NetworkManager.
-struct Stage {
+pub(in super::super) struct Stage {
     _daemon: Child,
-    bus: Bus,
+    pub(in super::super) bus: Bus,
     network_manager: Connection,
 }
 
 impl Stage {
-    async fn new() -> Self {
+    pub(in super::super) async fn new() -> Self {
         let mut daemon = Command::new("dbus-daemon")
             .args(["--session", "--nofork", "--print-address"])
             .stdout(Stdio::piped())
@@ -37,10 +37,18 @@ impl Stage {
         }
     }
 
+    pub(in super::super) async fn connect(&self) -> Connection {
+        self.bus.connect().await.unwrap()
+    }
+
+    pub(in super::super) fn owner(&self) -> String {
+        self.network_manager.unique_name().unwrap().to_string()
+    }
+
     /// The side of the program for the activation with this number, and what comes of it. The
     /// stand-in answers its one question, and waits for its name.
     async fn activation(&self, number: u32) -> (Activation, UnboundedReceiver<Input>) {
-        let owner = self.network_manager.unique_name().unwrap().to_string();
+        let owner = self.owner();
         let mut messages = MessageStream::from(&self.network_manager);
         let name = format!("{SERVICE}.Connection_{number}");
         let rule = format!("type='signal',member='NameOwnerChanged',arg0='{name}'");

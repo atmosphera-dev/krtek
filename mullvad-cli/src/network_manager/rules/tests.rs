@@ -407,6 +407,27 @@ fn an_activation_from_before_this_program_gives_no_order() {
     assert!(outputs.contains(&Output::End(id)));
 }
 
+/// NetworkManager refuses a second one while the first one waits for its name.
+#[test]
+fn nor_does_it_if_it_is_found_while_this_program_starts_the_entry() {
+    let id = Id(7);
+    let is_certain = false;
+    for own in [Err(()), Ok(Id(6))] {
+        let mut entry = Entry::default();
+        let outputs = steps(&mut entry, [Input::Krtek(ON), Input::Saved(true)]);
+        let number = start_number(&outputs).unwrap();
+        let inputs = [
+            Input::Krtek(OFF),
+            Input::Seen { id, is_certain },
+            Input::StartAnswered(number, own),
+            called(7, Call::Connect),
+        ];
+        let outputs = steps(&mut entry, inputs);
+        assert_eq!(orders(&outputs), NO_ORDER, "{own:?}");
+        assert!(outputs.contains(&Output::End(id)), "{own:?}");
+    }
+}
+
 #[test]
 fn an_old_activation_does_not_come_back() {
     let mut entry = followed(7, ON);
@@ -584,6 +605,8 @@ struct Witness {
     starts: HashSet<u32>,
     open_start: Option<u32>,
     own: HashSet<Id>,
+    /// An earlier run of the program can have started them.
+    uncertain: HashSet<Id>,
     /// Something has come since the last start that allows the next one.
     may_start: bool,
     last_pause: Option<u32>,
@@ -608,6 +631,12 @@ impl Witness {
             }
             Input::EndRefused(id) => {
                 self.ends_asked.remove(&id);
+            }
+            Input::Seen {
+                id,
+                is_certain: false,
+            } => {
+                self.uncertain.insert(id);
             }
             Input::Called {
                 id,
@@ -659,6 +688,8 @@ impl Witness {
                         panic!("switched on by {input:?}");
                     };
                     assert!(!self.own.contains(&id), "its own one switches on");
+                    let is_certain = !self.uncertain.contains(&id);
+                    assert!(is_certain, "one from before switches on");
                     self.on += 1;
                     self.last_order = number;
                 }

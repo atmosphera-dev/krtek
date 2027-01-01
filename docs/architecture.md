@@ -714,7 +714,7 @@ files:
 | App ID, desktop entry, icon, window | `io.github.alexindigo.krtek` |
 | App | `/opt/Krtek` |
 | Commands | `krtek`, `krtek-daemon`, `krtek-exclude`, `krtek-problem-report` |
-| Services | `krtek-daemon.service`, `krtek-early-boot-blocking.service` |
+| Services | `krtek-daemon.service`, `krtek-early-boot-blocking.service`, `krtek-network-manager.service` |
 | Settings, cache, logs | `/etc/krtek`, `/var/cache/krtek`, `/var/log/krtek`, `~/.config/Krtek` |
 | Management socket | `/var/run/krtek` |
 | Backup of a static `resolv.conf` | `/etc/resolv.conf.krtekbackup` |
@@ -752,6 +752,10 @@ menu would take away their addresses and routes, which the service doesn't notic
 `/usr/lib/NetworkManager/conf.d/krtek.conf`, which makes it ignore `krtek-mullvad` and `krtek-wg*`, and
 have it read its settings again. `/usr/lib/systemd/network/00-krtek.network` does the same for
 systemd-networkd, where a file of the user for every name would have that effect.
+
+What network menus show instead are VPN entries without an interface, one for each of Krtek's connections.
+`krtek-network-manager.service` makes them. [Krtek in the menus of NetworkManager](network-manager.md)
+says what they mean and how it works.
 
 On macOS, Krtek's rules are in their own `pf` anchor, `krtek`, and removing Krtek leaves the rules in
 Mullvad's anchor `mullvad` alone. Apart from that, running next to Mullvad is **unfinished and

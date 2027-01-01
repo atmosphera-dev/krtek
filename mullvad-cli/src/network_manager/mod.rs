@@ -34,7 +34,7 @@ use tokio::{
     time::{interval, sleep, timeout},
 };
 use uuid::Uuid;
-use zbus::{Connection, zvariant::OwnedObjectPath};
+use zbus::{Connection, message::Sequence, zvariant::OwnedObjectPath};
 
 mod bus;
 mod entries;
@@ -56,7 +56,9 @@ enum Event {
     KrtekLost(anyhow::Error),
     /// The service has been silent since the line with this number.
     TooLong(u32),
-    News(News),
+    News(News, Sequence),
+    /// All activations in the NetworkManager with this number, as it has answered at the start.
+    ActiveRead(u32, Vec<OwnedObjectPath>, Sequence),
     BusLost,
     /// What is saved in the NetworkManager with this number.
     Saved(u32, Vec<Saved>),
@@ -64,7 +66,8 @@ enum Event {
     Active(Id, Uuid),
     Repaired(u32, Vec<(Key, Settings)>),
     MayRepair,
-    Entry(Key, Input),
+    /// For the entry with this number.
+    Entry(Key, u32, Input),
     /// This program should end.
     Stop,
     StopNow,
@@ -72,13 +75,14 @@ enum Event {
 
 /// One entry, and what belongs to it.
 struct Slot {
+    /// An entry that comes back is another one. What was on its way to the earlier one is not for it.
+    number: u32,
     name: String,
     rules: Entry,
     stay: Stay,
     /// Where NetworkManager has it.
     saved: Option<OwnedObjectPath>,
     activations: HashMap<Id, Activation>,
-    orders: watch::Sender<Option<Order>>,
 }
 
 struct Program {
@@ -86,12 +90,21 @@ struct Program {
     bus: Bus,
     connection: Connection,
     network_manager: Option<NetworkManager>,
+    owner_said: Newest<Sequence>,
     /// How many there have been.
     runs: u32,
     slots: HashMap<Key, Slot>,
+    /// How many there have been.
+    slot_count: u32,
+    /// They stay when an entry goes. Otherwise an order of one that comes back could overtake an old
+    /// one.
+    orders: HashMap<Key, watch::Sender<Option<Order>>>,
     /// All that there are, also of others.
     active: HashMap<Id, Option<Uuid>>,
-    /// They were there before this program.
+    active_said: Newest<Sequence>,
+    /// NetworkManager has answered which ones there are.
+    is_active_read: bool,
+    /// They were there before this program, or can have been.
     before: HashSet<Id>,
     network: Option<OwnedObjectPath>,
     saved: Vec<Saved>,
@@ -111,6 +124,20 @@ struct Program {
 struct Look {
     is_running: bool,
     is_old: bool,
+}
+
+/// An answer and a signal come here on different ways. What was said earlier doesn't count any more
+/// when something later is known.
+struct Newest<T>(Option<T>);
+
+impl<T: Copy + PartialOrd> Newest<T> {
+    fn is_it(&mut self, said: T) -> bool {
+        let is_newest = self.0.is_none_or(|newest| said > newest);
+        if is_newest {
+            self.0 = Some(said);
+        }
+        is_newest
+    }
 }
 
 pub async fn run() -> Result<()> {
@@ -150,16 +177,20 @@ pub async fn run() -> Result<()> {
 /// None if only a group may use the service. A menu would be a way around that.
 fn entries_for_all(line: &Line) -> Option<Vec<Wanted>> {
     let entries = wanted(line)?;
-    match may_everybody_write(&mullvad_paths::get_rpc_socket_path()) {
-        true => Some(entries),
-        false => Some(vec![]),
+    match is_service_for_all() {
+        Ok(true) => Some(entries),
+        _ => Some(vec![]),
     }
 }
 
-fn may_everybody_write(socket: &Path) -> bool {
+/// An error if it is not there.
+fn is_service_for_all() -> io::Result<bool> {
+    may_everybody_write(&mullvad_paths::get_rpc_socket_path())
+}
+
+fn may_everybody_write(socket: &Path) -> io::Result<bool> {
     const WRITE_BY_OTHERS: u32 = 0o002;
-    let metadata = fs::metadata(socket);
-    metadata.is_ok_and(|metadata| metadata.permissions().mode() & WRITE_BY_OTHERS != 0)
+    Ok(fs::metadata(socket)?.permissions().mode() & WRITE_BY_OTHERS != 0)
 }
 
 impl Program {
@@ -169,9 +200,14 @@ impl Program {
             bus,
             connection,
             network_manager: None,
+            owner_said: Newest(None),
             runs: 0,
             slots: HashMap::new(),
+            slot_count: 0,
+            orders: HashMap::new(),
             active: HashMap::new(),
+            active_said: Newest(None),
+            is_active_read: false,
             before: HashSet::new(),
             network: None,
             saved: vec![],
@@ -199,7 +235,13 @@ impl Program {
                     self.retire_all();
                 }
             }
-            Event::News(news) => self.news(news),
+            Event::News(news, said) => self.news(news, said),
+            Event::ActiveRead(run, paths, said) => {
+                if self.is_present(run) {
+                    self.active(&paths, said);
+                    self.is_active_read = true;
+                }
+            }
             Event::BusLost => bail!("The connection to the system bus is lost"),
             Event::Saved(run, saved) => {
                 if self.is_present(run) {
@@ -226,7 +268,12 @@ impl Program {
                 }
                 self.repair();
             }
-            Event::Entry(key, input) => self.step(&key, input),
+            Event::Entry(key, number, input) => {
+                let slot = self.slots.get(&key);
+                if slot.is_some_and(|slot| slot.number == number) {
+                    self.step(&key, input);
+                }
+            }
             Event::Stop => {
                 self.is_stopping = true;
                 self.retire_all();
@@ -274,24 +321,18 @@ impl Program {
     fn is_wanted(&mut self, wanted: Wanted) {
         let Wanted { key, name, krtek } = wanted;
         let is_new = !self.slots.contains_key(&key);
+        self.slot_count += u32::from(is_new);
+        let number = self.slot_count;
         let slot = (self.slots.entry(key.clone())).or_insert_with(|| Slot {
+            number,
             name: String::new(),
             rules: Entry::default(),
             stay: Stay::Wanted,
             saved: None,
             activations: HashMap::new(),
-            orders: watch::Sender::new(None),
         });
         slot.name = name;
         slot.stay = Stay::Wanted;
-        if is_new {
-            let (events, answered) = (self.events.clone(), key.clone());
-            let orders = slot.orders.subscribe();
-            tokio::spawn(carry_out(key.clone(), orders, move |number, result| {
-                let input = Input::Ordered(number, result);
-                let _ = events.send(Event::Entry(answered.clone(), input));
-            }));
-        }
         self.step(&key, Input::Krtek(krtek));
         if is_new {
             self.find_saved(&key);
@@ -323,16 +364,42 @@ impl Program {
             if let Some(slot) = self.slots.get_mut(&key) {
                 slot.stay = Stay::Ending;
             }
+            self.take_back_order(&key);
             self.step(&key, Input::Retire);
         }
     }
 
-    fn news(&mut self, news: News) {
+    fn give_order(&mut self, key: &Key, order: Order) {
+        let events = &self.events;
+        let sender = self.orders.entry(key.clone()).or_insert_with(|| {
+            let (sender, orders) = watch::channel(None);
+            let (events, answered) = (events.clone(), key.clone());
+            let done = move |order: Order, result| {
+                let input = Input::Ordered(order.number, result);
+                let _ = events.send(Event::Entry(answered.clone(), order.slot, input));
+            };
+            tokio::spawn(carry_out(key.clone(), orders, done));
+            sender
+        });
+        sender.send_replace(Some(order));
+    }
+
+    fn take_back_order(&self, key: &Key) {
+        if let Some(sender) = self.orders.get(key) {
+            sender.send_if_modified(|order| order.take().is_some());
+        }
+    }
+
+    fn news(&mut self, news: News, said: Sequence) {
         match news {
-            News::Owner(owner) => self.owner(owner),
+            News::Owner(owner) => {
+                if self.owner_said.is_it(said) {
+                    self.owner(owner);
+                }
+            }
             News::Active(sender, paths) => {
                 if self.is_owner(&sender) {
-                    self.active(&paths);
+                    self.active(&paths, said);
                 }
             }
             News::SavedChanged(sender) => {
@@ -378,7 +445,7 @@ impl Program {
         self.runs += 1;
         let network_manager = NetworkManager {
             connection: self.connection.clone(),
-            owner: owner.clone(),
+            owner,
             run: self.runs,
         };
         self.network_manager = Some(network_manager.clone());
@@ -386,17 +453,23 @@ impl Program {
         self.look();
         let events = self.events.clone();
         tokio::spawn(async move {
-            if let Ok(paths) = network_manager.active().await {
-                let _ = events.send(Event::News(News::Active(owner, paths)));
+            match network_manager.active().await {
+                Ok((paths, said)) => {
+                    let _ = events.send(Event::ActiveRead(network_manager.run, paths, said));
+                }
+                Err(error) => eprintln!("NetworkManager doesn't say what is active: {error}"),
             }
         });
     }
 
     /// Only the ones that are new have to be asked whose they are.
-    fn active(&mut self, paths: &[OwnedObjectPath]) {
+    fn active(&mut self, paths: &[OwnedObjectPath], said: Sequence) {
         let Some(network_manager) = self.network_manager.clone() else {
             return;
         };
+        if !self.active_said.is_it(said) {
+            return;
+        }
         let run = network_manager.run;
         let ids: HashSet<_> = paths.iter().filter_map(|path| bus::id(run, path)).collect();
         self.active.retain(|id, _| ids.contains(id));
@@ -405,9 +478,9 @@ impl Program {
                 continue;
             }
             self.active.insert(id, None);
-            // Without any word of Krtek yet, nothing was started by this run of the program. An
-            // earlier one can have done it.
-            if self.lines == 0 && run == 1 {
+            // An earlier run of the program can have started what is there at the start, and without
+            // any word of Krtek yet, this one has started nothing.
+            if run == 1 && (self.lines == 0 || !self.is_active_read) {
                 self.before.insert(id);
             }
             let (events, network_manager) = (self.events.clone(), network_manager.clone());
@@ -530,10 +603,10 @@ impl Program {
         let Some(slot) = self.slots.get_mut(key) else {
             return;
         };
-        let events = self.events.clone();
-        let answered = key.clone();
+        let number = slot.number;
+        let (events, answered) = (self.events.clone(), key.clone());
         let answer = move |input| {
-            let _ = events.send(Event::Entry(answered.clone(), input));
+            let _ = events.send(Event::Entry(answered.clone(), number, input));
         };
         match output {
             Output::Adopt(id) => {
@@ -551,7 +624,7 @@ impl Program {
                     activation.show(show);
                 }
             }
-            Output::Start(number) => {
+            Output::Start(start) => {
                 let present = self.network_manager.clone();
                 let saved = slot.saved.clone();
                 let name = key.describe();
@@ -563,7 +636,7 @@ impl Program {
                     let started = started.map_err(|error| {
                         println!("The entry for {name} can't be started now: {error}");
                     });
-                    answer(Input::StartAnswered(number, started));
+                    answer(Input::StartAnswered(start, started));
                 });
             }
             Output::End(id) => {
@@ -576,13 +649,14 @@ impl Program {
                     }
                 });
             }
-            Output::Switch { number, on } => {
+            Output::Switch { number: order, on } => {
                 let what = if on { "on" } else { "off" };
                 println!("Switched {what} in a menu: {}", key.describe());
-                slot.orders.send_replace(Some(Order { number, on }));
+                self.give_order(key, Order::new(number, order, on));
             }
             Output::Wait(timer, pause) => {
-                self.later(pause, Event::Entry(key.clone(), Input::Timer(timer)));
+                let event = Event::Entry(key.clone(), number, Input::Timer(timer));
+                self.later(pause, event);
             }
             Output::KeptOn(ending) => {
                 let how = match ending {
@@ -677,3 +751,6 @@ impl Systemd {
         let _ = self.0.send(b"WATCHDOG=1");
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -233,8 +233,9 @@ pub(super) struct Entry {
     newest: Option<Id>,
     /// The start that NetworkManager has not answered.
     start: Option<u32>,
-    /// An activation that came meanwhile. The answer tells whose it is.
-    seen: Option<Id>,
+    /// An activation that came meanwhile, and what it is if the answer doesn't say that it is this
+    /// program's own.
+    seen: Option<(Id, Origin)>,
     order: Option<Order>,
     pause: Option<u32>,
     tries: u32,
@@ -327,14 +328,16 @@ impl Entry {
         if self.newest.is_some_and(|newest| id <= newest) {
             return;
         }
-        if self.start.is_some() {
-            self.seen = self.seen.max(Some(id));
-            return;
-        }
         let origin = match is_certain {
             true => Origin::Other,
             false => Origin::Unknown,
         };
+        if self.start.is_some() {
+            if self.seen.is_none_or(|(seen, _)| id > seen) {
+                self.seen = Some((id, origin));
+            }
+            return;
+        }
         self.adopt(id, origin, outputs);
     }
 
@@ -346,8 +349,8 @@ impl Entry {
         let seen = self.seen.take();
         match (answer.ok(), seen) {
             // Its own one has already ended, and another one has come after it.
-            (own, Some(seen)) if own.is_none_or(|own| seen > own) => {
-                self.adopt(seen, Origin::Other, outputs);
+            (own, Some((seen, origin))) if own.is_none_or(|own| seen > own) => {
+                self.adopt(seen, origin, outputs);
             }
             (Some(own), _) => self.adopt(own, Origin::Own, outputs),
             (None, _) => {}

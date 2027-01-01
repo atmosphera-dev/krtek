@@ -3,7 +3,7 @@
 //! `docs/status-json.md` describes the format.
 
 use crate::cmds::wireguard::{is_damaged, wifi_name};
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Result, anyhow};
 use futures::{Stream, StreamExt};
 use mullvad_management_interface::{
     Code, Error as RpcError, MullvadProxyClient,
@@ -861,6 +861,7 @@ pub async fn handle(listen: bool) -> Result<()> {
 
 /// For another part of this program that goes on, also when the service doesn't. Ends only when the
 /// service says something that this version can't read.
+#[cfg(target_os = "linux")]
 pub(crate) async fn follow(receive: impl FnMut(&Line)) -> anyhow::Error {
     let connect = async || MullvadProxyClient::new().await;
     let mut teller = Teller::new(receive);
@@ -877,10 +878,13 @@ pub(crate) async fn follow(receive: impl FnMut(&Line)) -> anyhow::Error {
 }
 
 /// The present state, from a connection of its own.
+#[cfg(target_os = "linux")]
 pub(crate) async fn read_now() -> Result<Line> {
     let connect = async || MullvadProxyClient::new().await;
     let connected = Connected::new(&connect).await.map_err(explain)?;
-    connected.line().context("The service has not said all")
+    connected
+        .line()
+        .ok_or_else(|| anyhow!("The service has not said all"))
 }
 
 fn explain(end: End) -> anyhow::Error {

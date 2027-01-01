@@ -5,8 +5,8 @@ RUN useradd --create-home tester
 
 FROM bare
 RUN apt-get install --yes --no-install-recommends \
-    ca-certificates curl iproute2 iputils-ping network-manager nftables openssl procps python3 \
-    systemd-resolved udev wireguard-tools
+    ca-certificates curl iproute2 iputils-ping libpam-systemd network-manager nftables openssl polkitd \
+    procps python3 python3-dbus python3-gi systemd-resolved udev wireguard-tools
 # Only one of the tests uses each of them.
 RUN systemctl disable systemd-resolved
 RUN systemctl mask NetworkManager systemd-udevd systemd-udev-trigger

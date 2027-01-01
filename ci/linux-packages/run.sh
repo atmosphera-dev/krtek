@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Installs, uses, updates and removes a package of Krtek on a real system in a container: alone, with split
-# DNS, beside NetworkManager and systemd-networkd, beside another WireGuard VPN, beside Mullvad VPN, on a bare
-# system, and as an update of the package with the Electron app. Changes nothing outside of the container. Needs
-# root, for the container.
+# DNS, beside NetworkManager and systemd-networkd, in the menus of NetworkManager, beside another WireGuard
+# VPN, beside Mullvad VPN, on a bare system, and as an update of the package with the Electron app. Changes
+# nothing outside of the container. Needs root, for the container.
 #
 # Usage: run.sh <debian|fedora|arch> <package> [<package with the Electron app> [<folder of pages.sh>]]
 #        run.sh --going-back <debian|fedora|arch> <package> <older package>
 #
-# With --going-back, only going back to the older package is checked.
+# With --going-back, only the update from the older package and going back to it are checked.
 set -euo pipefail
 
 older=
@@ -67,8 +67,10 @@ podman build --quiet --tag "$name" --file "$SCRIPT_DIR/$distribution.Containerfi
 if [[ -n $older ]]; then
     start "$name" --volume "$older:/older/$(basename "$older"):ro"
     check prepare
+    check prepare_older
+    check entries_after_update
     check going_back
-    echo "Going back works on $distribution"
+    echo "The update and going back work on $distribution"
     exit 0
 fi
 
@@ -100,6 +102,7 @@ restart
 check alone_after_reboot
 check split_dns
 check beside_network_manager
+check entries_in_menus
 check beside_networkd
 check beside_vpn
 check beside_mullvad

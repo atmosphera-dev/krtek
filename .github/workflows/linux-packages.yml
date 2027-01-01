@@ -13,6 +13,8 @@ on:
       - krtek-native-paths/src/linux/**
       - krtek-netfilter/**
       - krtek-netlink/**
+      - mullvad-cli/src/cmds/status/**
+      - mullvad-cli/src/network_manager/**
       - mullvad-daemon/src/early_boot_firewall.rs
       - mullvad-daemon/src/main.rs
       - mullvad-setup/**
@@ -36,6 +38,35 @@ jobs:
         run: echo "image=$(cat ./building/linux-container-image.txt)" >> "$GITHUB_OUTPUT"
     outputs:
       image: ${{ steps.image.outputs.image }}
+
+  # The tests that are ignored elsewhere, because they need a program that isn't in the container.
+  test-dbus:
+    name: Test the entries in NetworkManager with a real D-Bus
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: ${{ needs.prepare.outputs.image }}
+    steps:
+      - name: Fix HOME path
+        run: echo "HOME=/root" >> "$GITHUB_ENV"
+
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+
+      - name: Checkout submodules
+        run: |
+          git config --global --add safe.directory '*'
+          git submodule update --init --depth=1 dist-assets/binaries
+
+      - name: Install dbus-daemon
+        run: |
+          apt-get update
+          apt-get install --yes --no-install-recommends dbus-daemon
+
+      - name: Test
+        run: |
+          cargo test --locked -p mullvad-cli network_manager:: -- --include-ignored
 
   build:
     name: Build deb and rpm
@@ -223,7 +254,7 @@ jobs:
     name: Install, update and remove
     needs: [build-arch, build-qt]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:

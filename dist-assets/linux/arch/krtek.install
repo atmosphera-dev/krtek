@@ -36,6 +36,8 @@ pre_upgrade() {
       || systemctl kill --signal=SIGKILL krtek-daemon.service || true
     touch "$_marker"
     systemctl stop krtek-daemon.service
+    # It ends by itself then, but the files have to wait for that. An older package has none.
+    systemctl stop krtek-network-manager.service 2> /dev/null || true
     cp /var/log/krtek/daemon.log /var/log/krtek/old-install-daemon.log || true
   fi
   rm -f /var/cache/krtek/relays.json /var/cache/krtek/api-ip-address.txt
@@ -56,6 +58,8 @@ pre_remove() {
   _stop_app
   if _has_systemd; then
     systemctl disable --quiet --now krtek-daemon.service krtek-early-boot-blocking.service || true
+    # It ends by itself then, but deletes its entries in NetworkManager first.
+    systemctl stop krtek-network-manager.service || true
   fi
   # The daemon creates these when it runs for the first time. Without any of them there is nothing to
   # take back.
