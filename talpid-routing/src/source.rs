@@ -94,9 +94,16 @@ async fn has_address(handle: &Handle, interface: u32, address: IpAddr) -> Result
 
 /// IPv6 only has the second attribute, and with another end of the link that one is the other end's.
 fn is_address(message: &AddressMessage, address: IpAddr) -> bool {
-    let attributes = &message.attributes;
-    attributes.contains(&AddressAttribute::Local(address))
-        || attributes.contains(&AddressAttribute::Address(address))
+    let attributes = || message.attributes.iter();
+    let local = attributes().find_map(|attribute| match attribute {
+        AddressAttribute::Local(own) => Some(*own),
+        _ => None,
+    });
+    let only = attributes().find_map(|attribute| match attribute {
+        AddressAttribute::Address(own) => Some(*own),
+        _ => None,
+    });
+    local.or(only) == Some(address)
 }
 
 /// IPv6 has one on every link, before a network gives any.
@@ -140,6 +147,10 @@ mod tests {
             AddressAttribute::Local(own),
         ]);
         assert!(is_address(&to_one_end, own));
+        assert!(
+            !is_address(&to_one_end, end),
+            "another interface can have it"
+        );
         let ipv6 = "2001:db8::2".parse().unwrap();
         let over_ipv6 = message(vec![AddressAttribute::Address(ipv6)]);
         assert!(is_address(&over_ipv6, ipv6));
