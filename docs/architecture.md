@@ -364,7 +364,10 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   is a dummy one, because a tunnel's link loses its carrier and its claims with the process.
   Apps that ask a network's DNS server directly are refused until the service is back, since
   nobody can tell what they ask for. Where something else manages DNS, the service runs
-  `krtek-daemon --restore-dns`, which gives the system its own servers back.
+  `krtek-daemon --restore-dns`, which gives the system its own servers back. Where that is
+  NetworkManager, it has a connection `mullvad-dns` while Mullvad is on, with Mullvad's servers. Krtek
+  finds its own by a fixed UUID (`DNS_CONNECTION_UUID` in `talpid-dbus`): a restart of NetworkManager gives
+  each connection another D-Bus path, and Mullvad's own app uses the same name.
 
 Listed names over Local need the rule that split DNS names, and the same way in the system.
 With "local at home, WireGuard when away", only a rule that does not permit it here moves on

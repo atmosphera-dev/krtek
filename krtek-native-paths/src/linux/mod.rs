@@ -245,7 +245,8 @@ pub async fn clear() -> Result<()> {
     })
     .await;
     let dns = dns::forget_dns();
-    result.and(dns)
+    let connection = dns::remove_left_connection();
+    result.and(dns).and(connection)
 }
 
 /// The table goes last. Until then the ranges stay blocked, and then they are free at once.

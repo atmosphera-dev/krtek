@@ -30,6 +30,8 @@ const NM_IP4_CONFIG: &str = "org.freedesktop.NetworkManager.IP4Config";
 const NM_IP6_CONFIG: &str = "org.freedesktop.NetworkManager.IP6Config";
 const DEVICE_READY_TIMEOUT: Duration = Duration::from_secs(15);
 const RC_MANAGEMENT_MODE_KEY: &str = "RcManager";
+const DEVICE_GONE_TIMEOUT: Duration = Duration::from_secs(5);
+const DEVICE_GONE_PAUSE: Duration = Duration::from_millis(50);
 const DNS_MODE_KEY: &str = "Mode";
 const DNS_FIRST_PRIORITY: i32 = -2147483647;
 
@@ -45,6 +47,20 @@ const NM_CONNECTION_ACTIVE: &str = "org.freedesktop.NetworkManager.Connection.Ac
 const NM_ADD_CONNECTION_VOLATILE: u32 = 0x2;
 
 const RPC_TIMEOUT: std::time::Duration = Duration::from_secs(3);
+
+/// Krtek's addition: the one connection that Krtek adds, for DNS. Only this tells it from all others. After a
+/// restart of NetworkManager its D-Bus path can be the one of somebody else's connection, and Mullvad's own
+/// app gives the same name to its own.
+pub const DNS_CONNECTION_UUID: &str = "0f202743-485e-41e4-9fb0-c7c1cde710ac";
+
+/// What NetworkManager says when nobody has a UUID.
+const NM_NO_SUCH_CONNECTION: &str = "org.freedesktop.NetworkManager.Settings.InvalidConnection";
+
+const DBUS: &str = "org.freedesktop.DBus";
+const DBUS_PATH: &str = "/org/freedesktop/DBus";
+const DBUS_NO_OWNER: &str = "org.freedesktop.DBus.Error.NameHasNoOwner";
+/// The socket of the bus is not there.
+const DBUS_NOT_RUNNING: &str = "org.freedesktop.DBus.Error.FileNotFound";
 
 const DBUS_UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
 
@@ -105,6 +121,16 @@ pub type VariantMap = HashMap<String, VariantRefArg>;
 // settings are a{sa{sv}}
 pub type DeviceConfig = HashMap<String, VariantMap>;
 
+/// Krtek's addition: remove what [`NetworkManager::create_dns_device`] of another process has left. Where
+/// there is no system bus, there is no NetworkManager either, and nothing is left.
+pub fn remove_left_dns_device() -> Result<()> {
+    match NetworkManager::new() {
+        Ok(network_manager) => network_manager.remove_dns_device().map(drop),
+        Err(Error::Dbus(error)) if error.name() == Some(DBUS_NOT_RUNNING) => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
 /// Implements functionality to control NetworkManager over DBus.
 pub struct NetworkManager {
     connection: Arc<SyncConnection>,
@@ -124,10 +150,18 @@ impl NetworkManager {
         })
     }
 
-    pub fn create_network_device(&self, config: &DeviceConfig) -> Result<NMDevice> {
-        let device = self.create_network_device_inner(config)?;
+    /// Krtek's change: add and activate the connection with [`DNS_CONNECTION_UUID`], for the link `interface`.
+    /// There is one at a time: what an earlier process has left is removed.
+    pub fn create_dns_device(&self, interface: &str, mut config: DeviceConfig) -> Result<NMDevice> {
+        if self.remove_dns_device()? {
+            self.wait_until_device_is_gone(interface);
+        }
+        let uuid = Variant(Box::new(DNS_CONNECTION_UUID.to_owned()) as Box<dyn RefArg>);
+        let connection = config.entry("connection".to_owned()).or_default();
+        connection.insert("uuid".to_owned(), uuid);
+        let device = self.create_network_device_inner(&config)?;
         if let Err(err) = self.wait_until_device_is_ready(&device.device_path) {
-            if let Err(removal_error) = self.remove_network_device(device) {
+            if let Err(removal_error) = self.remove_dns_device() {
                 log::error!(
                     "Failed to remove network device after it not becoming ready fast enough: {}",
                     removal_error
@@ -189,11 +223,7 @@ impl NetworkManager {
             .map_err(Error::Dbus)?;
         let device_path = device_paths.into_iter().next().ok_or(Error::NoDevice)?;
 
-        Ok(NMDevice {
-            config_path,
-            connection_path,
-            device_path,
-        })
+        Ok(NMDevice { device_path })
     }
 
     pub fn version_string(&self) -> Result<String> {
@@ -278,23 +308,52 @@ impl NetworkManager {
         Ok(())
     }
 
-    pub fn remove_network_device(&self, device: NMDevice) -> Result<()> {
-        let deactivation_result: Result<()> = self
-            .nm_manager()
-            .method_call(
-                NM_MANAGER,
-                "DeactivateConnection",
-                (&device.connection_path,),
-            )
-            .map_err(Error::Dbus);
+    /// Krtek's change: remove the connection with [`DNS_CONNECTION_UUID`], whoever has added it and however
+    /// often NetworkManager was restarted since. Its device goes with it, a moment later. Returns whether
+    /// there was one.
+    pub fn remove_dns_device(&self) -> Result<bool> {
+        // Both calls go to the same run of NetworkManager. For the next one the path means something else.
+        let Some(manager) = self.running_manager()? else {
+            return Ok(false);
+        };
+        let settings = Proxy::new(&manager, NM_SETTINGS_PATH, RPC_TIMEOUT, &*self.connection);
+        let found: std::result::Result<(dbus::Path<'static>,), _> = settings.method_call(
+            NM_SETTINGS_INTERFACE,
+            "GetConnectionByUuid",
+            (DNS_CONNECTION_UUID,),
+        );
+        let path = match found {
+            Ok((path,)) => path,
+            Err(error) if error.name() == Some(NM_NO_SUCH_CONNECTION) => return Ok(false),
+            Err(error) => return Err(Error::Dbus(error)),
+        };
+        let connection = Proxy::new(&manager, path, RPC_TIMEOUT, &*self.connection);
+        let (): () = connection.method_call(NM_SETTINGS_CONNECTION_INTERFACE, "Delete", ())?;
+        Ok(true)
+    }
 
-        let config_result: Result<()> = device
-            .config_proxy(&self.connection)
-            .method_call(NM_SETTINGS_CONNECTION_INTERFACE, "Delete", ())
-            .map_err(Error::Dbus);
-        deactivation_result?;
-        config_result?;
-        Ok(())
+    /// Krtek's addition: NetworkManager refuses a new connection for a link that it is still taking down.
+    fn wait_until_device_is_gone(&self, interface: &str) {
+        let deadline = Instant::now() + DEVICE_GONE_TIMEOUT;
+        // Any other error can come from a device that has gone while it was asked.
+        while !matches!(self.fetch_device(interface), Err(Error::DeviceNotFound)) {
+            if Instant::now() >= deadline {
+                log::warn!("NetworkManager has not removed the earlier link {interface}");
+                return;
+            }
+            std::thread::sleep(DEVICE_GONE_PAUSE);
+        }
+    }
+
+    /// Krtek's addition: the D-Bus address that only the NetworkManager has which runs now. It is not
+    /// started for this.
+    fn running_manager(&self) -> Result<Option<String>> {
+        let bus = Proxy::new(DBUS, DBUS_PATH, RPC_TIMEOUT, &*self.connection);
+        match bus.method_call(DBUS, "GetNameOwner", (NM_BUS,)) {
+            Ok((owner,)) => Ok(Some(owner)),
+            Err(error) if error.name() == Some(DBUS_NO_OWNER) => Ok(None),
+            Err(error) => Err(Error::Dbus(error)),
+        }
     }
 
     /// Ensures NetworkManager's connectivity check is disabled and returns the connectivity check
@@ -665,18 +724,12 @@ impl dbus::message::SignalArgs for DeviceStateChange {
 
 #[derive(Debug)]
 pub struct NMDevice {
-    config_path: dbus::Path<'static>,
-    connection_path: dbus::Path<'static>,
     device_path: dbus::Path<'static>,
 }
 
 impl NMDevice {
     fn device_proxy<'a>(&'a self, connection: &'a SyncConnection) -> Proxy<'a, &'a SyncConnection> {
         Proxy::new(NM_BUS, &self.device_path, RPC_TIMEOUT, connection)
-    }
-
-    fn config_proxy<'a>(&'a self, connection: &'a SyncConnection) -> Proxy<'a, &'a SyncConnection> {
-        Proxy::new(NM_BUS, &self.config_path, RPC_TIMEOUT, connection)
     }
 }
 
