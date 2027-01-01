@@ -384,6 +384,14 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   NetworkManager, it has a connection `mullvad-dns` while Mullvad is on, with Mullvad's servers. Krtek
   finds its own by a fixed UUID (`DNS_CONNECTION_UUID` in `talpid-dbus`): a restart of NetworkManager gives
   each connection another D-Bus path, and Mullvad's own app uses the same name.
+- **What a DNS manager was told has to outlive its restart.** systemd-resolved and resolvconf keep it in
+  /run. NetworkManager only keeps what is in a connection, and not what was applied to a running device.
+  So Mullvad's servers are in `mullvad-dns` too (`keep_dns`). `krtek-names` is no connection of
+  Krtek's: NetworkManager forgets the forwarder there, `resolv.conf` names the network's server, and
+  questions to that one are redirected. Where nobody manages `/etc/resolv.conf`, Krtek writes its servers
+  again each time that somebody has changed the file or put another one in its place. It waits until they
+  have closed the new one, however long that takes, and for a second after a file was only removed
+  (`is_being_written`, `QUIET_TIME`): otherwise it would mix its contents with theirs.
 
 Listed names over Local need the rule that split DNS names, and the same way in the system.
 With "local at home, WireGuard when away", only a rule that does not permit it here moves on
