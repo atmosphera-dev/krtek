@@ -165,6 +165,7 @@ pub fn dns_redirect(
             .as_ref()
             .filter(|listed| matches!(listed.way, Way::WireGuard(_)))
             .map(|listed| listed.server),
+        home_servers: vec![],
         networks: {
             let vpns = networks.vpns.iter().map(|vpn| vpn.interface);
             let list = networks.list.iter().map(|network| network.interface);

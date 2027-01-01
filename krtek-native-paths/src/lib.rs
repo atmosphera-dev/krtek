@@ -26,7 +26,7 @@ pub use networks::{
     RouteKind, Transport, Vpn, WifiConnection,
 };
 pub use plan::{
-    AppGroup, Carrier, ControlGroup, DnsRedirect, ExcludedApps, LocalPath, MullvadState, Path,
-    PlanError, ResolvedGate, SystemPlan, Tunnel,
+    AppGroup, Carrier, ControlGroup, DnsRedirect, ExcludedApps, HomeServer, LocalPath,
+    MullvadState, Path, PlanError, ResolvedGate, SystemPlan, Tunnel,
 };
 pub use talpid_types::net::openings::{CarrierOpening, LocalOpening, LocalOpenings, Openings};

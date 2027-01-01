@@ -31,7 +31,7 @@ impl Way {
     fn mark(&self) -> u32 {
         match self {
             Way::Network(_) => DNS_DIRECT_MARK,
-            Way::WireGuard(_) => DNS_LISTED_MARK,
+            Way::WireGuard(_) | Way::Home(_) => DNS_LISTED_MARK,
             Way::Local(_) | Way::Tunnel(_) => DNS_TUNNEL_MARK,
         }
     }
@@ -46,6 +46,7 @@ impl Sockets {
         match &self.way {
             Way::Network(_) => Ok(()),
             Way::Local(interface) => bind_to(&socket, interface.0),
+            Way::Home(local) => bind_to(&socket, local.connection.interface.0),
             Way::WireGuard(name) | Way::Tunnel(name) => socket.bind_device(Some(name.as_bytes())),
         }
     }

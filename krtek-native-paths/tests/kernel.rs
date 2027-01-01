@@ -1966,6 +1966,7 @@ fn many_openings(count: u16) -> Openings {
         local: LocalOpenings {
             ranges: ranges.collect(),
             dns_fwmark: DNS_TUNNEL_MARK,
+            ..LocalOpenings::default()
         },
         ..Openings::default()
     }

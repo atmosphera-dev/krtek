@@ -1,7 +1,7 @@
 //! What the DNS forwarder does with each name. How its queries leave the machine is up to the
 //! system.
 
-use crate::InterfaceIndex;
+use crate::{InterfaceIndex, LocalPath};
 use hickory_net::runtime::RuntimeProvider;
 use hickory_proto::op::{DnsResponse, Message, ResponseCode};
 use krtek_dns::{
@@ -73,6 +73,9 @@ pub enum Way {
     /// The WireGuard tunnel, for listed names. Only the server that the `SystemPlan` has for them
     /// is asked there, wherever its address is.
     WireGuard(String),
+    /// The network that is home, for listed names. Only a server that the `SystemPlan` has for them is
+    /// asked there, wherever its address is.
+    Home(LocalPath),
     /// This tunnel, Mullvad's or the WireGuard one. By name, since it may come later.
     Tunnel(String),
 }
@@ -83,11 +86,22 @@ impl Upstream {
         let mut endpoint = SocketAddr::new(self.server, DNS_PORT);
         if let SocketAddr::V6(address) = &mut endpoint
             && address.ip().is_unicast_link_local()
-            && let Way::Network(interface) | Way::Local(interface) = &self.way
+            && let Some(interface) = self.way.network()
         {
             address.set_scope_id(interface.0);
         }
         endpoint
+    }
+}
+
+impl Way {
+    /// The one that the server belongs to. `None` for tunnels.
+    fn network(&self) -> Option<InterfaceIndex> {
+        match self {
+            Self::Network(interface) | Self::Local(interface) => Some(*interface),
+            Self::Home(local) => Some(local.connection.interface),
+            Self::WireGuard(_) | Self::Tunnel(_) => None,
+        }
     }
 }
 

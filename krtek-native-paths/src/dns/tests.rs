@@ -1,4 +1,5 @@
 use super::*;
+use crate::{Confirmed, Connection};
 use hickory_net::runtime::TokioRuntimeProvider;
 use hickory_proto::{
     op::{MessageType, Query},
@@ -387,6 +388,16 @@ fn an_address_of_one_link_gets_the_number_of_the_link() {
         endpoint("fe80::1", Way::Local(InterfaceIndex(4))),
         "[fe80::1%4]:53"
     );
+    let connection = Confirmed {
+        interface: InterfaceIndex(5),
+        count: None,
+        connection: Connection::default(),
+    };
+    let home = Way::Home(LocalPath {
+        connection,
+        gateway: None,
+    });
+    assert_eq!(endpoint("fe80::1", home), "[fe80::1%5]:53");
     assert_eq!(endpoint("fd00::1", network.clone()), "[fd00::1]:53");
     assert_eq!(endpoint("192.168.1.1", network), "192.168.1.1:53");
 }

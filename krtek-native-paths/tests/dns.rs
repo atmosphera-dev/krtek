@@ -263,6 +263,7 @@ fn redirecting(revision: u64, networks: &[&str], range: &str) -> SystemPlan {
             is_answered: true,
             resolved: None,
             tunnel_server: None,
+            home_servers: vec![],
             networks: networks.iter().map(|name| index_of(name)).collect(),
             only_over: None,
         }),

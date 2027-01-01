@@ -324,6 +324,11 @@ impl DnsCheck {
             Way::Tunnel(_) => (Kind::MullvadVpnDns, self.relay.clone(), selected),
             Way::Network(interface) => (Kind::SystemDnsDirect, None, Some(*interface)),
             Way::Local(interface) => (Kind::LocalWifiDirect, None, Some(*interface)),
+            Way::Home(local) => (
+                Kind::LocalWifiDirect,
+                None,
+                Some(local.connection.interface),
+            ),
         };
         let mut route = ToolRouteInfo {
             kind: kind as i32,

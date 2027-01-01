@@ -3,8 +3,8 @@
 
 use crate::{
     AppGroup, Carrier, CarrierOpening, Confirmed, ControlGroup, DnsRedirect, ExcludedApps,
-    InterfaceIndex, LocalOpening, MullvadState, Openings, Outlet, Path, ResolvedGate, SystemPlan,
-    Tunnel,
+    InterfaceIndex, LocalOpening, LocalPath, MullvadState, Openings, Outlet, Path, ResolvedGate,
+    SystemPlan, Tunnel,
     names::{
         DIRECT_CARRIER_MARK, DNS_ADDRESS, DNS_DIRECT_MARK, DNS_LISTED_MARK, DNS_MARKS,
         DNS_REDIRECT_ADDRESS4, DNS_REDIRECT_ADDRESS6, DNS_REDIRECTED_MARK,
@@ -27,6 +27,9 @@ pub struct Permissions {
     interfaces: Vec<String>,
     tunnel: Option<TunnelPermission>,
     local: Vec<LocalPermission>,
+    /// DNS servers in the network that is home, only for questions for listed names. Those of `dns`
+    /// are here, because they end with their connection.
+    home_servers: Vec<LocalPermission>,
     /// Mullvad's interface, while it is connected. A tunnel that goes through Mullvad looks up
     /// its server's name there, with its own mark, before it can be part of a plan.
     lookups_into: Option<String>,
@@ -68,6 +71,10 @@ impl Permissions {
             return Permissions::default();
         }
         let interface = plan.tunnel.as_ref().map(|tunnel| tunnel.interface.as_str());
+        let permission = |(range, local): (IpNetwork, LocalPath)| LocalPermission {
+            range,
+            connection: local.connection,
+        };
         Permissions {
             private: plan.paths.iter().map(|(range, _)| *range).collect(),
             interfaces: vec![interface.unwrap_or(TUNNEL_INTERFACE).to_owned()],
@@ -75,18 +82,16 @@ impl Permissions {
                 .tunnel
                 .as_ref()
                 .map(|tunnel| TunnelPermission::of(tunnel, plan)),
-            local: plan
-                .local_paths()
-                .map(|(range, local)| LocalPermission {
-                    range,
-                    connection: local.connection,
-                })
-                .collect(),
+            local: plan.local_paths().map(permission).collect(),
+            home_servers: plan.home_servers().map(permission).collect(),
             lookups_into: match &plan.mullvad {
                 MullvadState::Connected { interface } => Some(interface.clone()),
                 MullvadState::Off | MullvadState::Blocked => None,
             },
-            dns: plan.dns.clone(),
+            dns: plan.dns.clone().map(|dns| DnsRedirect {
+                home_servers: vec![],
+                ..dns
+            }),
             excluded_apps: plan.excluded_apps,
             tunnel_addresses: plan
                 .tunnel
@@ -103,6 +108,7 @@ impl Permissions {
             interfaces: vec![TUNNEL_INTERFACE.to_owned()],
             tunnel: None,
             local: vec![],
+            home_servers: vec![],
             lookups_into: None,
             dns: None,
             excluded_apps: None,
@@ -122,6 +128,7 @@ impl Permissions {
             interfaces: either(&self.interfaces, &next.interfaces),
             tunnel,
             local: common_local(&self.local, &next.local),
+            home_servers: common_local(&self.home_servers, &next.home_servers),
             lookups_into: common_value(&self.lookups_into, &next.lookups_into),
             dns: restricted_dns(&self.dns, &next.dns),
             excluded_apps: excluded_by_both(self.excluded_apps, next.excluded_apps),
@@ -135,24 +142,26 @@ impl Permissions {
             let carrier = tunnel.carrier.as_ref();
             carrier.filter(|carrier| carrier.only_into.is_none())
         });
-        let local = self.local.iter().map(|local| LocalOpening {
+        let opening = |local: &LocalPermission| LocalOpening {
             interface: local.connection.interface.0,
             range: local.range,
-        });
+        };
+        let ranges = self.local.iter().map(opening).collect();
+        let servers = self.home_servers.iter().map(opening).collect();
         Openings {
             tunnel_interface: self.tunnel.as_ref().map(|tunnel| tunnel.interface.clone()),
             carrier: carrier.map(|carrier| CarrierOpening {
                 endpoint: carrier.endpoint,
                 fwmark: carrier.mark,
             }),
-            local: local_openings(local.collect()),
+            local: local_openings(ranges, servers),
         }
     }
 
     /// The connections that something is open for.
     pub fn connections(&self) -> Vec<Confirmed> {
         let mut connections = vec![];
-        for local in &self.local {
+        for local in self.all_local() {
             if !connections.contains(&local.connection) {
                 connections.push(local.connection);
             }
@@ -160,15 +169,21 @@ impl Permissions {
         connections
     }
 
-    /// The local ranges, each with the connection it is open for.
+    fn all_local(&self) -> impl Iterator<Item = &LocalPermission> {
+        self.local.iter().chain(&self.home_servers)
+    }
+
+    /// The local ranges and servers, each with the connection it is open for.
     pub fn local_ranges(&self) -> Vec<(Confirmed, IpNetwork)> {
-        let local = self.local.iter();
+        let local = self.all_local();
         local.map(|local| (local.connection, local.range)).collect()
     }
 
-    /// The same without the local ranges of other connections.
+    /// The same without the local ranges and servers of other connections.
     pub fn only_with(mut self, is_wanted: impl Fn(&Confirmed) -> bool) -> Self {
-        self.local.retain(|local| is_wanted(&local.connection));
+        for local in [&mut self.local, &mut self.home_servers] {
+            local.retain(|local| is_wanted(&local.connection));
+        }
         self
     }
 
@@ -353,16 +368,30 @@ impl Permissions {
         rules
     }
 
-    /// Queries for listed names go through the tunnel to their one server, wherever its address is.
-    /// Nothing else with their mark leaves.
+    /// Queries for listed names go through the tunnel to their one server, or to one in the network
+    /// that is home, wherever its address is. Nothing else with their mark leaves.
     fn listed_rules(&self, chain: Chain) -> Vec<Rule> {
         let server = self.dns.as_ref().and_then(|dns| dns.tunnel_server);
         let mut rules = vec![];
+        let action = match chain {
+            Chain::Output => Action::AcceptAndMarkConnection(DNS_LISTED_MARK),
+            _ => Action::Accept,
+        };
+        for server in &self.home_servers {
+            let into = Match::IntoInterface(server.connection.interface);
+            let conditions = [Match::Mark(DNS_LISTED_MARK), into.clone()];
+            rules.extend(to_dns_in(chain, server.range, &conditions, action));
+            // As for the servers that are asked over the plain network.
+            if server.range.is_ipv6() {
+                let to_server = Match::To(server.range);
+                rules.push(Rule {
+                    chain,
+                    matches: vec![into, to_server, Match::NeighborDiscovery],
+                    action: Action::AcceptAndTakeOffMark(LOCAL_MARK_BIT),
+                });
+            }
+        }
         if let (Some(server), Some(tunnel)) = (server, &self.tunnel) {
-            let action = match chain {
-                Chain::Output => Action::AcceptAndMarkConnection(DNS_LISTED_MARK),
-                _ => Action::Accept,
-            };
             let sources = tunnel.sources.iter();
             for source in sources.filter(|source| source.is_ipv4() == server.is_ipv4()) {
                 let conditions = [
@@ -650,6 +679,7 @@ fn restricted_dns(now: &Option<DnsRedirect>, next: &Option<DnsRedirect>) -> Opti
         is_answered: now.is_answered && next.is_answered,
         resolved: restricted_gate(now.resolved, next.resolved),
         tunnel_server: common_value(&now.tunnel_server, &next.tunnel_server),
+        home_servers: vec![],
         networks: either(&now.networks, &next.networks),
         only_over: match (now.only_over, next.only_over) {
             (Some(now), Some(next)) => {
@@ -1079,7 +1109,7 @@ impl Rule {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Connection, LocalPath};
+    use crate::{Connection, HomeServer};
 
     /// Of the network that `LAN` leads into.
     const LAN_INDEX: InterfaceIndex = InterfaceIndex(3);
@@ -1683,10 +1713,75 @@ mod tests {
             is_answered: true,
             resolved: None,
             tunnel_server: Some(PUBLIC_DNS.parse().unwrap()),
+            home_servers: vec![],
             networks: vec![LAN_INDEX],
             only_over: None,
         });
         Permissions::of(&plan)
+    }
+
+    /// The network that is home hands out this server.
+    fn with_home_server(address: &str, connection: Confirmed, mullvad: MullvadState) -> SystemPlan {
+        let mut plan = plan(&[("192.168.50.0/24", Path::Blocked)], None, mullvad);
+        let local = LocalPath {
+            connection,
+            gateway: None,
+        };
+        plan.dns = Some(DnsRedirect {
+            is_answered: true,
+            home_servers: vec![HomeServer {
+                address: address.parse().unwrap(),
+                local,
+            }],
+            ..DnsRedirect::default()
+        });
+        plan
+    }
+
+    /// In one of the ranges and outside of them.
+    #[test]
+    fn a_server_at_home_gets_listed_names_and_nothing_else_for_as_long_as_the_connection_lasts() {
+        for server in ["192.168.50.53", ROUTER] {
+            let ask = question(server, DNS_LISTED_MARK);
+            for mullvad in [MullvadState::Off, MullvadState::Blocked, connected()] {
+                let connection = confirmed(LAN_INDEX, 7);
+                let plan = with_home_server(server, connection, mullvad.clone());
+                assert_eq!(plan.check(), Ok(()));
+                let on = Permissions::of(&plan);
+                assert!(passes(&on, ask));
+                for other in [
+                    Packet { into: HOME, ..ask },
+                    Packet {
+                        into: MULLVAD,
+                        ..ask
+                    },
+                    Packet { port: 443, ..ask },
+                    Packet {
+                        to: "192.168.50.54",
+                        ..ask
+                    },
+                ] {
+                    assert!(!passes(&on, other));
+                }
+                let without = Permissions::of(&plan.blocked());
+                // For everybody else the address is what it would be without.
+                let of_an_app = Packet { mark: 0, ..ask };
+                assert_eq!(passes(&on, of_an_app), passes(&without, of_an_app));
+                assert!(!passes(&without, ask));
+
+                // The kernel guards it, and Mullvad's table lets nothing but the mark through.
+                assert_eq!(on.connections(), [connection]);
+                assert_eq!(on.local_ranges().len(), 1);
+                let openings = on.openings();
+                assert_eq!(openings, plan.openings());
+                assert!(openings.local.ranges.is_empty() && openings.local.dns_fwmark == 0);
+                assert_eq!(openings.local.dns_servers_fwmark, DNS_LISTED_MARK);
+                assert!(!passes(&on.clone().only_with(|_| false), ask));
+                let next = with_home_server(server, confirmed(LAN_INDEX, 8), mullvad);
+                assert!(!passes(&on.restricted_to(&Permissions::of(&next)), ask));
+                assert!(passes(&on.restricted_to(&on), ask));
+            }
+        }
     }
 
     /// The rules of the two tables, which have no chain in common.
@@ -2159,7 +2254,13 @@ mod tests {
             "198.51.100.22",
             ROUTER,
         ];
-        let marks = [0, DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK, DNS_DIRECT_MARK];
+        let marks = [
+            0,
+            DIRECT_CARRIER_MARK,
+            NESTED_CARRIER_MARK,
+            DNS_DIRECT_MARK,
+            DNS_LISTED_MARK,
+        ];
         let ports = [51820, DNS];
         let mut opened = 0;
         for into in EVERY_WAY {
@@ -2204,6 +2305,11 @@ mod tests {
             on_the_lan("192.168.50.0/24", confirmed(LAN_INDEX, 7)),
             on_the_lan("192.168.50.0/25", confirmed(LAN_INDEX, 7)),
             on_the_lan("192.168.50.0/24", confirmed(LAN_INDEX, 8)),
+            Permissions::of(&with_home_server(
+                ROUTER,
+                confirmed(LAN_INDEX, 7),
+                connected(),
+            )),
         ];
         for now in &states {
             for next in &states {
