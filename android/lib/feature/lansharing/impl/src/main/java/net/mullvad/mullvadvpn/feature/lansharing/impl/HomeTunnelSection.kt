@@ -39,6 +39,7 @@ import net.mullvad.mullvadvpn.lib.model.HomeTunnelStatus
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.UnprotectedReason
 import net.mullvad.mullvadvpn.lib.model.canBeSwitched
+import net.mullvad.mullvadvpn.lib.model.usesWifiNames
 import net.mullvad.mullvadvpn.lib.ui.component.MullvadModalBottomSheet
 import net.mullvad.mullvadvpn.lib.ui.component.homePauseStatus
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.IconListItem
@@ -86,7 +87,7 @@ internal fun HomeTunnelSection(
                     profile,
                     state.homeTunnelStatus,
                     state.policyEditable && !state.saving,
-                    locationMissing && profile.enabled && profile.conditions.usesWifiNames,
+                    locationMissing && profile.usesWifiNames,
                     onRequestLocation,
                 ) {
                     onAction(HomeTunnelAction.EditConditions(profile))
@@ -179,8 +180,10 @@ private fun HomeConditionsRow(
     val value =
         when {
             !profile.conditions.enabled -> stringResource(R.string.home_tunnel_off)
+            // The title needs the room beside the warning.
+            locationMissing -> null
             !profile.enabled -> stringResource(R.string.home_conditions_off)
-            locationMissing || paused != null -> null
+            paused != null -> null
             status?.state is HomeTunnelState.Connected ->
                 stringResource(R.string.home_conditions_row_active, conditions)
             else -> conditions

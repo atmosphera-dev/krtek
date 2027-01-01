@@ -34,6 +34,8 @@ Line wrap the file at 100 chars.                                              Th
 
 ### Changed
 - Say that unprotected ranges stay blocked if Android blocks connections without VPN.
+- Say that auto-switching needs location access also while WireGuard is off, if Wi-Fi names decide
+  where it pauses.
 - Ask your WireGuard server for a first handshake as soon as you turn the tunnel on, and every
   15 minutes when nothing else uses it. That is about 16 small packets per hour.
 

@@ -5,6 +5,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import net.mullvad.mullvadvpn.lib.model.GroupNetwork
 import net.mullvad.mullvadvpn.lib.model.HomeConditionGroup
+import net.mullvad.mullvadvpn.lib.model.HomeConditionMode
 import net.mullvad.mullvadvpn.lib.model.HomeConditions
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
@@ -57,8 +58,16 @@ class MainWireGuardStateTest {
     }
 
     @Test
-    fun `should not warn when nothing that is on needs wifi names`() {
-        assertFalse(locationMissing(whileInUse, enabled = false))
+    fun `should warn while a tunnel is off only if its conditions say where home is`() {
+        assertTrue(locationMissing(whileInUse, enabled = false))
+        assertFalse(locationMissing(granted, enabled = false))
+        val connect = names.copy(mode = HomeConditionMode.ConnectOnlyOnMatch)
+        assertTrue(locationMissing(whileInUse, conditions = connect))
+        assertFalse(locationMissing(whileInUse, enabled = false, conditions = connect))
+    }
+
+    @Test
+    fun `should not warn when nothing needs wifi names`() {
         assertFalse(locationMissing(whileInUse, conditions = HomeConditions()))
         assertFalse(ConnectUiState.INITIAL.withLocationAccess(whileInUse).wireGuard.locationMissing)
     }

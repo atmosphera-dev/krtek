@@ -198,17 +198,17 @@ class AutoSwitchWireGuardScreenTest {
     }
 
     @Test
-    fun activeAutoSwitchWithoutLocationWarnsAndOffersTheRequest() = composeExtension.use {
+    fun autoSwitchWithoutLocationWarnsAndOffersTheRequest() = composeExtension.use {
         val missing = mutableStateOf(true)
         var requests = 0
-        val conditional =
-            profile.copy(conditions = conditionsOf(HomeConditionGroup(GroupNetwork.Wifi(wifi))))
+        val conditions = conditionsOf(HomeConditionGroup(GroupNetwork.Wifi(wifi)))
+        val conditional = mutableStateOf(profile.copy(conditions = conditions))
         setContentWithTheme {
             LocalNetworkSharingScreen(
                 state =
                     LocalNetworkSharingUiState(
                             false,
-                            policy = LocalNetworkAccess(homeTunnels = listOf(conditional)),
+                            policy = LocalNetworkAccess(homeTunnels = listOf(conditional.value)),
                         )
                         .toLc(),
                 onBackClick = {},
@@ -220,10 +220,21 @@ class AutoSwitchWireGuardScreenTest {
         }
         onNodeWithText("Needs location access").performScrollTo().assertExists()
         onNodeWithTag("home_conditions_allow_location").performScrollTo().performClick()
+        // These conditions say where home is, also while the tunnel is off.
         runOnIdle {
             assertEquals(1, requests)
-            missing.value = false
+            conditional.value = conditional.value.copy(enabled = false)
         }
+        onNodeWithText("Needs location access").assertExists()
+        // Beside the warning there is no room for it.
+        onNodeWithText("WireGuard off").assertDoesNotExist()
+        val connectOnly = conditions.copy(mode = HomeConditionMode.ConnectOnlyOnMatch)
+        runOnIdle { conditional.value = conditional.value.copy(conditions = connectOnly) }
+        onNodeWithText("Needs location access").assertDoesNotExist()
+        onNodeWithText("WireGuard off").assertExists()
+        runOnIdle { conditional.value = profile.copy(conditions = conditions) }
+        onNodeWithText("Needs location access").assertExists()
+        runOnIdle { missing.value = false }
         onNodeWithText("Needs location access").assertDoesNotExist()
         onNodeWithTag("home_conditions_allow_location").assertDoesNotExist()
     }
