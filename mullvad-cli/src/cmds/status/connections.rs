@@ -47,22 +47,22 @@ const LONGEST_ABSENCE: Duration = Duration::from_secs(5 * 60);
 
 /// Never holds keys, account numbers, addresses of servers or whole settings.
 #[derive(Debug, PartialEq, Serialize)]
-struct Line {
-    format: u32,
-    service: Contact,
-    service_version: Option<String>,
-    same_version: Option<bool>,
-    login: Option<Login>,
-    lockdown_mode: Option<bool>,
-    nothing_blocked: Option<NothingBlocked>,
-    mullvad: Option<Mullvad>,
+pub(crate) struct Line {
+    pub(crate) format: u32,
+    pub(crate) service: Contact,
+    pub(crate) service_version: Option<String>,
+    pub(crate) same_version: Option<bool>,
+    pub(crate) login: Option<Login>,
+    pub(crate) lockdown_mode: Option<bool>,
+    pub(crate) nothing_blocked: Option<NothingBlocked>,
+    pub(crate) mullvad: Option<Mullvad>,
     /// Every one that is saved.
-    tunnels: Option<Vec<OwnTunnel>>,
+    pub(crate) tunnels: Option<Vec<OwnTunnel>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Contact {
+pub(crate) enum Contact {
     Connected,
     /// Nobody is there.
     Away,
@@ -72,7 +72,7 @@ enum Contact {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Login {
+pub(crate) enum Login {
     LoggedIn,
     LoggedOut,
     Revoked,
@@ -81,26 +81,26 @@ enum Login {
 /// Why nothing is blocked, although the state of Mullvad can say so.
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum NothingBlocked {
+pub(crate) enum NothingBlocked {
     Refused,
     OwnedByAnother,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
-struct Mullvad {
-    state: MullvadState,
-    reason: Option<&'static str>,
-    internet_blocked: bool,
-    country: Option<String>,
-    city: Option<String>,
-    hostname: Option<String>,
-    can_connect: bool,
-    can_disconnect: bool,
+pub(crate) struct Mullvad {
+    pub(crate) state: MullvadState,
+    pub(crate) reason: Option<&'static str>,
+    pub(crate) internet_blocked: bool,
+    pub(crate) country: Option<String>,
+    pub(crate) city: Option<String>,
+    pub(crate) hostname: Option<String>,
+    pub(crate) can_connect: bool,
+    pub(crate) can_disconnect: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum MullvadState {
+pub(crate) enum MullvadState {
     Disconnected,
     Connecting,
     Connected,
@@ -114,30 +114,30 @@ enum MullvadState {
 }
 
 #[derive(Debug, PartialEq, Serialize)]
-struct OwnTunnel {
-    id: String,
+pub(crate) struct OwnTunnel {
+    pub(crate) id: String,
     /// The one that the user has given it. The service has none yet.
-    name: Option<String>,
-    protocol: Protocol,
-    enabled: bool,
-    state: OwnTunnelState,
-    problem: Option<Problem>,
-    ranges: Ranges,
-    paused_on: Option<PausedOn>,
-    can_connect: bool,
-    can_disconnect: bool,
+    pub(crate) name: Option<String>,
+    pub(crate) protocol: Protocol,
+    pub(crate) enabled: bool,
+    pub(crate) state: OwnTunnelState,
+    pub(crate) problem: Option<Problem>,
+    pub(crate) ranges: Ranges,
+    pub(crate) paused_on: Option<PausedOn>,
+    pub(crate) can_connect: bool,
+    pub(crate) can_disconnect: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum Protocol {
+pub(crate) enum Protocol {
     WireGuard,
     AmneziaWg,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum OwnTunnelState {
+pub(crate) enum OwnTunnelState {
     /// The service has not said it.
     Unknown,
     Off,
@@ -153,7 +153,7 @@ enum OwnTunnelState {
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Problem {
+pub(crate) enum Problem {
     KeysUnreadable,
     ServerNotFound,
     NoNetwork,
@@ -166,7 +166,7 @@ enum Problem {
 /// Where packets for the ranges of the tunnel go.
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Ranges {
+pub(crate) enum Ranges {
     /// The service has not said it.
     Unknown,
     Tunnel,
@@ -177,15 +177,15 @@ enum Ranges {
 
 /// The group of the conditions that pauses the tunnel.
 #[derive(Debug, PartialEq, Serialize)]
-struct PausedOn {
-    network: Network,
-    wifi_name: Option<String>,
-    range: Option<String>,
+pub(crate) struct PausedOn {
+    pub(crate) network: Network,
+    pub(crate) wifi_name: Option<String>,
+    pub(crate) range: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Network {
+pub(crate) enum Network {
     Any,
     Wifi,
     Ethernet,
@@ -629,7 +629,7 @@ impl<S: Service> Connected<S> {
         let mut service = connect().await?;
         let mut events = service.events().await?;
         let mut reading = Reading::default();
-        let has_new_settings;
+        let mut has_new_settings;
         {
             let mut answers = pin!(service.answers());
             loop {
@@ -645,9 +645,26 @@ impl<S: Service> Connected<S> {
                 }
             }
         }
-        if has_new_settings {
-            // The answer about the tunnel can be from before them.
-            reading.take_home_tunnel(service.home_tunnel_status().await?);
+        // The answer about the tunnel can be from before them. They can change again meanwhile.
+        while has_new_settings {
+            let mut answer = pin!(service.home_tunnel_status());
+            has_new_settings = loop {
+                tokio::select! {
+                    biased;
+                    event = next_event(&mut events) => {
+                        let event = event?;
+                        let is_about_settings = matches!(event, DaemonEvent::Settings(_));
+                        reading.take_event(event)?;
+                        if is_about_settings {
+                            break true;
+                        }
+                    }
+                    status = &mut answer => {
+                        reading.take_home_tunnel(status?);
+                        break false;
+                    }
+                }
+            };
         }
         Ok(Connected {
             service,
@@ -660,14 +677,14 @@ impl<S: Service> Connected<S> {
         connections_line(Contact::Connected, &self.reading)
     }
 
-    /// Prints each change until the connection is lost. While the service is silent, events change
+    /// Tells each change until the connection is lost. While the service is silent, events change
     /// nothing in that: only an answer shows that all of it is back.
     ///
     /// New settings can be about another tunnel than the last status. The service uses them before it
     /// tells them, so it is asked at once, and nothing is said before the answer.
-    async fn follow(mut self, printer: &mut Printer<impl Write>) -> Result<(), End> {
+    async fn follow(mut self, teller: &mut Teller<impl Receiver>) -> Result<(), End> {
         loop {
-            printer.print(self.line())?;
+            teller.tell(self.line())?;
             let mut silent_at = Instant::now() + SILENT_AFTER;
             let mut is_silent = false;
             let mut has_new_settings = false;
@@ -694,14 +711,14 @@ impl<S: Service> Connected<S> {
                             }
                             if !is_silent && !has_new_settings {
                                 let line = connections_line(Contact::Connected, &self.reading);
-                                printer.print_change(line)?;
+                                teller.tell_change(line)?;
                             }
                         }
                         status = &mut answer => break 'answered status?,
                         () = sleep_until(silent_at) => {
                             is_silent = true;
                             silent_at += EVERY;
-                            printer.print(connections_line(Contact::Silent, &self.reading))?;
+                            teller.tell(connections_line(Contact::Silent, &self.reading))?;
                         }
                     }
                 }
@@ -753,7 +770,7 @@ impl Absence {
 /// been away for too long.
 async fn wait_for_service<S: Service>(
     connect: &impl AsyncFn() -> RpcResult<S>,
-    printer: &mut Printer<impl Write>,
+    teller: &mut Teller<impl Receiver>,
 ) -> Result<Option<Connected<S>>, End> {
     let mut absence = Absence::silent(Instant::now());
     let mut next_try = Instant::now();
@@ -769,7 +786,7 @@ async fn wait_for_service<S: Service>(
                 result = &mut attempt => break result,
                 () = sleep_until(absence.next_line) => {
                     absence.next_line += EVERY;
-                    printer.print(connections_line(absence.contact, &Reading::default()))?;
+                    teller.tell(connections_line(absence.contact, &Reading::default()))?;
                 }
             }
         };
@@ -784,35 +801,56 @@ async fn wait_for_service<S: Service>(
     Ok(None)
 }
 
-struct Printer<W> {
-    output: W,
-    last: Option<Line>,
+/// Whoever gets the states, one after the other.
+trait Receiver {
+    fn receive(&mut self, line: &Line) -> Result<(), End>;
 }
 
-impl<W: Write> Printer<W> {
-    fn new(output: W) -> Self {
-        Printer { output, last: None }
-    }
+/// One line of JSON for each state.
+struct Printer<W>(W);
 
-    /// Not if it is the same line as before. Many events are about something else.
-    fn print_change(&mut self, line: Option<Line>) -> Result<(), End> {
-        match line == self.last {
-            true => Ok(()),
-            false => self.print(line),
-        }
-    }
-
-    fn print(&mut self, line: Option<Line>) -> Result<(), End> {
-        if line.is_none() {
-            return Ok(());
-        }
-        let text = serde_json::to_string(&line).map_err(|error| End::Output(error.into()))?;
-        let written = writeln!(self.output, "{text}").and_then(|()| self.output.flush());
-        self.last = line;
+impl<W: Write> Receiver for Printer<W> {
+    fn receive(&mut self, line: &Line) -> Result<(), End> {
+        let text = serde_json::to_string(line).map_err(|error| End::Output(error.into()))?;
+        let written = writeln!(self.0, "{text}").and_then(|()| self.0.flush());
         written.map_err(|error| match error.kind() {
             io::ErrorKind::BrokenPipe => End::NobodyReads,
             _ => End::Output(error),
         })
+    }
+}
+
+impl<F: FnMut(&Line)> Receiver for F {
+    fn receive(&mut self, line: &Line) -> Result<(), End> {
+        self(line);
+        Ok(())
+    }
+}
+
+struct Teller<R> {
+    receiver: R,
+    last: Option<Line>,
+}
+
+impl<R: Receiver> Teller<R> {
+    fn new(receiver: R) -> Self {
+        let last = None;
+        Teller { receiver, last }
+    }
+
+    /// Not if it is the same line as before. Many events are about something else.
+    fn tell_change(&mut self, line: Option<Line>) -> Result<(), End> {
+        match line == self.last {
+            true => Ok(()),
+            false => self.tell(line),
+        }
+    }
+
+    fn tell(&mut self, line: Option<Line>) -> Result<(), End> {
+        match line {
+            Some(line) => self.receiver.receive(self.last.insert(line)),
+            None => Ok(()),
+        }
     }
 }
 
@@ -821,46 +859,82 @@ pub async fn handle(listen: bool) -> Result<()> {
     show(connect, listen, io::stdout()).await
 }
 
+/// For another part of this program that goes on, also when the service doesn't. Ends only when the
+/// service says something that this version can't read.
+#[cfg(target_os = "linux")]
+pub(crate) async fn follow(receive: impl FnMut(&Line)) -> anyhow::Error {
+    let connect = async || MullvadProxyClient::new().await;
+    let mut teller = Teller::new(receive);
+    loop {
+        let mut end = tell_changes(&connect, &mut teller).await;
+        if let Ok(()) | Err(End::Away) = end {
+            end = teller.tell(connections_line(Contact::Away, &Reading::default()));
+        }
+        if let Err(end) = end {
+            return explain(end);
+        }
+        sleep(RETRY).await;
+    }
+}
+
+/// The present state, from a connection of its own.
+#[cfg(target_os = "linux")]
+pub(crate) async fn read_now() -> Result<Line> {
+    let connect = async || MullvadProxyClient::new().await;
+    let connected = Connected::new(&connect).await.map_err(explain)?;
+    connected
+        .line()
+        .ok_or_else(|| anyhow!("The service has not said all"))
+}
+
+fn explain(end: End) -> anyhow::Error {
+    match end {
+        End::Away => anyhow!("The service is not there"),
+        End::Unreadable(error) => {
+            anyhow!(error).context("This version can't read what the service says")
+        }
+        End::NobodyReads => anyhow!("Nobody reads the state any more"),
+        End::Output(error) => anyhow!(error).context("Failed to write the state"),
+    }
+}
+
 async fn show<S: Service>(
     connect: impl AsyncFn() -> RpcResult<S>,
     listen: bool,
     output: impl Write,
 ) -> Result<()> {
-    let mut printer = Printer::new(output);
+    let mut teller = Teller::new(Printer(output));
     let mut end = match listen {
-        true => print_changes(&connect, &mut printer).await,
-        false => print_once(&connect, &mut printer).await,
+        true => tell_changes(&connect, &mut teller).await,
+        false => tell_once(&connect, &mut teller).await,
     };
     if let Err(End::Away) = end {
-        end = printer.print(connections_line(Contact::Away, &Reading::default()));
+        end = teller.tell(connections_line(Contact::Away, &Reading::default()));
     }
     match end {
         Ok(()) | Err(End::Away | End::NobodyReads) => Ok(()),
-        Err(End::Unreadable(error)) => {
-            Err(anyhow!(error).context("This version can't read what the service says"))
-        }
-        Err(End::Output(error)) => Err(anyhow!(error).context("Failed to write the state")),
+        Err(end) => Err(explain(end)),
     }
 }
 
-async fn print_once<S: Service>(
+async fn tell_once<S: Service>(
     connect: &impl AsyncFn() -> RpcResult<S>,
-    printer: &mut Printer<impl Write>,
+    teller: &mut Teller<impl Receiver>,
 ) -> Result<(), End> {
     match timeout(FIRST_ANSWER, Connected::new(connect)).await {
-        Ok(connected) => printer.print(connected?.line()),
-        Err(_) => printer.print(connections_line(Contact::Silent, &Reading::default())),
+        Ok(connected) => teller.tell(connected?.line()),
+        Err(_) => teller.tell(connections_line(Contact::Silent, &Reading::default())),
     }
 }
 
 /// Ends with the connection. Whoever listens starts this again then, and gets the version that is
 /// installed now.
-async fn print_changes<S: Service>(
+async fn tell_changes<S: Service>(
     connect: &impl AsyncFn() -> RpcResult<S>,
-    printer: &mut Printer<impl Write>,
+    teller: &mut Teller<impl Receiver>,
 ) -> Result<(), End> {
-    match wait_for_service(connect, printer).await? {
-        Some(connected) => connected.follow(printer).await,
+    match wait_for_service(connect, teller).await? {
+        Some(connected) => connected.follow(teller).await,
         None => Ok(()),
     }
 }

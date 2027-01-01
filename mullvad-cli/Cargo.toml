@@ -36,7 +36,8 @@ tokio = { workspace = true, features = ["fs", "macros", "rt-multi-thread", "time
 uuid = { version = "1.4.1", features = ["v4"] }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["test-util"] }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "process", "test-util"] }
 
 [target.'cfg(all(unix, not(target_os = "android")))'.dependencies]
 clap_complete = { version = "4.4.8" }
@@ -44,7 +45,11 @@ clap_complete_nushell = "4.6.2"
 nix = { workspace = true, features = ["signal"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+mullvad-paths = { path = "../mullvad-paths" }
 talpid-cgroup = { path = "../talpid-cgroup" }
+tokio = { workspace = true, features = ["signal", "sync"] }
+uuid = { version = "1.4.1", features = ["v5"] }
+zbus = { version = "5.12", default-features = false, features = ["tokio"] }
 
 [target."cfg(windows)".build-dependencies]
 mullvad-version = { path = "../mullvad-version" }

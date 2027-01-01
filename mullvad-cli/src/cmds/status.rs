@@ -12,7 +12,7 @@ use std::fmt::Debug;
 use super::local_network::describe_unprotected;
 use crate::format;
 
-mod connections;
+pub(crate) mod connections;
 
 #[derive(Subcommand, Debug, PartialEq)]
 pub enum Status {

@@ -15,6 +15,8 @@ fi
 
 # the user might've disabled or stopped the service themselves already
 systemctl stop krtek-daemon.service || true
+# It ends by itself then, but deletes its entries in NetworkManager first.
+systemctl stop krtek-network-manager.service || true
 systemctl disable krtek-daemon.service || true
 systemctl stop krtek-early-boot-blocking.service || true
 systemctl disable krtek-early-boot-blocking.service || true

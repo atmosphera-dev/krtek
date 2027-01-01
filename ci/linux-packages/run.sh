@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Installs, uses, updates and removes a package of Krtek on a real system in a container: alone, with split
-# DNS, beside NetworkManager and systemd-networkd, beside another WireGuard VPN, and beside Mullvad VPN.
-# Changes nothing outside of the container. Needs root, for the container.
+# DNS, beside NetworkManager and systemd-networkd, in the menus of NetworkManager, beside another WireGuard
+# VPN, and beside Mullvad VPN. Changes nothing outside of the container. Needs root, for the container.
 #
 # Usage: run.sh <debian|fedora|arch> <package> [older package]
 #
-# With an older package, only going back to that one is checked.
+# With an older package, only the update from that one and going back to it are checked.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -40,8 +40,9 @@ podman run --detach --name "$name" --privileged --systemd always "${volumes[@]}"
 wait_for_boot
 
 if [[ -n $older ]]; then
+    check entries_after_update
     check going_back
-    echo "Going back works on $distribution"
+    echo "The update and going back work on $distribution"
     exit 0
 fi
 
@@ -55,6 +56,7 @@ wait_for_boot
 check alone_after_reboot
 check split_dns
 check beside_network_manager
+check entries_in_menus
 check beside_networkd
 check beside_vpn
 check beside_mullvad

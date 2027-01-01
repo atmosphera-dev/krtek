@@ -16,8 +16,10 @@ done
 
 function fail {
     echo "FAIL $*" >&2
-    systemctl --no-pager status krtek-daemon krtek-early-boot-blocking mullvad-daemon >&2 || true
+    systemctl --no-pager status krtek-daemon krtek-early-boot-blocking krtek-network-manager mullvad-daemon >&2 \
+        || true
     journalctl --boot --no-pager --unit krtek-daemon --lines 30 >&2 || true
+    journalctl --boot --no-pager --unit krtek-network-manager --lines 30 >&2 || true
     exit 1
 }
 
@@ -25,29 +27,39 @@ function pass {
     echo "PASS $*"
 }
 
+# Runs a command, and keeps in `result` how that ended. Each failure in a function counts then. Bash
+# forgets `errexit` in a function after "if" and before "||" or "&&", and only its last command would
+# count. So this can't stand there, either.
+function try {
+    set +e
+    (set -e; "$@")
+    result=$?
+    set -e
+}
+
 # expect <what> <command...>
 function expect {
-    local what=$1
+    local what=$1 result
     shift
-    "$@" > "$state/output" 2>&1 || { cat "$state/output" >&2; fail "$what"; }
+    try "$@" > "$state/output" 2>&1
+    [[ $result == 0 ]] || { cat "$state/output" >&2; fail "$what"; }
     pass "$what"
 }
 
 function expect_not {
-    local what=$1
+    local what=$1 result
     shift
-    if "$@" > "$state/output" 2>&1; then
-        cat "$state/output" >&2
-        fail "$what"
-    fi
+    try "$@" > "$state/output" 2>&1
+    [[ $result != 0 ]] || { cat "$state/output" >&2; fail "$what"; }
     pass "$what"
 }
 
 function within {
-    local seconds=$1
+    local seconds=$1 result
     shift
     for _ in $(seq $((seconds * 2))); do
-        if "$@" > /dev/null 2>&1; then return 0; fi
+        try "$@" > /dev/null 2>&1
+        [[ $result != 0 ]] || return 0
         sleep 0.5
     done
     return 1
@@ -128,6 +140,7 @@ function expect_same {
 function is_off {
     ! systemctl is-active --quiet krtek-daemon \
         && ! systemctl is-active --quiet krtek-early-boot-blocking \
+        && ! systemctl is-active --quiet krtek-network-manager \
         && ! systemctl is-enabled --quiet krtek-daemon \
         && ! systemctl is-enabled --quiet krtek-early-boot-blocking \
         && ! pgrep --exact krtek-daemon
@@ -155,7 +168,9 @@ function leaves_nothing {
     ! nft list tables | grep krtek \
         && ! ip rule | grep -vE 'lookup (local|main|default)' \
         && ! ip link show krtek-wg \
-        && ! find /etc/systemd /usr/lib/systemd /usr/lib/NetworkManager -name '*krtek*' | grep . \
+        && ! find /etc/systemd /usr/lib/systemd /usr/lib/NetworkManager /usr/share/dbus-1 /run/NetworkManager \
+            -iname '*krtek*' | grep . \
+        && no_program \
         && ! command -v krtek-daemon
 }
 
@@ -257,7 +272,7 @@ function vpn_works {
 # another VPN, while a command runs and two programs keep sending. One of them has bound its socket to
 # the cable. Fails if the command does.
 function packets_outside {
-    local result=0 device devices=""
+    local result device devices=""
     for device in far vpn-server; do
         if ip -n home link show "$device" > /dev/null 2>&1; then devices+="\"$device\", "; fi
     done
@@ -276,7 +291,7 @@ END
     ping -i 0.1 192.168.50.20 > /dev/null 2>&1 &
     ping -i 0.1 -I cable 192.168.50.20 > /dev/null 2>&1 &
     sleep 1
-    "$@" >&2 || result=$?
+    try "$@" >&2
     sleep 2
     pkill ping || true
     ip netns exec home nft list counter netdev outside to-home | sed -n 's/.*packets \([0-9]*\) bytes.*/\1/p'
@@ -674,7 +689,10 @@ function forget_krtek {
 
 function reconnect_vpn {
     for _ in 1 2 3; do
-        wg-quick-for-tests down vpn && sleep 1 && wg-quick-for-tests up vpn && sleep 2
+        wg-quick-for-tests down vpn
+        sleep 1
+        wg-quick-for-tests up vpn
+        sleep 2
     done
 }
 
@@ -777,5 +795,7 @@ function beside_mullvad_after_reboot {
 source /test/split-dns.sh
 # shellcheck source=network-manager.sh
 source /test/network-manager.sh
+# shellcheck source=network-manager-entries.sh
+source /test/network-manager-entries.sh
 
 "$2"
