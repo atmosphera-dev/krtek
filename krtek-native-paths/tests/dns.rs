@@ -744,7 +744,9 @@ fn no_question_is_lost_while_the_redirection_comes_and_goes() {
             paths.apply(plan).await.unwrap();
         }
         is_over.store(true, SeqCst);
-        let (count, lost) = asking.join().unwrap();
+        // The forwarder runs on this thread, and the last question may still wait for it.
+        let joined = tokio::task::spawn_blocking(|| asking.join()).await;
+        let (count, lost) = joined.unwrap().unwrap();
         assert!(count > 500, "{count} questions");
         assert!(lost.is_empty(), "{} of {count}: {:?}", lost.len(), lost[0]);
     });
