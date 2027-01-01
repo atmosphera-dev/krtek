@@ -5,6 +5,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use crate::{
     NetNode, Node, RequiredRoute, Route,
     imp::{CallbackMessage, RouteManagerCommand},
+    source::source_towards,
 };
 use netlink_packet_core::{
     Emitable, NLM_F_ACK, NLM_F_CREATE, NLM_F_DUMP, NLM_F_REPLACE, NLM_F_REQUEST, NetlinkMessage,
@@ -423,6 +424,10 @@ impl RouteManagerImpl {
             }
             RouteManagerCommand::GetDestinationRoute(destination, mark, result_tx) => {
                 let _ = result_tx.send(self.get_destination_route(&destination, mark).await);
+            }
+            RouteManagerCommand::GetSource(destination, mark, result_tx) => {
+                let source = source_towards(&self.handle, destination, mark).await;
+                let _ = result_tx.send(source.map_err(Error::GetRoute));
             }
             RouteManagerCommand::GetMtuForRoute(ip, result_tx) => {
                 let _ = result_tx.send(self.get_mtu_for_route(ip).await);

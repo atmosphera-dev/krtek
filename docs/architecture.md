@@ -380,7 +380,10 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   is a dummy one, because a tunnel's link loses its carrier and its claims with the process.
   Apps that ask a network's DNS server directly are refused until the service is back, since
   nobody can tell what they ask for. Where something else manages DNS, the service runs
-  `krtek-daemon --restore-dns`, which gives the system its own servers back.
+  `krtek-daemon --restore-dns`, which gives the system its own servers back. Where that is
+  NetworkManager, it has a connection `mullvad-dns` while Mullvad is on, with Mullvad's servers. Krtek
+  finds its own by a fixed UUID (`DNS_CONNECTION_UUID` in `talpid-dbus`): a restart of NetworkManager gives
+  each connection another D-Bus path, and Mullvad's own app uses the same name.
 
 Listed names over Local need the rule that split DNS names, and the same way in the system.
 With "local at home, WireGuard when away", only a rule that does not permit it here moves on
@@ -687,6 +690,12 @@ one. This is done via Netlink and the route is queried via the exclusion firewal
 when a tunnel is connected, the address would always be routable as it'd be routed through the
 tunnel interface. As such, the offline monitor is somewhat coupled to routing and split tunnelling
 on Linux.
+
+NetworkManager sets a new network's route up to 0.2 s before its address. What is sent in between gets
+the address of any other link, so nothing comes back, and a handshake is only repeated seconds later.
+So in Krtek a new network only counts once the kernel would send from an address of the route's own
+interface, or after two seconds: links such as modems can borrow an address for good. The WireGuard
+tunnel waits in the same way before its first handshake (`source_towards` in `talpid-routing`).
 
 #### macOS
 
