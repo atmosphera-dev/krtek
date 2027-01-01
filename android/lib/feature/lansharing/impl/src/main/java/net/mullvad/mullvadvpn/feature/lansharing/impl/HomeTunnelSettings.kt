@@ -209,7 +209,7 @@ private class HomeConditionsSettings(
         val expected = policy() ?: return
         if (canOpen() && expected.matches(profile) && expected.validationError() == null) {
             editor.value =
-                HomeTunnelEditor.Conditions(expected, HomeConditionsDraft(profile.conditions))
+                HomeTunnelEditor.Conditions(expected, HomeConditionsDraft.from(profile.conditions))
             error.value = null
         }
     }
@@ -221,13 +221,14 @@ private class HomeConditionsSettings(
 
     private fun save() {
         val current = editor.value as? HomeTunnelEditor.Conditions ?: return
-        if (saving.value || current.confirmDiscard || current.draft.saveProblem != null) return
+        val conditions = current.draft.conditions
+        if (saving.value || current.confirmDiscard || conditions == null) return
         if (current.expected != policy()) {
             error.value = R.string.local_access_conflict
         } else {
             val profile = current.expected.homeTunnels.single()
             changes.change(current.expected, onEditorSaved = { editor.value = null }) {
-                it.withHome(profile.copy(conditions = current.draft.conditions))
+                it.withHome(profile.copy(conditions = conditions))
             }
         }
     }

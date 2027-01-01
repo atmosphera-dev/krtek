@@ -1,5 +1,6 @@
 package net.mullvad.mullvadvpn.lib.ui.designsystem
 
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -33,6 +34,13 @@ class MullvadExposedDropdownMenuBoxTest {
     @Test
     fun `an enabled anchor should show available options`() {
         assertTrue(canOpenDropdown(enabled = true, hasEnabledOption = true))
+    }
+
+    @Test
+    fun `an anchor should only show its focus while a keyboard is used`() {
+        assertTrue(showsDropdownFocus(focused = true, InputMode.Keyboard))
+        assertFalse(showsDropdownFocus(focused = true, InputMode.Touch))
+        assertFalse(showsDropdownFocus(focused = false, InputMode.Keyboard))
     }
 
     @Test

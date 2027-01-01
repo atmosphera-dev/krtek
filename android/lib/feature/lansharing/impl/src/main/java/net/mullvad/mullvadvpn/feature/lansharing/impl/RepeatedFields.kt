@@ -148,11 +148,13 @@ internal fun replaceRepeatedField(
 internal fun PolicyTextField(
     text: String,
     @StringRes label: Int,
-    @StringRes placeholder: Int,
+    @StringRes placeholder: Int?,
     enabled: Boolean,
     onChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     @StringRes error: Int? = null,
+    keyboardType: KeyboardType = KeyboardType.Uri,
+    reservesErrorLine: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = colors.positive
@@ -161,12 +163,13 @@ internal fun PolicyTextField(
         onValueChange = onChange,
         modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
         label = { Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        placeholder = { Text(stringResource(placeholder)) },
+        placeholder = placeholder?.let { { Text(stringResource(it)) } },
         enabled = enabled,
         isError = error != null,
-        supportingText = error?.let { { Text(stringResource(it)) } },
-        keyboardOptions =
-            KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+        supportingText =
+            if (error == null && !reservesErrorLine) null
+            else ({ Text(error?.let { stringResource(it) }.orEmpty()) }),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, autoCorrectEnabled = false),
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge,
         shape = GroupShape,

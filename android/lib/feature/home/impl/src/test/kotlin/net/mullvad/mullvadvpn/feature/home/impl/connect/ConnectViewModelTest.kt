@@ -37,6 +37,8 @@ import net.mullvad.mullvadvpn.lib.model.DeviceState
 import net.mullvad.mullvadvpn.lib.model.DisconnectReason
 import net.mullvad.mullvadvpn.lib.model.ErrorState
 import net.mullvad.mullvadvpn.lib.model.GeoIpLocation
+import net.mullvad.mullvadvpn.lib.model.GroupNetwork
+import net.mullvad.mullvadvpn.lib.model.HomeConditionGroup
 import net.mullvad.mullvadvpn.lib.model.HomeConditions
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.InAppNotification
@@ -487,8 +489,11 @@ class ConnectViewModelTest {
                         conditions =
                             HomeConditions(
                                 enabled = true,
-                                ssids = ssids.map { SsidIdentity.fromUserText(it)!! },
-                                cidrs = cidrs,
+                                groups =
+                                    ssids.map {
+                                        val ssid = checkNotNull(SsidIdentity.fromUserText(it))
+                                        HomeConditionGroup(GroupNetwork.Wifi(ssid))
+                                    } + cidrs.map { HomeConditionGroup(GroupNetwork.Any, it) },
                             )
                     )
                 )
