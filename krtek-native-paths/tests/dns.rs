@@ -1016,6 +1016,7 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
             user,
             run: Some(known.control_group()),
             refuses: false,
+            resets: false,
             open_to: [
                 "192.0.2.1:853",
                 "192.0.2.1:53",

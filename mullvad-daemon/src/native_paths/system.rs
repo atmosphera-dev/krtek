@@ -315,7 +315,7 @@ impl LinuxPaths {
         let listed = plan.dns.matcher.clone().unwrap_or_default();
         let dns = match native_paths::has_left_dns() {
             true => forwarder::State::after_another(&listed),
-            false => forwarder::State::default(),
+            false => forwarder::State::at_start(&listed),
         };
         let first = SystemPlan::off(first_revision());
         let shared = Arc::new(Shared {

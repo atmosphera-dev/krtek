@@ -108,6 +108,8 @@ pub struct ResolvedGate {
     /// The sender hears at once that it can't ask. Otherwise it goes on trying, and may get through
     /// once something is open.
     pub refuses: bool,
+    /// The same only for connections: one that was held back ends with its next attempt.
+    pub resets: bool,
     /// Those that have no claim to a listed name.
     pub open_to: Vec<SocketAddr>,
     /// Those with one, or that have just had one. It hears at once that it can't ask them.
@@ -134,6 +136,7 @@ impl std::fmt::Debug for ResolvedGate {
         f.debug_struct("ResolvedGate")
             .field("run", &self.run)
             .field("refuses", &self.refuses)
+            .field("resets", &self.resets)
             .field("open_to_count", &self.open_to.len())
             .field("closed_to_count", &self.closed_to.len())
             .field("is_split", &self.is_split)

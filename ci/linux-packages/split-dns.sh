@@ -180,6 +180,36 @@ function company_vpn {
     resolvectl default-route company no
 }
 
+# systemd-resolved hears late that Krtek's names are to go, and somebody turns split DNS on again meanwhile.
+function off_and_on_while_resolved_is_slow {
+    local pid
+    for _ in 1 2 3 4 5; do
+        pid=$(systemctl show --property MainPID --value systemd-resolved)
+        kill -STOP "$pid"
+        phase turned-off
+        krtek split-dns off > /dev/null
+        (sleep 0.7; kill -CONT "$pid") &
+        krtek split-dns on > /dev/null
+        within 20 split_dns_is_on
+        phase on-again
+        sleep 1.5
+    done
+}
+
+# As at the start of the computer: nobody has left anything, and the block of the startup comes first.
+# What is looked up meanwhile goes on when that ends.
+function start_like_the_computer {
+    phase stopped
+    systemctl stop krtek-daemon
+    systemctl restart krtek-early-boot-blocking
+    # It has no connection from before the block, either.
+    restart_resolved
+    phase starts
+    sleep 1
+    systemctl start krtek-daemon
+    within 30 split_dns_is_on
+}
+
 # Kills the daemon, and systemd does not start it again.
 function kill_krtek_for_good {
     mkdir -p /etc/systemd/system/krtek-daemon.service.d
@@ -215,6 +245,7 @@ function changes {
     phase resolved-restarts
     restart_resolved
     sleep 2
+    off_and_on_while_resolved_is_slow
     phase company-port
     company_vpn "$company:5353" no '~home.test'
     sleep 2
@@ -244,6 +275,10 @@ function changes {
     systemctl restart krtek-daemon
     within 20 is_connected
     sleep 1
+    for _ in 1 2 3; do
+        start_like_the_computer
+        sleep 2
+    done
     phase killed
     kill_krtek_for_good
     sleep 1
@@ -264,7 +299,7 @@ function changes {
     kill "$load"
     wait "$load" 2> /dev/null || true
 
-    awk '$2 ~ /home\.test$/ && $1 != "home" && $2 !~ /^(before|turned-on|off)-/' "$state/asked" \
+    awk '$2 ~ /home\.test$/ && $1 != "home" && $2 !~ /^(before|turned-on|turned-off|stopped|off)-/' "$state/asked" \
         > "$state/leaked"
     [[ ! -s $state/leaked ]] || { head -20 "$state/leaked" >&2; fail "$kind: no listed name gets out"; }
     # Which also shows that the counting works.

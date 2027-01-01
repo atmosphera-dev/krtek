@@ -52,6 +52,8 @@ pub enum DnsManager {
     Unknown,
     /// This is the only one that tells names apart.
     Resolved(talpid_dns::Resolved),
+    /// The system asks systemd-resolved, and that is not there. It may be starting again.
+    ResolvedIsGone,
     Other,
 }
 

@@ -42,14 +42,65 @@ pub enum Reason {
     OneLabel { entry: String },
 }
 
+/// What this process does with the claims, which it knows before systemd-resolved tells it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Placing {
+    /// They are as systemd-resolved says.
+    #[default]
+    Settled,
+    /// It is just changing them, or has taken them back. What systemd-resolved has said before that is not
+    /// true any more.
+    Changing,
+    /// There will be none, because another program has the port on which Krtek would answer.
+    Impossible,
+}
+
 /// How long systemd-resolved goes on with one lookup, and a moment more. It asks again and again, also
 /// if each question is refused.
 const LONGEST_LOOKUP: Duration = Duration::from_secs(125);
+
+/// How long a connection takes at most to try again, if that was held back for a moment only.
+const NEXT_ATTEMPT: Duration = Duration::from_millis(1200);
+
+/// By then systemd-resolved has given up a connection, and begins another one.
+const LONGEST_ATTEMPT: Duration = Duration::from_secs(11);
+
+/// What systemd-resolved began before the names on the list were claimed, when Krtek starts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Start {
+    /// There is nothing of that any more.
+    #[default]
+    Over,
+    /// It is held back. If it was refused, systemd-resolved would try each lookup again and again at
+    /// once, and with many of them it has no time left to take the claims.
+    Unclaimed { since: Instant },
+    /// The names are claimed. What was held back hears with its next attempt that it can't ask, so it
+    /// ends. Otherwise it would go on as soon as something is open.
+    Ending { until: Instant },
+}
+
+impl Start {
+    /// The kernel waits longer before each attempt, but never longer than since the first one and a
+    /// moment more.
+    fn after_a_look(self, are_claimed: bool, now: Instant) -> Self {
+        match self {
+            Start::Unclaimed { since } if are_claimed => {
+                let held = now.saturating_duration_since(since);
+                let until = now + (held + NEXT_ATTEMPT).min(LONGEST_ATTEMPT);
+                Start::Ending { until }
+            }
+            Start::Ending { until } if now >= until => Start::Over,
+            other => other,
+        }
+    }
+}
 
 /// The listed names that systemd-resolved was seen to ask Krtek for. A name counts from then on, as
 /// when split DNS is turned on: what was looked up before that had been asked already.
 #[derive(Default)]
 pub struct Claims {
+    pub placing: Placing,
+    start: Start,
     seen: Vec<String>,
     missing: Option<Missing>,
     /// Servers that had a claim to a listed name, once for each entry of the list.
@@ -86,11 +137,41 @@ impl Claims {
         }
     }
 
+    /// Nobody has left any, as at the start of the computer.
+    pub fn at_start(listed: &SuffixMatcher) -> Self {
+        let mut claims = Claims::default();
+        if !entries(listed).is_empty() {
+            claims.start_again();
+        }
+        claims
+    }
+
+    /// No name is claimed yet, and lookups can be under way.
+    fn start_again(&mut self) {
+        self.start = Start::Unclaimed {
+            since: Instant::now(),
+        };
+    }
+
+    /// Krtek has taken them back itself. What systemd-resolved was seen to have does not count any more.
+    pub fn taken_back() -> Self {
+        Claims {
+            placing: Placing::Changing,
+            ..Claims::default()
+        }
+    }
+
+    /// Another program has the port on which Krtek would answer.
+    pub fn can_not_come(&mut self) {
+        self.placing = Placing::Impossible;
+        self.start = Start::Over;
+    }
+
     /// To be called with every new look at the networks.
     pub fn observe(&mut self, listed: &SuffixMatcher, networks: &Networks, now: Instant) {
         let resolved = match &networks.dns_manager {
             DnsManager::Resolved(resolved) => Some(resolved),
-            DnsManager::Unknown | DnsManager::Other => None,
+            DnsManager::Unknown | DnsManager::ResolvedIsGone | DnsManager::Other => None,
         };
         self.is_paused = resolved.is_none();
         let Some(resolved) = resolved else {
@@ -98,7 +179,12 @@ impl Claims {
         };
         let entries = entries(listed);
         self.look_at_conflicts(&entries, conflicts(listed, resolved), resolved.run, now);
+        if self.placing == Placing::Changing {
+            // Nobody has lost what Krtek takes back itself.
+            return;
+        }
         self.seen.retain(|name| entries.contains(name));
+        self.start = self.start.after_a_look(has_claims(&entries, resolved), now);
         if !has_claims(&self.seen, resolved) {
             self.missing = Some(Missing {
                 at: now,
@@ -149,7 +235,12 @@ impl Claims {
         }
         let contested = self.contested.iter().map(|one| one.at);
         let missing = self.missing.iter().map(|missing| missing.at);
-        contested.chain(missing).min().map(|at| at + LONGEST_LOOKUP)
+        let lookups = contested.chain(missing).map(|at| at + LONGEST_LOOKUP);
+        let start = match self.start {
+            Start::Ending { until } => Some(until),
+            Start::Over | Start::Unclaimed { .. } => None,
+        };
+        lookups.chain(start).min()
     }
 
     /// Whether lookups can still be under way to a server that has no claim any more.
@@ -208,29 +299,34 @@ impl Claims {
         networks.dns_manager == DnsManager::Unknown && !self.seen.is_empty()
     }
 
-    /// Where systemd-resolved may ask. `None`: something else manages DNS.
+    /// Where systemd-resolved may ask. `None`: it does not manage DNS, or no name is listed.
+    ///
+    /// Every listed name has to be claimed before anything is open. It is not enough that none is gone
+    /// that was claimed before: then everything would be open while split DNS is turned on.
     pub fn gate(&self, listed: &SuffixMatcher, networks: &Networks) -> Option<ResolvedGate> {
+        let needed = match self.placing {
+            Placing::Impossible => self.seen.clone(),
+            Placing::Settled | Placing::Changing => entries(listed),
+        };
         let resolved = match &networks.dns_manager {
-            // See `is_waiting`.
-            DnsManager::Unknown => return None,
-            DnsManager::Other if self.seen.is_empty() => return None,
-            // It does not answer while it starts again. If it has gone for good, this stops nobody.
-            DnsManager::Other => {
-                return user_of_resolved().map(|user| ResolvedGate {
-                    user,
-                    run: None,
-                    refuses: false,
-                    open_to: vec![],
-                    closed_to: vec![],
-                    is_split: true,
-                    plain: vec![],
-                });
-            }
             DnsManager::Resolved(resolved) => resolved,
+            // See `is_waiting`.
+            DnsManager::Unknown if self.is_waiting(networks) => return None,
+            DnsManager::Other if self.seen.is_empty() => return None,
+            _ if needed.is_empty() && self.seen.is_empty() => return None,
+            // Nobody has asked it yet, or it does not answer while it starts again. If it has gone for
+            // good, this stops nobody.
+            DnsManager::Unknown | DnsManager::ResolvedIsGone | DnsManager::Other => {
+                return user_of_resolved().map(closed_gate);
+            }
         };
         // It uses new claims at once, so nothing is open until they are known here too.
-        let is_confirmed =
-            !networks.is_dns_outdated && self.missing.is_none() && has_claims(&self.seen, resolved);
+        let is_changing = self.placing == Placing::Changing && !needed.is_empty();
+        let is_confirmed = !networks.is_dns_outdated
+            && !is_changing
+            && (self.start == Start::Over || needed.is_empty())
+            && self.missing.is_none()
+            && has_claims(&needed, resolved);
         let run = resolved.run.filter(|_| is_confirmed);
         let closed_to: BTreeSet<_> = self.contested.iter().map(|one| one.server).collect();
         let mut plain = plain_servers(resolved);
@@ -243,6 +339,7 @@ impl Claims {
                 level: run.level,
             }),
             refuses: self.missing.is_some(),
+            resets: matches!(self.start, Start::Ending { .. }),
             open_to: harmless_servers(listed, resolved)
                 .into_iter()
                 .filter(|server| !self.is_contested(*server))
@@ -251,6 +348,20 @@ impl Claims {
             is_split: !listed_is_empty,
             plain,
         })
+    }
+}
+
+/// Nobody knows whom it would ask.
+fn closed_gate(user: u32) -> ResolvedGate {
+    ResolvedGate {
+        user,
+        run: None,
+        refuses: false,
+        resets: false,
+        open_to: vec![],
+        closed_to: vec![],
+        is_split: true,
+        plain: vec![],
     }
 }
 
@@ -608,7 +719,11 @@ mod tests {
         let mut claims = Claims::default();
         claims.observe(&list, &known, start);
         assert_eq!(claims.next_look(), Some(start + LONGEST_LOOKUP));
-        for manager in [DnsManager::Other, DnsManager::Unknown] {
+        for manager in [
+            DnsManager::Other,
+            DnsManager::ResolvedIsGone,
+            DnsManager::Unknown,
+        ] {
             claims.observe(&list, &managed_by(manager), start + 2 * LONGEST_LOOKUP);
             assert_eq!(claims.next_look(), None);
             assert!(claims.is_contested("192.0.2.1:853".parse().unwrap()));
@@ -658,21 +773,24 @@ mod tests {
 
     const OPEN: [bool; 2] = [true, false];
     const REFUSED: [bool; 2] = [false, true];
+    /// For a moment, so the sender does not hear of it.
+    const HELD: [bool; 2] = [false, false];
 
-    /// When it is turned on or a name comes to the list, nothing has to wait.
+    /// When it is turned on or a name comes to the list, nothing has to wait for lookups from before. But
+    /// nothing is open until systemd-resolved has every name.
     #[test]
     fn a_name_counts_from_when_it_was_claimed() {
         let list = listed(&["home.test", "nas"]);
         let with = |own: &[&str]| managed_by(DnsManager::Resolved(resolved(own, vec![])));
         let (mut claims, now) = (Claims::default(), Instant::now());
-        for own in [
-            &[][..],
-            &["home.test."],
-            &["home.test", "nas"],
-            &["nas", ".", "HOME.test"],
+        for (own, expected) in [
+            (&[][..], HELD),
+            (&["home.test."], HELD),
+            (&["home.test", "nas"], OPEN),
+            (&["nas", ".", "HOME.test"], OPEN),
         ] {
             claims.observe(&list, &with(own), now);
-            assert_eq!(is_open(&claims, &list, &with(own)), OPEN, "{own:?}");
+            assert_eq!(is_open(&claims, &list, &with(own)), expected, "{own:?}");
         }
         claims.observe(&list, &with(&["home.test"]), now);
         assert_eq!(is_open(&claims, &list, &with(&["home.test"])), REFUSED);
@@ -710,6 +828,88 @@ mod tests {
         assert_eq!(plain, ["192.0.2.1:5353"]);
         assert!(gate.is_split);
         assert!(!gate_of(&listed(&[]), &networks).unwrap().is_split);
+    }
+
+    /// Without names, what was looked up before is only held back: refusing it keeps systemd-resolved so
+    /// busy that it may not take them. With them it has to end, or it would go on where it began.
+    #[test]
+    fn a_process_that_starts_opens_once_its_names_are_claimed_and_older_lookups_over() {
+        let list = listed(&["home.test"]);
+        let with = |own: &[&str]| managed_by(DnsManager::Resolved(resolved(own, vec![])));
+        let started = Instant::now();
+        let after = |ms| started + Duration::from_millis(ms);
+        let mut claims = Claims::at_start(&list);
+        claims.start = Start::Unclaimed { since: started };
+        let resets = |gate: Option<ResolvedGate>| gate.map(|gate| [gate.refuses, gate.resets]);
+        for manager in [DnsManager::Unknown, DnsManager::ResolvedIsGone] {
+            let gate = claims.gate(&list, &managed_by(manager));
+            assert_eq!(resets(gate), user_of_resolved().map(|_| [false, false]));
+        }
+        for (own, ms, expected, ends) in [
+            (&[][..], 0, HELD, false),
+            (&["other.test"], 500, HELD, false),
+            (&["home.test"], 800, HELD, true),
+            (&["home.test"], 2_799, HELD, true),
+            (&["home.test"], 2_800, OPEN, false),
+        ] {
+            claims.observe(&list, &with(own), after(ms));
+            assert_eq!(is_open(&claims, &list, &with(own)), expected, "{ms}");
+            let gate = claims.gate(&list, &with(own));
+            assert_eq!(resets(gate), Some([false, ends]), "{ms}");
+            assert_eq!(claims.next_look(), ends.then(|| after(2_800)), "{ms}");
+        }
+        let mut claims = Claims::at_start(&listed(&[]));
+        claims.observe(&list, &with(&[]), Instant::now());
+        assert_eq!(is_open(&claims, &list, &with(&[])), HELD, "it is turned on");
+    }
+
+    /// However long it took, systemd-resolved begins another connection after a while.
+    #[test]
+    fn older_lookups_end_in_time() {
+        let now = Instant::now();
+        let later = now + Duration::from_secs(600);
+        let start = Start::Unclaimed { since: now };
+        let until = later + LONGEST_ATTEMPT;
+        assert_eq!(start.after_a_look(true, later), Start::Ending { until });
+        assert_eq!(start.after_a_look(false, later), start);
+        assert_eq!(Start::Over.after_a_look(false, later), Start::Over);
+    }
+
+    /// Krtek knows that first. Somebody can have read them right before.
+    #[test]
+    fn claims_that_krtek_is_changing_do_not_count() {
+        let list = listed(&["home.test"]);
+        let with = |own: &[&str]| managed_by(DnsManager::Resolved(resolved(own, vec![])));
+        let (claimed, none) = (with(&["home.test"]), with(&[]));
+        let now = Instant::now();
+        let mut claims = Claims::default();
+        claims.observe(&list, &claimed, now);
+        assert_eq!(is_open(&claims, &list, &claimed), OPEN);
+        claims.placing = Placing::Changing;
+        for networks in [&claimed, &none, &claimed] {
+            claims.observe(&list, networks, now);
+            assert_eq!(is_open(&claims, &list, networks), HELD);
+        }
+        let nothing = listed(&[]);
+        assert_eq!(is_open(&claims, &nothing, &none), OPEN, "it is off");
+        // Nobody has lost them, so nothing has to wait.
+        claims.placing = Placing::Settled;
+        claims.observe(&list, &claimed, now);
+        assert_eq!(is_open(&claims, &list, &claimed), OPEN);
+    }
+
+    /// Its other names would never be found again.
+    #[test]
+    fn nothing_waits_for_claims_that_can_not_come() {
+        let list = listed(&["home.test"]);
+        let networks = managed_by(DnsManager::Resolved(resolved(&[], vec![])));
+        for (mut claims, before) in [(Claims::default(), HELD), (Claims::at_start(&list), HELD)] {
+            claims.observe(&list, &networks, Instant::now());
+            assert_eq!(is_open(&claims, &list, &networks), before);
+            claims.can_not_come();
+            claims.observe(&list, &networks, Instant::now());
+            assert_eq!(is_open(&claims, &list, &networks), OPEN);
+        }
     }
 
     /// Or a lookup from before would go on where it began.
@@ -916,11 +1116,16 @@ mod tests {
     fn nothing_is_open_before_anybody_has_answered() {
         let list = listed(&["home.test"]);
         assert_eq!(gate_of(&list, &managed_by(DnsManager::Other)), None);
-        assert_eq!(gate_of(&list, &managed_by(DnsManager::Unknown)), None);
+        // Where there is no systemd-resolved, there is nobody to stop.
+        let closed = user_of_resolved().map(closed_gate);
+        for manager in [DnsManager::Unknown, DnsManager::ResolvedIsGone] {
+            let networks = managed_by(manager);
+            assert_eq!(gate_of(&list, &networks), closed, "{networks:?}");
+            assert_eq!(gate_of(&listed(&[]), &networks), None, "nothing is listed");
+        }
         // The names were left by a process that was killed.
         let left = Claims::left(&list);
-        let closed = left.gate(&list, &managed_by(DnsManager::Other));
-        assert!(closed.is_none_or(|gate| gate.run.is_none() && gate.open_to.is_empty()));
+        assert_eq!(left.gate(&list, &managed_by(DnsManager::Other)), closed);
         let unknown = managed_by(DnsManager::Unknown);
         assert!(left.is_waiting(&unknown) && !Claims::default().is_waiting(&unknown));
         assert!(!left.is_waiting(&managed_by(DnsManager::Other)));

@@ -298,7 +298,15 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   never encrypted. Nobody can look into the others, so there the firewall
   refuses each server with the same or a closer claim than Krtek's. The claims can change at
   any time, so nothing is open by default: only servers that are known, and only for the run
-  of systemd-resolved (its control group) that was seen with Krtek's claims. A lookup stays
+  of systemd-resolved (its control group) that was seen with Krtek's claims to every listed name.
+  Krtek changes its claims itself, too. From before it does until systemd-resolved has accepted
+  that, what was seen earlier does not count (`Placing`). So nothing is open while the service
+  starts, or while split DNS is turned off and on again, however long systemd-resolved takes.
+  When the service starts and nobody has left claims, connections of systemd-resolved are held
+  back until they are there. Refusing them would make it repeat each lookup at once, up to 24 times,
+  and with many lookups it has no time for the claims. Then they are reset until each one has
+  tried again, or a lookup from before would go on. Only after that servers are open (`Start`).
+  A lookup stays
   with the server that it began with, for up to two minutes. So a server stays closed that
   long after its claim has ended, or until systemd-resolved runs anew. Other programs may
   use the same servers. `docs/split-dns.md` says what the user sees of this.

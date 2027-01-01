@@ -732,6 +732,7 @@ fn restricted_gate(now: Option<ResolvedGate>, next: Option<ResolvedGate>) -> Opt
                     .run
                     .filter(|run| next.run == Some(*run) && now.user == next.user),
                 refuses: now.refuses || next.refuses,
+                resets: now.resets || next.resets,
                 closed_to: either(&now.closed_to, &next.closed_to),
                 is_split: now.is_split || next.is_split,
                 plain: either(&now.plain, &next.plain),
@@ -845,11 +846,16 @@ fn resolved_rules(gate: &ResolvedGate) -> Vec<Rule> {
     for protocol in [Protocol::Udp, Protocol::Tcp] {
         rules.extend(open(protocol).map(accept));
     }
-    let action = match gate.refuses {
+    // A connection that is open ignores every refusal but a reset, and would send later what waits.
+    let udp = match gate.refuses {
         true => Action::Block,
         false => Action::Drop,
     };
-    for protocol in [Protocol::Udp, Protocol::Tcp] {
+    let tcp = match gate.refuses || gate.resets {
+        true => Action::Reset,
+        false => Action::Drop,
+    };
+    for (protocol, action) in [(Protocol::Udp, udp), (Protocol::Tcp, tcp)] {
         rules.push(rule(out, vec![Match::Protocol(protocol)], action));
     }
     // The control group can't be asked for here any more, and what is left has passed.
@@ -1935,12 +1941,41 @@ mod tests {
     }
 
     #[test]
+    fn open_connections_of_systemd_resolved_end_when_it_is_refused() {
+        let gate = |refuses, resets| ResolvedGate {
+            user: 990,
+            run: None,
+            refuses,
+            resets,
+            open_to: vec![],
+            closed_to: vec![],
+            is_split: true,
+            plain: vec![],
+        };
+        for (refuses, resets, expected) in [
+            (true, false, [Action::Block, Action::Reset]),
+            (false, true, [Action::Drop, Action::Reset]),
+            (false, false, [Action::Drop, Action::Drop]),
+        ] {
+            let rules = resolved_rules(&gate(refuses, resets));
+            let found = [Protocol::Udp, Protocol::Tcp].map(|protocol| {
+                let all = [Match::User(990), Match::Protocol(protocol)];
+                let mut of_all = rules.iter();
+                let of_all = of_all.find(|rule| rule.chain == Chain::Output && rule.matches == all);
+                of_all.unwrap().action
+            });
+            assert_eq!(found, expected);
+        }
+    }
+
+    #[test]
     fn between_two_plans_systemd_resolved_asks_only_where_both_let_it() {
         let run = |number| ControlGroup { number, level: 2 };
         let gate = |number, servers: &[&str]| ResolvedGate {
             user: 990,
             run: Some(run(number)),
             refuses: false,
+            resets: false,
             closed_to: vec![],
             is_split: true,
             plain: vec![],

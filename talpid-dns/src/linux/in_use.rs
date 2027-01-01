@@ -67,6 +67,8 @@ pub struct DnsServersInUse {
     /// systemd-resolved decides whom to ask, and whom it can ask. Those of `resolved.conf` are only
     /// there.
     pub resolved: Option<Resolved>,
+    /// The system asks systemd-resolved, and that is not there. It may be starting again.
+    pub is_resolved_gone: bool,
 }
 
 /// The servers that `interfaces` have, and those of the whole system. Asks the same program that
@@ -97,7 +99,10 @@ pub fn dns_servers_in_use(interfaces: &[u32]) -> Result<DnsServersInUse, NoAnswe
             return Ok(found);
         }
     }
-    of_file()
+    Ok(DnsServersInUse {
+        is_resolved_gone: may_use("systemd") && system_asks_resolved(),
+        ..of_file()?
+    })
 }
 
 /// Whether `name` is what `TALPID_DNS_MODULE` says, if that chooses anything.
@@ -249,7 +254,7 @@ fn of_file() -> Result<DnsServersInUse, NoAnswer> {
     Ok(DnsServersInUse {
         of_interfaces: vec![],
         of_system: contents.map(servers_of).unwrap_or_default(),
-        resolved: None,
+        ..DnsServersInUse::default()
     })
 }
 

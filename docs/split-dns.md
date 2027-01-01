@@ -180,7 +180,10 @@ such as a browser with its own secure DNS, are not concerned.
   VPN's DNS server directly are refused, and so is a server on port 53 with a claim to your
   domains. This ends when the service is back, or when you turn split DNS off or remove Krtek.
 - **On, and new domains, count from the moment that the status says "On"**, which takes a
-  fraction of a second. What was asked before that has been asked already.
+  fraction of a second. What was asked before that has been asked already. systemd-resolved goes on
+  with such a lookup for up to two minutes, so a server with encryption can get the name a little later.
+- **At the start of the computer** no name of your domains gets out, either. While Krtek's service
+  starts, systemd-resolved can't ask servers with encryption at all, for about two seconds.
 
 ## Known limits on Linux
 
@@ -201,4 +204,12 @@ such as a browser with its own secure DNS, are not concerned.
 - **A program can ask for one connection by name**, as `resolvectl query -i eth0` does. Then
   systemd-resolved leaves out all claims. If Krtek can't look into the questions to that
   connection's DNS server, it gets the name, also one of your domains.
+- **systemd-resolved runs, but the system doesn't use it:** `/etc/resolv.conf` is a file of its own
+  instead of a link to that of systemd-resolved. Krtek sets that file then, and has no claims in
+  systemd-resolved. Programs that ask it all the same, as `resolvectl query` does and on many systems
+  every program (`resolve` in `/etc/nsswitch.conf`), get your domains from the servers in
+  `resolved.conf`. Make the file a link, or turn systemd-resolved off:
+  `ln -sf ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf`.
+- **Another program has port 53 on every address**, which the status says. Then Krtek has no claims,
+  either, and a server with encryption in the settings of systemd-resolved gets your domains.
 - Programs with their own encrypted DNS skip split DNS, as everywhere.

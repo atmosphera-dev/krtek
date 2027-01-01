@@ -3,7 +3,7 @@
 
 use super::{
     super::{
-        resolved_gate::{Claims, closer_claims, entries, is_in_place, servers_with_claim},
+        resolved_gate::{Claims, Placing, closer_claims, entries, is_in_place, servers_with_claim},
         split_dns::system_chooses,
     },
     Shared,
@@ -47,8 +47,8 @@ pub struct State {
     is_wanted: bool,
     /// What the system is to ask it for.
     names: ClaimedNames,
-    /// What it was last told, and has accepted.
-    names_in_place: ClaimedNames,
+    /// What it was told, and has accepted. `None`: nothing yet, or it is just being told something else.
+    names_in_place: Option<ClaimedNames>,
     /// What the one that turns it on and off was last told of both.
     was_told: (bool, ClaimedNames),
     /// Where redirected questions go. `Some(None)`: there is no forwarder, or not yet, so they get
@@ -69,6 +69,14 @@ impl State {
     pub fn after_another(listed: &SuffixMatcher) -> Self {
         State {
             claims: Claims::left(listed),
+            ..State::default()
+        }
+    }
+
+    /// Nobody has left anything.
+    pub fn at_start(listed: &SuffixMatcher) -> Self {
+        State {
+            claims: Claims::at_start(listed),
             ..State::default()
         }
     }
@@ -142,17 +150,54 @@ impl State {
         }
     }
 
-    /// The system also asks for the names of the latest settings.
+    /// To be called before the system is told for which names it has to ask Krtek, or that there are none.
+    /// From then on it may ask anybody, until [`Self::was_told_names`].
+    fn will_be_told(&mut self, names: Option<&ClaimedNames>) {
+        let is_same = names.is_some() && names == self.names_in_place.as_ref();
+        if is_same {
+            return;
+        }
+        // Names that an earlier process has left stay in place until they are replaced.
+        let takes_nothing_away = names.is_some()
+            && self.names_in_place.is_none()
+            && self.claims.placing != Placing::Changing;
+        self.names_in_place = None;
+        self.claims.placing = match takes_nothing_away {
+            true => Placing::Settled,
+            false => Placing::Changing,
+        };
+    }
+
+    /// It has accepted them.
+    fn was_told_names(&mut self, names: ClaimedNames) {
+        self.names_in_place = Some(names);
+        self.claims.placing = Placing::Settled;
+    }
+
+    /// It has none of Krtek's names any more.
+    fn names_were_taken_back(&mut self) {
+        self.claims = Claims::taken_back();
+    }
+
+    /// The system asks for the names of the latest settings.
     fn is_complete(&self) -> bool {
-        self.is_active && self.names == self.names_in_place
+        self.is_active && self.names_in_place.as_ref() == Some(&self.names)
+    }
+
+    /// It is as it should be, on or off.
+    fn is_settled(&self) -> bool {
+        match self.is_wanted {
+            true => self.is_complete(),
+            false => !self.is_active,
+        }
     }
 
     pub fn applied(&self) -> Applied {
-        match (&self.problem, self.is_wanted, self.is_complete()) {
+        match (&self.problem, self.is_wanted, self.is_settled()) {
             (Some((_, problem)), _, _) => Applied::Failed(problem.clone()),
-            (None, false, false) => Applied::Idle,
+            (None, _, false) => Applied::Working,
+            (None, false, true) => Applied::Idle,
             (None, true, true) => Applied::Active,
-            (None, _, _) => Applied::Working,
         }
     }
 
@@ -161,15 +206,13 @@ impl State {
     ///
     /// `is_held_back`: a network has just changed, and its servers are still to be redirected.
     pub fn reported(&self, is_split: bool, is_held_back: bool) -> SplitDnsState {
-        match (&self.problem, is_split, self.is_complete()) {
-            (Some((SplitDnsState::PortInUse, _)), false, _) => SplitDnsState::Off,
-            (Some((SplitDnsState::PortInUse, _)), true, _) if is_held_back => {
-                SplitDnsState::Changing
-            }
-            (Some((state, _)), _, _) => *state,
-            (None, false, is_active) if is_active == self.is_wanted => SplitDnsState::Off,
-            (None, true, true) => SplitDnsState::Active,
-            (None, _, _) => SplitDnsState::Changing,
+        match (&self.problem, is_split) {
+            (Some((SplitDnsState::PortInUse, _)), false) => SplitDnsState::Off,
+            (Some((SplitDnsState::PortInUse, _)), true) if is_held_back => SplitDnsState::Changing,
+            (Some((state, _)), _) => *state,
+            (None, false) if self.is_settled() => SplitDnsState::Off,
+            (None, true) if self.is_complete() => SplitDnsState::Active,
+            (None, _) => SplitDnsState::Changing,
         }
     }
 }
@@ -249,7 +292,7 @@ impl super::State {
             DnsManager::Resolved(resolved) => {
                 self.dns.is_active && !is_in_place(&self.dns.names, resolved)
             }
-            DnsManager::Unknown | DnsManager::Other => false,
+            DnsManager::Unknown | DnsManager::ResolvedIsGone | DnsManager::Other => false,
         }
     }
 }
@@ -283,6 +326,11 @@ impl Shared {
             {
                 let is_too_early = matches!(problem, Problem::TooEarly);
                 self.report_dns((!is_too_early).then_some(&problem));
+                // Without hope for the names, nothing waits for them.
+                let has_changed = self.restrict_to_state(&mut self.lock());
+                if has_changed {
+                    self.settle_and_report().await;
+                }
                 if self.lock().stopped {
                     break;
                 }
@@ -401,26 +449,47 @@ impl Shared {
             tokio::time::sleep(RENEWAL_PAUSE).await;
             self.hooks.renew_forwarder().await;
         }
-        let forwarder = system_forwarder(names.clone());
-        match self.hooks.set_forwarder(Some(forwarder)).await {
-            Ok(true) => {
-                self.lock().dns.names_in_place = names;
-                Ok(())
-            }
-            Ok(false) => Err(Problem::TooEarly),
-            Err(error) => Err(Problem::System(error)),
+        match self.tell_system(Some(names)).await? {
+            true => Ok(()),
+            false => Err(Problem::TooEarly),
         }
+    }
+
+    /// For which names the system is to ask Krtek, or `None`. Before it hears of that, nothing is open any
+    /// more where a listed name could go meanwhile. Returns whether it was told.
+    async fn tell_system(&self, names: Option<ClaimedNames>) -> Result<bool, Problem> {
+        {
+            let mut state = self.lock();
+            state.dns.will_be_told(names.as_ref());
+            self.restrict_to_state(&mut state);
+        }
+        let forwarder = names.clone().map(system_forwarder);
+        let was_told = self.hooks.set_forwarder(forwarder).await;
+        let was_told = was_told.map_err(Problem::System)?;
+        let dns = &mut self.lock().dns;
+        match names {
+            Some(names) if was_told => dns.was_told_names(names),
+            Some(_) => (),
+            None => dns.names_were_taken_back(),
+        }
+        Ok(was_told)
     }
 
     /// In the opposite order, so that names have an answer until the end. Before that, the ways are
     /// opened that apps take without it.
+    ///
+    /// The system may take long to answer. When the forwarder is wanted again by then, it stays.
     async fn turn_dns_off(&self, forwarder: &mut Option<DnsForwarder>) -> Result<(), Problem> {
         if !self.lock().stopped {
             self.settle().await.map_err(Problem::Redirection)?;
         }
-        let system = self.hooks.set_forwarder(None).await;
-        system.map_err(Problem::System)?;
-        self.lock().dns.claims = Claims::default();
+        if self.lock().wants_forwarder() {
+            return Ok(());
+        }
+        self.tell_system(None).await?;
+        if self.lock().wants_forwarder() {
+            return Ok(());
+        }
         let is_stopped = self.lock().stopped;
         if !is_stopped {
             self.let_dns_finish();
@@ -470,6 +539,9 @@ impl Shared {
                 log::error!("{text}");
             }
             state.dns.is_active &= problem.is_none();
+            if matches!(problem, Some((SplitDnsState::PortInUse, _))) {
+                state.dns.claims.can_not_come();
+            }
             state.dns.problem = problem;
         }
         self.engine_changed.notify_one();
@@ -645,17 +717,62 @@ mod tests {
             all: false,
         };
         state.want(true, names("home.test"));
-        (state.is_active, state.names_in_place) = (true, names("home.test"));
+        (state.is_active, state.names_in_place) = (true, Some(names("home.test")));
         assert_eq!(state.reported(true, false), SplitDnsState::Active);
         state.want(true, names("lab.test"));
         assert_eq!(state.reported(true, false), SplitDnsState::Changing);
-        state.names_in_place = names("lab.test");
+        state.names_in_place = Some(names("lab.test"));
         assert_eq!(state.reported(true, false), SplitDnsState::Active);
+    }
+
+    /// systemd-resolved may take long to hear that Krtek's names are to go, and somebody turns split DNS
+    /// on again meanwhile.
+    #[test]
+    fn it_is_not_on_again_before_the_system_has_its_names_again() {
+        let names = || ClaimedNames {
+            listed: vec!["home.test".to_owned()],
+            all: false,
+        };
+        let mut state = State::default();
+        state.want(true, names());
+        state.will_be_told(Some(&names()));
+        assert_eq!(state.claims.placing, Placing::Settled, "nothing goes away");
+        state.was_told_names(names());
+        state.is_active = true;
+        assert_eq!(state.reported(true, false), SplitDnsState::Active);
+
+        state.want(false, ClaimedNames::default());
+        assert_eq!(state.reported(false, false), SplitDnsState::Changing);
+        state.will_be_told(None);
+        for is_taken_back in [false, true] {
+            if is_taken_back {
+                state.names_were_taken_back();
+            }
+            state.want(false, ClaimedNames::default());
+            assert_eq!(state.reported(false, false), SplitDnsState::Changing);
+            assert_eq!(state.applied(), Applied::Working);
+            state.want(true, names());
+            assert_eq!(state.reported(true, false), SplitDnsState::Changing);
+            assert_eq!(state.claims.placing, Placing::Changing);
+        }
+        state.will_be_told(Some(&names()));
+        assert_eq!(state.claims.placing, Placing::Changing);
+        state.was_told_names(names());
+        assert_eq!(state.claims.placing, Placing::Settled);
+        assert_eq!(state.reported(true, false), SplitDnsState::Active);
+        // The same again changes nothing, and other names do.
+        state.will_be_told(Some(&names()));
+        assert_eq!(state.claims.placing, Placing::Settled);
+        state.will_be_told(Some(&ClaimedNames::default()));
+        assert_eq!(state.claims.placing, Placing::Changing);
     }
 
     #[test]
     fn split_dns_is_off_while_the_forwarder_is_there_for_another_reason() {
-        let mut state = State::default();
+        let mut state = State {
+            names_in_place: Some(ClaimedNames::default()),
+            ..State::default()
+        };
         for (is_wanted, is_active, off, on) in [
             (false, false, SplitDnsState::Off, SplitDnsState::Changing),
             (
