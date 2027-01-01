@@ -15,6 +15,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import java.util.UUID
 import net.mullvad.mullvadvpn.lib.common.toLc
+import net.mullvad.mullvadvpn.lib.model.GroupNetwork
+import net.mullvad.mullvadvpn.lib.model.HomeConditionGroup
 import net.mullvad.mullvadvpn.lib.model.HomeConditionNetwork
 import net.mullvad.mullvadvpn.lib.model.HomeConditionTransport
 import net.mullvad.mullvadvpn.lib.model.HomeConditions
@@ -67,7 +69,9 @@ class AutoSwitchWireGuardScreenTest {
         val status =
             HomeTunnelStatus(
                 1u,
-                HomeTunnelState.PausedByCondition(HomePauseReason.MatchingCidr(subnet)),
+                HomeTunnelState.PausedByCondition(
+                    HomePauseReason.MatchingGroup(HomeConditionGroup(GroupNetwork.Any, subnet))
+                ),
                 HomeConditionNetwork(HomeConditionTransport.Wifi, wifi, listOf("10.4.200.42/26")),
             )
         setContentWithTheme {
@@ -122,7 +126,9 @@ class AutoSwitchWireGuardScreenTest {
         val status =
             HomeTunnelStatus(
                 1u,
-                HomeTunnelState.PausedByCondition(HomePauseReason.MatchingCidr(subnet)),
+                HomeTunnelState.PausedByCondition(
+                    HomePauseReason.MatchingGroup(HomeConditionGroup(GroupNetwork.Any, subnet))
+                ),
                 HomeConditionNetwork(HomeConditionTransport.Wifi, wifi, listOf("10.4.200.42/26")),
             )
         var grey = Color.Unspecified

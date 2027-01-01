@@ -56,14 +56,7 @@ data class HomeConditionNetwork(
 }
 
 sealed interface HomePauseReason {
-    data class MatchingSsid(val ssid: SsidIdentity) : HomePauseReason
-
-    data class MatchingCidr(val cidr: String) : HomePauseReason {
-        override fun toString(): String = "MatchingCidr(redacted)"
-    }
-
-    /** Any Wi-Fi network, or Ethernet. */
-    data object MatchingKind : HomePauseReason
+    data class MatchingGroup(val group: HomeConditionGroup) : HomePauseReason
 
     data object NoMatch : HomePauseReason
 

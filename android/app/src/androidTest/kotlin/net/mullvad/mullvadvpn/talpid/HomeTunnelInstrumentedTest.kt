@@ -166,18 +166,12 @@ class HomeTunnelInstrumentedTest {
     fun conditionalPausedMainScreen() {
         val token = challenge()
         lateinit var state: ConnectUiState
-        withResumedMainActivity {
-            state = mainWireGuardScreenState {
-                (it as? HomeTunnelState.PausedByCondition)?.reason is HomePauseReason.MatchingCidr
-            }
-        }
-        val reason =
-            (state.wireGuard.carrier as HomeTunnelState.PausedByCondition).reason
-                as HomePauseReason.MatchingCidr
+        withResumedMainActivity { state = mainWireGuardScreenState { it.pausingRange() != null } }
+        val range = checkNotNull(state.wireGuard.carrier.pausingRange())
         withMainScreen(state) {
             onNode(hasTestTag(MAIN_STATUS_TEST_TAG) and hasText("Paused")).assertIsDisplayed()
             onNode(hasTestTag("home_tunnel_enabled"), useUnmergedTree = true).assertIsOn()
-            onNode(hasText(target.getString(CommonR.string.home_tunnel_paused_on, reason.cidr)))
+            onNode(hasText(target.getString(CommonR.string.home_tunnel_paused_on, range)))
                 .assertIsDisplayed()
             onNode(hasText(target.getString(CommonR.string.error_state))).assertDoesNotExist()
             captureNestedScreen(token, "run38-main-wireguard-paused")
@@ -422,9 +416,7 @@ internal class HomeImportUiTest(private val compose: ComposeUiTest) {
         val clipboard = checkNotNull(target.getSystemService(ClipboardManager::class.java))
         val clip = ClipData.newPlainText("WireGuard configuration", config)
         clip.description.extras =
-            PersistableBundle().apply {
-                putBoolean("android.content.extra.IS_SENSITIVE", true)
-            }
+            PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
         clipboard.setPrimaryClip(clip)
         try {
             appStep("clipboard paste") {
@@ -609,9 +601,7 @@ internal class HomeImportUiTest(private val compose: ComposeUiTest) {
         if (
             scroll &&
                 generateSequence(node.fetchSemanticsNode().parent) { it.parent }
-                    .any {
-                        it.config.contains(SemanticsActions.ScrollBy)
-                    }
+                    .any { it.config.contains(SemanticsActions.ScrollBy) }
         ) {
             node.performScrollTo()
         }
@@ -756,6 +746,12 @@ internal class HomeImportUiTest(private val compose: ComposeUiTest) {
         val DOCUMENT_PICKERS = setOf("com.android.documentsui", "com.google.android.documentsui")
     }
 }
+
+/** The range of the group that pauses the tunnel. */
+internal fun HomeTunnelState?.pausingRange(): String? =
+    ((this as? HomeTunnelState.PausedByCondition)?.reason as? HomePauseReason.MatchingGroup)
+        ?.group
+        ?.cidr
 
 /** EditableText is visually transformed; InputText is the raw backing value, not UI. */
 private fun renderedHomeText(semantics: SemanticsConfiguration): List<CharSequence> = buildList {

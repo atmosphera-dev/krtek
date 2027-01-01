@@ -110,8 +110,6 @@
     <string name="home_conditions_any">Any one match is enough.</string>
     <string name="home_conditions_currently_on">Currently on %1$s</string>
     <string name="home_conditions_currently_on_address">Currently on %1$s (%2$s)</string>
-    <string name="home_conditions_network_wifi">Wi-Fi</string>
-    <string name="home_conditions_network_ethernet">Ethernet</string>
     <string name="home_conditions_no_match">No match</string>
     <string name="home_conditions_paused">WireGuard paused</string>
     <string name="home_conditions_active">WireGuard active</string>

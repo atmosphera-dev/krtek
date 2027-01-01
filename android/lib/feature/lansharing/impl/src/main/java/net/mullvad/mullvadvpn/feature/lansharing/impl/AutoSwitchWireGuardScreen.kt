@@ -199,8 +199,7 @@ private fun HomeConditionLiveMatch(
                     Text(
                         homeLiveConditionText(profile, status?.state, saved),
                         color =
-                            if (showsPause(profile, status?.state))
-                                MaterialTheme.colorScheme.paused
+                            if (showsPause(profile, status?.state)) MaterialTheme.colorScheme.paused
                             else Color.Unspecified,
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -231,8 +230,9 @@ private fun currentConditionNetwork(network: HomeConditionNetwork?): String {
         network.ssid?.displayText()
             ?: stringResource(
                 when (network.transport) {
-                    HomeConditionTransport.Wifi -> R.string.home_conditions_network_wifi
-                    HomeConditionTransport.Ethernet -> R.string.home_conditions_network_ethernet
+                    HomeConditionTransport.Wifi -> CommonR.string.home_conditions_network_wifi
+                    HomeConditionTransport.Ethernet ->
+                        CommonR.string.home_conditions_network_ethernet
                     HomeConditionTransport.Cellular -> CommonR.string.home_tunnel_cellular
                     HomeConditionTransport.Other -> CommonR.string.home_tunnel_this_network
                 }
