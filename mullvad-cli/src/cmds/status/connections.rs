@@ -529,14 +529,18 @@ impl From<RpcError> for End {
 }
 
 impl Reading {
-    /// An event is at least as new as an answer to a question that was asked before it.
+    /// Events and answers come on different ways, so either can be the newer one. Only the two states
+    /// with a revision tell. For the others the event counts: a newer one is on its way then.
     fn take_answers(&mut self, answers: Answers) {
         self.version.get_or_insert(answers.version);
         self.tunnel.get_or_insert(answers.tunnel);
         self.login.get_or_insert(Login::from(&answers.device));
         self.settings
             .get_or_insert_with(|| Settings::from(&answers.settings));
-        self.local.get_or_insert(answers.local);
+        let is_newer = |known: &LocalNetworkStatus| answers.local.revision > known.revision;
+        if self.local.as_ref().is_none_or(is_newer) {
+            self.local = Some(answers.local);
+        }
         self.take_home_tunnel(answers.home_tunnel);
     }
 
@@ -625,6 +629,7 @@ impl<S: Service> Connected<S> {
         let mut service = connect().await?;
         let mut events = service.events().await?;
         let mut reading = Reading::default();
+        let has_new_settings;
         {
             let mut answers = pin!(service.answers());
             loop {
@@ -632,11 +637,17 @@ impl<S: Service> Connected<S> {
                     biased;
                     event = next_event(&mut events) => reading.take_event(event?)?,
                     answers = &mut answers => {
-                        reading.take_answers(answers?);
+                        let answers = answers?;
+                        has_new_settings = reading.settings.is_some();
+                        reading.take_answers(answers);
                         break;
                     }
                 }
             }
+        }
+        if has_new_settings {
+            // The answer about the tunnel can be from before them.
+            reading.take_home_tunnel(service.home_tunnel_status().await?);
         }
         Ok(Connected {
             service,
@@ -651,28 +662,42 @@ impl<S: Service> Connected<S> {
 
     /// Tells each change until the connection is lost. While the service is silent, events change
     /// nothing in that: only an answer shows that all of it is back.
+    ///
+    /// New settings can be about another tunnel than the last status. The service uses them before it
+    /// tells them, so it is asked at once, and nothing is said before the answer.
     async fn follow(mut self, teller: &mut Teller<impl Receiver>) -> Result<(), End> {
         loop {
             teller.tell(self.line())?;
             let mut silent_at = Instant::now() + SILENT_AFTER;
             let mut is_silent = false;
-            let status = {
+            let mut has_new_settings = false;
+            let mut pause = EVERY;
+            let status = 'answered: loop {
+                let question = sleep(pause);
                 let service = &mut self.service;
                 let mut answer = pin!(async {
-                    sleep(EVERY).await;
+                    question.await;
                     service.home_tunnel_status().await
                 });
                 loop {
                     tokio::select! {
                         biased;
                         event = next_event(&mut self.events) => {
-                            self.reading.take_event(event?)?;
-                            if !is_silent {
+                            let event = event?;
+                            let is_about_settings = matches!(event, DaemonEvent::Settings(_));
+                            self.reading.take_event(event)?;
+                            if is_about_settings {
+                                has_new_settings = true;
+                                pause = Duration::ZERO;
+                                // A question that is on its way can get an answer from before them.
+                                break;
+                            }
+                            if !is_silent && !has_new_settings {
                                 let line = connections_line(Contact::Connected, &self.reading);
                                 teller.tell_change(line)?;
                             }
                         }
-                        status = &mut answer => break status?,
+                        status = &mut answer => break 'answered status?,
                         () = sleep_until(silent_at) => {
                             is_silent = true;
                             silent_at += EVERY;
