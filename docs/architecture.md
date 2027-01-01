@@ -372,7 +372,8 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   /run. NetworkManager only keeps what is in a connection, and not what was applied to a running device.
   So Mullvad's servers are in `mullvad-dns` too (`keep_dns`). `krtek-names` is no connection of
   Krtek's: NetworkManager forgets the forwarder there, `resolv.conf` names the network's server, and
-  questions to that one are redirected.
+  questions to that one are redirected. Where nobody manages `/etc/resolv.conf`, Krtek writes its servers
+  again each time that somebody has changed the file or put another one in its place.
 
 Listed names over Local need the rule that split DNS names, and the same way in the system.
 With "local at home, WireGuard when away", only a rule that does not permit it here moves on

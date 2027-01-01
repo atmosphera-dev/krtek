@@ -23,7 +23,7 @@ triggered = "0.1.1"
 which = { version = "4.0", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 parking_lot = "0.12.0"

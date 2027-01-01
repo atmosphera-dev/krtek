@@ -1,8 +1,8 @@
 use futures::StreamExt;
-use inotify::{Inotify, WatchMask};
+use inotify::{Inotify, WatchMask, Watches};
 use parking_lot::Mutex;
 use resolv_conf::{Config, ScopedIp};
-use std::{fs, io, net::IpAddr, path::Path, sync::Arc};
+use std::{ffi::OsStr, fs, io, net::IpAddr, path::Path, sync::Arc};
 use talpid_error::ErrorExt;
 use triggered::{Listener, Trigger, trigger};
 
@@ -39,7 +39,17 @@ impl StaticResolvConf {
         restore_from_backup()?;
 
         let state = Arc::new(Mutex::new(None));
-        let watcher = DnsWatcher::start(state.clone())?;
+        let watched = state.clone();
+        let watcher = DnsWatcher::start(Path::new(RESOLV_CONF_PATH), move || {
+            if let Err(error) = DnsWatcher::update(watched.lock().as_mut()) {
+                log::error!(
+                    "{}",
+                    error.display_chain_with_msg(
+                        "Failed to update DNS state after DNS settings changed"
+                    )
+                );
+            }
+        })?;
 
         Ok(StaticResolvConf {
             state,
@@ -112,26 +122,15 @@ impl Drop for DnsWatcher {
 }
 
 impl DnsWatcher {
-    fn start(state: Arc<Mutex<Option<State>>>) -> Result<Self> {
+    /// Krtek's change: `on_change` is called after every change of `file`, also after somebody has put another
+    /// file in its place, however often.
+    fn start(file: &'static Path, on_change: impl FnMut() + Send + 'static) -> Result<Self> {
         let watcher = Inotify::init().map_err(Error::WatchResolvConf)?;
-        let mut mask = WatchMask::empty();
-        // Documentation for the meaning of these masks can be found in `man inotify`
-        //
-        // We do not watch for writes but instead for when a file opened for writing is closed.
-        // This way we don't have collisions.
-        mask.insert(WatchMask::CLOSE_WRITE);
-        // DELETE_SELF is generated if the file watched is itself deleted
-        mask.insert(WatchMask::DELETE_SELF);
-        mask.insert(WatchMask::MOVE_SELF);
-
-        watcher
-            .watches()
-            .add(RESOLV_CONF_PATH, mask)
-            .map_err(Error::WatchResolvConf)?;
+        follow(&mut watcher.watches(), file).map_err(Error::WatchResolvConf)?;
 
         let (cancel_trigger, cancel_listener) = trigger();
 
-        tokio::spawn(async move { Self::event_loop(watcher, cancel_listener, &state).await });
+        tokio::spawn(Self::event_loop(watcher, cancel_listener, file, on_change));
 
         Ok(DnsWatcher { cancel_trigger })
     }
@@ -139,10 +138,12 @@ impl DnsWatcher {
     async fn event_loop(
         watcher: Inotify,
         mut cancel_listener: Listener,
-        state: &Arc<Mutex<Option<State>>>,
+        file: &'static Path,
+        mut on_change: impl FnMut(),
     ) {
         const EVENT_BUFFER_SIZE: usize = 1024;
         let mut buffer = [0; EVENT_BUFFER_SIZE];
+        let mut watches = watcher.watches();
         let mut events = watcher
             .into_event_stream(&mut buffer)
             .expect("Could not read events for resolv.conf");
@@ -152,16 +153,14 @@ impl DnsWatcher {
                 _ = &mut cancel_listener => {
                     break;
                 },
-                Some(_) = events.next() => {
-                    let mut locked_state = state.lock();
-                    if let Err(error) = Self::update(locked_state.as_mut()) {
-                        log::error!(
-                            "{}",
-                            error.display_chain_with_msg(
-                                "Failed to update DNS state after DNS settings changed"
-                            )
-                        );
+                Some(event) = events.next() => {
+                    if event.is_ok_and(|event| !is_about(event.name.as_deref(), file)) {
+                        continue;
                     }
+                    // Before it is read, so that no change is missed. Where there is none now, its folder
+                    // tells when there is.
+                    let _ = follow(&mut watches, file);
+                    on_change();
                 }
             }
         }
@@ -192,6 +191,27 @@ impl DnsWatcher {
             Ok(())
         }
     }
+}
+
+/// Krtek's addition: be told about `file` itself, which can be a link to somewhere else, and about every other
+/// one that comes in its place. A watch belongs to a file and not to its name. Can be repeated.
+fn follow(watches: &mut Watches, file: &Path) -> io::Result<()> {
+    // Documentation for the meaning of these masks can be found in `man inotify`
+    //
+    // We do not watch for writes but instead for when a file opened for writing is closed.
+    // This way we don't have collisions.
+    let in_folder =
+        WatchMask::CLOSE_WRITE | WatchMask::MOVED_TO | WatchMask::CREATE | WatchMask::DELETE;
+    watches.add(file.parent().unwrap_or(Path::new("/")), in_folder)?;
+    // DELETE_SELF is generated if the file watched is itself deleted
+    let of_file = WatchMask::CLOSE_WRITE | WatchMask::DELETE_SELF | WatchMask::MOVE_SELF;
+    watches.add(file, of_file)?;
+    Ok(())
+}
+
+/// Whether an event is about `file`. One that has no name is about the watched file itself.
+fn is_about(name: Option<&OsStr>, file: &Path) -> bool {
+    name.is_none_or(|name| file.file_name() == Some(name))
 }
 
 /// Read `resolv.conf` config from [RESOLV_CONF_PATH]. If [RESOLV_CONF_PATH] does not exist, return
@@ -278,5 +298,46 @@ mod tests {
         ] {
             assert!(!is_left_over(contents), "{contents}");
         }
+    }
+
+    #[test]
+    fn only_events_about_the_file_count() {
+        let file = Path::new(RESOLV_CONF_PATH);
+        assert!(is_about(None, file));
+        assert!(is_about(Some("resolv.conf".as_ref()), file));
+        for other in ["hosts", "resolv.conf.new", "resolv.conf.krtekbackup"] {
+            assert!(!is_about(Some(other.as_ref()), file), "{other}");
+        }
+    }
+
+    /// Most programs write another file and give it the name.
+    #[tokio::test]
+    async fn a_file_is_followed_however_often_another_one_takes_its_place() {
+        let folder = std::env::temp_dir().join(format!("krtek-resolv-conf-{}", std::process::id()));
+        fs::create_dir_all(folder.join("elsewhere")).unwrap();
+        let file: &'static Path = Box::leak(folder.join("resolv.conf").into_boxed_path());
+        let (new, target) = (folder.join("new"), folder.join("elsewhere/target"));
+        fs::write(file, "0").unwrap();
+        fs::write(&target, "target").unwrap();
+        let (seen, mut contents) = tokio::sync::watch::channel(String::new());
+        let on_change = move || drop(seen.send(fs::read_to_string(file).unwrap_or_default()));
+        let _watcher = DnsWatcher::start(file, on_change).unwrap();
+        let mut is_seen = async |wanted: &str| {
+            let seen = contents.wait_for(|contents| contents == wanted);
+            let seen = tokio::time::timeout(std::time::Duration::from_secs(10), seen).await;
+            assert!(seen.is_ok_and(|seen| seen.is_ok()), "{wanted}");
+        };
+        for number in ["1", "2", "3"] {
+            fs::write(&new, number).unwrap();
+            fs::rename(&new, file).unwrap();
+            is_seen(number).await;
+        }
+        fs::remove_file(file).unwrap();
+        is_seen("").await;
+        std::os::unix::fs::symlink(&target, file).unwrap();
+        is_seen("target").await;
+        fs::write(&target, "another").unwrap();
+        is_seen("another").await;
+        fs::remove_dir_all(&folder).unwrap();
     }
 }
