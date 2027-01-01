@@ -484,6 +484,7 @@ impl HomeSystem for AnySystem {
 fn server_behind_lan(server: Ipv4Addr, port: u16) -> tokio::sync::oneshot::Receiver<IpAddr> {
     let (namespace_sender, namespace) = std::sync::mpsc::channel();
     let (link_sender, link) = std::sync::mpsc::channel::<()>();
+    let (ready_sender, ready) = std::sync::mpsc::channel::<()>();
     let (sender, first) = tokio::sync::oneshot::channel();
     std::thread::spawn(move || {
         nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNET).expect("needs root");
@@ -494,6 +495,7 @@ fn server_behind_lan(server: Ipv4Addr, port: u16) -> tokio::sync::oneshot::Recei
         ip(&["address", "add", &server.to_string(), "dev", "far"]);
         ip(&["route", "add", "default", "dev", "far"]);
         let socket = std::net::UdpSocket::bind((server, port)).unwrap();
+        ready_sender.send(()).unwrap();
         let (_, from) = socket.recv_from(&mut [0; 2048]).unwrap();
         let _ = sender.send(from.ip());
     });
@@ -503,6 +505,8 @@ fn server_behind_lan(server: Ipv4Addr, port: u16) -> tokio::sync::oneshot::Recei
     ]);
     ip(&["link", "set", "lan", "up"]);
     link_sender.send(()).unwrap();
+    // Whatever is sent before that is lost, and nobody would notice that it was too early.
+    ready.recv().unwrap();
     first
 }
 
