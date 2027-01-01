@@ -132,8 +132,9 @@ void takeLaunchPictures(const Target &target, const QString &only) {
                                                {u"failed"_s, u"launch-service-fails"_s}};
     for (const auto &[state, name] : states) {
         const QString dialog = state == u"active" ? u"dialog-launch"_s : name;
+        const bool copied = state != u"active" && isWanted(name + u"-copied"_s, only);
         const bool longCommands = state == u"failed" && isWanted(u"launch-long"_s, only);
-        if (!isWanted(name, only) && !isWanted(dialog, only) && !longCommands)
+        if (!isWanted(name, only) && !isWanted(dialog, only) && !copied && !longCommands)
             continue;
         AppForTests app({.startService = false,
                          .serviceCommand = {u"echo"_s, u"ActiveState="_s + state},
@@ -143,7 +144,7 @@ void takeLaunchPictures(const Target &target, const QString &only) {
             for (const auto &size : sizes)
                 save(app, target, name, size);
         }
-        if (state != u"active" && isWanted(name + u"-copied"_s, only)) {
+        if (copied) {
             for (const auto &size : sizes) {
                 app.click(app.items(u"CommandBox"_s).last()->findChild<QQuickItem *>(u"copy"_s));
                 save(app, target, name + u"-copied"_s, size);
