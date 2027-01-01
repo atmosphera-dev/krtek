@@ -2272,6 +2272,74 @@ fn the_internet_works_on_a_network_that_has_a_private_range() {
     });
 }
 
+/// A socket that is bound to the interface, like those of systemd-resolved, can send without the
+/// range's route. But the kernel drops the answer if nothing would go back the way it came. So a
+/// range may only be open once its route is there.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn what_leaves_while_a_local_range_opens_has_its_answer() {
+    in_namespace(async || {
+        let router = Router::new();
+        sh("sysctl -qw net.ipv4.conf.all.rp_filter=1 net.ipv4.conf.lan.rp_filter=1");
+        let namespace = std::fs::File::open(format!("/run/netns/{}", router.0)).unwrap();
+        std::thread::spawn(move || {
+            nix::sched::setns(namespace, nix::sched::CloneFlags::CLONE_NEWNET).unwrap();
+            let server = std::net::UdpSocket::bind("192.168.50.1:7").unwrap();
+            while let Ok((_, client)) = server.recv_from(&mut [0; 16]) {
+                let _ = server.send_to(b"answer", client);
+            }
+        });
+        let (paths, _) = native_paths();
+        let range = "192.168.50.0/24".parse().unwrap();
+        let (mut answered, mut lost) = (0, 0);
+        for round in 0..20 {
+            let closed = SystemPlan {
+                paths: vec![(range, Path::Blocked)],
+                ..plan(2 * round + 1).blocked()
+            };
+            paths.apply(closed).await.unwrap();
+            let is_open = Arc::new(AtomicBool::new(false));
+            let ends = is_open.clone();
+            let asking = std::thread::spawn(move || {
+                let mut sent = vec![];
+                while !ends.load(Ordering::SeqCst) {
+                    let socket = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+                    socket2::SockRef::from(&socket)
+                        .bind_device(Some(b"lan"))
+                        .unwrap();
+                    if socket.send_to(b"question", "192.168.50.1:7").is_ok() {
+                        sent.push(socket);
+                    }
+                    std::thread::sleep(Duration::from_micros(200));
+                }
+                sent
+            });
+            let local = LocalPath {
+                connection: connection().await,
+                gateway: Some("192.168.50.1".parse().unwrap()),
+            };
+            let open = SystemPlan {
+                paths: vec![(range, Path::Local(local))],
+                ..plan(2 * round + 2).blocked()
+            };
+            paths.apply(open).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            is_open.store(true, Ordering::SeqCst);
+            let sent = asking.join().unwrap();
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            for socket in sent {
+                socket.set_nonblocking(true).unwrap();
+                match socket.recv(&mut [0; 16]) {
+                    Ok(_) => answered += 1,
+                    Err(_) => lost += 1,
+                }
+            }
+        }
+        assert!(answered > 20, "{answered} answers");
+        assert_eq!(lost, 0, "{answered} others were answered");
+    });
+}
+
 /// It is not in the local range, and not in any other private one. Mullvad's routing would expect
 /// what it says from the tunnel.
 #[test]
