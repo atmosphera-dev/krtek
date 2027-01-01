@@ -37,7 +37,6 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.height
 import de.mannodermaus.junit5.compose.ComposeContext
 import java.util.UUID
 import net.mullvad.mullvadvpn.lib.common.toLc
@@ -371,7 +370,8 @@ class AutoSwitchWireGuardScreenTest {
         val status = mutableStateOf(onWifi)
         setEditor(draft, status, fontScale = 2f)
         val card = onNodeWithTag("home_conditions_group_0")
-        val before = card.performScrollTo().getUnclippedBoundsInRoot()
+        // In whole pixels. Bounds in dp are rounded differently after the card has moved.
+        val before = card.performScrollTo().fetchSemanticsNode().size.height
         val layouts = mutableListOf<TextLayoutResult>()
         onNodeWithText("Matches now").performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
             it(layouts)
@@ -380,8 +380,7 @@ class AutoSwitchWireGuardScreenTest {
         assertFalse(layouts.single().isLineEllipsized(0))
         runOnIdle { status.value = onWifi.copy(revision = 2u, network = null) }
         onNodeWithText("Matches now").assertDoesNotExist()
-        val after = card.getUnclippedBoundsInRoot()
-        assertEquals(before.height, after.height)
+        assertEquals(before, card.fetchSemanticsNode().size.height)
     }
 
     @Test
