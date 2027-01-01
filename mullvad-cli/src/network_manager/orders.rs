@@ -7,7 +7,7 @@ use super::{
 use crate::cmds::{status::connections, wireguard::change_policy};
 use anyhow::{Context, Result};
 use mullvad_management_interface::MullvadProxyClient;
-use std::time::Duration;
+use std::{future::Future, time::Duration};
 use tokio::{
     sync::watch,
     time::{Instant, sleep, timeout_at},
@@ -17,46 +17,70 @@ use tokio::{
 const PATIENCE: Duration = Duration::from_secs(10);
 const RETRY: Duration = Duration::from_millis(300);
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Order {
+    /// Of the entry that has given it.
+    pub slot: u32,
     pub number: u32,
     pub on: bool,
+    /// The user doesn't expect anything of it after that.
+    until: Instant,
 }
 
-/// Carries out the orders for one entry, one after the other, so that a later one is never
-/// overtaken. Those in between are left out.
+impl Order {
+    pub(super) fn new(slot: u32, number: u32, on: bool) -> Self {
+        let until = Instant::now() + PATIENCE;
+        Order {
+            slot,
+            number,
+            on,
+            until,
+        }
+    }
+}
+
+/// Carries out the orders for one connection, one after the other, so that a later one is never
+/// overtaken. Those in between are left out. None takes the last one back.
 pub(super) async fn carry_out(
     key: Key,
+    orders: watch::Receiver<Option<Order>>,
+    done: impl Fn(Order, Result<(), Refusal>),
+) {
+    let attempt = async |on| match on {
+        true => switch_on(&key).await,
+        false => set(&key, false).await.map(|()| Some(Ok(()))),
+    };
+    try_each(key.describe(), orders, attempt, done).await;
+}
+
+/// `attempt` says nothing if it has to be asked again.
+async fn try_each<A: Future<Output = Result<Option<Result<(), Refusal>>>>>(
+    name: &str,
     mut orders: watch::Receiver<Option<Order>>,
-    done: impl Fn(u32, Result<(), Refusal>),
+    attempt: impl Fn(bool) -> A,
+    done: impl Fn(Order, Result<(), Refusal>),
 ) {
     while orders.changed().await.is_ok() {
         let Some(order) = *orders.borrow_and_update() else {
             continue;
         };
-        let until = Instant::now() + PATIENCE;
         let mut result = Err(Refusal::Other);
-        while Instant::now() < until && !orders.has_changed().unwrap_or(false) {
-            let attempt = async {
-                match order.on {
-                    true => switch_on(&key).await,
-                    false => set(&key, false).await.map(|()| Some(Ok(()))),
-                }
-            };
-            match timeout_at(until, attempt).await {
+        // Without a sender nobody wants it any more, either.
+        while Instant::now() < order.until && !orders.has_changed().unwrap_or(true) {
+            match timeout_at(order.until, attempt(order.on)).await {
                 Ok(Ok(Some(answer))) => {
                     result = answer;
                     break;
                 }
                 Ok(Ok(None)) => sleep(RETRY).await,
                 Ok(Err(error)) => {
-                    eprintln!("The order for {} failed: {error:#}", key.describe());
+                    eprintln!("The order for {name} failed: {error:#}");
                     sleep(RETRY).await;
                 }
-                Err(_) => eprintln!("No answer to the order for {}", key.describe()),
+                Err(_) => eprintln!("No answer to the order for {name}"),
             }
         }
-        done(order.number, result);
+        done(order, result);
     }
 }
 
@@ -113,6 +137,82 @@ async fn set(key: &Key, on: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use anyhow::bail;
+    use std::cell::RefCell;
+    use tokio::sync::Notify;
+
+    /// A tunnel is deleted and comes back while "Disconnect" is still being tried.
+    #[tokio::test(start_paused = true)]
+    async fn an_order_that_was_taken_back_is_not_tried_again() {
+        let (sender, orders) = watch::channel(None);
+        let (tried, answered) = (RefCell::new(vec![]), RefCell::new(vec![]));
+        let (is_trying, may_fail) = (Notify::new(), Notify::new());
+        let attempt = async |on| {
+            tried.borrow_mut().push(on);
+            if on {
+                return Ok(Some(Ok(())));
+            }
+            is_trying.notify_one();
+            may_fail.notified().await;
+            bail!("The service is away")
+        };
+        let done = |order: Order, result| answered.borrow_mut().push((order.slot, result));
+        let user = async {
+            sender.send_replace(Some(Order::new(1, 1, false)));
+            is_trying.notified().await;
+            sender.send_replace(None);
+            sender.send_replace(Some(Order::new(2, 1, true)));
+            sleep(RETRY).await;
+            // The first attempt is still under way, and nothing overtakes it.
+            assert_eq!(*tried.borrow(), [false]);
+            may_fail.notify_one();
+            sleep(RETRY * 3).await;
+            drop(sender);
+        };
+        tokio::join!(try_each("a tunnel", orders, attempt, done), user);
+        assert_eq!(*tried.borrow(), [false, true]);
+        let expected = [(1, Err(Refusal::Other)), (2, Ok(()))];
+        assert_eq!(*answered.borrow(), expected);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn without_a_sender_nothing_is_tried_again() {
+        let (sender, orders) = watch::channel(None);
+        let tried = RefCell::new(0);
+        let sender = RefCell::new(Some(sender));
+        let attempt = async |_| {
+            *tried.borrow_mut() += 1;
+            sender.take();
+            bail!("The service is away")
+        };
+        let order = Order::new(1, 1, false);
+        sender.borrow().as_ref().unwrap().send_replace(Some(order));
+        try_each("a tunnel", orders, attempt, |_, _| {}).await;
+        assert_eq!(*tried.borrow(), 1);
+    }
+
+    /// Also if one before it has used up the time.
+    #[tokio::test(start_paused = true)]
+    async fn an_order_is_not_carried_out_long_after_the_click() {
+        let (sender, orders) = watch::channel(None);
+        let tried = RefCell::new(vec![]);
+        let attempt = async |on| {
+            tried.borrow_mut().push(on);
+            std::future::pending().await
+        };
+        let done = RefCell::new(vec![]);
+        let user = async {
+            sender.send_replace(Some(Order::new(1, 1, false)));
+            sleep(RETRY).await;
+            sender.send_replace(Some(Order::new(1, 2, true)));
+            sleep(PATIENCE).await;
+            assert_eq!(*done.borrow(), [1, 2]);
+            drop(sender);
+        };
+        let answered = |order: Order, _| done.borrow_mut().push(order.number);
+        tokio::join!(try_each("a tunnel", orders, attempt, answered), user);
+        assert_eq!(*tried.borrow(), [false, true]);
+    }
 
     #[test]
     fn nothing_is_switched_on_that_krtek_refuses() {

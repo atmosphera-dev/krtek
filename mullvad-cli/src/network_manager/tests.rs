@@ -108,3 +108,44 @@ async fn what_is_active_at_the_start_is_not_taken_for_a_click() {
     assert_eq!(active(&scene), ids(&[7, 8, 9]));
     assert_eq!(scene.program.before, ids(&[7, 8]));
 }
+
+/// A tunnel is deleted and comes back. Both entries count from 1.
+#[tokio::test]
+#[ignore = "needs dbus-daemon"]
+async fn what_was_on_its_way_to_an_entry_that_is_gone_is_not_for_the_next_one() {
+    let mut scene = Scene::new().await;
+    let owner = scene.stage.owner();
+    scene.owner(&owner, 0);
+    let key = Key::Tunnel("1".to_owned());
+    scene.krtek_has(&[&key]);
+    let first = scene.program.slots[&key].number;
+    scene.krtek_has(&[]);
+    assert!(scene.program.slots.is_empty());
+    scene.krtek_has(&[&key]);
+    let second = scene.program.slots[&key].number;
+
+    let (id, is_certain) = (Id(7), true);
+    for (number, expected) in [(first, 0), (second, 1)] {
+        scene.take(Event::Entry(
+            key.clone(),
+            number,
+            Input::Seen { id, is_certain },
+        ));
+        assert_eq!(scene.program.slots[&key].activations.len(), expected);
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs dbus-daemon"]
+async fn an_entry_that_goes_takes_its_order_back() {
+    let mut scene = Scene::new().await;
+    let keys = ["1", "2"].map(|id| Key::Tunnel(id.to_owned()));
+    scene.krtek_has(&[&keys[0], &keys[1]]);
+    let orders = keys.each_ref().map(|key| {
+        let (sender, orders) = watch::channel(Some(Order::new(1, 1, false)));
+        scene.program.orders.insert(key.clone(), sender);
+        orders
+    });
+    scene.krtek_has(&[&keys[1]]);
+    assert_eq!(orders.map(|order| order.borrow().is_some()), [false, true]);
+}

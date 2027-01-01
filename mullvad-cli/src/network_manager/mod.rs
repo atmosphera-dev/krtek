@@ -66,7 +66,8 @@ enum Event {
     Active(Id, Uuid),
     Repaired(u32, Vec<(Key, Settings)>),
     MayRepair,
-    Entry(Key, Input),
+    /// For the entry with this number.
+    Entry(Key, u32, Input),
     /// This program should end.
     Stop,
     StopNow,
@@ -74,13 +75,14 @@ enum Event {
 
 /// One entry, and what belongs to it.
 struct Slot {
+    /// An entry that comes back is another one. What was on its way to the earlier one is not for it.
+    number: u32,
     name: String,
     rules: Entry,
     stay: Stay,
     /// Where NetworkManager has it.
     saved: Option<OwnedObjectPath>,
     activations: HashMap<Id, Activation>,
-    orders: watch::Sender<Option<Order>>,
 }
 
 struct Program {
@@ -92,6 +94,11 @@ struct Program {
     /// How many there have been.
     runs: u32,
     slots: HashMap<Key, Slot>,
+    /// How many there have been.
+    slot_count: u32,
+    /// They stay when an entry goes. Otherwise an order of one that comes back could overtake an old
+    /// one.
+    orders: HashMap<Key, watch::Sender<Option<Order>>>,
     /// All that there are, also of others.
     active: HashMap<Id, Option<Uuid>>,
     active_said: Newest<Sequence>,
@@ -192,6 +199,8 @@ impl Program {
             owner_said: Newest(None),
             runs: 0,
             slots: HashMap::new(),
+            slot_count: 0,
+            orders: HashMap::new(),
             active: HashMap::new(),
             active_said: Newest(None),
             is_active_read: false,
@@ -255,7 +264,12 @@ impl Program {
                 }
                 self.repair();
             }
-            Event::Entry(key, input) => self.step(&key, input),
+            Event::Entry(key, number, input) => {
+                let slot = self.slots.get(&key);
+                if slot.is_some_and(|slot| slot.number == number) {
+                    self.step(&key, input);
+                }
+            }
             Event::Stop => {
                 self.is_stopping = true;
                 self.retire_all();
@@ -303,24 +317,18 @@ impl Program {
     fn is_wanted(&mut self, wanted: Wanted) {
         let Wanted { key, name, krtek } = wanted;
         let is_new = !self.slots.contains_key(&key);
+        self.slot_count += u32::from(is_new);
+        let number = self.slot_count;
         let slot = (self.slots.entry(key.clone())).or_insert_with(|| Slot {
+            number,
             name: String::new(),
             rules: Entry::default(),
             stay: Stay::Wanted,
             saved: None,
             activations: HashMap::new(),
-            orders: watch::Sender::new(None),
         });
         slot.name = name;
         slot.stay = Stay::Wanted;
-        if is_new {
-            let (events, answered) = (self.events.clone(), key.clone());
-            let orders = slot.orders.subscribe();
-            tokio::spawn(carry_out(key.clone(), orders, move |number, result| {
-                let input = Input::Ordered(number, result);
-                let _ = events.send(Event::Entry(answered.clone(), input));
-            }));
-        }
         self.step(&key, Input::Krtek(krtek));
         if is_new {
             self.find_saved(&key);
@@ -352,7 +360,29 @@ impl Program {
             if let Some(slot) = self.slots.get_mut(&key) {
                 slot.stay = Stay::Ending;
             }
+            self.take_back_order(&key);
             self.step(&key, Input::Retire);
+        }
+    }
+
+    fn give_order(&mut self, key: &Key, order: Order) {
+        let events = &self.events;
+        let sender = self.orders.entry(key.clone()).or_insert_with(|| {
+            let (sender, orders) = watch::channel(None);
+            let (events, answered) = (events.clone(), key.clone());
+            let done = move |order: Order, result| {
+                let input = Input::Ordered(order.number, result);
+                let _ = events.send(Event::Entry(answered.clone(), order.slot, input));
+            };
+            tokio::spawn(carry_out(key.clone(), orders, done));
+            sender
+        });
+        sender.send_replace(Some(order));
+    }
+
+    fn take_back_order(&self, key: &Key) {
+        if let Some(sender) = self.orders.get(key) {
+            sender.send_if_modified(|order| order.take().is_some());
         }
     }
 
@@ -569,10 +599,10 @@ impl Program {
         let Some(slot) = self.slots.get_mut(key) else {
             return;
         };
-        let events = self.events.clone();
-        let answered = key.clone();
+        let number = slot.number;
+        let (events, answered) = (self.events.clone(), key.clone());
         let answer = move |input| {
-            let _ = events.send(Event::Entry(answered.clone(), input));
+            let _ = events.send(Event::Entry(answered.clone(), number, input));
         };
         match output {
             Output::Adopt(id) => {
@@ -590,7 +620,7 @@ impl Program {
                     activation.show(show);
                 }
             }
-            Output::Start(number) => {
+            Output::Start(start) => {
                 let present = self.network_manager.clone();
                 let saved = slot.saved.clone();
                 let name = key.describe();
@@ -602,7 +632,7 @@ impl Program {
                     let started = started.map_err(|error| {
                         println!("The entry for {name} can't be started now: {error}");
                     });
-                    answer(Input::StartAnswered(number, started));
+                    answer(Input::StartAnswered(start, started));
                 });
             }
             Output::End(id) => {
@@ -615,13 +645,14 @@ impl Program {
                     }
                 });
             }
-            Output::Switch { number, on } => {
+            Output::Switch { number: order, on } => {
                 let what = if on { "on" } else { "off" };
                 println!("Switched {what} in a menu: {}", key.describe());
-                slot.orders.send_replace(Some(Order { number, on }));
+                self.give_order(key, Order::new(number, order, on));
             }
             Output::Wait(timer, pause) => {
-                self.later(pause, Event::Entry(key.clone(), Input::Timer(timer)));
+                let event = Event::Entry(key.clone(), number, Input::Timer(timer));
+                self.later(pause, event);
             }
             Output::KeptOn(ending) => {
                 let how = match ending {
