@@ -105,9 +105,9 @@
     <string name="home_conditions_pause_mode">Pause on matching networks</string>
     <string name="home_conditions_pause_mode_help">Pause WireGuard here and connect everywhere else.</string>
     <string name="home_conditions_connect_mode">Connect only on matching networks</string>
-    <string name="home_conditions_connect_mode_help">Run WireGuard only on a matching Wi-Fi or IP range.</string>
+    <string name="home_conditions_connect_mode_help">Run WireGuard only on a matching network.</string>
     <string name="home_conditions_matching">Matching conditions</string>
-    <string name="home_conditions_any">Any one match is enough.</string>
+    <string name="home_conditions_any">One group is enough, but everything in it has to match.</string>
     <string name="home_conditions_currently_on">Currently on %1$s</string>
     <string name="home_conditions_currently_on_address">Currently on %1$s (%2$s)</string>
     <string name="home_conditions_no_match">No match</string>
@@ -124,21 +124,27 @@
         <item quantity="one">%d condition</item>
         <item quantity="other">%d conditions</item>
     </plurals>
-    <string name="home_conditions_wifi">Wi-Fi networks (SSID)</string>
+    <string name="home_conditions_group">Group %1$d</string>
+    <string name="home_conditions_or">or</string>
+    <string name="home_conditions_matches_now">Matches now</string>
+    <string name="home_conditions_add_group">Add group</string>
+    <string name="home_conditions_network">Network</string>
+    <string name="home_conditions_any_network">Any network</string>
+    <string name="home_conditions_any_wifi">Any Wi-Fi</string>
     <string name="home_conditions_wifi_name">Wi-Fi name</string>
     <string name="home_conditions_current_wifi">Add current Wi-Fi (%1$s)</string>
+    <string name="home_conditions_no_current_wifi">Add current Wi-Fi</string>
     <string name="home_conditions_allow_location">Allow Location so Krtek can read Wi-Fi names.</string>
     <string name="home_conditions_allow">Allow</string>
     <string name="home_conditions_location_missing">Needs location access</string>
-    <string name="home_conditions_ranges">DHCP IP ranges (CIDR)</string>
     <string name="home_conditions_range">IP range</string>
     <string name="home_conditions_current_subnet">Add current Wi-Fi subnet (%1$s)</string>
-    <string name="home_conditions_add">Add</string>
+    <string name="home_conditions_no_current_subnet">Add current Wi-Fi subnet</string>
     <string name="home_conditions_remove">Remove %1$s</string>
     <string name="home_conditions_invalid_ssid">Enter a Wi-Fi name of 1 to 32 bytes.</string>
     <string name="home_conditions_invalid_cidr">Enter an IP range like 192.168.1.0/24.</string>
     <string name="home_conditions_duplicate">Already added</string>
-    <string name="home_conditions_add_condition">Add a Wi-Fi name or IP range.</string>
-    <string name="home_conditions_pending_input">Add or clear the pending entry before saving.</string>
+    <string name="home_conditions_add_condition">Add a group.</string>
+    <string name="home_conditions_incomplete">Choose a network or enter an IP range for each group.</string>
     <string name="home_conditions_save_failed">Could not save changes. Try again.</string>
 </resources>

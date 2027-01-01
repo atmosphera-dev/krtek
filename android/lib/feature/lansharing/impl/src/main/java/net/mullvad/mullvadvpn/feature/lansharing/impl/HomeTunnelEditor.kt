@@ -59,8 +59,9 @@ sealed interface HomeTunnelEditor {
     ) : HomeTunnelEditor {
         val dirty: Boolean
             get() =
-                draft.hasPendingInput ||
-                    draft.conditions != expected.homeTunnels.single().conditions
+                !draft.savesSameAs(
+                    HomeConditionsDraft.from(expected.homeTunnels.single().conditions)
+                )
     }
 }
 

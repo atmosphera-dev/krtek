@@ -174,7 +174,7 @@ private fun HomeConditionsRow(
         (status?.state as? HomeTunnelState.PausedByCondition)?.takeIf {
             profile.enabled && profile.conditions.enabled
         }
-    val count = profile.conditions.ssids.size + profile.conditions.cidrs.size
+    val count = profile.conditions.groups.size
     val conditions = pluralStringResource(R.plurals.home_conditions_count, count, count)
     val value =
         when {

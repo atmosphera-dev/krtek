@@ -3,6 +3,8 @@ package net.mullvad.mullvadvpn.feature.home.impl.connect
 import java.util.UUID
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import net.mullvad.mullvadvpn.lib.model.GroupNetwork
+import net.mullvad.mullvadvpn.lib.model.HomeConditionGroup
 import net.mullvad.mullvadvpn.lib.model.HomeConditions
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
@@ -16,7 +18,12 @@ class MainWireGuardStateTest {
     private val names =
         HomeConditions(
             enabled = true,
-            ssids = listOf(checkNotNull(SsidIdentity.fromUserText("Home"))),
+            groups =
+                listOf(
+                    HomeConditionGroup(
+                        GroupNetwork.Wifi(checkNotNull(SsidIdentity.fromUserText("Home")))
+                    )
+                ),
         )
 
     private fun locationMissing(
@@ -53,8 +60,6 @@ class MainWireGuardStateTest {
     fun `should not warn when nothing that is on needs wifi names`() {
         assertFalse(locationMissing(whileInUse, enabled = false))
         assertFalse(locationMissing(whileInUse, conditions = HomeConditions()))
-        assertFalse(
-            ConnectUiState.INITIAL.withLocationAccess(whileInUse).wireGuard.locationMissing
-        )
+        assertFalse(ConnectUiState.INITIAL.withLocationAccess(whileInUse).wireGuard.locationMissing)
     }
 }

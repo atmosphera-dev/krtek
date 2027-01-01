@@ -1,5 +1,7 @@
 package net.mullvad.mullvadvpn.lib.model
 
+const val MAX_CONDITION_GROUPS = 32
+
 enum class HomeConditionMode {
     PauseOnMatch,
     ConnectOnlyOnMatch,
@@ -19,7 +21,7 @@ data class HomeConditions(
 ) {
     /** Address ranges need no location access; Wi-Fi names do. */
     val usesWifiNames: Boolean
-        get() = enabled && ssids.isNotEmpty()
+        get() = enabled && groups.any { it.network is GroupNetwork.Wifi }
 
     override fun toString(): String = "HomeConditions(enabled=$enabled, mode=$mode)"
 }

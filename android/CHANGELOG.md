@@ -29,6 +29,8 @@ Line wrap the file at 100 chars.                                              Th
 - Scan the series of QR codes that Amnezia shows for a connection.
 - Say why a WireGuard setup cannot be imported.
 - Say when a saved AmneziaWG setup is damaged and has to be imported again, also while it is off.
+- Switch WireGuard by groups of conditions: a network and an IP range that both have to match, any
+  Wi-Fi, or Ethernet. Saved Wi-Fi names and ranges become groups that mean the same.
 
 ### Changed
 - Say that unprotected ranges stay blocked if Android blocks connections without VPN.

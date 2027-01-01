@@ -38,6 +38,8 @@ import kotlinx.coroutines.test.runTest
 import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.test.TestCoroutineRule
 import net.mullvad.mullvadvpn.lib.model.DeleteHomeTunnelError
+import net.mullvad.mullvadvpn.lib.model.GroupNetwork
+import net.mullvad.mullvadvpn.lib.model.HomeConditionGroup
 import net.mullvad.mullvadvpn.lib.model.HomeConditionMode
 import net.mullvad.mullvadvpn.lib.model.HomeConditions
 import net.mullvad.mullvadvpn.lib.model.HomeImportConfirmation
@@ -1225,7 +1227,7 @@ class HomeTunnelSettingsViewModelTest {
                 HomeConditions(
                     true,
                     HomeConditionMode.ConnectOnlyOnMatch,
-                    cidrs = listOf("10.4.0.0/16"),
+                    groups = listOf(HomeConditionGroup(GroupNetwork.Any, "10.4.0.0/16")),
                 )
             val replacement =
                 policy.copy(homeTunnels = listOf(profile.copy(conditions = conditions)))
@@ -1235,10 +1237,59 @@ class HomeTunnelSettingsViewModelTest {
                 action(HomeTunnelAction.EditConditions(profile))
                 runCurrent()
                 coVerify(exactly = 1) { repository.observeLocalNetworkForEditor() }
-                action(HomeTunnelAction.UpdateConditions { it.copy(conditions = conditions) })
+                action(HomeTunnelAction.UpdateConditions { HomeConditionsDraft.from(conditions) })
                 action(HomeTunnelAction.SaveConditions)
                 runCurrent()
                 coVerify(exactly = 1) { repository.setLocalNetworkAccess(replacement, policy) }
+                assertNull(state().homeEditor)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `should remove the last condition group together with its old form`() = runTest {
+        val saved =
+            HomeConditions(
+                enabled = false,
+                groups = listOf(HomeConditionGroup(GroupNetwork.Any, "10.4.0.0/16")),
+                cidrs = listOf("10.4.0.0/16"),
+            )
+        val conditional = profile.copy(conditions = saved)
+        val expected = policy.copy(homeTunnels = listOf(conditional))
+        publish(expected)
+        coEvery { repository.setLocalNetworkAccess(any(), any()) } returns Unit.right()
+        viewModel.uiState.test {
+            awaitItem()
+            action(HomeTunnelAction.EditConditions(conditional))
+            action(HomeTunnelAction.UpdateConditions { it.withoutGroup(it.groups.single().id) })
+            action(HomeTunnelAction.SaveConditions)
+            runCurrent()
+            val without = conditional.copy(conditions = HomeConditions(enabled = false))
+            coVerify(exactly = 1) {
+                repository.setLocalNetworkAccess(
+                    policy.copy(homeTunnels = listOf(without)),
+                    expected,
+                )
+            }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `should only ask before closing when a condition group differs from the saved one`() =
+        runTest {
+            viewModel.uiState.test {
+                awaitItem()
+                action(HomeTunnelAction.EditConditions(profile))
+                action(HomeTunnelAction.UpdateConditions { it.withGroup(ConditionGroupDraft()) })
+                action(HomeTunnelAction.CloseConditions)
+                runCurrent()
+                val editor = assertIs<HomeTunnelEditor.Conditions>(state().homeEditor)
+                assertTrue(editor.confirmDiscard)
+                action(HomeTunnelAction.KeepConditions)
+                action(HomeTunnelAction.UpdateConditions { it.withoutGroup(it.groups.single().id) })
+                action(HomeTunnelAction.CloseConditions)
+                runCurrent()
                 assertNull(state().homeEditor)
                 cancelAndIgnoreRemainingEvents()
             }
@@ -1249,7 +1300,12 @@ class HomeTunnelSettingsViewModelTest {
         val conditions =
             HomeConditions(
                 enabled = true,
-                ssids = listOf(checkNotNull(SsidIdentity.fromUserText("Home"))),
+                groups =
+                    listOf(
+                        HomeConditionGroup(
+                            GroupNetwork.Wifi(checkNotNull(SsidIdentity.fromUserText("Home")))
+                        )
+                    ),
             )
         coEvery { repository.setLocalNetworkAccess(any(), policy) } returnsMany
             listOf(SetLocalNetworkAccessError.Conflict.left(), Unit.right())
@@ -1257,7 +1313,7 @@ class HomeTunnelSettingsViewModelTest {
             awaitItem()
             viewModel.uiSideEffect.test {
                 action(HomeTunnelAction.EditConditions(profile))
-                action(HomeTunnelAction.UpdateConditions { it.copy(conditions = conditions) })
+                action(HomeTunnelAction.UpdateConditions { HomeConditionsDraft.from(conditions) })
                 action(HomeTunnelAction.SaveConditions)
                 runCurrent()
                 expectNoEvents()
@@ -1278,7 +1334,14 @@ class HomeTunnelSettingsViewModelTest {
                     conditions =
                         HomeConditions(
                             enabled = true,
-                            ssids = listOf(checkNotNull(SsidIdentity.fromUserText("Home"))),
+                            groups =
+                                listOf(
+                                    HomeConditionGroup(
+                                        GroupNetwork.Wifi(
+                                            checkNotNull(SsidIdentity.fromUserText("Home"))
+                                        )
+                                    )
+                                ),
                         )
                 )
             publish(policy.copy(homeTunnels = listOf(conditional)))
@@ -1296,11 +1359,15 @@ class HomeTunnelSettingsViewModelTest {
 
     @Test
     fun `should keep edited conditions when the installed policy changes before save`() = runTest {
-        val conditions = HomeConditions(enabled = true, cidrs = listOf("10.4.0.0/16"))
+        val conditions =
+            HomeConditions(
+                enabled = true,
+                groups = listOf(HomeConditionGroup(GroupNetwork.Any, "10.4.0.0/16")),
+            )
         viewModel.uiState.test {
             awaitItem()
             action(HomeTunnelAction.EditConditions(profile))
-            action(HomeTunnelAction.UpdateConditions { it.copy(conditions = conditions) })
+            action(HomeTunnelAction.UpdateConditions { HomeConditionsDraft.from(conditions) })
             publish(policy.copy(homeTunnels = listOf(profile.copy(enabled = true))))
             action(HomeTunnelAction.SaveConditions)
             runCurrent()
