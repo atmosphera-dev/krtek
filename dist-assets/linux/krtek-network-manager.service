@@ -5,9 +5,10 @@
 
 [Unit]
 Description=Krtek in the menus of NetworkManager
-# krtek-daemon.service starts it. Whenever that one stops, also for a restart, this one does, too, and
-# the entries are gone until it is back.
-PartOf=krtek-daemon.service
+# krtek-daemon.service wants this one, and it ends as soon as nobody does any more. A service that
+# systemd starts again, by an order or after a crash, still does, and the entries stay meanwhile. With
+# PartOf= they would be gone for some seconds.
+StopWhenUnneeded=yes
 After=krtek-daemon.service dbus.service
 ConditionPathExists=|/usr/bin/NetworkManager
 ConditionPathExists=|/usr/sbin/NetworkManager

@@ -2,6 +2,7 @@
 
 use super::{
     entries::{Key, wanted},
+    is_service_for_all,
     rules::{Krtek, Refusal},
 };
 use crate::cmds::{status::connections, wireguard::change_policy};
@@ -46,9 +47,15 @@ pub(super) async fn carry_out(
     orders: watch::Receiver<Option<Order>>,
     done: impl Fn(Order, Result<(), Refusal>),
 ) {
-    let attempt = async |on| match on {
-        true => switch_on(&key).await,
-        false => set(&key, false).await.map(|()| Some(Ok(()))),
+    let attempt = async |on| {
+        // The entries stay for some seconds when the service comes back for a group only.
+        if !is_service_for_all()? {
+            return Ok(Some(Err(Refusal::Other)));
+        }
+        match on {
+            true => switch_on(&key).await,
+            false => set(&key, false).await.map(|()| Some(Ok(()))),
+        }
     };
     try_each(key.describe(), orders, attempt, done).await;
 }

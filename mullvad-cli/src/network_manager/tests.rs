@@ -72,6 +72,20 @@ fn only_what_was_said_last_counts() {
     assert_eq!(counts, [true, false, false, true]);
 }
 
+#[test]
+fn a_service_for_a_group_is_not_for_all() {
+    let socket = tempfile::NamedTempFile::new().unwrap();
+    for (mode, expected) in [(0o766, true), (0o760, false)] {
+        let permissions = fs::Permissions::from_mode(mode);
+        fs::set_permissions(socket.path(), permissions).unwrap();
+        assert_eq!(may_everybody_write(socket.path()).unwrap(), expected);
+    }
+    let gone = socket.path().to_owned();
+    drop(socket);
+    // While the service restarts nobody knows.
+    assert!(may_everybody_write(&gone).is_err());
+}
+
 /// The answer at the start can come after the signal that there is another one.
 #[tokio::test]
 #[ignore = "needs dbus-daemon"]

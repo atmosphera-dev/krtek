@@ -177,16 +177,20 @@ pub async fn run() -> Result<()> {
 /// None if only a group may use the service. A menu would be a way around that.
 fn entries_for_all(line: &Line) -> Option<Vec<Wanted>> {
     let entries = wanted(line)?;
-    match may_everybody_write(&mullvad_paths::get_rpc_socket_path()) {
-        true => Some(entries),
-        false => Some(vec![]),
+    match is_service_for_all() {
+        Ok(true) => Some(entries),
+        _ => Some(vec![]),
     }
 }
 
-fn may_everybody_write(socket: &Path) -> bool {
+/// An error if it is not there.
+fn is_service_for_all() -> io::Result<bool> {
+    may_everybody_write(&mullvad_paths::get_rpc_socket_path())
+}
+
+fn may_everybody_write(socket: &Path) -> io::Result<bool> {
     const WRITE_BY_OTHERS: u32 = 0o002;
-    let metadata = fs::metadata(socket);
-    metadata.is_ok_and(|metadata| metadata.permissions().mode() & WRITE_BY_OTHERS != 0)
+    Ok(fs::metadata(socket)?.permissions().mode() & WRITE_BY_OTHERS != 0)
 }
 
 impl Program {

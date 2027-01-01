@@ -17,6 +17,8 @@ if command -v systemctl &> /dev/null && systemctl is-system-running | grep -vq o
             || systemctl kill --signal=SIGKILL krtek-daemon.service || true
         touch /run/krtek-daemon-was-running
         systemctl stop krtek-daemon.service
+        # It ends by itself then, but the files have to wait for that. An older package has none.
+        systemctl stop krtek-network-manager.service 2> /dev/null || true
         cp /var/log/krtek/daemon.log /var/log/krtek/old-install-daemon.log \
             || echo "Failed to copy old daemon log"
     fi

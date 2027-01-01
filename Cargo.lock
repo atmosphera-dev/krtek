@@ -3570,6 +3570,7 @@ dependencies = [
  "serde_json",
  "talpid-cgroup",
  "talpid-types",
+ "tempfile",
  "thiserror 2.0.19",
  "tokio",
  "uuid",
