@@ -127,8 +127,7 @@ private slots:
         for (const auto &size : bothSizes) {
             for (const auto &event :
                  {u"nothing"_s, u"no status yet"_s, u"tunnel"_s, u"local"_s, u"settings"_s,
-                  u"Mullvad"_s, u"notice"_s, u"focus elsewhere"_s, u"window gets active"_s,
-                  u"window gets inactive"_s})
+                  u"Mullvad"_s, u"notice"_s, u"focus elsewhere"_s, u"window gets active"_s})
                 QTest::addRow("%s, %d", qPrintable(event), size.width()) << event << size;
         }
     }
@@ -182,6 +181,31 @@ private slots:
             QTRY_COMPARE(app.isChecked(u"WireGuard"_s), on);
             QCOMPARE(app.service.takeCalls().count(u"SetLocalNetworkAccess"_s), 1);
         }
+    }
+
+    // Qt ends every press in a window that gets inactive. Nothing may be left of it.
+    void aWindowThatGetsInactiveEndsAClick() {
+        AppForTests app(u"tunnel-saved"_s);
+        auto *control = app.control(u"WireGuard"_s, QAccessible::CheckBox);
+        const auto place = control->mapToScene({control->width() / 2, 4}).toPoint();
+        app.service.takeCalls();
+        QTest::mouseMove(&app.window, place);
+        QTest::mousePress(&app.window, Qt::LeftButton, {}, place);
+        QVERIFY(control->property("pressed").toBool());
+        QWindow other;
+        other.show();
+        other.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&other));
+        QVERIFY(!app.window.isActive());
+        QVERIFY(!control->property("pressed").toBool());
+        QTest::mouseRelease(&app.window, Qt::LeftButton, {}, place);
+
+        app.window.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&app.window));
+        app.click(u"WireGuard"_s, QAccessible::CheckBox);
+        QTRY_VERIFY(app.isChecked(u"WireGuard"_s));
+        // Only the second click has asked for anything.
+        QCOMPARE(app.service.takeCalls().count(u"SetLocalNetworkAccess"_s), 1);
     }
 
     // Both are actions that a screen reader finds on a switch.
