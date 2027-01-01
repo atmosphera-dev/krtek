@@ -3,6 +3,7 @@
 import ipaddress
 
 ANY, ANY_WIFI, WIFI, ETHERNET = range(4)
+PAUSE_ON_MATCH, CONNECT_ONLY_ON_MATCH = range(2)
 MOST_GROUPS = 32
 
 
@@ -32,14 +33,27 @@ def fault(conditions):
     return None
 
 
+def _has_old_form(group):
+    """Whether the old form can say exactly this."""
+    return group.HasField("cidr") if group.network == ANY \
+        else group.network == WIFI and not group.HasField("cidr")
+
+
 def _add_old_form(conditions):
-    """For clients that don't know groups. It matches at least where they do."""
+    """For clients that don't know groups. With it, the tunnel is paused at least where the groups
+    pause it. So what it can't say counts on more networks, or on none if it lets the tunnel connect."""
     del conditions.ssid_hex[:], conditions.cidrs[:]
+    pauses = conditions.mode == PAUSE_ON_MATCH
     for group in conditions.groups:
+        if not pauses and not _has_old_form(group):
+            continue
         field, value = (conditions.ssid_hex, group.ssid_hex) if group.network == WIFI \
             else (conditions.cidrs, group.cidr or "0.0.0.0/0")
         if value not in field:
             field.append(value)
+    if conditions.groups and not conditions.ssid_hex and not conditions.cidrs:
+        # No computer has this address. Without any entry, the old form would not be valid.
+        conditions.cidrs.append("0.0.0.0/32")
 
 
 def complete(conditions, saved=None):

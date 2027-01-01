@@ -146,6 +146,23 @@ def check_conditions():
         check(False, f"{groups} are saved")
 
 
+def check_old_form():
+    """As "old_form" in mullvad-types: wider where it pauses the tunnel, and exact where it connects it."""
+    name = scenes.WIFI.hex()
+    wired, named = {"network": "ETHERNET"}, {"network": "WIFI", "ssid_hex": name}
+    both = {**named, "cidr": "10.0.0.0/8"}
+    for mode, groups, names, ranges in (
+            ("PAUSE_ON_MATCH", [wired], [], ["0.0.0.0/0"]),
+            ("PAUSE_ON_MATCH", [both, {**wired, "cidr": "10.0.0.0/8"}], [name], ["10.0.0.0/8"]),
+            ("CONNECT_ONLY_ON_MATCH", [wired], [], ["0.0.0.0/32"]),
+            ("CONNECT_ONLY_ON_MATCH", [wired, both, named], [name], []),
+            ("CONNECT_ONLY_ON_MATCH", [], [], [])):
+        given = new("HomeConditions", {"mode": mode, "groups": groups})
+        conditions.complete(given)
+        check((list(given.ssid_hex), list(given.cidrs)) == (names, ranges),
+              f"the old form of {groups} with {mode} is {given.ssid_hex}, {given.cidrs}")
+
+
 def check_capture():
     """What a call answers now, for later. It is only asked once, because that can change something."""
     server = program.Front(Service())
@@ -222,6 +239,7 @@ if __name__ == "__main__":
     check_endpoint()
     check_paused_route()
     check_conditions()
+    check_old_form()
     check_capture()
     check_two_hops()
     asyncio.run(check_freeze())
