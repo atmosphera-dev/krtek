@@ -128,6 +128,13 @@ impl State {
         }
     }
 
+    /// See [`DnsPlan::is_changing`]. What has failed is asked again now, also if more is still to come.
+    pub fn set_changing(&self, is_changing: bool) {
+        if let Some(Some(forwarder)) = &self.redirection {
+            forwarder.send_modify(|plan| plan.is_changing = is_changing);
+        }
+    }
+
     /// The system also asks for the names of the latest settings.
     fn is_complete(&self) -> bool {
         self.is_active && self.names == self.names_in_place
@@ -192,6 +199,11 @@ impl Problem {
 impl super::State {
     pub fn wants_split_dns(&self) -> bool {
         self.plan.dns.matcher.is_some() && !self.stopped
+    }
+
+    /// Without a forwarder their questions are still redirected, and then nobody asks anybody.
+    pub fn answers_listed_names(&self) -> bool {
+        self.wants_split_dns() && self.dns.has_forwarder()
     }
 
     /// The listed ones by themselves, so that nobody who wants every name gets them too. All others
@@ -388,15 +400,28 @@ impl Shared {
         }
     }
 
-    /// In the opposite order, so that names have an answer until the end.
+    /// In the opposite order, so that names have an answer until the end. Before that, the ways are
+    /// opened that apps take without it.
     async fn turn_dns_off(&self, forwarder: &mut Option<DnsForwarder>) -> Result<(), Problem> {
+        if !self.lock().stopped {
+            self.settle().await.map_err(Problem::Redirection)?;
+        }
         let system = self.hooks.set_forwarder(None).await;
         system.map_err(Problem::System)?;
         self.lock().dns.claims = Claims::default();
         self.redirect_dns(None);
         // Until then, questions may still be redirected to it.
         self.settle().await.map_err(Problem::Redirection)?;
-        *forwarder = None;
+        if let Some(mut forwarder) = forwarder.take() {
+            let is_stopped = self.lock().stopped;
+            tokio::select! {
+                () = forwarder.finish(), if !is_stopped => (),
+                // Something else is wanted now, which is not kept waiting.
+                () = self.dns_wanted.notified(), if !is_stopped => self.dns_wanted.notify_one(),
+                else => (),
+            }
+            forwarder.end().await;
+        }
         Ok(())
     }
 
@@ -504,6 +529,21 @@ async fn addresses(name: &Name, kind: RecordType, server: &Upstream) -> Option<V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// It could not be started, or is still to come.
+    #[test]
+    fn nobody_answers_listed_names_without_a_forwarder() {
+        use crate::native_paths::fixtures::split_dns_through_wireguard;
+        let saved = split_dns_through_wireguard(&["192.168.50.0/24"], "192.168.50.53");
+        let mut state = super::super::tests::state(&saved, Networks::default());
+        assert!(!state.answers_listed_names());
+        state.dns.want(true, ClaimedNames::default());
+        assert!(state.dns.is_redirecting() && !state.answers_listed_names());
+        state.dns.redirection = Some(Some(watch::Sender::default()));
+        assert!(state.answers_listed_names());
+        state.stopped = true;
+        assert!(!state.answers_listed_names());
+    }
 
     #[test]
     fn questions_are_redirected_from_the_moment_that_the_forwarder_is_wanted() {

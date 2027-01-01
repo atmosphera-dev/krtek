@@ -1257,6 +1257,29 @@ message LocalNetworkStatus {
   // tunnel is switched off. Public addresses in them stay blocked. Only on
   // Linux.
   bool ranges_direct = 13;
+  // Who answers the names of split DNS right now. Missing while split DNS is
+  // not in place. Only on Linux.
+  optional SplitDnsAnswers split_dns_answers = 14;
+}
+
+message SplitDnsAnswers {
+  enum Way {
+    // They have no answer.
+    NOBODY = 0;
+    // The server in the settings, through the WireGuard tunnel. It can only
+    // answer while the tunnel is connected.
+    WIREGUARD = 1;
+    // This is home, so the DNS servers that this network hands out.
+    THIS_NETWORK = 2;
+    // The server in the settings, over the network of the Local rule.
+    LOCAL_RULE = 3;
+    // This is home, and the network hands out no private DNS server. So whoever
+    // answers all other names.
+    LIKE_OTHER_NAMES = 4;
+  }
+  Way way = 1;
+  // In the order in which they are asked. None for NOBODY and LIKE_OTHER_NAMES.
+  repeated string servers = 2 [ (redacted) = true ];
 }
 
 message BlockedDnsServer {

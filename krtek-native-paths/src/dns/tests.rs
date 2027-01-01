@@ -1,10 +1,11 @@
 use super::*;
+use crate::{Confirmed, Connection};
 use hickory_net::runtime::TokioRuntimeProvider;
 use hickory_proto::{
     op::{MessageType, Query},
     rr::{Name, RData, Record, RecordType, rdata::TXT},
 };
-use std::{net::Ipv4Addr, sync::Mutex, time::Duration};
+use std::{io, net::Ipv4Addr, sync::Mutex, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, UdpSocket},
@@ -13,6 +14,8 @@ use tokio::{
 const HOME: u8 = 1;
 const LAN: u8 = 2;
 const MULLVAD: u8 = 3;
+/// Says that there is no such name.
+const UNKNOWING: u8 = 4;
 /// Never answers.
 const SILENT: u8 = 9;
 
@@ -28,10 +31,8 @@ impl Servers {
     async fn new(long: bool) -> Self {
         let asked = Arc::<Mutex<Vec<_>>>::default();
         let mut ports = vec![];
-        for id in [HOME, LAN, MULLVAD, SILENT] {
-            let tcp = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-            let port = tcp.local_addr().unwrap().port();
-            let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).await.unwrap();
+        for id in [HOME, LAN, MULLVAD, UNKNOWING, SILENT] {
+            let (tcp, udp, port) = on_one_port().await;
             ports.push((id, port));
             tokio::spawn(serve_udp(udp, id, long, asked.clone()));
             tokio::spawn(serve_tcp(tcp, id, long, asked.clone()));
@@ -82,6 +83,18 @@ impl Servers {
     }
 }
 
+/// Another test may have the port over UDP that is free over TCP.
+async fn on_one_port() -> (TcpListener, UdpSocket, u16) {
+    loop {
+        let tcp = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let port = tcp.local_addr().unwrap().port();
+        match UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).await {
+            Ok(udp) => return (tcp, udp, port),
+            Err(error) => assert_eq!(error.kind(), io::ErrorKind::AddrInUse),
+        }
+    }
+}
+
 async fn serve_udp(socket: UdpSocket, id: u8, long: bool, asked: Arc<Mutex<Vec<(u8, Protocol)>>>) {
     let mut buffer = [0; 1500];
     loop {
@@ -123,6 +136,11 @@ fn reply(id: u8, long: bool, request: &[u8]) -> Message {
     let request = decode_message(request).unwrap();
     let mut reply = Message::response(request.metadata.id, request.metadata.op_code);
     let question = request.queries[0].clone();
+    if id == UNKNOWING {
+        reply.metadata.response_code = ResponseCode::NXDomain;
+        reply.add_query(question);
+        return reply;
+    }
     let mut texts = vec![id.to_string()];
     texts.extend((0..8).filter(|_| long).map(|_| "x".repeat(250)));
     let record = Record::from_rdata(
@@ -159,13 +177,18 @@ fn server(id: u8) -> Upstream {
     }
 }
 
+fn only(servers: impl IntoIterator<Item = u8>) -> Listed {
+    Listed::Only(servers.into_iter().map(server).collect())
+}
+
 fn plan(listed_server: Option<u8>, other_servers: &[u8]) -> DnsPlan {
     DnsPlan {
         listed: Arc::new(SuffixMatcher::compile(["corp.home"]).unwrap()),
-        listed_server: listed_server.map(server),
+        listed_by: only(listed_server),
         other_servers: other_servers.iter().copied().map(server).collect(),
         system_chooses: false,
         known_servers: vec![],
+        is_changing: false,
     }
 }
 
@@ -267,6 +290,68 @@ async fn a_listed_name_fails_when_its_server_is_missing_unreachable_or_silent() 
     }
 }
 
+/// As without Krtek, on a network that hands out two.
+#[tokio::test]
+async fn the_next_server_for_listed_names_is_asked_when_one_is_unreachable_or_silent() {
+    const UNREACHABLE: u8 = 8;
+    let servers = Servers::new(false).await;
+    for protocol in PROTOCOLS {
+        for (list, asked) in [
+            ([HOME, LAN], vec![HOME]),
+            ([SILENT, HOME], vec![SILENT, HOME]),
+            ([UNREACHABLE, HOME], vec![HOME]),
+            // Its answer counts.
+            ([UNKNOWING, HOME], vec![UNKNOWING]),
+        ] {
+            let plan = watch::Sender::new(DnsPlan {
+                listed_by: only(list),
+                ..plan(None, &[MULLVAD])
+            });
+            let answer = servers.answer(&plan, protocol, &question(LISTED)).await;
+            let answer = answer.unwrap();
+            let ids: Vec<_> = servers.asked().into_iter().map(|(id, _)| id).collect();
+            assert_eq!(ids, asked, "{protocol:?}");
+            let code = match list[0] {
+                UNKNOWING => ResponseCode::NXDomain,
+                _ => ResponseCode::NoError,
+            };
+            assert_eq!(answer.metadata.response_code, code);
+            assert_eq!(
+                from(&answer),
+                Some(asked[asked.len() - 1]).filter(|id| *id != UNKNOWING)
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn listed_names_that_are_nothing_special_go_where_all_others_go() {
+    let servers = Servers::new(false).await;
+    let like_others = DnsPlan {
+        listed_by: Listed::LikeOthers,
+        ..plan(None, &[LAN])
+    };
+    let system_chooses = DnsPlan {
+        system_chooses: true,
+        ..like_others.clone()
+    };
+    let to_mullvads = SentTo::Server((server(MULLVAD).server, 53).into());
+    for (plan, sent_to, id) in [
+        (like_others.clone(), SentTo::Forwarder, LAN),
+        (like_others, to_mullvads, LAN),
+        (system_chooses, to_mullvads, MULLVAD),
+    ] {
+        let plan = watch::Sender::new(plan);
+        for protocol in PROTOCOLS {
+            for name in [LISTED, OTHER] {
+                let question = question(name);
+                let answer = servers.answer_sent_to(sent_to, &plan, protocol, &question);
+                assert_eq!(from(&answer.await.unwrap()), Some(id), "{name}");
+            }
+        }
+    }
+}
+
 #[tokio::test]
 async fn other_names_fail_when_nobody_may_answer_them() {
     let servers = Servers::new(false).await;
@@ -320,6 +405,109 @@ async fn a_question_during_a_change_is_answered_by_the_new_server() {
             servers.asked(),
             [(SILENT, Protocol::Udp), (id, Protocol::Udp)]
         );
+    }
+}
+
+/// systemd-resolved would remember the failure, also when the name has an answer again.
+#[tokio::test]
+async fn what_fails_during_a_change_is_asked_again_when_that_is_over() {
+    const UNREACHABLE: u8 = 8;
+    let servers = Servers::new(false).await;
+    let change = |is_changing, plan| DnsPlan {
+        is_changing,
+        ..plan
+    };
+    let nobody = plan(None, &[]);
+    // The firewall has not let it through yet.
+    let closed = plan(None, &[UNREACHABLE]);
+    for protocol in PROTOCOLS {
+        for (name, during, after, asked) in [
+            (LISTED, &nobody, plan(Some(HOME), &[]), HOME),
+            (OTHER, &nobody, plan(None, &[LAN]), LAN),
+            (OTHER, &closed, plan(None, &[LAN]), LAN),
+        ] {
+            let plan = watch::Sender::new(change(true, during.clone()));
+            let question = question(name);
+            let (answer, ()) = tokio::join!(servers.answer(&plan, protocol, &question), async {
+                // It goes on for a while, in more than one step.
+                for _ in 0..3 {
+                    tokio::time::sleep(Duration::from_millis(30)).await;
+                    plan.send_replace(change(true, during.clone()));
+                }
+                plan.send_replace(change(false, after));
+            });
+            assert_eq!(from(&answer.unwrap()), Some(asked), "{name} {protocol:?}");
+            assert_eq!(servers.asked(), [(asked, protocol)]);
+        }
+    }
+}
+
+/// The firewall can drop the question or its answer while it is changed.
+#[tokio::test]
+async fn what_is_still_waiting_when_a_change_is_over_is_asked_once_more() {
+    let servers = Servers::new(false).await;
+    for (name, plan) in [
+        (LISTED, plan(Some(SILENT), &[])),
+        (OTHER, plan(None, &[SILENT])),
+    ] {
+        let plan = watch::Sender::new(DnsPlan {
+            is_changing: true,
+            ..plan
+        });
+        let question = question(name);
+        let has_asked = async |times| {
+            while servers.asked.lock().unwrap().len() < times {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let change = async {
+            has_asked(1).await;
+            plan.send_modify(|plan| plan.is_changing = false);
+            has_asked(2).await;
+        };
+        tokio::select! {
+            _ = servers.answer(&plan, Protocol::Udp, &question) => panic!("nobody answers"),
+            () = change => (),
+        }
+        assert_eq!(servers.asked(), [(SILENT, Protocol::Udp); 2]);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_change_without_an_end_keeps_nobody_waiting_for_ever() {
+    let servers = Servers::new(false).await;
+    let plan = watch::Sender::new(DnsPlan {
+        is_changing: true,
+        ..plan(None, &[])
+    });
+    for name in [LISTED, OTHER] {
+        let answer = servers.answer(&plan, Protocol::Udp, &question(name)).await;
+        let code = answer.unwrap().metadata.response_code;
+        assert_eq!(code, ResponseCode::ServFail);
+    }
+}
+
+/// After each of them it is asked again. If that went on, such questions would take up all places.
+#[tokio::test(start_paused = true)]
+async fn changes_that_follow_each_other_keep_nobody_waiting_for_ever() {
+    let servers = Servers::new(false).await;
+    let plan = watch::Sender::new(plan(Some(SILENT), &[SILENT]));
+    for name in [LISTED, OTHER] {
+        let changes = async {
+            for _ in 0..4 {
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                plan.send_modify(|plan| plan.is_changing = true);
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                plan.send_modify(|plan| plan.is_changing = false);
+            }
+        };
+        let question = question(name);
+        let answer = tokio::select! {
+            answer = servers.answer(&plan, Protocol::Udp, &question) => answer,
+            () = changes => panic!("{name} still waits after four changes"),
+        };
+        let code = answer.unwrap().metadata.response_code;
+        assert_eq!(code, ResponseCode::ServFail);
     }
 }
 
@@ -387,6 +575,16 @@ fn an_address_of_one_link_gets_the_number_of_the_link() {
         endpoint("fe80::1", Way::Local(InterfaceIndex(4))),
         "[fe80::1%4]:53"
     );
+    let connection = Confirmed {
+        interface: InterfaceIndex(5),
+        count: None,
+        connection: Connection::default(),
+    };
+    let home = Way::Home(LocalPath {
+        connection,
+        gateway: None,
+    });
+    assert_eq!(endpoint("fe80::1", home), "[fe80::1%5]:53");
     assert_eq!(endpoint("fd00::1", network.clone()), "[fd00::1]:53");
     assert_eq!(endpoint("192.168.1.1", network), "192.168.1.1:53");
 }

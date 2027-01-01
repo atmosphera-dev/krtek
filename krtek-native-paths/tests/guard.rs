@@ -7,10 +7,12 @@
 #![cfg(target_os = "linux")]
 
 use krtek_native_paths::{
-    Confirmed, LocalGuard, LocalPath, MullvadState, NativePaths, Networks, Openings, Path, Status,
-    SystemPlan, watch_networks,
+    Confirmed, DnsRedirect, HomeServer, LocalGuard, LocalPath, MullvadState, NativePaths, Networks,
+    Openings, Path, Status, SystemPlan, names::DNS_LISTED_MARK, watch_networks,
 };
+use nix::sys::socket::{setsockopt, sockopt};
 use std::{
+    ffi::OsString,
     net::UdpSocket,
     process::Command,
     sync::{
@@ -219,6 +221,66 @@ fn the_kernel_closes_a_network_that_was_changed_in_a_moment() {
     });
 }
 
+/// The ranges stay blocked, as if this was no home.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn only_questions_for_listed_names_reach_a_server_at_home_and_only_until_the_network_changes() {
+    in_namespace(async |lan, paths| {
+        lan.sh("nft flush chain netdev wire in");
+        for device in DEVICES {
+            let family = if device.contains(':') { "ip6" } else { "ip" };
+            lan.sh(&format!(
+                "nft add rule netdev wire in {family} daddr {device} udp dport '{{ 7, 53 }}' counter"
+            ));
+        }
+        let arriving = |mark: u32, port: u16| {
+            let before = lan.received();
+            for _ in 0..3 {
+                for (device, any) in DEVICES.into_iter().zip(["0.0.0.0:0", "[::]:0"]) {
+                    let socket = UdpSocket::bind(any).unwrap();
+                    setsockopt(&socket, sockopt::Mark, &mark).unwrap();
+                    // As the forwarder does.
+                    setsockopt(&socket, sockopt::BindToDevice, &OsString::from("lan")).unwrap();
+                    let _ = socket.send_to(b"test", (device, port));
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let after = lan.received();
+            [after[0] - before[0], after[1] - before[1]]
+        };
+        let mut networks = watch_networks(&paths.guard()).unwrap();
+        let connection = confirmed(&mut networks, None).await;
+        let server = |device: &str| HomeServer {
+            address: device.parse().unwrap(),
+            local: LocalPath {
+                connection,
+                gateway: None,
+            },
+        };
+        let mut at_home = plan(1, None);
+        at_home.dns = Some(DnsRedirect {
+            home_servers: DEVICES.map(server).into(),
+            ..DnsRedirect::default()
+        });
+        paths.apply(at_home).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(1, LocalGuard::Kernel));
+        assert_eq!(arriving(DNS_LISTED_MARK, 53), [3, 3]);
+        assert_eq!(arriving(DNS_LISTED_MARK, 7), [0, 0]);
+        assert_eq!(arriving(0, 53), [0, 0]);
+
+        lan.unplug_for_a_moment();
+        assert_eq!(arriving(DNS_LISTED_MARK, 53), [0, 0]);
+        // Nobody else has closed it yet.
+        assert!(paths.guard().dropped(connection.interface).unwrap() > 0);
+
+        let mut status = paths.status();
+        let ended = applied(1, LocalGuard::Ended);
+        status.wait_for(|status| *status == ended).await.unwrap();
+        paths.apply(plan(2, None)).await.unwrap();
+        assert_eq!(arriving(DNS_LISTED_MARK, 53), [0, 0]);
+    });
+}
+
 /// Between looking at the network and opening it, or later.
 #[test]
 #[ignore = "needs root in a disposable machine"]
@@ -232,6 +294,25 @@ fn an_outdated_look_opens_nothing() {
         assert_eq!(arriving(&lan), [0, 0]);
         // Not even for a moment.
         assert_eq!(paths.guard().dropped(first.interface), Some(0));
+    });
+}
+
+/// The kernel then has the address and does not ask for it for some seconds, in which the device
+/// would be blocked.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_device_that_asks_first_is_known_at_once() {
+    in_namespace(async |lan, paths| {
+        let mut networks = watch_networks(&paths.guard()).unwrap();
+        let connection = confirmed(&mut networks, None).await;
+        paths.apply(plan(1, Some(connection))).await.unwrap();
+        assert!(!sh("ip neigh show dev lan").contains("192.168.7.20"));
+        lan.sh("sh -c 'ip neigh flush dev lan; ping -c 1 -W 1 192.168.7.100 || true'");
+        let known = sh("ip neigh show 192.168.7.20 dev lan");
+        let has_asked = known.contains("REACHABLE");
+        assert!(known.contains("lladdr") && !has_asked, "{known}");
+        assert_eq!(arriving(&lan)[0], 3);
+        assert_eq!(paths.guard().dropped(connection.interface), Some(0));
     });
 }
 

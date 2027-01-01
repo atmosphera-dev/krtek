@@ -7,12 +7,15 @@ use mullvad_management_interface::{
 };
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalNetworkAccess,
-    home_tunnel::{HomeConditionNetwork, HomeConditionTransport, HomeTunnelState},
+    home_tunnel::HomeTunnelState,
     split_dns::{
         SplitDnsPathMode, SplitDnsPolicyError, SuffixMatcher, TunnelDnsAssociation,
         resolve_effective_split_dns_mode,
     },
-    status::{BlockedDnsReason, BlockedDnsServer, LocalNetworkStatus, RuleState, SplitDnsState},
+    status::{
+        BlockedDnsReason, BlockedDnsServer, LocalNetworkStatus, RuleState, SplitDnsAnswers,
+        SplitDnsState, SplitDnsWay,
+    },
 };
 use std::net::IpAddr;
 
@@ -31,7 +34,8 @@ pub enum SplitDns {
     #[clap(subcommand)]
     Domains(Domains),
 
-    /// Set the DNS server for the listed domains
+    /// Set the DNS server for the listed domains. On networks that pause WireGuard, their own one is
+    /// asked instead of a server behind the tunnel
     Server { address: IpAddr },
 
     /// Set the way to that server
@@ -106,7 +110,7 @@ async fn status() -> Result<()> {
         Some(server) => if_available(rpc.inspect_ping_route(server).await)?,
         None => None,
     };
-    let way = route.map(|route| ServerWay::of(&route, tunnel.network.as_ref()));
+    let way = route.map(|route| route.kind());
     print!("{}", describe(&policy, &status, way, &tunnel.state));
     Ok(())
 }
@@ -119,53 +123,6 @@ fn if_available(route: Result<ToolRouteInfo, Error>) -> Result<Option<ToolRouteI
     }
 }
 
-/// The way that an app's packet to the server would take.
-#[derive(Clone, Copy)]
-struct ServerWay {
-    kind: Kind,
-    /// Into the network that the conditions of the tunnel look at. A Local rule can lead into another
-    /// Wi-Fi that is connected too.
-    is_own_network: bool,
-}
-
-impl ServerWay {
-    fn of(route: &ToolRouteInfo, own: Option<&HomeConditionNetwork>) -> Self {
-        Self {
-            kind: route.kind(),
-            is_own_network: own.is_some_and(|own| leads_into(route, own)),
-        }
-    }
-}
-
-fn leads_into(route: &ToolRouteInfo, network: &HomeConditionNetwork) -> bool {
-    let transport = match network.transport {
-        HomeConditionTransport::Wifi => Some("wifi"),
-        HomeConditionTransport::Ethernet => Some("ethernet"),
-        HomeConditionTransport::Cellular | HomeConditionTransport::Other => None,
-    };
-    let name = network.ssid.as_ref().map(|ssid| ssid.bytes());
-    route.transport.as_deref() == transport
-        && route.wifi_name.as_deref() == name.and_then(|name| str::from_utf8(name).ok())
-}
-
-/// Whether the server of the tunnel is on this network, because this is home. Not every address in
-/// the ranges is: public ones stay blocked, the network can have no way to others, and a Local rule
-/// can send them into another network. That one is never asked.
-fn is_at_home(
-    policy: &LocalNetworkAccess,
-    status: &LocalNetworkStatus,
-    way: Option<ServerWay>,
-) -> bool {
-    let is_in_range = |server| {
-        let mut ranges = policy.selected_home_routes();
-        ranges.any(|range| range.contains(server))
-    };
-    let server = policy.split_dns.home_resolver;
-    status.ranges_direct
-        && server.is_some_and(is_in_range)
-        && way.is_some_and(|way| way.kind == Kind::LocalWifiDirect && way.is_own_network)
-}
-
 /// Whether the local rule of split DNS leads to its server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LocalWay {
@@ -176,17 +133,13 @@ enum LocalWay {
 }
 
 impl LocalWay {
-    /// Without a `way`, nobody can tell.
-    fn of(
-        policy: &LocalNetworkAccess,
-        status: &LocalNetworkStatus,
-        way: Option<ServerWay>,
-    ) -> Self {
+    /// `way` is the one that an app's packet to the server would take. Without it, nobody can tell.
+    fn of(policy: &LocalNetworkAccess, status: &LocalNetworkStatus, way: Option<Kind>) -> Self {
         let mut rules = status.rules.iter();
         let is_in_use = rules.any(|rule| {
             Some(rule.id) == policy.split_dns.local_rule_id && rule.state == RuleState::Forwarding
         });
-        match (is_in_use, way.map(|way| way.kind)) {
+        match (is_in_use, way) {
             (true, None | Some(Kind::LocalWifiDirect)) => Self::Open,
             (true, Some(_)) => Self::NotToServer,
             (false, _) => Self::NotInUse,
@@ -203,11 +156,11 @@ impl LocalWay {
     }
 }
 
-/// Without a `way`, nobody can tell.
+/// `way` is the one that an app's packet to the server would take. Without it, nobody can tell.
 fn describe(
     policy: &LocalNetworkAccess,
     status: &LocalNetworkStatus,
-    way: Option<ServerWay>,
+    way: Option<Kind>,
     tunnel: &HomeTunnelState,
 ) -> String {
     let dns = &policy.split_dns;
@@ -223,9 +176,14 @@ fn describe(
         line("Through", &describe_way(policy, mode)),
     ]
     .concat();
+    if let Some(answers) = &status.split_dns_answers {
+        text += &describe_answers(answers, is_connected);
+    }
     text += &describe_blocked(&status.blocked_dns);
-    let has_server = is_connected || is_at_home(policy, status, way);
-    let no_tunnel = (!has_server).then_some("WireGuard is not connected");
+    if dns.enabled && is_home(status) {
+        return text;
+    }
+    let no_tunnel = (!is_connected).then_some("WireGuard is not connected");
     let missing = match (
         uses(SplitDnsPathMode::uses_local),
         uses(SplitDnsPathMode::uses_tunnel),
@@ -260,6 +218,33 @@ fn describe_state(state: SplitDnsState) -> &'static str {
         }
         SplitDnsState::Failed => "Failed, trying again. The log says why",
     }
+}
+
+/// Whether the conditions of the tunnel say that this is home, and its names are asked as without Krtek.
+fn is_home(status: &LocalNetworkStatus) -> bool {
+    let answers = status.split_dns_answers.as_ref();
+    let way = answers.map(|answers| answers.way);
+    matches!(
+        way,
+        Some(SplitDnsWay::ThisNetwork | SplitDnsWay::LikeOtherNames)
+    )
+}
+
+/// Whom the domains are asked at right now. Nothing if nobody is, which [`describe`] explains.
+fn describe_answers(answers: &SplitDnsAnswers, is_connected: bool) -> String {
+    let servers = answers.servers.iter().map(ToString::to_string);
+    let servers = servers.collect::<Vec<_>>().join(", ");
+    let asked = match answers.way {
+        SplitDnsWay::Nobody => return String::new(),
+        SplitDnsWay::WireGuard if !is_connected => return String::new(),
+        SplitDnsWay::WireGuard => format!("{servers}, through WireGuard"),
+        SplitDnsWay::ThisNetwork => format!("{servers}, from this network"),
+        SplitDnsWay::LocalRule => format!("{servers}, over the local rule"),
+        SplitDnsWay::LikeOtherNames => "Like all other domains, because this network has no \
+            private DNS server"
+            .to_owned(),
+    };
+    line("Asked now", &asked)
 }
 
 /// For systemd-resolved. Other programs may use these servers.
@@ -429,7 +414,7 @@ mod tests {
     use crate::{Cli, cmds::wireguard::test_tunnel};
     use clap::Parser;
     use mullvad_management_interface::Status;
-    use mullvad_types::settings::local_network_access::{SsidIdentity, status::InactiveReason};
+    use mullvad_types::settings::local_network_access::status::InactiveReason;
 
     fn parse(arguments: &str) -> Result<SplitDns, clap::Error> {
         let arguments = ["krtek", "split-dns"]
@@ -582,41 +567,6 @@ mod tests {
         assert!(lines[3].ends_with("are not found"));
     }
 
-    fn into_own_network(kind: Kind) -> Option<ServerWay> {
-        Some(ServerWay {
-            kind,
-            is_own_network: true,
-        })
-    }
-
-    #[test]
-    fn a_way_into_another_network_is_not_the_one_at_home() {
-        let route = |transport: Option<&str>, wifi_name: Option<&str>| ToolRouteInfo {
-            transport: transport.map(str::to_owned),
-            wifi_name: wifi_name.map(str::to_owned),
-            ..Default::default()
-        };
-        let network = |transport, ssid: Option<&[u8]>| HomeConditionNetwork {
-            transport,
-            ssid: ssid.and_then(|ssid| SsidIdentity::from_bytes(ssid.into())),
-            addresses: vec![],
-        };
-        let cable = network(HomeConditionTransport::Ethernet, None);
-        let home = network(HomeConditionTransport::Wifi, Some(b"home"));
-        let unreadable = network(HomeConditionTransport::Wifi, Some(b"\xffhome"));
-        for (route, own, is_own) in [
-            (route(Some("ethernet"), None), Some(&cable), true),
-            (route(Some("wifi"), Some("home")), Some(&home), true),
-            (route(Some("wifi"), None), Some(&unreadable), true),
-            (route(Some("wifi"), Some("other")), Some(&cable), false),
-            (route(Some("wifi"), Some("other")), Some(&home), false),
-            (route(Some("ethernet"), None), Some(&home), false),
-            (route(Some("ethernet"), None), None, false),
-        ] {
-            assert_eq!(ServerWay::of(&route, own).is_own_network, is_own);
-        }
-    }
-
     #[test]
     fn a_failed_look_at_the_way_is_not_a_system_that_can_not_tell() {
         let failed = |code| if_available(Err(Status::new(code, "").into()));
@@ -648,7 +598,7 @@ mod tests {
             describe(
                 &policy,
                 &status(&policy, away.clone()),
-                into_own_network(Kind::WireguardTunnel),
+                Some(Kind::WireguardTunnel),
                 &connected
             ),
             "Split DNS:       On\n\
@@ -677,51 +627,14 @@ mod tests {
                 false => &HomeTunnelState::Connecting,
             };
             let status = status(&policy, state);
-            let text = describe(
-                &policy,
-                &status,
-                into_own_network(Kind::LocalWifiDirect),
-                tunnel,
-            );
+            let text = describe(&policy, &status, Some(Kind::LocalWifiDirect), tunnel);
             let is_missing = text.ends_with("so the domains are not found\n");
             assert_eq!(!is_missing, is_found, "{way:?}, {in_use}, {through_tunnel}");
-        }
-        // At home the ranges of the tunnel go directly, and its server with them.
-        let mut at_home = status(&policy, away.clone());
-        at_home.ranges_direct = true;
-        policy.home_tunnels[0].peer_allowed_ips = vec!["0.0.0.0/0".parse().unwrap()];
-        let direct = into_own_network(Kind::LocalWifiDirect);
-        let refused = into_own_network(Kind::Blocked);
-        let elsewhere = direct.map(|way| ServerWay {
-            is_own_network: false,
-            ..way
-        });
-        let both = &[Way::Wireguard, Way::Automatic][..];
-        for (server, range, server_way, ways, is_found) in [
-            ("192.168.50.53", "192.168.50.0/24", direct, both, true),
-            ("192.168.50.53", "192.168.50.0/24", None, both, false),
-            // A Local rule sends it into another network.
-            ("192.168.50.53", "192.168.50.0/24", elsewhere, both, false),
-            ("192.168.50.53", "192.168.60.0/24", direct, both, false),
-            // The network refuses it, or it is public, while another range does go directly.
-            ("192.168.50.53", "192.168.50.0/24", refused, both, false),
-            ("9.9.9.9", "9.9.9.9/32", refused, &both[..1], false),
-        ] {
-            policy.home_tunnels[0].routed_prefixes =
-                vec![range.parse().unwrap(), "10.4.0.0/16".parse().unwrap()];
-            policy.split_dns.home_resolver = Some(server.parse().unwrap());
-            for &way in ways {
-                let name = (way != Way::Wireguard).then_some("Home");
-                set_way(&mut policy, way, name).unwrap();
-                let tunnel = &HomeTunnelState::Inactive;
-                let text = describe(&policy, &at_home, server_way, tunnel);
-                let is_reachable = !text.ends_with("are not found\n");
-                assert_eq!(is_reachable, is_found, "{way:?}, {server}, {range}");
-            }
         }
         policy.split_dns.home_resolver = Some("192.168.50.53".parse().unwrap());
         set_way(&mut policy, Way::Local, Some("Home")).unwrap();
         // The rule is in use, but the system refuses the server's address.
+        let refused = Some(Kind::Blocked);
         let status = status(&policy, RuleState::Forwarding);
         let local = LocalWay::of(&policy, &status, refused);
         assert_eq!(local, LocalWay::NotToServer);
@@ -736,5 +649,64 @@ mod tests {
         }
         // The daemon could not say.
         assert_eq!(LocalWay::of(&policy, &status, None), LocalWay::Open);
+    }
+
+    /// Where nobody is asked, the status says why instead.
+    #[test]
+    fn the_status_names_the_server_that_is_asked_now() {
+        let mut policy = policy();
+        set_domains(&mut policy, &["corp.home.".into()]).unwrap();
+        policy.split_dns.home_resolver = Some("192.168.50.53".parse().unwrap());
+        set_way(&mut policy, Way::Wireguard, None).unwrap();
+        policy.split_dns.enabled = true;
+        let connected = HomeTunnelState::Connected {
+            last_handshake_unix_seconds: 1,
+        };
+        let text = |way, servers: &[&str], tunnel| {
+            let mut status = LocalNetworkStatus::from_observation(&policy, None);
+            status.split_dns_answers = Some(SplitDnsAnswers {
+                way,
+                servers: servers.iter().map(|one| one.parse().unwrap()).collect(),
+            });
+            describe(&policy, &status, None, tunnel)
+        };
+        let off = HomeTunnelState::Inactive;
+        let asked = |text: &str| {
+            let mut lines = text.lines();
+            let line = lines.find_map(|line| line.strip_prefix("Asked now:"));
+            line.map(|line| line.trim().to_owned())
+        };
+        const NOT_FOUND: &str = "WireGuard is not connected, so the domains are not found\n";
+        for (way, servers, tunnel, expected) in [
+            (
+                SplitDnsWay::ThisNetwork,
+                &["10.4.10.53", "10.4.10.54"][..],
+                &off,
+                Some("10.4.10.53, 10.4.10.54, from this network"),
+            ),
+            (
+                SplitDnsWay::LikeOtherNames,
+                &[],
+                &off,
+                Some("Like all other domains, because this network has no private DNS server"),
+            ),
+            (
+                SplitDnsWay::WireGuard,
+                &["192.168.50.53"],
+                &connected,
+                Some("192.168.50.53, through WireGuard"),
+            ),
+            (
+                SplitDnsWay::WireGuard,
+                &["192.168.50.53"],
+                &HomeTunnelState::Connecting,
+                None,
+            ),
+            (SplitDnsWay::Nobody, &[], &off, None),
+        ] {
+            let text = text(way, servers, tunnel);
+            assert_eq!(asked(&text).as_deref(), expected, "{way:?}");
+            assert_eq!(text.ends_with(NOT_FOUND), expected.is_none(), "{text}");
+        }
     }
 }

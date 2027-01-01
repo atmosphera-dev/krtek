@@ -29,6 +29,11 @@ pub struct LocalOpenings {
     /// The mark of queries that may go to a DNS server in one of the ranges. All other queries are
     /// left to Mullvad's rules. Zero: there are none that may.
     pub dns_fwmark: u32,
+    /// DNS servers that only queries with `dns_servers_fwmark` may reach. For all other packets
+    /// their addresses are like any other.
+    pub dns_servers: Vec<LocalOpening>,
+    /// Zero opens none of them.
+    pub dns_servers_fwmark: u32,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]

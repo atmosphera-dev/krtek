@@ -55,6 +55,18 @@ impl Mullvad {
         }
     }
 
+    /// Whether it is on its way from one state to another. Names have no answer until it is there.
+    pub fn is_changing(&self) -> bool {
+        let is_connected = self.connection.is_some();
+        match self.phase {
+            TunnelPhase::Connecting | TunnelPhase::Disconnecting => true,
+            TunnelPhase::Connected => !is_connected,
+            TunnelPhase::Disconnected => is_connected || self.is_about_to_connect,
+            // It stays like that.
+            TunnelPhase::Error => false,
+        }
+    }
+
     fn state(&self) -> MullvadState {
         match (&self.connection, self.phase) {
             (Some(connection), _) => MullvadState::Connected {
@@ -145,7 +157,7 @@ fn path(delivery: Delivery, networks: Option<&Networks>) -> Path {
 }
 
 /// For the one connection that the interface has in `networks`.
-fn local_path(way: LocalWay, networks: &Networks) -> Option<LocalPath> {
+pub fn local_path(way: LocalWay, networks: &Networks) -> Option<LocalPath> {
     let interface = InterfaceIndex(way.interface_index.try_into().ok()?);
     Some(LocalPath {
         connection: networks.get(interface).and_then(Network::confirmed)?,
@@ -171,7 +183,8 @@ mod tests {
     use super::*;
     use crate::native_paths::{
         fixtures::{
-            condition, home_link as link, home_policy, local_rule, network, networks, parameters,
+            self, condition, home_link as link, home_policy, local_rule, network, networks,
+            parameters,
         },
         observation::observed,
         policy::Policy,
@@ -434,5 +447,33 @@ mod tests {
         mullvad.observe(TunnelPhase::Disconnected);
         assert!(!is_free(&mullvad));
         assert_eq!(mullvad.state(), MullvadState::Off);
+    }
+
+    /// It is told its phase and its connection one after the other.
+    #[test]
+    fn mullvad_is_changing_until_its_phase_and_its_connection_agree() {
+        let changing = |phase, is_connected: bool| {
+            let mut mullvad = Mullvad::default();
+            mullvad.observe(phase);
+            mullvad.connection = is_connected.then(|| fixtures::connection(1));
+            mullvad.is_changing()
+        };
+        for is_connected in [false, true] {
+            assert!(changing(TunnelPhase::Connecting, is_connected));
+            assert!(changing(TunnelPhase::Disconnecting, is_connected));
+            assert!(!changing(TunnelPhase::Error, is_connected));
+            assert_eq!(
+                changing(TunnelPhase::Connected, is_connected),
+                !is_connected
+            );
+            assert_eq!(
+                changing(TunnelPhase::Disconnected, is_connected),
+                is_connected
+            );
+        }
+        let mut mullvad = Mullvad::default();
+        assert!(!mullvad.is_changing());
+        mullvad.prepare(&parameters());
+        assert!(mullvad.is_changing());
     }
 }

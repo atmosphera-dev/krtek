@@ -239,6 +239,7 @@ impl LocalNetworkRuntime {
         let mut sample = with_delivery(self.policy.local_status(), policy, &system);
         sample.split_dns = self.paths.split_dns_state();
         sample.blocked_dns = self.paths.blocked_dns_servers();
+        sample.split_dns_answers = self.paths.split_dns_answers();
         sample.mullvad_table = self.mullvad_table;
         self.local.publish_sample(sample)
     }
@@ -506,6 +507,8 @@ mod tests {
         same.list[0].dns_servers = vec!["192.168.7.1".parse().unwrap()];
         same.list[1].count = Some(7);
         same.unsettled = vec![same.list[0].interface];
+        same.just_changed = same.unsettled.clone();
+        same.with_old_servers = same.unsettled.clone();
         same.is_dns_outdated = true;
         assert!(!is_another(&at_home, &same));
 

@@ -143,10 +143,22 @@ past Mullvad's firewall, only on that one connection, and closed by the kernel w
 addresses. Public ones in the ranges stay blocked, because the router would send them to the internet,
 past Mullvad. `LocalNetworkStatus.ranges_direct` says that it is so.
 
-Listed names that go through the tunnel are asked at the same server on this network, if it has a private
-address in one of the ranges (`home_server`). A Local rule for a part of a range comes first, and can send
-the server's address into another network that is connected at the same time. Then listed names have no
-answer: that network isn't home, and the rule keeps the question from going home.
+At home, the listed names of the tunnel are looked up as without Krtek: by the DNS servers that this
+network hands out, in their order, and what one says counts. The server in the settings belongs to the
+tunnel and is only asked there.
+
+| The network hands out | Listed names |
+|---|---|
+| A private server, in a range or not | That one, also while Mullvad is on |
+| Only public ones, or none | `Listed::LikeOthers`: nothing special. Mullvad answers them while it is on, else the system's server |
+| Nothing private so far, and not known for certain | They wait for an answer, for about a second after a change |
+| Not read since the last change, so what is known is of the network before | The same |
+
+These questions have a way of their own (`Way::Home`), only for their mark: a route in the table of the
+mark, rules in both firewall tables, and the gate that closes with the network. So a Local rule that sends
+the server's address into another network at the same time makes no difference to them, and nothing else
+gets to the server because of them. A server that a VPN has brought along and this machine itself don't
+count as servers of the network. `LocalNetworkStatus.split_dns_answers` says who is asked.
 
 Android decides with the same crate and keeps its ranges blocked (`RangesAtHome::Blocked`): its data path
 has no gate that closes with the network.
@@ -232,7 +244,8 @@ carrier, and the kernel's own count of such changes.
   the running kernel. `aya` can't attach to a module, and `libbpf` needs a C
   compiler for BPF. They are only loaded while `Guard::set_needed` says so.
 - **Only known devices.** The gate remembers which hardware addresses were told
-  since the last change, and lets packets through to those.
+  since the last change, and lets packets through to those. A device also tells its own when it
+  asks for that of this machine, for which the kernel has a function of its own (`neigh_event_ns`).
 - **"Best effort"** is what `LocalGuard` says when the kernel can't count: before
   Linux 6.6 (no gate either), without type information, with other names in its
   Wi-Fi code, or for a bond or a bridge with several cables. The status and
@@ -310,9 +323,9 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   server of the user's own on this machine: its questions to other servers are left alone, or
   they would come back to it. Then an app that asks a network's server by itself is not
   redirected either.
-- **On the way through WireGuard, queries for listed names stay in the tunnel by their
-  mark.** It has a route of its own to their server through the tunnel, and the firewall lets
-  nothing with it go anywhere else. The server's address is not private: other programs reach
+- **On the way through WireGuard, and into the network that is home, queries for listed names stay
+  there by their mark.** It has routes of its own to their servers, and the firewall lets
+  nothing with it go anywhere else. A server's address is not private: other programs reach
   it as usual, unless it is in a private range. Over a Local rule they go into its
   network like everything else for the rule's range, and end with its permission.
 - **A DNS server that the user runs on this machine** goes on answering other names. Apps
@@ -320,12 +333,31 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
 - **A network's DNS server in a private range** is asked the direct way where the range goes into
   that network. Elsewhere the forwarder may ask it past the range, but only once the servers of this
   network have been read, about a second after a change. Until then it can be the one of the network
-  before, and its address belongs to home or to somebody else here.
+  before, and its address belongs to home or to somebody else here. Only a change of the network itself
+  counts (`Networks::just_changed`). That somebody has written a DNS file does not: Krtek causes that
+  too, whenever the system is to ask it or no longer.
+- **What fails during a change is not answered yet.** systemd-resolved would remember the failure for
+  ten seconds, and other programs show it. So while the system is brought to a plan, a network has just
+  changed, or Mullvad connects or disconnects (`DnsPlan::is_changing`), the forwarder keeps such a
+  question and asks again with each new plan and at the end, where the name belongs by then. It waits
+  no longer than for a silent server. Listed names have two seconds in all, and others five as soon as
+  they are asked again. Without an end, questions to a server that never answers would live on from one
+  change to the next, until they take up all places and nobody else gets an answer.
 - **On a network whose DNS server is out of reach that way** the forwarder also runs without
   split DNS. That needs one of the user's own ranges, blocked, sent through WireGuard, or
   sent into another network by a Local rule: home and a cafe can have the same range. Apps
   can't reach the cafe's router then, and get no opening for it. The forwarder asks it for
-  them, with no listed names. A server with any other private address is asked as always.
+  them, with no listed names. A server with any other private address is asked as always. It comes for
+  what lasts, and only goes once apps reach their server without it (`apps_need_forwarder`).
+- **The forwarder ends in order.** First the ways are opened that apps take without it. Then it takes no
+  more questions, answers those that it has, and closes its connections before it gives up their
+  address. Otherwise systemd-resolved would wait ten seconds for an answer that does not come, and send
+  other questions into the same dead connection.
+- **No DNS connection stays open without a way.** The forwarder closes those that wait for a question
+  when a change begins, because the client can have the address of a tunnel that is about to go. One that
+  an app has opened past the forwarder can't be redirected later. The firewall ends it with a reset
+  (`older_dns_connections`): an open TCP connection ignores every other refusal and waits. Other
+  connections into a range that closes are refused as before, and hang until their program gives up.
 - **After a crash**, and while an update replaces the service, `krtek-names` and its claims stay
   with systemd-resolved: listed names have no answer, and it goes on with all others. While Mullvad
   is on, the link claims every name, so none has an answer then. The link
@@ -334,8 +366,7 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   nobody can tell what they ask for. Where something else manages DNS, the service runs
   `krtek-daemon --restore-dns`, which gives the system its own servers back.
 
-At home, those that go through the tunnel are asked at its server on this network. Listed names over
-Local need the rule that split DNS names, and the same way in the system.
+Listed names over Local need the rule that split DNS names, and the same way in the system.
 With "local at home, WireGuard when away", only a rule that does not permit it here moves on
 to WireGuard. While the local network is still being opened, the names fail.
 
