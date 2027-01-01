@@ -6,7 +6,7 @@ use futures::StreamExt;
 use hickory_net::{runtime::iocompat::AsyncIoTokioAsStd, tcp, xfer::DnsStreamHandle};
 use hickory_proto::op::SerialMessage;
 use krtek_dns::transport::{MAX_MESSAGE_BYTES, Protocol};
-use socket2::{Domain, Socket, Type};
+use socket2::{Domain, SockRef, Socket, Type};
 use std::{io, net::SocketAddr, sync::Arc, time::Duration};
 use tokio::{
     net::{TcpListener, TcpStream, UdpSocket},
@@ -198,7 +198,10 @@ async fn serve_udp(
     while let Ok(place) = limit.clone().acquire_owned().await {
         while answers.try_join_next().is_some() {}
         let received = tokio::select! {
-            () = ends(&mut is_ending) => break,
+            () = ends(&mut is_ending) => match arrived(&socket, &mut buffer) {
+                Some(question) => Ok(question),
+                None => break,
+            },
             received = socket.recv_from(&mut buffer) => received,
         };
         let (length, client) = match received {
@@ -221,6 +224,12 @@ async fn serve_udp(
         });
     }
     while answers.join_next().await.is_some() {}
+}
+
+/// A question that is there already. The runtime may not have noticed that yet.
+fn arrived(socket: &UdpSocket, buffer: &mut [u8]) -> Option<(usize, SocketAddr)> {
+    let socket = SockRef::from(socket).try_clone().ok()?;
+    std::net::UdpSocket::from(socket).recv_from(buffer).ok()
 }
 
 async fn serve_tcp(

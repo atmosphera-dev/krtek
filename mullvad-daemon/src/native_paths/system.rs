@@ -239,9 +239,13 @@ impl State {
                 self.dns.has_forwarder(),
                 self.dns.gate(&asks.listed, &self.networks),
             );
-            next.dns = Some(DnsRedirect {
+            let redirect = DnsRedirect {
                 is_left: self.dns.is_waiting(&self.networks),
                 ..redirect
+            };
+            next.dns = Some(match self.dns.is_finishing() {
+                true => redirect.with_last_answers_only(),
+                false => redirect,
             });
         }
         let has_changed = self.replace(next);

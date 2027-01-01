@@ -258,6 +258,8 @@ function changes {
     expect "$kind: listed names are found again" within 30 answers home.test 203.0.113.104
     phase off
     krtek split-dns off > /dev/null
+    # The last questions are still answered.
+    within 20 says '^Split DNS: *Off$'
     sleep 1
     kill "$load"
     wait "$load" 2> /dev/null || true

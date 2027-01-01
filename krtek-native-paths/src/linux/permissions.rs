@@ -260,6 +260,13 @@ impl Permissions {
             return vec![];
         };
         let mut rules = vec![];
+        // From a port from which an app has asked the same server, a question of the forwarder would come
+        // back to it. Refused, it is asked again from another one.
+        let own_marks = DNS_MARKS.into_iter().chain([DNS_LISTED_MARK]);
+        rules.extend(own_marks.map(|mark| {
+            let redirected = Match::ConnectionMark(DNS_REDIRECTED_MARK);
+            Rule::block(Chain::Output, [Match::Mark(mark), redirected])
+        }));
         for chain in [Chain::OwnQueries, Chain::Output, Chain::Leaving] {
             let own = |mark| Rule::accept(chain, [Match::Mark(mark)]);
             rules.extend(DNS_MARKS.map(own));
@@ -700,7 +707,8 @@ fn restricted_dns(now: &Option<DnsRedirect>, next: &Option<DnsRedirect>) -> Opti
         direct: direct.copied().collect(),
         asks_any: now.asks_any && next.asks_any,
         is_left: now.is_left || next.is_left,
-        is_answered: now.is_answered && next.is_answered,
+        // A forwarder that is there can have the questions at once. It knows itself whom it may ask.
+        is_answered: next.is_answered,
         resolved: restricted_gate(now.resolved, next.resolved),
         tunnel_server: common_value(&now.tunnel_server, &next.tunnel_server),
         home_servers: vec![],
@@ -1855,6 +1863,30 @@ mod tests {
         assert!(!passes(&permissions, question(ROUTER, 0)));
         let between = with_dns(MullvadState::Off).restricted_to(&permissions);
         assert_eq!(between.redirect_rules(), []);
+    }
+
+    /// Or a question would be neither redirected nor let through for a moment, and lost.
+    #[test]
+    fn questions_are_redirected_until_nothing_refuses_them() {
+        let before = with_dns(MullvadState::Off);
+        let mut after = before.clone();
+        after.dns = after.dns.map(DnsRedirect::with_last_answers_only);
+        let between = before.restricted_to(&after);
+        assert_eq!(between.redirect_rules(), before.redirect_rules());
+        // And from when something refuses them.
+        let between = Permissions::default().restricted_to(&before);
+        assert_eq!(between.redirect_rules(), before.redirect_rules());
+        let is_about_new_questions = |rule: &Rule| matches!(rule.action, Action::Redirect(_));
+        let left = after.redirect_rules();
+        assert!(!left.is_empty() && !left.iter().any(is_about_new_questions));
+        // Except for the forwarder's own, which would come back to it.
+        let redirected = Match::ConnectionMark(DNS_REDIRECTED_MARK);
+        let mut refusals = after.dns_rules().unwrap().into_iter();
+        assert!(
+            refusals.all(|rule| {
+                rule.action == Action::Accept || rule.matches.contains(&redirected)
+            })
+        );
     }
 
     #[test]

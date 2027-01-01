@@ -350,10 +350,12 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   can't reach the cafe's router then, and get no opening for it. The forwarder asks it for
   them, with no listed names. A server with any other private address is asked as always. It comes for
   what lasts, and only goes once apps reach their server without it (`apps_need_forwarder`).
-- **The forwarder ends in order.** First the ways are opened that apps take without it. Then it takes no
-  more questions, answers those that it has, and closes its connections before it gives up their
-  address. Otherwise systemd-resolved would wait ten seconds for an answer that does not come, and send
-  other questions into the same dead connection.
+- **The forwarder ends in order.** First the ways are opened that apps take without it. Then nothing new
+  is redirected, and nothing refused, in one step: a question in between would be lost. The table of the
+  redirection stays until the forwarder has answered those that it has, because the kernel knows by it
+  where the answers belong (`DnsRedirect::with_last_answers_only`). At last it closes its connections
+  before it gives up their address. Otherwise systemd-resolved would wait five or ten seconds for an
+  answer that does not come, and send other questions into the same dead connection.
 - **No DNS connection stays open without a way.** The forwarder closes those that wait for a question
   when a change begins, because the client can have the address of a tunnel that is about to go. One that
   an app has opened past the forwarder can't be redirected later. The firewall ends it with a reset

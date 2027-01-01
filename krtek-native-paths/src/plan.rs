@@ -72,6 +72,20 @@ pub struct DnsRedirect {
     pub only_over: Option<Vec<Outlet>>,
 }
 
+impl DnsRedirect {
+    /// Apps ask their servers again, and nothing is refused. What was redirected before still gets its
+    /// answers: the kernel would forget where they belong together with the redirection, and who has asked
+    /// would wait for many seconds.
+    pub fn with_last_answers_only(self) -> Self {
+        DnsRedirect {
+            advertised: vec![],
+            resolved: None,
+            only_over: None,
+            ..self
+        }
+    }
+}
+
 /// A DNS server, and the way to it in the network that is home.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct HomeServer {

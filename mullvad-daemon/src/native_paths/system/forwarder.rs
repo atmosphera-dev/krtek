@@ -30,7 +30,7 @@ use std::{
 use talpid_core::private_paths::{Forwarder, ForwarderError};
 use talpid_dns::{ClaimedNames, is_managed_by_resolved};
 use talpid_error::ErrorExt;
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 
 /// Before something that has failed is tried again. It doubles each time. A DNS manager may need a
 /// moment until it knows the new link.
@@ -54,6 +54,8 @@ pub struct State {
     /// Where redirected questions go. `Some(None)`: there is no forwarder, or not yet, so they get
     /// no answer. Otherwise listed names would go to the network.
     redirection: Option<Option<watch::Sender<DnsPlan>>>,
+    /// The forwarder only answers what it was asked before.
+    is_finishing: bool,
     /// Everything is in place.
     is_active: bool,
     /// The system has forgotten it since.
@@ -100,6 +102,10 @@ impl State {
         self.redirection.is_some()
     }
 
+    pub fn is_finishing(&self) -> bool {
+        self.is_finishing
+    }
+
     /// Whether there is a forwarder that follows every new plan.
     pub fn has_forwarder(&self) -> bool {
         matches!(self.redirection, Some(Some(_)))
@@ -112,6 +118,7 @@ impl State {
         self.names = names;
         if is_wanted {
             self.redirection.get_or_insert(None);
+            self.is_finishing = false;
         }
     }
 
@@ -218,6 +225,11 @@ impl super::State {
             listed: listed.collect(),
             all: !system_chooses(&self.plan.dns, &self.networks),
         }
+    }
+
+    /// While a forwarder that is no longer wanted answers its last questions.
+    fn needs_dns_to_end(&self) -> bool {
+        self.dns.is_wanted || self.stopped || self.keeps_names
     }
 
     fn wants_forwarder(&self) -> bool {
@@ -409,26 +421,42 @@ impl Shared {
         let system = self.hooks.set_forwarder(None).await;
         system.map_err(Problem::System)?;
         self.lock().dns.claims = Claims::default();
-        self.redirect_dns(None);
-        // Until then, questions may still be redirected to it.
-        self.settle().await.map_err(Problem::Redirection)?;
-        if let Some(mut forwarder) = forwarder.take() {
-            let is_stopped = self.lock().stopped;
+        let is_stopped = self.lock().stopped;
+        if !is_stopped {
+            self.let_dns_finish();
+            // Until then, questions may still be redirected to it.
+            self.settle().await.map_err(Problem::Redirection)?;
+        }
+        let mut forwarder = forwarder.take();
+        if let Some(forwarder) = &mut forwarder {
+            let hurry = told_that(&self.dns_wanted, || self.lock().needs_dns_to_end());
             tokio::select! {
                 () = forwarder.finish(), if !is_stopped => (),
                 // Something else is wanted now, which is not kept waiting.
-                () = self.dns_wanted.notified(), if !is_stopped => self.dns_wanted.notify_one(),
+                () = hurry, if !is_stopped => (),
                 else => (),
             }
+        }
+        self.redirect_dns(None);
+        let settled = self.settle().await.map_err(Problem::Redirection);
+        if let Some(forwarder) = forwarder {
             forwarder.end().await;
         }
-        Ok(())
+        settled
+    }
+
+    /// Nothing new is redirected. Has to be applied.
+    fn let_dns_finish(&self) {
+        let mut state = self.lock();
+        state.dns.is_finishing = !state.dns.is_wanted;
+        self.restrict_to_state(&mut state);
     }
 
     /// Restricts at once. Has to be applied.
     fn redirect_dns(&self, redirection: Option<Option<watch::Sender<DnsPlan>>>) {
         let mut state = self.lock();
         state.dns.redirection = redirection;
+        state.dns.is_finishing = false;
         self.restrict_to_state(&mut state);
     }
 
@@ -475,6 +503,17 @@ impl Shared {
         };
         servers.extend(plan.other_servers.iter().cloned());
         is_listed.then_some((name, servers))
+    }
+}
+
+/// Ends when somebody is told of something after which `is_so`. Much else can be told that changes nothing.
+/// The next one who waits hears of it, too.
+async fn told_that(told: &Notify, is_so: impl Fn() -> bool) {
+    loop {
+        told.notified().await;
+        if is_so() {
+            return told.notify_one();
+        }
     }
 }
 
@@ -543,6 +582,33 @@ mod tests {
         assert!(state.answers_listed_names());
         state.stopped = true;
         assert!(!state.answers_listed_names());
+    }
+
+    /// The forwarder would end before its last answers, and systemd-resolved wait five seconds for them.
+    #[tokio::test(start_paused = true)]
+    async fn only_what_matters_ends_the_waiting() {
+        use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+        let (told, is_so) = (Notify::new(), AtomicBool::new(false));
+        let mut waiting = std::pin::pin!(told_that(&told, || is_so.load(SeqCst)));
+        let soon = Duration::from_millis(100);
+        for _ in 0..3 {
+            told.notify_one();
+            let ended = tokio::time::timeout(soon, &mut waiting).await;
+            assert!(ended.is_err(), "nothing has changed");
+        }
+        is_so.store(true, SeqCst);
+        told.notify_one();
+        tokio::time::timeout(soon, &mut waiting).await.unwrap();
+        let next = tokio::time::timeout(soon, told.notified()).await;
+        assert!(next.is_ok(), "the next one hears of it");
+
+        let saved = crate::native_paths::fixtures::home_policy(&["192.168.50.0/24"]);
+        let mut state = super::super::tests::state(&saved, Networks::default());
+        assert!(!state.needs_dns_to_end());
+        state.dns.is_wanted = true;
+        assert!(state.needs_dns_to_end());
+        (state.dns.is_wanted, state.stopped) = (false, true);
+        assert!(state.needs_dns_to_end());
     }
 
     #[test]
