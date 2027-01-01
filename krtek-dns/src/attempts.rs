@@ -21,6 +21,12 @@ impl HomeDeadline {
         self.0
     }
 
+    /// How long the next one of so many servers may take, so that each of them can still answer.
+    pub fn share(&self, servers: usize) -> Duration {
+        let servers = u32::try_from(servers).unwrap_or(u32::MAX).max(1);
+        self.0.saturating_duration_since(Instant::now()) / servers
+    }
+
     pub async fn run<T>(
         &self,
         exchange: impl Future<Output = Result<T, ExchangeError>>,
@@ -97,6 +103,19 @@ mod tests {
         cell::RefCell,
         sync::atomic::{AtomicBool, Ordering},
     };
+
+    #[tokio::test(start_paused = true)]
+    async fn silent_servers_leave_the_last_one_its_share_of_the_time() {
+        let deadline = HomeDeadline::new();
+        let whole = deadline.share(1);
+        assert_eq!(deadline.share(0), whole);
+        for left in [4, 3, 2, 1] {
+            let share = deadline.share(left);
+            assert_eq!(share, whole / 4);
+            tokio::time::sleep(share).await;
+        }
+        assert_eq!(deadline.share(1), Duration::ZERO);
+    }
 
     #[tokio::test(start_paused = true)]
     async fn home_admission_managed_plain_query_tries_the_same_order_after_unreachable_and_deadline()

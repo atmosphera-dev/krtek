@@ -2,7 +2,7 @@ use crate::{Destination, PathInputs, private_capture_routes};
 use ipnetwork::IpNetwork;
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule,
-    eligibility::{DeliveryRefusal, RouteDelivery, evaluate},
+    eligibility::{DeliveryRefusal, NetworkLease, RouteDelivery, evaluate},
     local_scopes,
     status::{InactiveReason, LocalRuleStatus, RuleState, rule_statuses},
 };
@@ -126,12 +126,29 @@ impl Ranges {
     }
 
     fn local_way(&self, destination: IpAddr) -> Option<LocalWay> {
-        let lease = self.0.local_lease(destination)?;
+        self.way_of(&self.0.local_lease(destination)?)
+    }
+
+    /// The network that is home, by the number of its interface.
+    pub fn home_network(&self) -> Option<i32> {
+        let handle = self.0.home_network()?;
+        let mut networks = self.0.observation.iter().flat_map(|seen| &seen.networks);
+        let network = networks.find(|network| network.handle == handle)?;
+        Some(network.interface_index)
+    }
+
+    /// The way to a DNS server in the network that is home, only for questions for listed names. See
+    /// [`PathInputs::home_dns_lease`].
+    pub fn home_dns_way(&self, server: IpAddr) -> Option<LocalWay> {
+        self.way_of(&self.0.home_dns_lease(server)?)
+    }
+
+    fn way_of(&self, lease: &NetworkLease) -> Option<LocalWay> {
         let mut networks = self.0.observation.iter().flat_map(|seen| &seen.networks);
         let network = networks.find(|network| network.handle == lease.network_handle)?;
         Some(LocalWay {
             interface_index: lease.interface_index,
-            gateway: match network.delivery_to(destination)? {
+            gateway: match network.delivery_to(lease.destination)? {
                 RouteDelivery::OnLink => None,
                 RouteDelivery::Gateway(gateway) => Some(gateway),
                 RouteDelivery::Unreachable | RouteDelivery::Throw | RouteDelivery::Unknown => {

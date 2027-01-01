@@ -239,6 +239,7 @@ impl LocalNetworkRuntime {
         let mut sample = with_delivery(self.policy.local_status(), policy, &system);
         sample.split_dns = self.paths.split_dns_state();
         sample.blocked_dns = self.paths.blocked_dns_servers();
+        sample.split_dns_answers = self.paths.split_dns_answers();
         sample.mullvad_table = self.mullvad_table;
         self.local.publish_sample(sample)
     }

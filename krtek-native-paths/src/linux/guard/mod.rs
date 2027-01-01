@@ -22,7 +22,8 @@ use nix::{
     time::{ClockId, clock_gettime},
 };
 use program::{
-    Counts, DeviceKey, LICENSE, Namespace, Offsets, RangeKey, Tables, counter, gate, learner,
+    Counts, DeviceKey, Interface, LICENSE, Namespace, Offsets, RangeKey, Tables, counter, gate,
+    learner,
 };
 use std::{
     collections::BTreeMap,
@@ -50,6 +51,9 @@ const WIFI_FUNCTIONS: [&str; 7] = [
 const CARRIER_FUNCTION: &str = "netif_carrier_off";
 /// A device has told its hardware address.
 const NEIGHBOUR_FUNCTION: &str = "neigh_update";
+/// It has asked this machine for one over IPv4, and told its own with that. The kernel does not call
+/// the other function then, or not in a way that anybody can follow.
+const QUESTION_FUNCTION: &str = "neigh_event_ns";
 
 /// Interfaces that are followed at the same time.
 const INTERFACES: u32 = 1024;
@@ -93,6 +97,10 @@ struct Programs {
     carrier: Option<OwnedFd>,
     /// Remembers devices until it is closed. `None`: this kernel can't, and has to be told.
     learner: Option<OwnedFd>,
+    /// The same for devices that ask. Without it they are only known once this machine has asked them,
+    /// which can take the kernel some seconds.
+    #[expect(dead_code, reason = "it stops learning when it is closed")]
+    learner_of_questions: Option<OwnedFd>,
     wifi: Wifi,
 }
 
@@ -292,6 +300,7 @@ impl Programs {
         };
         let carrier = attach(&|place| place.count(CARRIER_FUNCTION, &counts));
         let learner = attach(&|place| place.learn(NEIGHBOUR_FUNCTION, counted, &devices));
+        let of_questions = attach(&|place| place.learn(QUESTION_FUNCTION, counted, &devices));
         Ok(Programs {
             links,
             counts,
@@ -305,6 +314,7 @@ impl Programs {
             open: BTreeMap::new(),
             carrier,
             learner,
+            learner_of_questions: of_questions,
             wifi: Wifi::Unused,
         })
     }
@@ -548,10 +558,16 @@ impl<'a> Attachment<'a> {
         devices: &Map<DeviceKey, u64>,
     ) -> io::Result<OwnedFd> {
         let neighbour = self.kernel.function(name, "neighbour");
+        let neighbour = neighbour.map(|one| (one, Interface::OfNeighbour(one.argument)));
+        let device = || {
+            let device = self.kernel.function(name, "net_device")?;
+            Some((device, Interface::OfDevice(device.argument)))
+        };
         let address = self.kernel.function_with_argument(name, "lladdr");
-        let (function, address) = neighbour.zip(address).ok_or_else(|| no_function(name))?;
+        let found = neighbour.or_else(device).zip(address);
+        let ((function, interface), address) = found.ok_or_else(|| no_function(name))?;
         let program = learner(
-            function.argument,
+            interface,
             address.argument,
             self.offsets,
             self.own,

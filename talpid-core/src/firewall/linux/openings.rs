@@ -360,6 +360,11 @@ impl PolicyBatch<'_> {
         if !openings.local.ranges.is_empty() {
             self.open_local(&openings.local);
         }
+        if openings.local.dns_servers_fwmark != 0 {
+            for server in &openings.local.dns_servers {
+                self.open_dns_server(server, openings.local.dns_servers_fwmark);
+            }
+        }
     }
 
     /// As for Mullvad's own tunnel, but only answers may come in.
@@ -409,6 +414,28 @@ impl PolicyBatch<'_> {
         check_ct_established(&mut in_rule);
         add_verdict(&mut in_rule, &Verdict::Accept);
         self.batch.add(&in_rule, nftnl::MsgType::Add);
+    }
+
+    /// Only queries with this mark, and their answers.
+    fn open_dns_server(&mut self, server: &LocalOpening, fwmark: u32) {
+        for protocol in [TransportProtocol::Udp, TransportProtocol::Tcp] {
+            let mut out_rule = Rule::new(&self.out_chain);
+            out_rule.add_expr(&nft_expr!(meta mark));
+            out_rule.add_expr(&nft_expr!(cmp == fwmark));
+            check_interface(&mut out_rule, End::Dst, server.interface);
+            check_net(&mut out_rule, End::Dst, server.range);
+            check_port(&mut out_rule, protocol, End::Dst, 53);
+            add_verdict(&mut out_rule, &Verdict::Accept);
+            self.batch.add(&out_rule, nftnl::MsgType::Add);
+
+            let mut in_rule = Rule::new(&self.in_chain);
+            check_interface(&mut in_rule, End::Src, server.interface);
+            check_net(&mut in_rule, End::Src, server.range);
+            check_port(&mut in_rule, protocol, End::Src, 53);
+            check_ct_established(&mut in_rule);
+            add_verdict(&mut in_rule, &Verdict::Accept);
+            self.batch.add(&in_rule, nftnl::MsgType::Add);
+        }
     }
 
     /// In a chain of its own, which is left again before a DNS query could be accepted.
@@ -462,6 +489,14 @@ impl PolicyBatch<'_> {
             }
         }
     }
+}
+
+fn check_interface(rule: &mut Rule<'_>, end: End, interface: u32) {
+    match end {
+        End::Src => rule.add_expr(&nft_expr!(meta iif)),
+        End::Dst => rule.add_expr(&nft_expr!(meta oif)),
+    }
+    rule.add_expr(&nft_expr!(cmp == interface));
 }
 
 fn server_endpoint(address: SocketAddr) -> Endpoint {
@@ -698,8 +733,40 @@ mod test {
             local: LocalOpenings {
                 ranges: vec![range("192.168.1.0/24"), range("fd01:0:1::/64")],
                 dns_fwmark: 0x6b74,
+                ..LocalOpenings::default()
             },
             ..Openings::default()
+        }
+    }
+
+    /// The server's address stays closed for everybody else.
+    #[test]
+    fn a_dns_server_is_open_only_for_queries_with_the_mark() {
+        const MARK: &str = "3=[1=786b0000]";
+        let with_mark = |dns_servers_fwmark| Openings {
+            local: LocalOpenings {
+                dns_servers: vec![LocalOpening {
+                    interface: 3,
+                    range: "192.168.1.1/32".parse().unwrap(),
+                }],
+                dns_servers_fwmark,
+                ..LocalOpenings::default()
+            },
+            ..Openings::default()
+        };
+        for policy in policies() {
+            let without = lines(&policy, &Openings::default());
+            assert_eq!(lines(&policy, &with_mark(0)), without);
+            let mut with = lines(&policy, &with_mark(0x6b78));
+            let at = without.iter().position(|line| line.starts_with("add rule"));
+            let added: Vec<_> = with.drain(at.unwrap()..at.unwrap() + 4).collect();
+            assert_eq!(with, without);
+            let is_to_dns = |line: &&String| line.contains(TO_DNS);
+            let (out, back): (Vec<_>, Vec<_>) = added.iter().partition(is_to_dns);
+            assert_eq!((out.len(), back.len()), (2, 2));
+            assert!(out.iter().all(|line| line.contains(MARK)));
+            // Answers only. The mark is not on them in every hook.
+            assert!(back.iter().all(|line| line.contains(" ct(")));
         }
     }
 

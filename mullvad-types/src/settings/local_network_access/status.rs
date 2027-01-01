@@ -3,7 +3,10 @@ use super::{
     LocalNetworkAccess, SsidIdentity,
     eligibility::{NetworkObservation, PhysicalTransport, condition_readiness},
 };
-use std::{fmt, net::SocketAddr};
+use std::{
+    fmt,
+    net::{IpAddr, SocketAddr},
+};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -134,6 +137,39 @@ pub struct LocalNetworkStatus {
     /// conditions of the tunnel say that it is home. Also while the tunnel is off. Public addresses in
     /// them stay blocked. Only on Linux.
     pub ranges_direct: bool,
+    /// Who answers listed names right now. `None` while split DNS is not in place. Only on Linux.
+    pub split_dns_answers: Option<SplitDnsAnswers>,
+}
+
+/// Who answers listed names.
+#[derive(Clone, Eq, PartialEq)]
+pub struct SplitDnsAnswers {
+    pub way: SplitDnsWay,
+    /// In the order in which they are asked. None for `Nobody` and `LikeOtherNames`.
+    pub servers: Vec<IpAddr>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SplitDnsWay {
+    Nobody,
+    /// The server in the settings. It can only answer while the tunnel is connected.
+    WireGuard,
+    /// This is home, so the servers that this network hands out.
+    ThisNetwork,
+    /// The server in the settings, over the network of the Local rule.
+    LocalRule,
+    /// This is home, and the network hands out no private server. So whoever answers all other names.
+    LikeOtherNames,
+}
+
+/// Addresses stay out of logs.
+impl fmt::Debug for SplitDnsAnswers {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SplitDnsAnswers")
+            .field("way", &self.way)
+            .field("server_count", &self.servers.len())
+            .finish()
+    }
 }
 
 /// Why Mullvad's firewall table is not in place although it should be. So nothing is blocked.
@@ -303,6 +339,7 @@ impl LocalNetworkStatus {
             blocked_dns: vec![],
             mullvad_table: None,
             ranges_direct: false,
+            split_dns_answers: None,
         }
     }
 }

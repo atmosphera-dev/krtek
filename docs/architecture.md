@@ -143,10 +143,21 @@ past Mullvad's firewall, only on that one connection, and closed by the kernel w
 addresses. Public ones in the ranges stay blocked, because the router would send them to the internet,
 past Mullvad. `LocalNetworkStatus.ranges_direct` says that it is so.
 
-Listed names that go through the tunnel are asked at the same server on this network, if it has a private
-address in one of the ranges (`home_server`). A Local rule for a part of a range comes first, and can send
-the server's address into another network that is connected at the same time. Then listed names have no
-answer: that network isn't home, and the rule keeps the question from going home.
+At home, the listed names of the tunnel are looked up as without Krtek: by the DNS servers that this
+network hands out, in their order, and what one says counts. The server in the settings belongs to the
+tunnel and is only asked there.
+
+| The network hands out | Listed names |
+|---|---|
+| A private server, in a range or not | That one, also while Mullvad is on |
+| Only public ones, or none | `Listed::LikeOthers`: nothing special. Mullvad answers them while it is on, else the system's server |
+| Not known for certain, and nothing private so far | No answer, for about a second after a change |
+
+These questions have a way of their own (`Way::Home`), only for their mark: a route in the table of the
+mark, rules in both firewall tables, and the gate that closes with the network. So a Local rule that sends
+the server's address into another network at the same time makes no difference to them, and nothing else
+gets to the server because of them. A server that a VPN has brought along and this machine itself don't
+count as servers of the network. `LocalNetworkStatus.split_dns_answers` says who is asked.
 
 Android decides with the same crate and keeps its ranges blocked (`RangesAtHome::Blocked`): its data path
 has no gate that closes with the network.
@@ -232,7 +243,8 @@ carrier, and the kernel's own count of such changes.
   the running kernel. `aya` can't attach to a module, and `libbpf` needs a C
   compiler for BPF. They are only loaded while `Guard::set_needed` says so.
 - **Only known devices.** The gate remembers which hardware addresses were told
-  since the last change, and lets packets through to those.
+  since the last change, and lets packets through to those. A device also tells its own when it
+  asks for that of this machine, for which the kernel has a function of its own (`neigh_event_ns`).
 - **"Best effort"** is what `LocalGuard` says when the kernel can't count: before
   Linux 6.6 (no gate either), without type information, with other names in its
   Wi-Fi code, or for a bond or a bridge with several cables. The status and
@@ -310,9 +322,9 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   server of the user's own on this machine: its questions to other servers are left alone, or
   they would come back to it. Then an app that asks a network's server by itself is not
   redirected either.
-- **On the way through WireGuard, queries for listed names stay in the tunnel by their
-  mark.** It has a route of its own to their server through the tunnel, and the firewall lets
-  nothing with it go anywhere else. The server's address is not private: other programs reach
+- **On the way through WireGuard, and into the network that is home, queries for listed names stay
+  there by their mark.** It has routes of its own to their servers, and the firewall lets
+  nothing with it go anywhere else. A server's address is not private: other programs reach
   it as usual, unless it is in a private range. Over a Local rule they go into its
   network like everything else for the rule's range, and end with its permission.
 - **A DNS server that the user runs on this machine** goes on answering other names. Apps
@@ -334,8 +346,7 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   nobody can tell what they ask for. Where something else manages DNS, the service runs
   `krtek-daemon --restore-dns`, which gives the system its own servers back.
 
-At home, those that go through the tunnel are asked at its server on this network. Listed names over
-Local need the rule that split DNS names, and the same way in the system.
+Listed names over Local need the rule that split DNS names, and the same way in the system.
 With "local at home, WireGuard when away", only a rule that does not permit it here moves on
 to WireGuard. While the local network is still being opened, the names fail.
 

@@ -1,4 +1,5 @@
 use super::*;
+use crate::{Confirmed, Connection};
 use hickory_net::runtime::TokioRuntimeProvider;
 use hickory_proto::{
     op::{MessageType, Query},
@@ -13,6 +14,8 @@ use tokio::{
 const HOME: u8 = 1;
 const LAN: u8 = 2;
 const MULLVAD: u8 = 3;
+/// Says that there is no such name.
+const UNKNOWING: u8 = 4;
 /// Never answers.
 const SILENT: u8 = 9;
 
@@ -28,7 +31,7 @@ impl Servers {
     async fn new(long: bool) -> Self {
         let asked = Arc::<Mutex<Vec<_>>>::default();
         let mut ports = vec![];
-        for id in [HOME, LAN, MULLVAD, SILENT] {
+        for id in [HOME, LAN, MULLVAD, UNKNOWING, SILENT] {
             let tcp = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
             let port = tcp.local_addr().unwrap().port();
             let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).await.unwrap();
@@ -123,6 +126,11 @@ fn reply(id: u8, long: bool, request: &[u8]) -> Message {
     let request = decode_message(request).unwrap();
     let mut reply = Message::response(request.metadata.id, request.metadata.op_code);
     let question = request.queries[0].clone();
+    if id == UNKNOWING {
+        reply.metadata.response_code = ResponseCode::NXDomain;
+        reply.add_query(question);
+        return reply;
+    }
     let mut texts = vec![id.to_string()];
     texts.extend((0..8).filter(|_| long).map(|_| "x".repeat(250)));
     let record = Record::from_rdata(
@@ -159,10 +167,14 @@ fn server(id: u8) -> Upstream {
     }
 }
 
+fn only(servers: impl IntoIterator<Item = u8>) -> Listed {
+    Listed::Only(servers.into_iter().map(server).collect())
+}
+
 fn plan(listed_server: Option<u8>, other_servers: &[u8]) -> DnsPlan {
     DnsPlan {
         listed: Arc::new(SuffixMatcher::compile(["corp.home"]).unwrap()),
-        listed_server: listed_server.map(server),
+        listed_by: only(listed_server),
         other_servers: other_servers.iter().copied().map(server).collect(),
         system_chooses: false,
         known_servers: vec![],
@@ -263,6 +275,68 @@ async fn a_listed_name_fails_when_its_server_is_missing_unreachable_or_silent() 
             assert_eq!(answer.metadata.response_code, ResponseCode::ServFail);
             let ids: Vec<_> = servers.asked().into_iter().map(|(id, _)| id).collect();
             assert_eq!(ids, asked, "{listed_server:?} {protocol:?}");
+        }
+    }
+}
+
+/// As without Krtek, on a network that hands out two.
+#[tokio::test]
+async fn the_next_server_for_listed_names_is_asked_when_one_is_unreachable_or_silent() {
+    const UNREACHABLE: u8 = 8;
+    let servers = Servers::new(false).await;
+    for protocol in PROTOCOLS {
+        for (list, asked) in [
+            ([HOME, LAN], vec![HOME]),
+            ([SILENT, HOME], vec![SILENT, HOME]),
+            ([UNREACHABLE, HOME], vec![HOME]),
+            // Its answer counts.
+            ([UNKNOWING, HOME], vec![UNKNOWING]),
+        ] {
+            let plan = watch::Sender::new(DnsPlan {
+                listed_by: only(list),
+                ..plan(None, &[MULLVAD])
+            });
+            let answer = servers.answer(&plan, protocol, &question(LISTED)).await;
+            let answer = answer.unwrap();
+            let ids: Vec<_> = servers.asked().into_iter().map(|(id, _)| id).collect();
+            assert_eq!(ids, asked, "{protocol:?}");
+            let code = match list[0] {
+                UNKNOWING => ResponseCode::NXDomain,
+                _ => ResponseCode::NoError,
+            };
+            assert_eq!(answer.metadata.response_code, code);
+            assert_eq!(
+                from(&answer),
+                Some(asked[asked.len() - 1]).filter(|id| *id != UNKNOWING)
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn listed_names_that_are_nothing_special_go_where_all_others_go() {
+    let servers = Servers::new(false).await;
+    let like_others = DnsPlan {
+        listed_by: Listed::LikeOthers,
+        ..plan(None, &[LAN])
+    };
+    let system_chooses = DnsPlan {
+        system_chooses: true,
+        ..like_others.clone()
+    };
+    let to_mullvads = SentTo::Server((server(MULLVAD).server, 53).into());
+    for (plan, sent_to, id) in [
+        (like_others.clone(), SentTo::Forwarder, LAN),
+        (like_others, to_mullvads, LAN),
+        (system_chooses, to_mullvads, MULLVAD),
+    ] {
+        let plan = watch::Sender::new(plan);
+        for protocol in PROTOCOLS {
+            for name in [LISTED, OTHER] {
+                let question = question(name);
+                let answer = servers.answer_sent_to(sent_to, &plan, protocol, &question);
+                assert_eq!(from(&answer.await.unwrap()), Some(id), "{name}");
+            }
         }
     }
 }
@@ -387,6 +461,16 @@ fn an_address_of_one_link_gets_the_number_of_the_link() {
         endpoint("fe80::1", Way::Local(InterfaceIndex(4))),
         "[fe80::1%4]:53"
     );
+    let connection = Confirmed {
+        interface: InterfaceIndex(5),
+        count: None,
+        connection: Connection::default(),
+    };
+    let home = Way::Home(LocalPath {
+        connection,
+        gateway: None,
+    });
+    assert_eq!(endpoint("fe80::1", home), "[fe80::1%5]:53");
     assert_eq!(endpoint("fd00::1", network.clone()), "[fd00::1]:53");
     assert_eq!(endpoint("192.168.1.1", network), "192.168.1.1:53");
 }

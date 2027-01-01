@@ -5,8 +5,8 @@
 #![cfg(target_os = "linux")]
 
 use krtek_native_paths::{
-    Carrier, ControlGroup, DnsForwarder, DnsPlan, DnsRedirect, Error, InterfaceIndex, NativePaths,
-    Outlet, Path, ResolvedGate, SystemPlan, Tunnel, Upstream, Way, forget_dns,
+    Carrier, ControlGroup, DnsForwarder, DnsPlan, DnsRedirect, Error, InterfaceIndex, Listed,
+    NativePaths, Outlet, Path, ResolvedGate, SystemPlan, Tunnel, Upstream, Way, forget_dns,
     names::{
         DNS_ADDRESS, DNS_FIREWALL_TABLE, DNS_INTERFACE, DNS_REDIRECT_ADDRESS4,
         DNS_REDIRECT_ADDRESS6, DNS_REDIRECT_PORT, DNS_REDIRECT_TABLE, FIREWALL_TABLE,
@@ -263,6 +263,7 @@ fn redirecting(revision: u64, networks: &[&str], range: &str) -> SystemPlan {
             is_answered: true,
             resolved: None,
             tunnel_server: None,
+            home_servers: vec![],
             networks: networks.iter().map(|name| index_of(name)).collect(),
             only_over: None,
         }),
@@ -367,10 +368,10 @@ fn only_the_forwarder_goes_to_its_server_through_the_tunnel_and_never_elsewhere(
             let forwarder = start_forwarder().await;
             forwarder.set_plan(DnsPlan {
                 listed: Arc::new(SuffixMatcher::compile(["test"]).unwrap()),
-                listed_server: Some(Upstream {
+                listed_by: Listed::Only(vec![Upstream {
                     server: address,
                     way: Way::WireGuard("krtek-wg".to_owned()),
-                }),
+                }]),
                 ..DnsPlan::default()
             });
             let paths = native_paths();
