@@ -11,6 +11,8 @@ use netlink_packet_route::{
     route::{RouteAddress, RouteAttribute},
 };
 use rtnetlink::{Error, Handle, RouteMessageBuilder};
+use talpid_routing::{LONGEST_WITHOUT_ADDRESS, LOOK_AGAIN_FOR_ADDRESS, Source, source_towards};
+use tokio::time::{sleep, timeout};
 
 /// How packets reach the server. Any difference is another network, or the same one again after
 /// it was gone.
@@ -51,6 +53,20 @@ impl Underlays {
         let link = link.execute().try_next().await.ok()??;
         add_link(&mut underlay, &link.attributes);
         Some(underlay)
+    }
+
+    /// Wait until the answer to something that is sent to `destination` can come back. A new network can have
+    /// its route before its address.
+    pub(super) async fn wait_for_address(&self, destination: IpAddr, mark: u32) {
+        let has_none = async {
+            while let Ok(Some(Source::NotOfInterface)) =
+                source_towards(&self.0, destination, Some(mark)).await
+            {
+                sleep(LOOK_AGAIN_FOR_ADDRESS).await;
+            }
+        };
+        // A link that borrows its address never gets one.
+        let _ = timeout(LONGEST_WITHOUT_ADDRESS, has_none).await;
     }
 
     /// The interface with this name. `None` if there is none.
