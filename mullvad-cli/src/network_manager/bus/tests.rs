@@ -255,6 +255,43 @@ async fn the_activation_of_an_earlier_network_manager_is_lost() {
     assert_eq!(received.recv().await, Some(Input::Lost(id)));
 }
 
+/// The next one can start the same number again, and end it.
+#[tokio::test]
+#[ignore = "needs dbus-daemon"]
+async fn the_next_network_manager_ends_nothing_of_the_one_before() {
+    let stage = Stage::new().await;
+    let (_activation, mut received) = stage.activation(11).await;
+    let next = stage.connect().await;
+    let before = &stage.network_manager;
+    let released = before.call_method(
+        Some(BUS),
+        BUS_PATH,
+        Some(BUS),
+        "ReleaseName",
+        &NETWORK_MANAGER,
+    );
+    released.await.unwrap();
+    request_name(&next, NETWORK_MANAGER).await;
+    next.send(&state_changed(11, 3, 2)).await.unwrap();
+    next.send(&disconnect(11)).await.unwrap();
+
+    let id = id(RUN, &active_path(Id(11))).unwrap();
+    assert_eq!(received.recv().await, Some(Input::StateRead(id, 1)));
+    assert_eq!(received.recv().await, Some(Input::Lost(id)));
+    assert_eq!(received.recv().await, None);
+    // The activation is still there, but its name is free for the next one.
+    let name = format!("{SERVICE}.Connection_11");
+    let is_taken = async || {
+        let body = name.as_str();
+        let answer = next.call_method(Some(BUS), BUS_PATH, Some(BUS), "NameHasOwner", &body);
+        let answer = answer.await.unwrap();
+        answer.body().deserialize::<bool>().unwrap()
+    };
+    while is_taken().await {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
 #[tokio::test]
 #[ignore = "needs dbus-daemon"]
 async fn what_the_menu_shows_comes_in_order() {

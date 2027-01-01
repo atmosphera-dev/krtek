@@ -342,13 +342,15 @@ impl Activation {
                 let mut listener = Listener {
                     id,
                     path: active_path(id),
-                    owner: Some(owner),
+                    owner,
                     stream: MessageStream::from(&connection),
                     messages: answers,
                     take: &take,
                 };
-                tokio::spawn(send_all(connection, to_send));
+                tokio::spawn(send_all(connection.clone(), to_send));
                 listener.listen().await;
+                // At once, or the next NetworkManager calls a name that nobody listens to.
+                let _ = connection.close().await;
             }
             take(Input::Lost(id));
         });
@@ -410,8 +412,9 @@ fn show_messages(show: Show) -> zbus::Result<Vec<Message>> {
 struct Listener<'a, F> {
     id: Id,
     path: String,
-    /// Of NetworkManager's name now.
-    owner: Option<String>,
+    /// The NetworkManager that has this activation. Another one has other activations with the
+    /// same numbers.
+    owner: String,
     stream: MessageStream,
     messages: tokio::sync::mpsc::WeakUnboundedSender<Message>,
     take: &'a F,
@@ -430,8 +433,7 @@ impl<F: Fn(Input)> Listener<'_, F> {
         self.ask_bus("AddMatch", &rule).await?;
         let owner = self.ask_bus("GetNameOwner", &NETWORK_MANAGER).await?;
         let owner: String = owner.body().deserialize().ok()?;
-        // Another one has other activations with the same numbers.
-        if self.owner.as_ref() != Some(&owner) {
+        if self.owner != owner {
             return None;
         }
         let question = Message::method_call(self.path.as_str(), "Get").ok()?;
@@ -446,7 +448,7 @@ impl<F: Fn(Input)> Listener<'_, F> {
         self.ask_bus("RequestName", &(name, 0_u32)).await?;
         loop {
             let message = self.stream.next().await?.ok()?;
-            self.read(&message);
+            self.read(&message)?;
         }
     }
 
@@ -467,7 +469,7 @@ impl<F: Fn(Input)> Listener<'_, F> {
         loop {
             let message = self.stream.next().await?.ok()?;
             if message.header().reply_serial() != Some(serial) {
-                self.read(&message);
+                self.read(&message)?;
             } else if message.message_type() == Type::MethodReturn {
                 return Some(message);
             } else {
@@ -476,10 +478,12 @@ impl<F: Fn(Input)> Listener<'_, F> {
         }
     }
 
-    fn read(&mut self, message: &Message) {
+    /// Nothing once there is another NetworkManager, or none.
+    fn read(&self, message: &Message) -> Option<()> {
         if let Some(owner) = new_owner(message) {
-            self.owner = owner;
-        } else if message.message_type() == Type::MethodCall {
+            return (owner.as_ref() == Some(&self.owner)).then_some(());
+        }
+        if message.message_type() == Type::MethodCall {
             self.read_call(message);
         } else if message.message_type() == Type::Signal
             && self.is_from_network_manager(message)
@@ -488,12 +492,12 @@ impl<F: Fn(Input)> Listener<'_, F> {
             let id = self.id;
             (self.take)(Input::Signal { id, state, reason });
         }
+        Some(())
     }
 
     fn is_from_network_manager(&self, message: &Message) -> bool {
         let header = message.header();
-        let sender = header.sender().map(|sender| sender.as_str());
-        sender.is_some() && sender == self.owner.as_deref()
+        header.sender().map(|sender| sender.as_str()) == Some(self.owner.as_str())
     }
 
     fn state_changed(&self, message: &Message) -> Option<(u32, u32)> {
