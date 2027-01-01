@@ -34,7 +34,7 @@ use tokio::{
     time::{interval, sleep, timeout},
 };
 use uuid::Uuid;
-use zbus::{Connection, zvariant::OwnedObjectPath};
+use zbus::{Connection, message::Sequence, zvariant::OwnedObjectPath};
 
 mod bus;
 mod entries;
@@ -56,7 +56,9 @@ enum Event {
     KrtekLost(anyhow::Error),
     /// The service has been silent since the line with this number.
     TooLong(u32),
-    News(News),
+    News(News, Sequence),
+    /// All activations in the NetworkManager with this number, as it has answered at the start.
+    ActiveRead(u32, Vec<OwnedObjectPath>, Sequence),
     BusLost,
     /// What is saved in the NetworkManager with this number.
     Saved(u32, Vec<Saved>),
@@ -86,12 +88,16 @@ struct Program {
     bus: Bus,
     connection: Connection,
     network_manager: Option<NetworkManager>,
+    owner_said: Newest<Sequence>,
     /// How many there have been.
     runs: u32,
     slots: HashMap<Key, Slot>,
     /// All that there are, also of others.
     active: HashMap<Id, Option<Uuid>>,
-    /// They were there before this program.
+    active_said: Newest<Sequence>,
+    /// NetworkManager has answered which ones there are.
+    is_active_read: bool,
+    /// They were there before this program, or can have been.
     before: HashSet<Id>,
     network: Option<OwnedObjectPath>,
     saved: Vec<Saved>,
@@ -111,6 +117,20 @@ struct Program {
 struct Look {
     is_running: bool,
     is_old: bool,
+}
+
+/// An answer and a signal come here on different ways. What was said earlier doesn't count any more
+/// when something later is known.
+struct Newest<T>(Option<T>);
+
+impl<T: Copy + PartialOrd> Newest<T> {
+    fn is_it(&mut self, said: T) -> bool {
+        let is_newest = self.0.is_none_or(|newest| said > newest);
+        if is_newest {
+            self.0 = Some(said);
+        }
+        is_newest
+    }
 }
 
 pub async fn run() -> Result<()> {
@@ -169,9 +189,12 @@ impl Program {
             bus,
             connection,
             network_manager: None,
+            owner_said: Newest(None),
             runs: 0,
             slots: HashMap::new(),
             active: HashMap::new(),
+            active_said: Newest(None),
+            is_active_read: false,
             before: HashSet::new(),
             network: None,
             saved: vec![],
@@ -199,7 +222,13 @@ impl Program {
                     self.retire_all();
                 }
             }
-            Event::News(news) => self.news(news),
+            Event::News(news, said) => self.news(news, said),
+            Event::ActiveRead(run, paths, said) => {
+                if self.is_present(run) {
+                    self.active(&paths, said);
+                    self.is_active_read = true;
+                }
+            }
             Event::BusLost => bail!("The connection to the system bus is lost"),
             Event::Saved(run, saved) => {
                 if self.is_present(run) {
@@ -327,12 +356,16 @@ impl Program {
         }
     }
 
-    fn news(&mut self, news: News) {
+    fn news(&mut self, news: News, said: Sequence) {
         match news {
-            News::Owner(owner) => self.owner(owner),
+            News::Owner(owner) => {
+                if self.owner_said.is_it(said) {
+                    self.owner(owner);
+                }
+            }
             News::Active(sender, paths) => {
                 if self.is_owner(&sender) {
-                    self.active(&paths);
+                    self.active(&paths, said);
                 }
             }
             News::SavedChanged(sender) => {
@@ -378,7 +411,7 @@ impl Program {
         self.runs += 1;
         let network_manager = NetworkManager {
             connection: self.connection.clone(),
-            owner: owner.clone(),
+            owner,
             run: self.runs,
         };
         self.network_manager = Some(network_manager.clone());
@@ -386,17 +419,23 @@ impl Program {
         self.look();
         let events = self.events.clone();
         tokio::spawn(async move {
-            if let Ok(paths) = network_manager.active().await {
-                let _ = events.send(Event::News(News::Active(owner, paths)));
+            match network_manager.active().await {
+                Ok((paths, said)) => {
+                    let _ = events.send(Event::ActiveRead(network_manager.run, paths, said));
+                }
+                Err(error) => eprintln!("NetworkManager doesn't say what is active: {error}"),
             }
         });
     }
 
     /// Only the ones that are new have to be asked whose they are.
-    fn active(&mut self, paths: &[OwnedObjectPath]) {
+    fn active(&mut self, paths: &[OwnedObjectPath], said: Sequence) {
         let Some(network_manager) = self.network_manager.clone() else {
             return;
         };
+        if !self.active_said.is_it(said) {
+            return;
+        }
         let run = network_manager.run;
         let ids: HashSet<_> = paths.iter().filter_map(|path| bus::id(run, path)).collect();
         self.active.retain(|id, _| ids.contains(id));
@@ -405,9 +444,9 @@ impl Program {
                 continue;
             }
             self.active.insert(id, None);
-            // Without any word of Krtek yet, nothing was started by this run of the program. An
-            // earlier one can have done it.
-            if self.lines == 0 && run == 1 {
+            // An earlier run of the program can have started what is there at the start, and without
+            // any word of Krtek yet, this one has started nothing.
+            if run == 1 && (self.lines == 0 || !self.is_active_read) {
                 self.before.insert(id);
             }
             let (events, network_manager) = (self.events.clone(), network_manager.clone());
@@ -677,3 +716,6 @@ impl Systemd {
         let _ = self.0.send(b"WATCHDOG=1");
     }
 }
+
+#[cfg(test)]
+mod tests;
