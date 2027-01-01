@@ -1,0 +1,24 @@
+[package]
+name = "krtek-netlink"
+edition.workspace = true
+rust-version.workspace = true
+description = "Asks the Linux kernel about networks and hears about their changes"
+repository.workspace = true
+license.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+futures = { workspace = true }
+libc = "0.2"
+log = { workspace = true }
+netlink-packet-core = { workspace = true }
+netlink-packet-route = { workspace = true }
+netlink-sys = { workspace = true }
+rtnetlink = { workspace = true }
+tokio = { workspace = true, features = ["net", "rt", "time"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+nix = { workspace = true, features = ["sched", "socket"] }
+tokio = { workspace = true, features = ["macros", "test-util"] }
+
+[lints]
+workspace = true

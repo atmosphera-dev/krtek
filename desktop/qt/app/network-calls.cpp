@@ -12,8 +12,10 @@ using networks::ImportError;
 using networks::ImportPreview;
 
 NetworkCalls::NetworkCalls(service::DaemonClient &client, const service::ServiceState &service,
-                           const QString &pingProgram, QObject *parent)
-    : QObject(parent), m_client(client), m_service(service), m_pinger(pingProgram) {}
+                           const QString &pingProgram, std::chrono::milliseconds patience,
+                           QObject *parent)
+    : QObject(parent), m_client(client), m_service(service), m_pinger(pingProgram),
+      m_patience(patience) {}
 
 bool NetworkCalls::canImport() const {
     return m_service.networks().support.importTunnel != networks::Supported::No;
@@ -49,6 +51,27 @@ NetworkCalls::confirmImport(const networks::ImportConfirmation &confirmation) {
 
 networks::ImportCalls::Answer<Done> NetworkCalls::cancelImport(const QString &draftId) {
     return m_client.cancelImport(draftId);
+}
+
+QFuture<bool> NetworkCalls::serviceIsBack() {
+    // Whoever hears of a lost connection hears it without one.
+    if (m_client.isConnected())
+        return QtFuture::makeReadyValueFuture(false);
+    const auto promise = std::make_shared<QPromise<bool>>();
+    promise->start();
+    auto *waiting = new QTimer(this);
+    const auto finish = [this, promise, waiting](bool isBack) {
+        m_service.disconnect(waiting);
+        waiting->stop();
+        waiting->deleteLater();
+        promise->addResult(isBack);
+        promise->finish();
+    };
+    connect(&m_service, &service::ServiceState::connected, waiting, [finish] { finish(true); });
+    connect(waiting, &QTimer::timeout, waiting, [finish] { finish(false); });
+    waiting->setSingleShot(true);
+    waiting->start(m_patience);
+    return promise->future();
 }
 
 tools::ToolCalls::Answer<networks::Route> NetworkCalls::inspectPingRoute(const QString &address) {

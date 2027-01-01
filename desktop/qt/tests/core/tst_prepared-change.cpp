@@ -32,7 +32,8 @@ const Policy newer = with(policy, [](auto &policy) {
     policy.tunnels.first().enabled = false;
     policy.rules.first().name = u"Changed"_s;
 });
-const ConditionsDraft conditions{.conditions = {.wifiNames = {burrow}}};
+const Conditions named{.groups = {{.network = GroupNetwork::Wifi, .wifiName = burrow}}};
+const ConditionsDraft conditions = conditionsDraft(named);
 const RuleDraft editedRule = with(ruleDraft(rule), [](auto &draft) { draft.name = u"Mine"_s; });
 const Tunnel otherTunnel = with(tunnel, [](auto &tunnel) { tunnel.id = otherRuleId; });
 const Tunnel importedAgain =
@@ -52,10 +53,9 @@ private slots:
         QCOMPARE(prepareRanges(newer, tunnel, newRanges), changeTo(with(newer, [](auto &policy) {
                      policy.tunnels.first().routedRanges = newRanges;
                  })));
-        QCOMPARE(prepareConditions(newer, tunnel, conditions),
-                 changeTo(with(newer, [](auto &policy) {
-                     policy.tunnels.first().conditions = conditions.conditions;
-                 })));
+        QCOMPARE(
+            prepareConditions(newer, tunnel, conditions),
+            changeTo(with(newer, [](auto &policy) { policy.tunnels.first().conditions = named; })));
         const auto otherRule = with(rule, [](auto &rule) {
             rule.id = otherRuleId;
             rule.ranges = {u"10.20.0.0/24"_s};
@@ -75,7 +75,7 @@ private slots:
                      tunnel, newRanges),
                  conflict);
         QCOMPARE(prepareConditions(withTunnel([](auto &tunnel) {
-                                       tunnel.conditions.ranges = {u"192.168.1.0/24"_s};
+                                       tunnel.conditions.groups = {{.range = u"192.168.1.0/24"_s}};
                                    }),
                                    tunnel, conditions),
                  conflict);
@@ -84,7 +84,7 @@ private slots:
         // Another tunnel has its own ranges and conditions, even if they look the same.
         for (const Tunnel &other : {otherTunnel, importedAgain}) {
             const auto alike = with(other, [](auto &tunnel) {
-                tunnel.conditions = conditions.conditions;
+                tunnel.conditions = named;
                 tunnel.routedRanges = newRanges;
             });
             for (const Tunnel &replacement : {other, alike}) {
@@ -119,18 +119,18 @@ private slots:
         const auto saved = with(policy, [](auto &policy) {
             policy.rules.first().name = u"Mine"_s;
             policy.tunnels.first().routedRanges = {u"fd00::/8"_s};
-            policy.tunnels.first().conditions = conditions.conditions;
+            policy.tunnels.first().conditions = named;
         });
         QCOMPARE(prepareRanges(saved, tunnel, {u"FD00:0::/8"_s}), unchanged);
         QCOMPARE(prepareConditions(saved, tunnel, conditions), unchanged);
         QCOMPARE(prepareRule(saved, rule, editedRule), unchanged);
         QCOMPARE(prepareRule(saved, {}, editedRule), unchanged);
-        QCOMPARE(prepareRuleDeletion(policyWith({}, {tunnel}), rule.id), unchanged);
+        QCOMPARE(prepareRuleDeletion(policyWith({}, {tunnel}), rule), unchanged);
         QCOMPARE(prepareTunnelDeletion(policyWith({rule}), tunnel), unchanged);
     }
 
     void deletesWhatWasConfirmedAndNothingElse() {
-        QCOMPARE(prepareRuleDeletion(newer, rule.id),
+        QCOMPARE(prepareRuleDeletion(newer, rule),
                  changeTo(with(newer, [](auto &policy) { policy.rules.clear(); })));
         QCOMPARE(prepareTunnelDeletion(newer, tunnel), changeTo(newer));
         for (const Tunnel &other : {otherTunnel, importedAgain})
@@ -169,11 +169,92 @@ private slots:
                  })));
     }
 
-    // Neither may look as if it worked.
-    void aSwitchDoesNotTouchInvalidSettings() {
-        const auto invalid = policyWith({rule, rule}, {tunnel});
-        QCOMPARE(prepareRulesSwitch(invalid, true), refused(EditorProblem::InvalidRule));
-        QCOMPARE(prepareRuleDeletion(invalid, rule.id), refused(EditorProblem::InvalidRule));
+    void changesTheRestBesideADamagedRule() {
+        const auto damaged = policyWith({rule, rule}, {tunnel});
+        QCOMPARE(prepareRulesSwitch(damaged, true),
+                 changeTo(with(damaged, [](auto &policy) { policy.enabled = true; })));
+        QCOMPARE(prepareRuleDeletion(damaged, rule), changeTo(policyWith({rule}, {tunnel})));
+        // Two others have the id now, and neither is the one that was shown.
+        const auto renamed = with(rule, [](auto &rule) { rule.name = u"Den"_s; });
+        QCOMPARE(prepareRuleDeletion(damaged, renamed), conflict);
+        // The one that was shown is gone already, after a try whose answer was lost.
+        QCOMPARE(prepareRuleDeletion(policyWith({rule}), renamed, {.withId = 2}), unchanged);
+    }
+
+    // The answer to the first try was lost, and the settings show that it has worked.
+    void deletesOneOfSeveralEqualRulesOnlyOnce() {
+        const auto doubled = with(rule, [](auto &rule) { rule.ranges << rule.ranges.first(); });
+        for (const auto &rules :
+             {QList{rule, rule}, QList{rule, doubled}, QList{rule, rule, rule}}) {
+            const auto asked = copiesOf(rules, rule);
+            const auto first = prepareRuleDeletion(policyWith(rules), rule, asked);
+            QCOMPARE(first.kind, Kind::Change);
+            QCOMPARE(first.policy.rules.size(), rules.size() - 1);
+            QCOMPARE(prepareRuleDeletion(first.policy, rule, asked), unchanged);
+        }
+        // The other one was deleted somewhere else meanwhile.
+        const auto edited = with(rule, [](auto &rule) { rule.name = u"Den"_s; });
+        QCOMPARE(prepareRuleDeletion(policyWith({rule}), rule, copiesOf({rule, edited}, rule)),
+                 changeTo(policyWith({})));
+    }
+
+    // The service takes the first rule with the id for split DNS.
+    void leavesSplitDnsTheRuleThatItUses() {
+        const auto edited = with(rule, [](auto &rule) { rule.name = u"Den"_s; });
+        const auto used = with(policyWith({rule, edited}), [](auto &policy) {
+            policy.splitDns = {.enabled = true,
+                               .suffixes = {u"home."_s},
+                               .resolver = u"192.168.1.1"_s,
+                               .localRuleId = rule.id};
+        });
+        const RuleCopies asked = copiesOf(used.rules, rule);
+        QCOMPARE(prepareRuleDeletion(used, rule, asked).kind, Kind::Refused);
+        QCOMPARE(prepareRuleDeletion(used, edited, asked),
+                 changeTo(with(used, [](auto &policy) { policy.rules.removeLast(); })));
+        const auto off = with(used, [](auto &policy) { policy.splitDns.enabled = false; });
+        QCOMPARE(prepareRuleDeletion(off, rule, asked),
+                 changeTo(with(off, [](auto &policy) { policy.rules.removeFirst(); })));
+    }
+
+    // It looks like the one that split DNS uses, but the service can't use it.
+    void leavesSplitDnsNoDamagedRule() {
+        const auto damaged =
+            with(rule, [](auto &rule) { rule.ranges = QStringList(33, rule.ranges.first()); });
+        const auto used = [](const QList<LocalRule> &rules) {
+            return policyWith(rules, {}, splitDns);
+        };
+        const auto withoutFirst = [](Policy policy) {
+            policy.rules.removeFirst();
+            return policy;
+        };
+        const auto remove = [](const Policy &policy, const LocalRule &rule) {
+            return prepareRuleDeletion(policy, rule, copiesOf(policy.rules, rule));
+        };
+        const Policy policy = used({rule, damaged});
+        QCOMPARE(remove(policy, rule), refused(EditorProblem::InvalidRule));
+        QCOMPARE(remove(policy, damaged), changeTo(used({rule})));
+        // One that works as well may take its place, and so may any after a damaged one.
+        QCOMPARE(remove(used({rule, rule}), rule), changeTo(used({rule})));
+        QCOMPARE(remove(used({damaged, rule}), damaged), changeTo(used({rule})));
+        QCOMPARE(remove(used({damaged, damaged}), damaged),
+                 changeTo(withoutFirst(used({damaged, damaged}))));
+    }
+
+    // The doubles are all that is wrong with it.
+    void repairsARuleWithTooManyDoubles() {
+        const auto damaged =
+            with(rule, [](auto &rule) { rule.ranges = QStringList(33, rule.ranges.first()); });
+        QCOMPARE(prepareRule(policyWith({damaged}), damaged, ruleDraft(rule)),
+                 changeTo(policyWith({rule})));
+        // The service has cleaned it up.
+        QCOMPARE(prepareRule(policyWith({rule}), rule, ruleDraft(rule)), unchanged);
+    }
+
+    void saysWhenARuleTakesARangeOfTheTunnel() {
+        const auto taken =
+            with(rule, [](auto &rule) { rule.ranges = {tunnel.routedRanges.first()}; });
+        QCOMPARE(prepareRule(policyWith({}, {tunnel}), {}, ruleDraft(taken)),
+                 refused(EditorProblem::RangeUsedTwice));
     }
 
     void turnsOnSplitDnsOnlyWhenItsSettingsAreComplete() {
@@ -190,8 +271,8 @@ private slots:
                  refused(EditorProblem::DefaultRoute));
         QCOMPARE(prepareRanges(policy, tunnel, {u"192.168.1.0/24"_s}),
                  refused(EditorProblem::RangeIsLocal));
-        QCOMPARE(prepareConditions(policy, tunnel, {.wifiText = u"Sh"_s}),
-                 refused(EditorProblem::PendingEntry));
+        QCOMPARE(prepareConditions(policy, tunnel, withNewGroup({})),
+                 refused(EditorProblem::AnyWithoutRange));
         const auto notLocal =
             with(ruleDraft(rule), [](auto &draft) { draft.ranges = {u"8.8.8.8/32"_s}; });
         QCOMPARE(prepareRule(policy, rule, notLocal), refused(EditorProblem::InvalidRule));
@@ -199,7 +280,7 @@ private slots:
 
     void closesWithoutSavingWhenNothingChanged() {
         QCOMPARE(prepareRanges(policy, tunnel, {u"10.0.0.0/24"_s}), unchanged);
-        QCOMPARE(prepareConditions(policy, tunnel, {.conditions = tunnel.conditions}), unchanged);
+        QCOMPARE(prepareConditions(policy, tunnel, conditionsDraft(tunnel.conditions)), unchanged);
         QCOMPARE(prepareRule(policy, rule, ruleDraft(rule)), unchanged);
     }
 

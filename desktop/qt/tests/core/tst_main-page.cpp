@@ -135,9 +135,10 @@ private slots:
         QVERIFY(page.hasTunnel && page.wireGuardOn && page.canSwitchWireGuard);
         QCOMPARE(page.routedRanges, u"10.0.0.0/24, 10.9.0.0/16"_s);
         QCOMPARE(page.wireGuardStatus, u"Connected"_s);
-        input.wireGuardStatus = networks::TunnelStatus{.phase = networks::TunnelPhase::Paused,
-                                                       .pauseReason = networks::PauseReason::Wifi,
-                                                       .pauseMatch = u"427572726f77"_s};
+        input.wireGuardStatus = networks::TunnelStatus{
+            .phase = networks::TunnelPhase::Paused,
+            .pauseReason = networks::PauseReason::Group,
+            .pauseGroup = {.network = networks::GroupNetwork::Wifi, .wifiName = u"427572726f77"_s}};
         input.state.wireGuard = Paused;
         page = mainPage(input, catalog);
         QCOMPARE(page.wireGuardStatus, u"Paused on Burrow"_s);

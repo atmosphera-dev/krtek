@@ -2,6 +2,7 @@
 // "Ping" of test/unit/private-networks/sessions.spec.ts, and so Android's ToolsViewModelTest.
 #include "fake-tool-calls.h"
 #include "tools/ping-session.h"
+#include "tools/tool-pages.h"
 
 #include <QTest>
 
@@ -23,6 +24,10 @@ DnsAnswer answerWith(const QStringList &addresses, std::optional<uint> code = 0)
             .responseCode = code,
             .addresses = addresses,
             .route = {.kind = RouteKind::SystemDns}};
+}
+
+Route on(qint64 network) {
+    return {.kind = RouteKind::Direct, .networkHandle = network};
 }
 
 // Answers the packet on its way when it has to stop, as the app does.
@@ -103,28 +108,100 @@ private slots:
         QCOMPARE(m_calls.pinged, QStringList());
     }
 
-    void stopsWhenTheRouteChangesAndKeepsTheRepliesFromBefore() {
-        int reads = 0;
-        m_calls.route = [&reads] {
-            return Route{.kind = RouteKind::Direct, .networkHandle = ++reads < 5 ? 0 : 7};
+    // These are from `Pings` in mullvad-cli/src/cmds/tools.rs.
+    void goesOnOverAnotherNetwork() {
+        // The first one is for the page. Then one before and one after each packet: the network changes before
+        // the second one, and while the third one is on its way. That one doesn't count.
+        QList<qint64> looks{1, 1, 1, 2, 2, 2, 3};
+        m_calls.route = [&looks] {
+            return on(looks.size() > 1 ? looks.takeFirst() : looks.first());
         };
         PingSession session(m_calls);
         run(session, u"192.0.2.10"_s);
-        QCOMPARE(session.state().probes, QList{reply});
-        QCOMPARE(session.state().message, PingMessage::NetworkChanged);
+        QCOMPARE(session.state().probes, QList<PingProbe>(4, reply));
+        QCOMPARE(session.state().changes,
+                 (QList<RouteChange>{{.route = on(2), .after = 1}, {.route = on(3), .after = 2}}));
+        QCOMPARE(session.state().route, on(3));
+        QCOMPARE(session.state().firstRoute, on(1));
+        QCOMPARE(session.state().leftOut, 1);
+        QCOMPARE(m_calls.pinged.size(), 5);
+        QVERIFY(!session.state().message);
     }
 
-    // A failed question is an unknown route, not the one from before.
-    void stopsWhenTheRouteCanNotBeReadAnyMore() {
+    void sendsNothingWhileTheWayIsBlocked() {
+        const Route blocked{.kind = RouteKind::Blocked,
+                            .blockReason = BlockReason::WireGuardUnavailable};
+        QList<Route> looks{on(1), on(1), on(1), blocked, blocked, blocked, on(1)};
+        m_calls.route = [&looks] { return looks.size() > 1 ? looks.takeFirst() : looks.first(); };
+        PingSession session(m_calls, std::chrono::milliseconds(1));
+        run(session, u"192.0.2.10"_s);
+        QCOMPARE(m_calls.pinged.size(), 4);
+        QCOMPARE(session.state().probes.size(), 4);
+        QCOMPARE(session.state().changes, (QList<RouteChange>{{.route = blocked, .after = 1},
+                                                              {.route = on(1), .after = 1}}));
+    }
+
+    void doesNotWaitForever() {
+        const Route blocked{.kind = RouteKind::Blocked};
+        int looks = 0;
+        m_calls.route = [&looks, &blocked] { return ++looks < 2 ? on(1) : blocked; };
+        PingSession session(m_calls, std::chrono::milliseconds(1));
+        run(session, u"192.0.2.10"_s);
+        // The route says why nothing was sent.
+        QCOMPARE(session.state().route, blocked);
+        QCOMPARE(m_calls.pinged, QStringList());
+        QCOMPARE(looks, 62);
+        // Nor does it go on when every packet meets another network.
+        looks = 0;
+        m_calls.route = [&looks] { return on(++looks); };
+        run(session, u"192.0.2.10"_s);
+        QCOMPARE(session.state().message, PingMessage::AlwaysChanging);
+        QCOMPARE(session.state().leftOut, 61);
+        QVERIFY(session.state().probes.isEmpty());
+    }
+
+    // A question that failed says nothing about the route, so nothing is sent before there is an answer.
+    void looksAgainWhenTheRouteCanNotBeRead() {
         int reads = 0;
         m_calls.route = [&reads]() -> FakeToolCalls::RouteAnswer {
-            if (++reads < 3)
-                return Route{.kind = RouteKind::Direct};
-            return reads == 3 ? ToolError::Failed : ToolError::Unsupported;
+            if (++reads == 2 || reads == 3)
+                return ToolError::Failed;
+            return on(1);
         };
-        PingSession session(m_calls);
+        PingSession session(m_calls, std::chrono::milliseconds(1));
         run(session, u"192.0.2.10"_s);
-        QCOMPARE(session.state().message, PingMessage::NetworkChanged);
+        QCOMPARE(session.state().probes.size(), 4);
+        QCOMPARE(m_calls.pinged.size(), 4);
+        QVERIFY(session.state().changes.isEmpty());
+    }
+
+    // Not the way that was read before, as if nothing were wrong with it.
+    void saysThatNobodyKnowsTheRouteWhenItCanNotBeReadAnyMore() {
+        int reads = 0;
+        m_calls.route = [&reads]() -> FakeToolCalls::RouteAnswer {
+            return ++reads < 2 ? FakeToolCalls::RouteAnswer(on(1)) : ToolError::Failed;
+        };
+        PingSession session(m_calls, std::chrono::milliseconds(1));
+        run(session, u"192.0.2.10"_s);
+        QCOMPARE(session.state().route, Route());
+        QCOMPARE(m_calls.pinged, QStringList());
+        const auto spoken = pingPage(session.state(), networks::Supported::Yes, Catalog()).spoken;
+        QVERIFY(spoken.contains(u"Route unknown"_s) && spoken.contains(u"0 sent"_s));
+    }
+
+    void saysWhenTheProgramCanNotBeStarted() {
+        PingSession session(m_calls);
+        m_calls.probe = [] { return PingProbe{.outcome = ProbeOutcome::NotInstalled}; };
+        run(session, u"192.0.2.10"_s);
+        QCOMPARE(session.state().message, PingMessage::NotInstalled);
+        QCOMPARE(m_calls.pinged.size(), 1);
+        m_calls.probe = [] {
+            return PingProbe{.outcome = ProbeOutcome::NotStarted, .reason = u"on purpose"_s};
+        };
+        session.edit(u"192.0.2.11"_s);
+        run(session, u"192.0.2.11"_s);
+        QCOMPARE(session.state().message, PingMessage::NotStarted);
+        QCOMPARE(session.state().reason, u"on purpose"_s);
         QVERIFY(session.state().probes.isEmpty());
     }
 
@@ -213,6 +290,20 @@ private slots:
         run(session, u"nas.home"_s);
         QCOMPARE(session.state().message, PingMessage::EncryptedDns);
         QCOMPARE(m_calls.pinged, QStringList());
+    }
+
+    // From "a_name_without_an_address_says_why" in mullvad-cli/src/cmds/tools.rs.
+    void saysWhyANameHasNoAddress() {
+        using enum networks::DnsOutcome;
+        const DnsAnswer timeout{.outcome = Timeout};
+        QCOMPARE(unresolvedMessage({answerWith({}, 3), answerWith({}, 3)}),
+                 PingMessage::UnknownName);
+        QCOMPARE(unresolvedMessage({timeout, answerWith({})}), PingMessage::NoAnswer);
+        QCOMPARE(unresolvedMessage({answerWith({}), answerWith({})}), PingMessage::NoAddress);
+        QCOMPARE(unresolvedMessage({timeout, timeout}), PingMessage::NoAnswer);
+        QCOMPARE(unresolvedMessage({DnsAnswer{.outcome = Unavailable}}), PingMessage::LookupFailed);
+        QCOMPARE(unresolvedMessage({answerWith({}, 2)}), PingMessage::LookupFailed);
+        QCOMPARE(unresolvedMessage({}), PingMessage::LookupFailed);
     }
 
     void usesTheFirstSuccessfulAnswer() {

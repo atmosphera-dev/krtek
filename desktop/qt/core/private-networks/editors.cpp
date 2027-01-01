@@ -13,7 +13,7 @@ bool canStillAnswer(WifiUnknown reason) {
 } // namespace
 
 Editor::Editor(PolicyAccess &access, QObject *parent)
-    : QObject(parent), m_changes(access, ChangeSession::Entries::Kept) {
+    : QObject(parent), m_access(access), m_changes(access) {
     connect(&m_changes, &ChangeSession::changed, this, &Editor::changed);
 }
 
@@ -58,7 +58,7 @@ void RangesEditor::rebase(const Policy &policy) {
 }
 
 ConditionsEditor::ConditionsEditor(PolicyAccess &access, const Tunnel &tunnel, QObject *parent)
-    : Editor(access, parent), m_draft{.conditions = tunnel.conditions}, m_shown(tunnel) {}
+    : Editor(access, parent), m_draft(conditionsDraft(tunnel.conditions)), m_shown(tunnel) {}
 
 void ConditionsEditor::setDraft(const ConditionsDraft &draft) {
     m_draft = draft;
@@ -66,7 +66,7 @@ void ConditionsEditor::setDraft(const ConditionsDraft &draft) {
 }
 
 bool ConditionsEditor::hasChanges() const {
-    return hasPendingEntry(m_draft) || m_draft.conditions != m_shown.conditions;
+    return !sameConditionsDraft(m_draft, conditionsDraft(m_shown.conditions));
 }
 
 PrepareChange ConditionsEditor::prepareChange() const {
@@ -190,7 +190,7 @@ void RuleEditor::rebase(const Policy &policy) {
 
 SplitDnsEditor::SplitDnsEditor(PolicyAccess &access, const Policy &opened, const SplitDnsEdit &edit,
                                QObject *parent)
-    : Editor(access, parent), m_access(access), m_opened(opened), m_edit(edit) {}
+    : Editor(access, parent), m_opened(opened), m_edit(edit) {}
 
 void SplitDnsEditor::setDraft(const SplitDnsDraft &draft) {
     m_edit.draft = draft;

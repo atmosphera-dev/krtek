@@ -49,8 +49,7 @@ Item {
         from: 0
         to: 1
         duration: Theme.pageMotion
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: [0.42, 0, 0.58, 1, 1, 1]
+        easing: Theme.curves.easeInOut
         onFinished: root.pages.finishSlide()
     }
 
@@ -60,19 +59,31 @@ Item {
         required property var pageId
         required property url file
         required property QtObject controller
-        required property real scrollPosition
+        // Undefined for a page that the user has not scrolled before.
+        required property var scrollPosition
+        required property string place
         required property pageSlide slide
         readonly property Page page: item as Page
 
         width: root.width
         height: root.height
+
+        // The page that leaves must not be seen through the one that comes.
+        Rectangle {
+            anchors.fill: parent
+            z: -1
+            color: Theme.background
+        }
+
         x: width * (slide.from.x + (slide.to.x - slide.from.x) * root.progress)
         y: height * (slide.from.y + (slide.to.y - slide.from.y) * root.progress)
         z: slide.inFront ? 1 : 0
         Component.onCompleted: setSource(file, { controller: controller })
         onLoaded: {
-            if (page.scrollArea)
+            const isKnown = scrollPosition !== undefined;
+            if (page.scrollArea && isKnown)
                 page.scrollArea.contentY = scrollPosition;
+            page.goTo(place, isKnown);
         }
 
         Connections {

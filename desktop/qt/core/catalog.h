@@ -44,7 +44,11 @@ signals:
     void languageChanged();
 
 private:
+    // The file that has a translation: the app's own one before the shared one. Null when none has.
+    const CatalogFile *fileWith(const QString &context, const QString &id) const;
+
     ChosenLanguage m_language;
+    CatalogFile m_ownMessages;
     CatalogFile m_messages;
     CatalogFile m_locations;
 };

@@ -55,6 +55,18 @@ impl Mullvad {
         }
     }
 
+    /// Whether it is on its way from one state to another. Names have no answer until it is there.
+    pub fn is_changing(&self) -> bool {
+        let is_connected = self.connection.is_some();
+        match self.phase {
+            TunnelPhase::Connecting | TunnelPhase::Disconnecting => true,
+            TunnelPhase::Connected => !is_connected,
+            TunnelPhase::Disconnected => is_connected || self.is_about_to_connect,
+            // It stays like that.
+            TunnelPhase::Error => false,
+        }
+    }
+
     fn state(&self) -> MullvadState {
         match (&self.connection, self.phase) {
             (Some(connection), _) => MullvadState::Connected {
@@ -145,7 +157,7 @@ fn path(delivery: Delivery, networks: Option<&Networks>) -> Path {
 }
 
 /// For the one connection that the interface has in `networks`.
-fn local_path(way: LocalWay, networks: &Networks) -> Option<LocalPath> {
+pub fn local_path(way: LocalWay, networks: &Networks) -> Option<LocalPath> {
     let interface = InterfaceIndex(way.interface_index.try_into().ok()?);
     Some(LocalPath {
         connection: networks.get(interface).and_then(Network::confirmed)?,
@@ -170,7 +182,10 @@ fn tunnel(link: &HomeLink) -> Tunnel {
 mod tests {
     use super::*;
     use crate::native_paths::{
-        fixtures::{home_link as link, home_policy, local_rule, network, networks, parameters},
+        fixtures::{
+            self, condition, home_link as link, home_policy, local_rule, network, networks,
+            parameters,
+        },
         observation::observed,
         policy::Policy,
         split_dns::path_to as path_of,
@@ -242,6 +257,68 @@ mod tests {
         assert_eq!(paths(&on(b"cafe"), Some(&on(b"cafe"))), away);
         // Everything is being stopped.
         assert_eq!(paths(&home, None), away);
+        // The kernel can't guard it yet.
+        let mut unguarded = home.clone();
+        unguarded.list[0].awaits_count = true;
+        assert_eq!(paths(&home, Some(&unguarded)), [Path::Blocked; 2]);
+    }
+
+    /// The user's own network: one range at home, a part of it on the cable, and the rest behind the
+    /// router. "Local network sharing" is off, and there is no rule.
+    #[test]
+    fn at_home_the_ranges_go_into_that_network_and_away_only_into_the_tunnel() {
+        let mut saved = home_policy(&["10.4.0.0/16"]);
+        saved.home_tunnels[0].conditions = condition("10.4.0.0/16");
+        let lan = |address: &str, own: &str, router: &str| {
+            let mut cable = network(3, Transport::Cable, address, None);
+            cable.routes[0].gateway = Some(router.parse().unwrap());
+            cable.routes.push(Route {
+                destination: own.parse().unwrap(),
+                gateway: None,
+                kind: RouteKind::Unicast,
+            });
+            networks(&[cable])
+        };
+        let home = lan("10.4.10.104/24", "10.4.10.0/24", "10.4.10.1");
+        let cafe = lan("192.168.77.20/24", "192.168.77.0/24", "192.168.77.1");
+        let direct = |gateway: Option<&str>| {
+            Path::Local(LocalPath {
+                connection: home.list[0].confirmed().unwrap(),
+                gateway: gateway.map(|gateway| gateway.parse().unwrap()),
+            })
+        };
+        let router = "10.4.10.1";
+        let at_home = [direct(None), direct(None), direct(Some(router))];
+        for enabled in [true, false] {
+            saved.home_tunnels[0].enabled = enabled;
+            let policy = Policy::new(&saved);
+            assert!(
+                policy.plan().may_go_directly,
+                "the guard has to be there before"
+            );
+            let paths = |link: Option<&HomeLink>, now: Option<&Networks>| {
+                let mullvad = Mullvad::default();
+                let system = system_plan(1, &policy.plan(), link, now, &mullvad, None);
+                assert_eq!(system.check(), Ok(()));
+                ["10.4.10.53", router, "10.4.20.5"]
+                    .map(|address| path_to(&system, address).unwrap())
+            };
+            let blocked = [Path::Blocked; 3];
+            assert_eq!(paths(None, Some(&home)), blocked, "nothing was seen yet");
+            let _ = policy.observe_networks(observed(Some(&home)), |_| ());
+            assert_eq!(paths(None, Some(&home)), at_home, "on: {enabled}");
+            assert!(policy.plan().wireguard.spec().is_none());
+            assert_eq!(paths(None, None), blocked, "everything is being stopped");
+
+            let _ = policy.observe_networks(observed(Some(&cafe)), |_| ());
+            assert_eq!(paths(None, Some(&cafe)), blocked);
+            if enabled {
+                let link = link(false);
+                assert_eq!(paths(Some(&link), Some(&cafe)), [Path::WireGuard; 3]);
+            }
+            let _ = policy.observe_networks(observed(None), |_| ());
+            assert_eq!(paths(None, Some(&home)), blocked, "nobody can look");
+        }
     }
 
     /// With a range of its own and a default route.
@@ -374,5 +451,33 @@ mod tests {
         mullvad.observe(TunnelPhase::Disconnected);
         assert!(!is_free(&mullvad));
         assert_eq!(mullvad.state(), MullvadState::Off);
+    }
+
+    /// It is told its phase and its connection one after the other.
+    #[test]
+    fn mullvad_is_changing_until_its_phase_and_its_connection_agree() {
+        let changing = |phase, is_connected: bool| {
+            let mut mullvad = Mullvad::default();
+            mullvad.observe(phase);
+            mullvad.connection = is_connected.then(|| fixtures::connection(1));
+            mullvad.is_changing()
+        };
+        for is_connected in [false, true] {
+            assert!(changing(TunnelPhase::Connecting, is_connected));
+            assert!(changing(TunnelPhase::Disconnecting, is_connected));
+            assert!(!changing(TunnelPhase::Error, is_connected));
+            assert_eq!(
+                changing(TunnelPhase::Connected, is_connected),
+                !is_connected
+            );
+            assert_eq!(
+                changing(TunnelPhase::Disconnected, is_connected),
+                is_connected
+            );
+        }
+        let mut mullvad = Mullvad::default();
+        assert!(!mullvad.is_changing());
+        mullvad.prepare(&parameters());
+        assert!(mullvad.is_changing());
     }
 }

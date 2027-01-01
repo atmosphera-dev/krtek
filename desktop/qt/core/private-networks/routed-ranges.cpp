@@ -38,6 +38,15 @@ QStringList canonicalRanges(const QStringList &ranges) {
     return canonical;
 }
 
+QStringList partsOutside(const QStringList &ranges, const QList<Cidr> &others) {
+    QStringList outside;
+    for (const Cidr &range : networksOf(ranges)) {
+        for (const Cidr &part : subtractCidrs(range, others))
+            outside << formatCidr(part);
+    }
+    return outside;
+}
+
 } // namespace
 
 std::optional<QString> suggestedRange(const QStringList &addresses) {
@@ -101,13 +110,11 @@ MaybeProblem rangesProblem(const QStringList &ranges, const Policy &policy) {
 }
 
 QStringList rangesOutside(const QStringList &ranges, const QStringList &allowedIps) {
-    const auto allowed = networksOf(allowedIps);
-    QStringList outside;
-    for (const Cidr &range : networksOf(ranges)) {
-        for (const Cidr &part : subtractCidrs(range, allowed))
-            outside << formatCidr(part);
-    }
-    return outside;
+    return partsOutside(ranges, networksOf(allowedIps));
+}
+
+QStringList publicParts(const QStringList &ranges) {
+    return partsOutside(ranges, localScopes());
 }
 
 bool sameRanges(const QStringList &a, const QStringList &b) {

@@ -16,6 +16,7 @@ qt6-grpc-dev
 qt6-image-formats-plugins
 qt6-svg-dev
 qt6-svg-plugins
+qml6-module-qtquick-dialogs
 qml6-module-qtquick-layouts
 qml6-module-qtquick-templates
 protobuf-compiler
@@ -25,3 +26,6 @@ qml6-module-qtquick-window
 qml6-module-qttest
 qml6-module-qtqml-workerscript
 libzxing-dev
+pkgconf
+libwayland-dev
+wayland-protocols

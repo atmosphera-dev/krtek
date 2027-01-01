@@ -41,7 +41,7 @@ struct ProbeRow {
 
 public:
     QString key{};
-    QString number{}; // "seq=1"
+    QString number{}; // "seq=1", or empty for a change of the network
     QString text{};
     bool isError = false;
 
@@ -79,9 +79,13 @@ struct PingPage {
     Q_PROPERTY(QString routeNote MEMBER routeNote)
     Q_PROPERTY(bool hasResults MEMBER hasResults)
     Q_PROPERTY(QString destination MEMBER destination)
+    Q_PROPERTY(QString firstRoute MEMBER firstRoute)
+    Q_PROPERTY(bool hasRouteChanged MEMBER hasRouteChanged)
     Q_PROPERTY(QString counts MEMBER counts)
     Q_PROPERTY(QString average MEMBER average)
+    Q_PROPERTY(QString leftOut MEMBER leftOut)
     Q_PROPERTY(QString message MEMBER message)
+    Q_PROPERTY(QString spoken MEMBER spoken)
 
 public:
     bool isAvailable = true;
@@ -91,9 +95,14 @@ public:
     QString routeNote{}; // takes the place of the route while there is none
     bool hasResults = false;
     QString destination{};
+    // Above the packets. It has its space from the start, but says something only once there was another route.
+    QString firstRoute{};
+    bool hasRouteChanged = false;
     QString counts{}; // only at the end, as the average
     QString average{};
+    QString leftOut{};
     QString message{};
+    QString spoken{}; // what a screen reader says when the route is known, and at the end
 
     bool operator==(const PingPage &) const = default;
 };
@@ -111,6 +120,7 @@ struct DnsCheckPage {
     Q_PROPERTY(bool hasAnswers MEMBER hasAnswers)
     Q_PROPERTY(QString errorText MEMBER errorText)
     Q_PROPERTY(QString latency MEMBER latency)
+    Q_PROPERTY(QString spoken MEMBER spoken)
 
 public:
     bool isAvailable = true;
@@ -121,6 +131,7 @@ public:
     bool hasAnswers = false;
     QString errorText{}; // instead of answers
     QString latency{};
+    QString spoken{}; // the way and the answers, for a screen reader
 
     bool operator==(const DnsCheckPage &) const = default;
 };

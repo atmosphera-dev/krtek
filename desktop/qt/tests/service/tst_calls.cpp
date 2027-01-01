@@ -73,10 +73,12 @@ private slots:
         check(u"SetQuantumResistantTunnel"_s, json(R"({"state": "OFF"})"),
               client.setQuantumResistant(false));
         check(u"SetWireguardMtu"_s, 1300, client.setMtu(1300));
-        check(
-            u"SetDnsOptions"_s, json(R"({"state": "CUSTOM", "default_options": {"block_ads": true},
+        check(u"SetDnsOptions"_s,
+              json(R"({"state": "CUSTOM", "default_options": {"block_ads": true},
                        "custom_options": {"addresses": ["10.0.0.1"]}})"),
-            client.setDnsOptions({.custom = true, .addresses = {u"10.0.0.1"_s}, .blockAds = true}));
+              client.setDnsOptions({.state = settings::DnsState::Custom,
+                                    .addresses = {u"10.0.0.1"_s},
+                                    .blockAds = true}));
         check(u"SetRelaySettings"_s,
               json(R"({"normal": {"location": {"location": {"country": "de", "city": "fra"}},
                        "providers": ["M247"], "ownership": "RENTED",
@@ -302,6 +304,37 @@ private slots:
         QCOMPARE(stored().count(unknown), 2);
     }
 
+    // The whole way: a service from before there were groups of conditions.
+    void keepsTheConditionsOfAnOlderService() {
+        using namespace networks;
+        connectTo(u"tunnel-with-conditions"_s);
+        m_service->control(u"set"_s, {{u"name"_s, u"knows_groups"_s}, {u"value"_s, false}});
+        auto policy = readPolicy();
+        const auto conditions = policy.tunnels[0].conditions;
+        QVERIFY(conditions.enabled);
+        QCOMPARE(conditions.groups.size(), 2);
+        policy.skipLocalRulesForExcludedApps = !policy.skipLocalRulesForExcludedApps;
+        QVERIFY(waitFor(m_client->setPolicy(policy)));
+        QCOMPARE(readPolicy().tunnels[0].conditions, conditions);
+
+        const auto save = [this](const Conditions &conditions) {
+            auto policy = readPolicy();
+            policy.tunnels[0].conditions = conditions;
+            return waitFor(m_client->setPolicy(policy));
+        };
+        const ConditionGroup wired{.network = GroupNetwork::Ethernet};
+        QCOMPARE(save({.enabled = true, .groups = {conditions.groups[0], wired}}).error(),
+                 PolicyError::Unsupported);
+        QCOMPARE(readPolicy().tunnels[0].conditions, conditions);
+
+        QVERIFY(save({}));
+        QCOMPARE(readPolicy().tunnels[0].conditions, Conditions());
+        // Now nothing tells how old it is, but it says no itself.
+        QCOMPARE(save({.enabled = true, .groups = {wired}}).error(), PolicyError::Invalid);
+        QVERIFY(save(conditions));
+        QCOMPARE(readPolicy().tunnels[0].conditions, conditions);
+    }
+
     void importsATunnel() {
         connectTo(u"logged-in"_s);
         const auto preview = valueOf(m_client->previewImport(configuration));
@@ -353,14 +386,28 @@ private slots:
         QCOMPARE(problem(QByteArray(65 * 1024, 'x')).problem, ImportProblem::InputTooLarge);
         m_service->failNext(u"PreviewHomeImport"_s, u"UNAVAILABLE"_s, u"PrivateKey = canary"_s);
         QCOMPARE(problem(configuration), (networks::ImportError{ImportProblem::Unavailable, {}}));
+    }
 
-        // Somebody else changes the settings between preview and confirmation.
-        const auto preview = valueOf(m_client->previewImport(configuration));
+    // Somebody else changes the settings between preview and confirmation.
+    void keepsAnImportWhenTheSettingsChange() {
+        connectTo(u"tunnel-saved"_s);
+        auto draftId = valueOf(m_client->previewImport(configuration)).draftId;
         auto policy = readPolicy();
         policy.enabled = true;
         QVERIFY(waitFor(m_client->setPolicy(policy)));
-        QCOMPARE(waitFor(m_client->confirmImport({.draftId = preview.draftId})).error().problem,
+        QVERIFY(waitFor(m_client->confirmImport({.draftId = draftId})));
+
+        // The tunnel itself: a second try replaces the other change.
+        draftId = valueOf(m_client->previewImport(configuration)).draftId;
+        m_service->control(
+            u"change_settings"_s,
+            {{u"value"_s, QJsonObject{{u"local_network_access"_s,
+                                       QJsonObject{{u"home_tunnels"_s, QJsonArray()}}}}}});
+        QCOMPARE(waitFor(m_client->confirmImport({.draftId = draftId})).error().problem,
                  ImportProblem::PolicyChanged);
+        QVERIFY(waitFor(m_client->confirmImport({.draftId = draftId})));
+        QCOMPARE(waitFor(m_client->confirmImport({.draftId = draftId})).error().problem,
+                 ImportProblem::PreviewExpired);
     }
 
     void doesNotDeleteATunnelThatSplitDnsNeeds() {

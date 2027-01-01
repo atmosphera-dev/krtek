@@ -1,0 +1,59 @@
+# Shows Krtek's connections as VPN entries in the menus of NetworkManager. An entry is only a switch and
+# a lamp. If this service fails, Krtek itself doesn't notice.
+#
+# To have no entries: systemctl mask --now krtek-network-manager
+
+[Unit]
+Description=Krtek in the menus of NetworkManager
+# krtek-daemon.service wants this one, and it ends as soon as nobody does any more. A service that
+# systemd starts again, by an order or after a crash, still does, and the entries stay meanwhile. With
+# PartOf= they would be gone for some seconds.
+StopWhenUnneeded=yes
+After=krtek-daemon.service dbus.service
+ConditionPathExists=|/usr/bin/NetworkManager
+ConditionPathExists=|/usr/sbin/NetworkManager
+# With growing pauses it can go on for ever.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/krtek network-manager
+Restart=always
+RestartSec=1
+RestartSteps=6
+RestartMaxDelaySec=60
+# A program that hangs would lose clicks. A stopped one doesn't get SIGABRT.
+WatchdogSec=60
+WatchdogSignal=SIGKILL
+# It ends its entries and deletes them.
+TimeoutStopSec=10
+# It would have one thread for each processor.
+Environment=TOKIO_WORKER_THREADS=1
+MemoryMax=64M
+TasksMax=32
+
+# NetworkManager only takes saved connections and names on the bus from root. It needs nothing else that
+# root has: no network, no keys and no settings.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=-/etc/krtek -/var/cache/krtek -/var/log/krtek
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077

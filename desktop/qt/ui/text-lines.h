@@ -7,7 +7,7 @@
 
 namespace krtek::ui {
 
-// Gives the lines of a TextEdit a fixed height, which Text has by itself.
+// What a TextEdit can't do by itself: lines of a fixed height, as Text has them, and forgetting what undo knows.
 class TextLines : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -24,6 +24,7 @@ public:
     qreal height() const { return m_height; }
     void setHeight(qreal height);
     qreal baseline() const { return m_height * 0.8; }
+    Q_INVOKABLE void forgetUndo();
 
 signals:
     void changed();

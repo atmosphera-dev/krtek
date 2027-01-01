@@ -1,0 +1,1766 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The texts of the native app that ../../../packages/mullvad-vpn/locales has no translation for.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"Language: zh-TW\n"
+
+msgid "Copied"
+msgstr "已複製"
+
+msgid "Cut"
+msgstr "剪下"
+
+msgid "Failed to delete account, please contact Mullvad's support"
+msgstr "無法刪除帳戶，請聯絡 Mullvad 的支援團隊"
+
+msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
+msgstr "如果您未連線至 Mullvad VPN，則加密 DNS 代理伺服器將在連線時使用您本人的非 VPN IP。DoH 伺服器由下列供應商之一負責託管：Quad9 或 Cloudflare。"
+
+msgid "Paste"
+msgstr "貼上"
+
+msgid "Select All"
+msgstr "全選"
+
+msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
+msgstr "感謝您加入 Mullvad 的社群。\\n大家都享有隱私權！"
+
+msgid "The API did not answer, so the account may already be deleted"
+msgstr "API 沒有回應，因此帳戶可能已遭刪除"
+
+msgid "Unable to verify account number, please contact Mullvad's support"
+msgstr "無法驗證帳號，請聯絡 Mullvad 的支援團隊"
+
+msgid "Unknown"
+msgstr "不明"
+
+msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
+msgstr "使用「加密 DNS 代理伺服器」方法時，應用程式會透過代理伺服器位址和 Mullvad API 通訊。應用程式會先從 DNS over HTTPS (DoH) 伺服器取得一個位址，再利用該位址連線至 Mullvad 的 API 伺服器。"
+
+msgctxt "account-view"
+msgid "You will lose your remaining time."
+msgstr "您將失去剩餘時間。"
+
+msgctxt "api-access-methods-view"
+msgid "Failed to open method"
+msgstr "無法開啟方式"
+
+msgctxt "api-access-methods-view"
+msgid "The CDN used is Datapacket’s CDN77. The CDN can only observe the proxied TLS traffic, not the contents."
+msgstr "使用的 CDN 是 Datapacket 的 CDN77。CDN 只能看到經代理的 TLS 流量，看不到其內容。"
+
+msgctxt "api-access-methods-view"
+msgid "The app communicates with a Mullvad API server via %(domainFronting)s."
+msgstr "應用程式透過 %(domainFronting)s 與 Mullvad API 伺服器通訊。"
+
+msgctxt "api-access-methods-view"
+msgid "This can be useful when direct access and other methods are blocked by censorship."
+msgstr "當直接存取和其他方式因審查而遭到封鎖時，此方式可能會有所幫助。"
+
+msgctxt "api-access-methods-view"
+msgid "With the %(domainFronting)s access method, the app reaches the Mullvad API via a CDN, mixing the traffic with a lot of other internet traffic, making it more difficult to censor."
+msgstr "使用 %(domainFronting)s 存取方式時，應用程式會透過 CDN 連線至 Mullvad API，將流量與大量其他網際網路流量混合，使其更難遭到審查。"
+
+msgctxt "auth-failure"
+msgid "Unable to authenticate account. You can report this on GitHub."
+msgstr "無法驗證帳戶。您可以在 GitHub 上回報此問題。"
+
+msgctxt "connect-view"
+msgid "Either buy credit on Mullvad's website or redeem a voucher."
+msgstr "在 Mullvad 的網站上購買點數或兌換憑證。"
+
+msgctxt "connection-info"
+msgid "Out %(ipVersion)s"
+msgstr "出境 %(ipVersion)s"
+
+msgctxt "home-view"
+msgid "%(wireguard)s settings"
+msgstr "%(wireguard)s 設定"
+
+msgctxt "home-view"
+msgid "Add %(wireguard)s tunnel"
+msgstr "新增 %(wireguard)s 通道"
+
+msgctxt "home-view"
+msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
+msgstr "另一個程式佔用了 Krtek 的防火牆表格，因此未封鎖任何內容。該程式釋放後，Krtek 會恢復封鎖。"
+
+msgctxt "home-view"
+msgid "Blocked"
+msgstr "已封鎖"
+
+msgctxt "home-view"
+msgid "Internet blocked while connecting"
+msgstr "連線期間網路遭到封鎖"
+
+msgctxt "home-view"
+msgid "Internet traffic waits until Mullvad is up."
+msgstr "網際網路流量會等待 Mullvad 完成連線。"
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may not have reconnected."
+msgstr "Krtek 的服務沒有回應。Mullvad 可能尚未重新連線。"
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be off."
+msgstr "Krtek 的服務沒有回應。Mullvad 可能仍處於關閉狀態。"
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be on."
+msgstr "Krtek 的服務沒有回應。Mullvad 可能仍處於開啟狀態。"
+
+msgctxt "home-view"
+msgid "Location"
+msgstr "位置"
+
+msgctxt "home-view"
+msgid "Not protected"
+msgstr "未受保護"
+
+msgctxt "home-view"
+msgid "Other traffic goes out directly."
+msgstr "其他流量會直接傳出。"
+
+msgctxt "home-view"
+msgid "Other traffic is blocked: Lockdown mode is on."
+msgstr "其他流量已遭封鎖：鎖定模式已開啟。"
+
+msgctxt "home-view"
+msgid "Paused"
+msgstr "已暫停"
+
+msgctxt "home-view"
+msgid "Private ranges are not protected"
+msgstr "私人範圍未受保護"
+
+msgctxt "home-view"
+msgid "Routed ranges"
+msgstr "路由範圍"
+
+msgctxt "home-view"
+msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
+msgstr "系統拒絕了防火牆，因此未封鎖任何內容。Krtek 會持續嘗試。"
+
+msgctxt "home-view"
+msgid "Waiting for Mullvad"
+msgstr "正在等待 Mullvad"
+
+msgctxt "home-view"
+msgid "Waiting for network"
+msgstr "正在等待網路"
+
+msgctxt "in-app-notifications"
+msgid "The selected %(wireGuard)s port is not supported, please <a>change it under Mullvad settings.</a>"
+msgstr "不支援所選的 %(wireGuard)s 連接埠，請<a>在 Mullvad 設定中變更。</a>"
+
+msgctxt "in-app-notifications"
+msgid "Turn off <a>%(lockdownModeSettingName)s</a>, or log in and turn on Mullvad, to unblock the internet."
+msgstr "若要解除網路封鎖，請關閉<a>%(lockdownModeSettingName)s</a>，或登入並開啟 Mullvad。"
+
+msgctxt "in-app-notifications"
+msgid "Turn on Mullvad, or turn off <a>%(lockdownModeSettingName)s</a>, to unblock the internet."
+msgstr "若要解除網路封鎖，請開啟 Mullvad 或關閉<a>%(lockdownModeSettingName)s</a>。"
+
+msgctxt "launch-view"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "如果以上步驟仍無法解決問題，您可以在 GitHub 上回報問題。"
+
+msgctxt "launch-view"
+msgid "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:"
+msgstr "無法啟動 Krtek 的系統服務。在服務恢復執行之前，網路可能會持續遭到封鎖。若要查看失敗原因："
+
+msgctxt "launch-view"
+msgid "Krtek’s system service is off. To turn it on:"
+msgstr "Krtek 的系統服務已關閉。若要開啟："
+
+msgctxt "launch-view"
+msgid "To get back online without Krtek:"
+msgstr "若要在不使用 Krtek 的情況下恢復上網："
+
+msgctxt "launch-view"
+msgid "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem."
+msgstr "無法連線至 Krtek 系統服務。您的連線可能不安全。請選擇「瞭解更多」以排除故障或回報問題。"
+
+msgctxt "local-network-rules-feature"
+msgid "<b>It can reduce your anonymity</b> by making your device visible to others. Avoid it on public or untrusted networks."
+msgstr "<b>這可能會降低您的匿名性</b>，因為您的裝置會對他人可見。請避免在公用或不受信任的網路上使用。"
+
+msgctxt "local-network-rules-feature"
+msgid "Add Wi-Fi name"
+msgstr "新增 Wi-Fi 名稱"
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to choose local addresses."
+msgstr "新增規則以選擇本機位址。"
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to start local delivery."
+msgstr "新增規則以開始本機傳遞。"
+
+msgctxt "local-network-rules-feature"
+msgid "Add rule"
+msgstr "新增規則"
+
+msgctxt "local-network-rules-feature"
+msgid "Any Wi-Fi or wired network"
+msgstr "任何 Wi-Fi 或有線網路"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: this system can’t tell at once when it is on another network"
+msgstr "不保證：此系統無法立即判斷自己已位於其他網路"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: with several cables, one that is moved is not noticed"
+msgstr "不保證：有多條網路線時，移動其中一條不會被察覺"
+
+msgctxt "local-network-rules-feature"
+msgid "Bypass while connected"
+msgstr "連線時略過"
+
+msgctxt "local-network-rules-feature"
+msgid "Check the name, local addresses and Wi-Fi names."
+msgstr "請檢查名稱、本機位址和 Wi-Fi 名稱。"
+
+msgctxt "local-network-rules-feature"
+msgid "Conditions met"
+msgstr "條件已符合"
+
+msgctxt "local-network-rules-feature"
+msgid "Connected to a different Wi-Fi"
+msgstr "已連線至其他 Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Delete it."
+msgstr "已損壞，因此已關閉。請將其刪除。"
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Edit or delete it."
+msgstr "已損壞，因此已關閉。請編輯或刪除。"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete"
+msgstr "刪除"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete rule?"
+msgstr "要刪除規則嗎？"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete “%(name)s”?"
+msgstr "要刪除「%(name)s」嗎？"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard"
+msgstr "捨棄"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard changes?"
+msgstr "要捨棄變更嗎？"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit"
+msgstr "編輯"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit rule"
+msgstr "編輯規則"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable a rule to start local delivery."
+msgstr "啟用規則以開始本機傳遞。"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable local network rules?"
+msgstr "要啟用本機網路規則嗎？"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable rule"
+msgstr "啟用規則"
+
+msgctxt "local-network-rules-feature"
+msgid "Excluded apps skip local rules"
+msgstr "已排除的應用程式略過本機規則"
+
+msgctxt "local-network-rules-feature"
+msgid "Forwarding"
+msgstr "正在轉送"
+
+msgctxt "local-network-rules-feature"
+msgid "How it works"
+msgstr "運作方式"
+
+msgctxt "local-network-rules-feature"
+msgid "Keep editing"
+msgstr "繼續編輯"
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect."
+msgstr "當條件符合且本機網路可用時，Krtek 會將流量傳遞至已啟用規則中的位址。在 Mullvad 連線、重新連線或無法連線期間，本機傳遞會繼續。"
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek’s service does not answer. This may not be saved."
+msgstr "Krtek 的服務沒有回應。此內容可能未儲存。"
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off."
+msgstr "本機傳遞已關閉。"
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off. Turn on local network rules to use enabled rules."
+msgstr "本機傳遞已關閉。請開啟本機網路規則以使用已啟用的規則。"
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is paused. Connect or disconnect Mullvad to resume."
+msgstr "本機傳遞已暫停。請連線或中斷 Mullvad 以繼續。"
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is unavailable. Change a rule or reconnect Mullvad to try again."
+msgstr "本機傳遞無法使用。請變更規則或重新連線 Mullvad 以再試一次。"
+
+msgctxt "local-network-rules-feature"
+msgid "Local forwarding is not available in this version yet."
+msgstr "此版本尚未提供本機轉送。"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules"
+msgstr "本機網路規則"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules are off"
+msgstr "本機網路規則已關閉"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network status is unavailable"
+msgstr "本機網路狀態無法使用"
+
+msgctxt "local-network-rules-feature"
+msgid "Local range"
+msgstr "本機範圍"
+
+msgctxt "local-network-rules-feature"
+msgid "Local rules are ready, even while Mullvad connects or cannot connect. Traffic is delivered only when a rule’s conditions are met and the local network is available."
+msgstr "即使 Mullvad 正在連線或無法連線，本機規則也已就緒。只有在符合規則條件且本機網路可用時，才會傳遞流量。"
+
+msgctxt "local-network-rules-feature"
+msgid "Match names exactly, including spaces. Leave empty for any network."
+msgstr "名稱必須完全相符，包括空格。留空表示任何網路。"
+
+msgctxt "local-network-rules-feature"
+msgid "More than one Wi-Fi is connected"
+msgstr "已連線至多個 Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "More than one network matches"
+msgstr "有多個網路相符"
+
+msgctxt "local-network-rules-feature"
+msgid "Name"
+msgstr "名稱"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs local network access"
+msgstr "需要本機網路存取權"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs location access all the time"
+msgstr "需要一律允許的位置存取權"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs precise location access"
+msgstr "需要精確位置存取權"
+
+msgctxt "local-network-rules-feature"
+msgid "No matching local network"
+msgstr "沒有相符的本機網路"
+
+msgctxt "local-network-rules-feature"
+msgid "Not connected to Wi-Fi"
+msgstr "未連線至 Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved. The settings from before still apply."
+msgstr "未儲存。先前的設定仍然有效。"
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk can’t be written to. The settings from before still apply."
+msgstr "未儲存：無法寫入磁碟。先前的設定仍然有效。"
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk is full. The settings from before still apply."
+msgstr "未儲存：磁碟已滿。先前的設定仍然有效。"
+
+msgctxt "local-network-rules-feature"
+msgid "On: Excluded apps skip local rules and the WireGuard tunnel. Off: They can use both while Mullvad is disconnected. Changing this setting or the Mullvad connection can close open connections."
+msgstr "開啟：已排除的應用程式會略過本機規則和 WireGuard 通道。關閉：在 Mullvad 中斷連線時，它們可以使用兩者。變更此設定或 Mullvad 連線可能會關閉已開啟的連線。"
+
+msgctxt "local-network-rules-feature"
+msgid "Private IP ranges"
+msgstr "私人 IP 範圍"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove Wi-Fi name"
+msgstr "移除 Wi-Fi 名稱"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove a Wi-Fi name before adding another."
+msgstr "請先移除一個 Wi-Fi 名稱，再新增另一個。"
+
+msgctxt "local-network-rules-feature"
+msgid "Rule is off"
+msgstr "規則已關閉"
+
+msgctxt "local-network-rules-feature"
+msgid "Save local addresses, optionally for a specific Wi-Fi."
+msgstr "儲存本機位址，可選擇僅用於特定 Wi-Fi。"
+
+msgctxt "local-network-rules-feature"
+msgid "Save rule"
+msgstr "儲存規則"
+
+msgctxt "local-network-rules-feature"
+msgid "Sharing while connected"
+msgstr "連線時分享"
+
+msgctxt "local-network-rules-feature"
+msgid "The Wi-Fi name is not available yet. You can type it in."
+msgstr "Wi-Fi 名稱尚無法使用。您可以手動輸入。"
+
+msgctxt "local-network-rules-feature"
+msgid "The connected bypass allows local multicast and broadcast traffic, and traffic to and from private IP ranges, to bypass the Mullvad tunnel."
+msgstr "連線時略過可讓本機多點傳送和廣播流量，以及進出私人 IP 範圍的流量略過 Mullvad 通道。"
+
+msgctxt "local-network-rules-feature"
+msgid "The system refused Krtek’s firewall rules. Until they are in place, traffic to your WireGuard and local ranges can go out directly."
+msgstr "系統拒絕了 Krtek 的防火牆規則。在規則生效之前，前往您的 WireGuard 範圍和本機範圍的流量可能會直接傳出。"
+
+msgctxt "local-network-rules-feature"
+msgid "This version of Krtek can’t read your saved WireGuard and local settings. They have not been changed. Update Krtek."
+msgstr "此版本的 Krtek 無法讀取您儲存的 WireGuard 設定和本機設定。這些設定並未變更。請更新 Krtek。"
+
+msgctxt "local-network-rules-feature"
+msgid "This was also changed somewhere else. Your changes are still here. Save replaces the other change."
+msgstr "此內容也在其他地方遭到變更。您的變更仍保留在這裡。儲存後會取代另一項變更。"
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location"
+msgstr "開啟位置資訊"
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location to read the Wi-Fi name."
+msgstr "請開啟位置資訊以讀取 Wi-Fi 名稱。"
+
+msgctxt "local-network-rules-feature"
+msgid "Unnamed rule"
+msgstr "未命名規則"
+
+msgctxt "local-network-rules-feature"
+msgid "Use %(range)s instead."
+msgstr "請改用 %(range)s。"
+
+msgctxt "local-network-rules-feature"
+msgid "Use connected Wi-Fi"
+msgstr "使用已連線的 Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Use local file sharing, printing, media streaming and device discovery while connected to Mullvad."
+msgstr "在連線至 Mullvad 時使用本機檔案共用、列印、媒體串流和裝置探索。"
+
+msgctxt "local-network-rules-feature"
+msgid "Use local ranges such as 192.168.1.0/24. Separate ranges with commas."
+msgstr "請使用本機範圍，例如 192.168.1.0/24。請用逗號分隔多個範圍。"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for network details"
+msgstr "正在等待網路詳細資訊"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for rule status"
+msgstr "正在等待規則狀態"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for the Wi-Fi name"
+msgstr "正在等待 Wi-Fi 名稱"
+
+msgctxt "local-network-rules-feature"
+msgid "While Mullvad is disconnected, other connections are blocked with Lockdown mode on, and sent normally with it off."
+msgstr "當 Mullvad 中斷連線時，如果鎖定模式開啟，其他連線會遭到封鎖；如果關閉，則正常傳送。"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name"
+msgstr "Wi-Fi 名稱"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name is unavailable"
+msgstr "Wi-Fi 名稱無法使用"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi names (optional)"
+msgstr "Wi-Fi 名稱（選填）"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi: %(names)s"
+msgstr "Wi-Fi：%(names)s"
+
+msgctxt "local-network-rules-feature"
+msgid "You can add rules now. Local forwarding is not available in this version yet."
+msgstr "您現在可以新增規則。此版本尚未提供本機轉送。"
+
+msgctxt "notifications"
+msgid "Private ranges are not protected. The system refused Krtek’s firewall rules."
+msgstr "私人範圍未受保護。系統拒絕了 Krtek 的防火牆規則。"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
+msgstr "無法封鎖所有網路流量。請排除故障或在 GitHub 上回報此問題。"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try updating your kernel or report this on GitHub."
+msgstr "無法封鎖所有網路流量。請嘗試更新您的核心或在 GitHub 上回報此問題。"
+
+msgctxt "notifications"
+msgid "Unable to set system DNS server. You can report this on GitHub."
+msgstr "無法設定系統 DNS 伺服器。您可以在 GitHub 上回報此問題。"
+
+msgctxt "notifications"
+msgid "Unable to start tunnel connection. You can report this on GitHub."
+msgstr "無法啟動通道連線。您可以在 GitHub 上回報此問題。"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek does not track how you use the app and does not automatically upload crash reports or logs. It keeps your settings and diagnostic logs on your computer."
+msgstr "Krtek 不會追蹤您如何使用應用程式，也不會自動上傳當機報告或日誌。您的設定和診斷日誌會保留在您的電腦上。"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek is open source. Its code is on GitHub."
+msgstr "Krtek 是開放原始碼軟體。其程式碼位於 GitHub。"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek on GitHub"
+msgstr "GitHub 上的 Krtek"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek saves your Mullvad account number on this computer and sends it to Mullvad to sign in and renew access. Krtek also contacts Mullvad to register this device, fetch the server list, and look up your public IP and approximate location. The IP lookup can run while Mullvad is disconnected."
+msgstr "Krtek 會將您的 Mullvad 帳號儲存在此電腦上，並將其傳送給 Mullvad 以登入和更新存取權。Krtek 也會聯絡 Mullvad 以註冊此裝置、取得伺服器清單，以及查詢您的公用 IP 和大致位置。IP 查詢可能會在 Mullvad 中斷連線時執行。"
+
+msgctxt "privacy-policy-view"
+msgid "Mullvad’s privacy policy"
+msgstr "Mullvad 的隱私權政策"
+
+msgctxt "privacy-policy-view"
+msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
+msgstr "「回報問題」頁面上的 GitHub 連結會在您的瀏覽器中開啟 Krtek 的公開議題。Krtek 不會填寫回報，也不會上傳您的日誌。"
+
+msgctxt "privacy-policy-view"
+msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached. On networks that pause WireGuard, they can go to the network’s own private DNS server instead, or to your usual DNS if there is none. Other names use your usual DNS."
+msgstr "未啟用「透過 Mullvad 路由」時，WireGuard 通道會直接連線至您設定的伺服器，主機名稱則使用目前網路的 DNS 查詢。啟用後，連線和查詢都會經過 Mullvad 的通道，並使用該通道的 DNS。開啟 Split DNS 後，相符的名稱只會傳送至您選擇的 Split DNS 伺服器，如果無法連線至該伺服器，查詢就會失敗。在暫停 WireGuard 的網路上，這些名稱可能改為傳送至該網路自己的私人 DNS 伺服器，如果沒有，則傳送至您平常的 DNS。其他名稱則使用您平常的 DNS。"
+
+msgctxt "select-location-view"
+msgid "Click “...“ on a location to add it to a list"
+msgstr "按一下位置上的「...」即可將其新增至清單"
+
+msgctxt "settings-import"
+msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
+msgstr "如果您在連線至 VPN 伺服器時遇到問題，請聯絡 Mullvad 的支援人員。"
+
+msgctxt "settings-import"
+msgid "On some networks, where various types of censorship are being used, Mullvad's server IP addresses are sometimes blocked."
+msgstr "在某些採用了各類審查功能的網路上，Mullvad 的伺服器 IP 位址有時會遭到封鎖。"
+
+msgctxt "settings-import"
+msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
+msgstr "為了避免這種情況，您可以匯入由 Mullvad 支援團隊所提供的檔案或文字，其中的新 IP 位址會覆蓋「選取位置」視圖中伺服器的預設位址。"
+
+msgctxt "settings-view"
+msgid "Application"
+msgstr "應用程式"
+
+msgctxt "settings-view"
+msgid "Mullvad settings"
+msgstr "Mullvad 設定"
+
+msgctxt "settings-view"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "settings-view"
+msgid "Tools"
+msgstr "工具"
+
+msgctxt "settings-view"
+msgid "VPN"
+msgstr "VPN"
+
+msgctxt "settings-view"
+msgid "WireGuard settings"
+msgstr "WireGuard 設定"
+
+msgctxt "split-dns-feature"
+msgid "Add at least one domain."
+msgstr "請至少新增一個網域。"
+
+msgctxt "split-dns-feature"
+msgid "Add domain"
+msgstr "新增網域"
+
+msgctxt "split-dns-feature"
+msgid "Add local network rule"
+msgstr "新增本機網路規則"
+
+msgctxt "split-dns-feature"
+msgid "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn it off to use it."
+msgstr "具有自己的安全 DNS 的應用程式（例如 Chrome）會略過 Split DNS。若要使用 Split DNS，請關閉應用程式的安全 DNS。"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, over the local rule"
+msgstr "目前詢問：%(servers)s，透過本機規則"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, this network’s DNS server"
+msgstr "目前詢問：%(servers)s，此網路的 DNS 伺服器"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, through WireGuard"
+msgstr "目前詢問：%(servers)s，透過 WireGuard"
+
+msgctxt "split-dns-feature"
+msgid "Automatic"
+msgstr "自動"
+
+msgctxt "split-dns-feature"
+msgid "Away from home, Krtek won’t ask any other DNS server."
+msgstr "外出時，Krtek 不會詢問任何其他 DNS 伺服器。"
+
+msgctxt "split-dns-feature"
+msgid "Changing"
+msgstr "正在變更"
+
+msgctxt "split-dns-feature"
+msgid "Check the domains, DNS server IP and network."
+msgstr "請檢查網域、DNS 伺服器 IP 和網路。"
+
+msgctxt "split-dns-feature"
+msgid "Choose a WireGuard tunnel."
+msgstr "請選擇 WireGuard 通道。"
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network"
+msgstr "選擇本機網路"
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network."
+msgstr "請選擇本機網路。"
+
+msgctxt "split-dns-feature"
+msgid "Choose one DNS path."
+msgstr "請選擇一條 DNS 路徑。"
+
+msgctxt "split-dns-feature"
+msgid "Connection"
+msgstr "連線"
+
+msgctxt "split-dns-feature"
+msgid "DNS answers do not add local network rules. Use full names, like nas.lan; bare names are not expanded."
+msgstr "DNS 回應不會新增本機網路規則。請使用完整名稱，例如 nas.lan；簡短名稱不會自動補全。"
+
+msgctxt "split-dns-feature"
+msgid "DNS server"
+msgstr "DNS 伺服器"
+
+msgctxt "split-dns-feature"
+msgid "DNS server IP"
+msgstr "DNS 伺服器 IP"
+
+msgctxt "split-dns-feature"
+msgid "Domain"
+msgstr "網域"
+
+msgctxt "split-dns-feature"
+msgid "Domains"
+msgstr "網域"
+
+msgctxt "split-dns-feature"
+msgid "Edit Split DNS"
+msgstr "編輯 Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Edit local rules"
+msgstr "編輯本機規則"
+
+msgctxt "split-dns-feature"
+msgid "Enter a DNS server IP, like 192.168.1.1."
+msgstr "請輸入 DNS 伺服器 IP，例如 192.168.1.1。"
+
+msgctxt "split-dns-feature"
+msgid "Enter a domain, like home.arpa."
+msgstr "請輸入網域，例如 home.arpa。"
+
+msgctxt "split-dns-feature"
+msgid "Enter the DNS server IP to find a local rule."
+msgstr "輸入 DNS 伺服器 IP 以尋找本機規則。"
+
+msgctxt "split-dns-feature"
+msgid "Enter the IP address of your router or DNS server."
+msgstr "請輸入路由器或 DNS 伺服器的 IP 位址。"
+
+msgctxt "split-dns-feature"
+msgid "Failed, trying again. The log says why"
+msgstr "失敗，正在重試。日誌中有原因說明"
+
+msgctxt "split-dns-feature"
+msgid "From your WireGuard profile."
+msgstr "來自您的 WireGuard 設定檔。"
+
+msgctxt "split-dns-feature"
+msgid "Import WireGuard tunnel"
+msgstr "匯入 WireGuard 通道"
+
+msgctxt "split-dns-feature"
+msgid "Includes subdomains, like nas.%(domain)s."
+msgstr "包括子網域，例如 nas.%(domain)s。"
+
+msgctxt "split-dns-feature"
+msgid "Like other domains: no private DNS server here"
+msgstr "與其他網域一樣查詢：此處沒有私人 DNS 伺服器"
+
+msgctxt "split-dns-feature"
+msgid "Local network"
+msgstr "本機網路"
+
+msgctxt "split-dns-feature"
+msgid "Local network directly"
+msgstr "直接使用本機網路"
+
+msgctxt "split-dns-feature"
+msgid "Needs attention"
+msgstr "需要注意"
+
+msgctxt "split-dns-feature"
+msgid "No local rule includes this IP."
+msgstr "沒有本機規則包含此 IP。"
+
+msgctxt "split-dns-feature"
+msgid "Off"
+msgstr "關閉"
+
+msgctxt "split-dns-feature"
+msgid "On"
+msgstr "開啟"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked for two minutes: earlier lookups could still reach it"
+msgstr "已開啟，但有一個 DNS 伺服器遭到封鎖兩分鐘：先前的查詢仍可能到達該伺服器"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would send it \"%(name)s\""
+msgstr "已開啟，但有一個 DNS 伺服器遭到封鎖：ResolveUnicastSingleLabel=yes 會向其傳送「%(name)s」"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: it is also set for %(domain)s"
+msgstr "已開啟，但有一個 DNS 伺服器遭到封鎖：它也設定用於 %(domain)s"
+
+msgctxt "split-dns-feature"
+msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
+msgstr "已開啟，但此電腦上的另一個 DNS 伺服器佔用了連接埠 53，因此系統 DNS 未變更"
+
+msgctxt "split-dns-feature"
+msgid "Only asked through WireGuard."
+msgstr "僅透過 WireGuard 詢問。"
+
+msgctxt "split-dns-feature"
+msgid "Remove domain %(position)d"
+msgstr "移除網域 %(position)d"
+
+msgctxt "split-dns-feature"
+msgid "Save"
+msgstr "儲存"
+
+msgctxt "split-dns-feature"
+msgid "Save turns on Split DNS."
+msgstr "儲存後會開啟 Split DNS。"
+
+msgctxt "split-dns-feature"
+msgid "Saving adds the local network rule and updates Split DNS together."
+msgstr "儲存後會同時新增本機網路規則並更新 Split DNS。"
+
+msgctxt "split-dns-feature"
+msgid "Set up a connection"
+msgstr "設定連線"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS needs a WireGuard tunnel or a local network rule first."
+msgstr "Split DNS 需要先有 WireGuard 通道或本機網路規則。"
+
+msgctxt "split-dns-feature"
+msgid "The saved split DNS settings are invalid. Edit them to fix this."
+msgstr "儲存的 Split DNS 設定無效。請編輯設定以修正此問題。"
+
+msgctxt "split-dns-feature"
+msgid "The selected local rule doesn’t include this IP."
+msgstr "所選的本機規則不包含此 IP。"
+
+msgctxt "split-dns-feature"
+msgid "This domain is already listed."
+msgstr "此網域已在清單中。"
+
+msgctxt "split-dns-feature"
+msgid "This local rule is off."
+msgstr "此本機規則已關閉。"
+
+msgctxt "split-dns-feature"
+msgid "This tunnel can’t reach that DNS server. Check the IP or AllowedIPs."
+msgstr "此通道無法連線至該 DNS 伺服器。請檢查 IP 或 AllowedIPs。"
+
+msgctxt "split-dns-feature"
+msgid "Use Split DNS"
+msgstr "使用 Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Use WireGuard for these domains, except where it is paused."
+msgstr "對這些網域使用 WireGuard，但暫停 WireGuard 的網路除外。"
+
+msgctxt "split-dns-feature"
+msgid "Use the local network at home and WireGuard when away."
+msgstr "在家使用本機網路，外出時使用 WireGuard。"
+
+msgctxt "split-dns-feature"
+msgid "Use this rule wherever it applies, otherwise use WireGuard."
+msgstr "在此規則適用時使用此規則，否則使用 WireGuard。"
+
+msgctxt "split-dns-feature"
+msgid "Use your local network only when this rule applies."
+msgstr "僅在此規則適用時使用本機網路。"
+
+msgctxt "split-dns-feature"
+msgid "Used on %(network)s"
+msgstr "用於 %(network)s"
+
+msgctxt "split-dns-feature"
+msgid "Used on any Wi-Fi or wired network"
+msgstr "用於任何 Wi-Fi 或有線網路"
+
+msgctxt "split-dns-feature"
+msgid "WireGuard is off. Away from home, these domains have no answer."
+msgstr "WireGuard 已關閉。外出時，這些網域得不到回應。"
+
+msgctxt "split-dns-feature"
+msgid "WireGuard tunnel"
+msgstr "WireGuard 通道"
+
+msgctxt "split-dns-feature"
+msgid "Your saved Split DNS settings need a connection."
+msgstr "您儲存的 Split DNS 設定需要一個連線。"
+
+msgctxt "split-tunneling-view"
+msgid "Try again or report this on GitHub."
+msgstr "請再試一次，或在 GitHub 上回報此問題。"
+
+msgctxt "split-tunneling-view"
+msgid "You can report this on GitHub."
+msgstr "您可以在 GitHub 上回報此問題。"
+
+msgctxt "support-view"
+msgid "Don't post logs. They can contain server names and addresses."
+msgstr "請勿張貼日誌。日誌中可能包含伺服器名稱和位址。"
+
+msgctxt "support-view"
+msgid "GitHub issues are public."
+msgstr "GitHub 議題是公開的。"
+
+msgctxt "support-view"
+msgid "Krtek couldn't collect the logs."
+msgstr "Krtek 無法收集日誌。"
+
+msgctxt "support-view"
+msgid "Never include your account number."
+msgstr "切勿包含您的帳號。"
+
+msgctxt "support-view"
+msgid "Open Krtek's issues on GitHub"
+msgstr "在 GitHub 上開啟 Krtek 的議題"
+
+msgctxt "support-view"
+msgid "You are using an old version of the app. Try updating first to see if that fixes the problem."
+msgstr "您正在使用舊版應用程式。請先更新，看看問題是否獲得解決。"
+
+msgctxt "tools-feature"
+msgid "%(count)d more sent while the network changed, not counted"
+msgid_plural "%(count)d more sent while the network changed, not counted"
+msgstr[0] "網路變更期間另外傳送了 %(count)d 個，未計入"
+
+msgctxt "tools-feature"
+msgid "%(number)s ms"
+msgstr "%(number)s 毫秒"
+
+msgctxt "tools-feature"
+msgid "%(sent)d sent / %(received)d received / %(loss)d%% loss"
+msgstr "已傳送 %(sent)d / 已接收 %(received)d / 遺失 %(loss)d%%"
+
+msgctxt "tools-feature"
+msgid "0 sent"
+msgstr "已傳送 0 個"
+
+msgctxt "tools-feature"
+msgid "A (IPv4)"
+msgstr "A (IPv4)"
+
+msgctxt "tools-feature"
+msgid "AAAA (IPv6)"
+msgstr "AAAA (IPv6)"
+
+msgctxt "tools-feature"
+msgid "Answers"
+msgstr "回應"
+
+msgctxt "tools-feature"
+msgid "Blocked"
+msgstr "已封鎖"
+
+msgctxt "tools-feature"
+msgid "Cellular: %(network)s"
+msgstr "行動網路：%(network)s"
+
+msgctxt "tools-feature"
+msgid "Check"
+msgstr "檢查"
+
+msgctxt "tools-feature"
+msgid "Could not resolve the hostname."
+msgstr "無法解析主機名稱。"
+
+msgctxt "tools-feature"
+msgid "DNS check"
+msgstr "DNS 檢查"
+
+msgctxt "tools-feature"
+msgid "DNS check unavailable."
+msgstr "DNS 檢查無法使用。"
+
+msgctxt "tools-feature"
+msgid "DNS response code %(code)d"
+msgstr "DNS 回應碼 %(code)d"
+
+msgctxt "tools-feature"
+msgid "DNS server used"
+msgstr "使用的 DNS 伺服器"
+
+msgctxt "tools-feature"
+msgid "Direct (no VPN)"
+msgstr "直接（無 VPN）"
+
+msgctxt "tools-feature"
+msgid "Domain name"
+msgstr "網域名稱"
+
+msgctxt "tools-feature"
+msgid "Domain not found."
+msgstr "找不到網域。"
+
+msgctxt "tools-feature"
+msgid "Enter a domain name."
+msgstr "請輸入網域名稱。"
+
+msgctxt "tools-feature"
+msgid "Enter an IP address or hostname."
+msgstr "請輸入 IP 位址或主機名稱。"
+
+msgctxt "tools-feature"
+msgid "Ethernet: %(network)s"
+msgstr "乙太網路：%(network)s"
+
+msgctxt "tools-feature"
+msgid "Finding route..."
+msgstr "正在尋找路由…"
+
+msgctxt "tools-feature"
+msgid "IP address or hostname"
+msgstr "IP 位址或主機名稱"
+
+msgctxt "tools-feature"
+msgid "Interface unavailable"
+msgstr "介面無法使用"
+
+msgctxt "tools-feature"
+msgid "Latency"
+msgstr "延遲"
+
+msgctxt "tools-feature"
+msgid "Local network (direct)"
+msgstr "本機網路（直接）"
+
+msgctxt "tools-feature"
+msgid "Local network sharing forwards TCP and UDP only (ICMP ping is not supported over local rules)."
+msgstr "本機網路分享僅轉送 TCP 和 UDP（本機規則不支援 ICMP ping）。"
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN"
+msgstr "Mullvad VPN"
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN DNS"
+msgstr "Mullvad VPN 的 DNS"
+
+msgctxt "tools-feature"
+msgid "No ping sent"
+msgstr "未傳送 ping"
+
+msgctxt "tools-feature"
+msgid "No probe yet"
+msgstr "尚無測量結果"
+
+msgctxt "tools-feature"
+msgid "No records"
+msgstr "沒有記錄"
+
+msgctxt "tools-feature"
+msgid "No replies"
+msgstr "沒有回覆"
+
+msgctxt "tools-feature"
+msgid "No reply from the server."
+msgstr "伺服器沒有回覆。"
+
+msgctxt "tools-feature"
+msgid "No route to the split DNS server."
+msgstr "沒有通往 Split DNS 伺服器的路由。"
+
+msgctxt "tools-feature"
+msgid "None - no query sent"
+msgstr "無 - 未傳送查詢"
+
+msgctxt "tools-feature"
+msgid "Not reported"
+msgstr "未回報"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Kill switch is on."
+msgstr "未傳送任何內容。終止開關已開啟。"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is blocked."
+msgstr "未傳送任何內容。Mullvad 已遭封鎖。"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is connecting."
+msgstr "未傳送任何內容。Mullvad 正在連線。"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Not in the Allowed IPs of the tunnel."
+msgstr "未傳送任何內容。不在通道的允許 IP 中。"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Waiting for Mullvad."
+msgstr "未傳送任何內容。正在等待 Mullvad。"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is off."
+msgstr "未傳送任何內容。WireGuard 已關閉。"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is unavailable."
+msgstr "未傳送任何內容。WireGuard 無法使用。"
+
+msgctxt "tools-feature"
+msgid "Ping"
+msgstr "Ping"
+
+msgctxt "tools-feature"
+msgid "Relay: %(relay)s"
+msgstr "中繼：%(relay)s"
+
+msgctxt "tools-feature"
+msgid "Resolved IP"
+msgstr "解析出的 IP"
+
+msgctxt "tools-feature"
+msgid "Results"
+msgstr "結果"
+
+msgctxt "tools-feature"
+msgid "Route out of device"
+msgstr "裝置出口路由"
+
+msgctxt "tools-feature"
+msgid "Route unknown"
+msgstr "路由不明"
+
+msgctxt "tools-feature"
+msgid "Routed range: %(range)s"
+msgstr "路由範圍：%(range)s"
+
+msgctxt "tools-feature"
+msgid "Rule: %(rule)s"
+msgstr "規則：%(rule)s"
+
+msgctxt "tools-feature"
+msgid "Split DNS matched %(domain)s. Neither the local network nor WireGuard is active."
+msgstr "Split DNS 與 %(domain)s 相符。本機網路和 WireGuard 均未啟用。"
+
+msgctxt "tools-feature"
+msgid "Split DNS: %(domain)s"
+msgstr "Split DNS：%(domain)s"
+
+msgctxt "tools-feature"
+msgid "Stop"
+msgstr "停止"
+
+msgctxt "tools-feature"
+msgid "System DNS (direct)"
+msgstr "系統 DNS（直接）"
+
+msgctxt "tools-feature"
+msgid "The DNS server did not answer."
+msgstr "DNS 伺服器沒有回應。"
+
+msgctxt "tools-feature"
+msgid "The DNS server doesn’t know this name."
+msgstr "DNS 伺服器不認得此名稱。"
+
+msgctxt "tools-feature"
+msgid "The device did not report the route."
+msgstr "裝置未回報路由。"
+
+msgctxt "tools-feature"
+msgid "The network changed: %(route)s"
+msgstr "網路已變更：%(route)s"
+
+msgctxt "tools-feature"
+msgid "The network changes all the time."
+msgstr "網路一直在變更。"
+
+msgctxt "tools-feature"
+msgid "The program “ping” can’t be started: %(reason)s"
+msgstr "無法啟動「ping」程式：%(reason)s"
+
+msgctxt "tools-feature"
+msgid "The program “ping” is not installed."
+msgstr "未安裝「ping」程式。"
+
+msgctxt "tools-feature"
+msgid "The server could not answer."
+msgstr "伺服器無法回應。"
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS."
+msgstr "系統要求使用加密 DNS。"
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS. Enter an IP address to ping."
+msgstr "系統要求使用加密 DNS。請輸入要 ping 的 IP 位址。"
+
+msgctxt "tools-feature"
+msgid "This is not available in this version yet."
+msgstr "此版本尚未提供此功能。"
+
+msgctxt "tools-feature"
+msgid "This name has no address."
+msgstr "此名稱沒有位址。"
+
+msgctxt "tools-feature"
+msgid "Timeout"
+msgstr "逾時"
+
+msgctxt "tools-feature"
+msgid "Unreachable"
+msgstr "無法連線"
+
+msgctxt "tools-feature"
+msgid "Via Mullvad: %(relay)s"
+msgstr "透過 Mullvad：%(relay)s"
+
+msgctxt "tools-feature"
+msgid "Wi-Fi: %(network)s"
+msgstr "Wi-Fi：%(network)s"
+
+msgctxt "tools-feature"
+msgid "WireGuard tunnel"
+msgstr "WireGuard 通道"
+
+msgctxt "tools-feature"
+msgid "avg %(time)s"
+msgstr "平均 %(time)s"
+
+msgctxt "tools-feature"
+msgid "seq=%(number)d"
+msgstr "seq=%(number)d"
+
+msgctxt "troubleshoot"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "如果以上步驟仍無法解決問題，您可以在 GitHub 上回報問題。"
+
+msgctxt "wireguard-settings-view"
+msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server."
+msgstr "Mullvad 有些伺服器並未啟用 %(daita)s。因此，我們使用多點跳躍自動來為任意伺服器啟用 %(daita)s 。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(count)d condition"
+msgid_plural "%(count)d conditions"
+msgstr[0] "%(count)d 個條件"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s has a wrong value."
+msgstr "%(setting)s 的值有誤。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is missing."
+msgstr "缺少 %(setting)s。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is there twice."
+msgstr "%(setting)s 出現了兩次。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A damaged setting keeps this tunnel off. Check its ranges and conditions."
+msgstr "某項已損壞的設定使此通道保持關閉。請檢查其範圍和條件。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A routed range is already used by a local network rule."
+msgstr "某個路由範圍已由本機網路規則使用。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Active / %(conditions)s"
+msgstr "已啟用 / %(conditions)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add a group."
+msgstr "請新增群組。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi"
+msgstr "新增目前的 Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi (%(network)s)"
+msgstr "新增目前的 Wi-Fi（%(network)s）"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet"
+msgstr "新增目前的子網路"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet (%(range)s)"
+msgstr "新增目前的子網路（%(range)s）"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add group"
+msgstr "新增群組"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add range"
+msgstr "新增範圍"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: Waiting for Mullvad"
+msgstr "儲存後：等待 Mullvad"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard can connect through Mullvad"
+msgstr "儲存後：WireGuard 可透過 Mullvad 連線"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will connect"
+msgstr "儲存後：WireGuard 將連線"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will pause"
+msgstr "儲存後：WireGuard 將暫停"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Allowed IPs"
+msgstr "允許的 IP"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Already added"
+msgstr "已新增"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Amnezia Premium and Free keys aren’t supported."
+msgstr "不支援 Amnezia Premium 和 Free 金鑰。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any Wi-Fi"
+msgstr "任何 Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any network"
+msgstr "任何網路"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch WireGuard"
+msgstr "自動切換 WireGuard"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch conditions"
+msgstr "自動切換條件"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Can’t start the tunnel. Krtek keeps trying."
+msgstr "無法啟動通道。Krtek 會持續嘗試。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose .conf or .vpn file"
+msgstr "選擇 .conf 或 .vpn 檔案"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose a network or enter an IP range for each group."
+msgstr "請為每個群組選擇網路或輸入 IP 範圍。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose another file"
+msgstr "選擇其他檔案"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Configuration or Amnezia link"
+msgstr "設定或 Amnezia 連結"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connect only on matching networks"
+msgstr "僅在相符的網路上連線"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(hours)d h ago"
+msgstr "已連線。上次交握：%(hours)d 小時前"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(minutes)d min ago"
+msgstr "已連線。上次交握：%(minutes)d 分鐘前"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(seconds)d s ago"
+msgstr "已連線。上次交握：%(seconds)d 秒前"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connecting..."
+msgstr "正在連線…"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Could not check this network"
+msgstr "無法檢查此網路"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Could not save changes. Try again."
+msgstr "無法儲存變更。請再試一次。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Couldn’t import the WireGuard tunnel. Try again."
+msgstr "無法匯入 WireGuard 通道。請再試一次。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s"
+msgstr "目前網路：%(network)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s (%(address)s)"
+msgstr "目前網路：%(network)s（%(address)s）"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "DNS (optional)"
+msgstr "DNS（選填）"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Default routes can’t be selected. Choose specific ranges."
+msgstr "無法選取預設路由。請選擇特定範圍。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete"
+msgstr "刪除"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete WireGuard tunnel?"
+msgstr "要刪除 WireGuard 通道嗎？"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit"
+msgstr "編輯"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit routed ranges"
+msgstr "編輯路由範圍"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enable conditional switching"
+msgstr "啟用條件式切換"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a Wi-Fi name of 1 to 32 bytes."
+msgstr "請輸入 1 到 32 個位元組的 Wi-Fi 名稱。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a network and prefix length, like 192.168.1.0/24."
+msgstr "請輸入網路和首碼長度，例如 192.168.1.0/24。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter an IP range like 192.168.1.0/24."
+msgstr "請輸入 IP 範圍，例如 192.168.1.0/24。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter manually"
+msgstr "手動輸入"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Ethernet"
+msgstr "乙太網路"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "From the profile. Default routes can’t be selected."
+msgstr "來自設定檔。無法選取預設路由。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Group %(number)d"
+msgstr "群組 %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "IP range"
+msgstr "IP 範圍"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "If the WireGuard tunnel is off or unavailable, its traffic is blocked."
+msgstr "如果 WireGuard 通道關閉或無法使用，其流量會遭到封鎖。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Import WireGuard"
+msgstr "匯入 WireGuard"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Imported DNS"
+msgstr "匯入的 DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Keys are hidden."
+msgstr "金鑰已隱藏。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Krtek’s service does not answer. The tunnel may not be deleted."
+msgstr "Krtek 的服務沒有回應。通道可能未刪除。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "MTU (optional)"
+msgstr "MTU（選填）"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matches now"
+msgstr "目前相符"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matching conditions"
+msgstr "條件"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Network"
+msgstr "網路"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No WireGuard tunnel yet. Add one from a configuration file, an Amnezia link, a QR code, or by hand."
+msgstr "尚無 WireGuard 通道。請透過設定檔、Amnezia 連結、QR 碼或手動新增一個。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No answer from the server. Krtek keeps trying."
+msgstr "伺服器沒有回應。Krtek 會持續嘗試。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No match"
+msgstr "不相符"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "None"
+msgstr "無"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk can’t be written to."
+msgstr "未刪除：無法寫入磁碟。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk is full."
+msgstr "未刪除：磁碟已滿。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s"
+msgstr "不在通道的允許 IP 中，因此僅遭封鎖：%(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected"
+msgstr "未受保護"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected: traffic to these ranges can go out directly."
+msgstr "未受保護：前往這些範圍的流量可能會直接傳出。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Off"
+msgstr "關閉"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "One group is enough, but everything in it has to match."
+msgstr "只要一個群組相符即可，但群組內的所有條件都必須相符。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Or a picture of a QR code"
+msgstr "或 QR 碼圖片"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paste configuration or link"
+msgstr "貼上設定或連結"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause WireGuard here and connect everywhere else."
+msgstr "在此處暫停 WireGuard，在其他任何地方連線。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause on matching networks"
+msgstr "在相符的網路上暫停"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paused on %(network)s"
+msgstr "已在 %(network)s 上暫停"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer endpoint"
+msgstr "對等端端點"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer public key"
+msgstr "對等端公開金鑰"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Persistent keepalive (optional)"
+msgstr "持續保持連線（選填）"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Preshared key (optional)"
+msgstr "預先共用金鑰（選填）"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Private key"
+msgstr "私密金鑰"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Protocol"
+msgstr "通訊協定"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Public addresses stay blocked: %(ranges)s"
+msgstr "公用位址仍遭到封鎖：%(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Reading configuration..."
+msgstr "正在讀取設定…"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove %(name)s"
+msgstr "移除 %(name)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove range %(position)d"
+msgstr "移除範圍 %(position)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove the duplicate routed range."
+msgstr "請移除重複的路由範圍。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Review configuration"
+msgstr "檢查設定"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Route through Mullvad"
+msgstr "透過 Mullvad 路由"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed range"
+msgstr "路由範圍"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed ranges"
+msgstr "路由範圍"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Run WireGuard only on a matching network."
+msgstr "僅在相符的網路上使用 WireGuard。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Save ranges"
+msgstr "儲存範圍"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Saving will update your Split DNS settings."
+msgstr "儲存後會更新您的 Split DNS 設定。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Send WireGuard traffic inside Mullvad. Pauses while Mullvad is off."
+msgstr "在 Mullvad 內傳送 WireGuard 流量。Mullvad 關閉時會暫停。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS uses the WireGuard tunnel. Change the split DNS path or turn off split DNS before deleting the tunnel."
+msgstr "Split DNS 正在使用 WireGuard 通道。請先變更 Split DNS 路徑或關閉 Split DNS，再刪除通道。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Suggested from your tunnel address"
+msgstr "根據您的通道位址建議"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The WireGuard tunnel or local settings changed. Review your settings and try again."
+msgstr "WireGuard 通道或本機設定已變更。請檢查您的設定並再試一次。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel are gone or damaged. Import the configuration again."
+msgstr "此通道的金鑰遺失或已損壞。請重新匯入設定。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel can’t be read now. Krtek keeps trying."
+msgstr "目前無法讀取此通道的金鑰。Krtek 會持續嘗試。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The server’s name was not found. Krtek keeps trying."
+msgstr "找不到伺服器名稱。Krtek 會持續嘗試。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The system refused the tunnel. Krtek keeps trying."
+msgstr "系統拒絕了通道。Krtek 會持續嘗試。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The tunnel was not deleted."
+msgstr "通道未刪除。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no QR code in this picture."
+msgstr "此圖片中沒有 QR 碼。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no network. Krtek keeps trying."
+msgstr "沒有網路。Krtek 會持續嘗試。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "These settings are ignored."
+msgstr "系統會忽略這些設定。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration can’t be used here. Krtek keeps trying."
+msgstr "無法在此處使用此設定。Krtek 會持續嘗試。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration is too large."
+msgstr "此設定過大。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This file can’t be opened."
+msgstr "無法開啟此檔案。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not a WireGuard or AmneziaWG configuration."
+msgstr "這不是 WireGuard 或 AmneziaWG 設定。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not available in this version yet."
+msgstr "此版本尚未提供此功能。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link gives full access to a server. Share a connection instead."
+msgstr "此連結提供伺服器的完整存取權。請改為分享一個連線。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has no connection to import."
+msgstr "此連結中沒有可匯入的連線。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has several connections. Share just one."
+msgstr "此連結包含多個連線。請只分享一個。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link is cut off or changed. Copy the whole link again."
+msgstr "此連結不完整或已遭變更。請重新複製整個連結。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link uses a protocol Krtek doesn’t support."
+msgstr "此連結使用了 Krtek 不支援的通訊協定。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link was made by a newer Amnezia version."
+msgstr "此連結由較新版本的 Amnezia 建立。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This picture is too large."
+msgstr "此圖片過大。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This removes the WireGuard tunnel configuration and its keys."
+msgstr "這會移除 WireGuard 通道的設定及其金鑰。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This review expired. Cancel and import the configuration again."
+msgstr "此次檢查已過期。請取消並重新匯入設定。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
+msgstr "前往這些範圍的流量會直接經由此網路傳輸，而不經過 WireGuard。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Tunnel addresses"
+msgstr "通道位址"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Unsupported settings"
+msgstr "不支援的設定"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use WireGuard tunnel"
+msgstr "使用 WireGuard 通道"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use for Split DNS"
+msgstr "用於 Split DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for Mullvad"
+msgstr "正在等待 Mullvad"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for network"
+msgstr "正在等待網路"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting. Conditions are not available yet."
+msgstr "正在等待。條件尚無法使用。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi name"
+msgstr "Wi-Fi 名稱"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard active"
+msgstr "WireGuard 已啟用"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard off"
+msgstr "WireGuard 已關閉"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard paused"
+msgstr "WireGuard 已暫停"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard stays off until you turn it on."
+msgstr "在您開啟之前，WireGuard 會保持關閉。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "cellular"
+msgstr "行動網路"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "or"
+msgstr "或"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "this network"
+msgstr "此網路"

@@ -7,6 +7,8 @@ BaseButton {
     id: root
 
     property string iconName: ""
+    // For a text from outside, which is cut instead of making the button higher.
+    property bool singleLine: false
 
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     implicitHeight: Math.max(36, implicitContentHeight)
@@ -22,12 +24,13 @@ BaseButton {
             color: Theme.hatYellow
         }
 
-        UiText {
+        LineText {
             Layout.fillWidth: true
             look: Theme.title
             text: root.text
             color: Theme.hatYellow
-            wrapMode: Text.Wrap
+            wrapMode: root.singleLine ? Text.NoWrap : Text.Wrap
+            maximumLineCount: root.singleLine ? 1 : 100
             Accessible.ignored: true
         }
     }

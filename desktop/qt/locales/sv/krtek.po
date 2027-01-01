@@ -1,0 +1,1768 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The texts of the native app that ../../../packages/mullvad-vpn/locales has no translation for.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Language: sv\n"
+
+msgid "Copied"
+msgstr "Kopierat"
+
+msgid "Cut"
+msgstr "Klipp ut"
+
+msgid "Failed to delete account, please contact Mullvad's support"
+msgstr "Det går inte att ta bort kontot, kontakta Mullvads support"
+
+msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
+msgstr "Om du inte är ansluten till Mullvads VPN använder den krypterade DNS-proxyn din egen IP-adress utan VPN när du ansluter. En av följande leverantörer är värd för DoH-servrarna: Quad9 eller Cloudflare."
+
+msgid "Paste"
+msgstr "Klistra in"
+
+msgid "Select All"
+msgstr "Markera alla"
+
+msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
+msgstr "Tack för att du är en del av Mullvads community.\\nFör ett fritt internet!"
+
+msgid "The API did not answer, so the account may already be deleted"
+msgstr "API:et svarade inte, så kontot kan redan vara borttaget"
+
+msgid "Unable to verify account number, please contact Mullvad's support"
+msgstr "Det går inte att verifiera kontonumret, kontakta Mullvads support"
+
+msgid "Unknown"
+msgstr "Okänd"
+
+msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
+msgstr "Med metoden \"Krypterad DNS-proxy\" kommunicerar appen med Mullvads API via en proxyadress. Den gör det genom att hämta en adress från en DNS over HTTPS-server (DoH) och sedan använda den för att nå Mullvads API-servrar."
+
+msgctxt "account-view"
+msgid "You will lose your remaining time."
+msgstr "Du förlorar din återstående tid."
+
+msgctxt "api-access-methods-view"
+msgid "Failed to open method"
+msgstr "Det gick inte att öppna metoden"
+
+msgctxt "api-access-methods-view"
+msgid "The CDN used is Datapacket’s CDN77. The CDN can only observe the proxied TLS traffic, not the contents."
+msgstr "Det CDN som används är CDN77 från Datapacket. CDN:et kan bara se den vidarebefordrade TLS-trafiken, inte innehållet."
+
+msgctxt "api-access-methods-view"
+msgid "The app communicates with a Mullvad API server via %(domainFronting)s."
+msgstr "Appen kommunicerar med en Mullvad API-server via %(domainFronting)s."
+
+msgctxt "api-access-methods-view"
+msgid "This can be useful when direct access and other methods are blocked by censorship."
+msgstr "Detta kan vara användbart när direktåtkomst och andra metoder blockeras av censur."
+
+msgctxt "api-access-methods-view"
+msgid "With the %(domainFronting)s access method, the app reaches the Mullvad API via a CDN, mixing the traffic with a lot of other internet traffic, making it more difficult to censor."
+msgstr "Med åtkomstmetoden %(domainFronting)s når appen Mullvads API via ett CDN och blandar trafiken med mycket annan internettrafik, vilket gör den svårare att censurera."
+
+msgctxt "auth-failure"
+msgid "Unable to authenticate account. You can report this on GitHub."
+msgstr "Det går inte att autentisera kontot. Du kan rapportera detta på GitHub."
+
+msgctxt "connect-view"
+msgid "Either buy credit on Mullvad's website or redeem a voucher."
+msgstr "Du kan antingen köpa kredit på Mullvads webbplats eller lösa in en kupong."
+
+msgctxt "connection-info"
+msgid "Out %(ipVersion)s"
+msgstr "Ut %(ipVersion)s"
+
+msgctxt "home-view"
+msgid "%(wireguard)s settings"
+msgstr "%(wireguard)s-inställningar"
+
+msgctxt "home-view"
+msgid "Add %(wireguard)s tunnel"
+msgstr "Lägg till %(wireguard)s-tunnel"
+
+msgctxt "home-view"
+msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
+msgstr "Ett annat program har tagit över Krteks brandväggstabell, så ingenting är blockerat. Krtek blockerar igen när programmet släpper den."
+
+msgctxt "home-view"
+msgid "Blocked"
+msgstr "Blockerat"
+
+msgctxt "home-view"
+msgid "Internet blocked while connecting"
+msgstr "Internet blockeras under anslutning"
+
+msgctxt "home-view"
+msgid "Internet traffic waits until Mullvad is up."
+msgstr "Internettrafik väntar tills Mullvad är uppe."
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may not have reconnected."
+msgstr "Krteks tjänst svarar inte. Mullvad kanske inte har återanslutit."
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be off."
+msgstr "Krteks tjänst svarar inte. Mullvad kan fortfarande vara av."
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be on."
+msgstr "Krteks tjänst svarar inte. Mullvad kan fortfarande vara på."
+
+msgctxt "home-view"
+msgid "Location"
+msgstr "Plats"
+
+msgctxt "home-view"
+msgid "Not protected"
+msgstr "Inte skyddat"
+
+msgctxt "home-view"
+msgid "Other traffic goes out directly."
+msgstr "Annan trafik går ut direkt."
+
+msgctxt "home-view"
+msgid "Other traffic is blocked: Lockdown mode is on."
+msgstr "Annan trafik är blockerad: Låsningsläge är på."
+
+msgctxt "home-view"
+msgid "Paused"
+msgstr "Pausat"
+
+msgctxt "home-view"
+msgid "Private ranges are not protected"
+msgstr "Privata intervall är inte skyddade"
+
+msgctxt "home-view"
+msgid "Routed ranges"
+msgstr "Dirigerade intervall"
+
+msgctxt "home-view"
+msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
+msgstr "Systemet nekade brandväggen, så ingenting är blockerat. Krtek fortsätter att försöka."
+
+msgctxt "home-view"
+msgid "Waiting for Mullvad"
+msgstr "Väntar på Mullvad"
+
+msgctxt "home-view"
+msgid "Waiting for network"
+msgstr "Väntar på nätverk"
+
+msgctxt "in-app-notifications"
+msgid "The selected %(wireGuard)s port is not supported, please <a>change it under Mullvad settings.</a>"
+msgstr "Den valda %(wireGuard)s-porten stöds inte. <a>Ändra den i Mullvad-inställningarna.</a>"
+
+msgctxt "in-app-notifications"
+msgid "Turn off <a>%(lockdownModeSettingName)s</a>, or log in and turn on Mullvad, to unblock the internet."
+msgstr "Stäng av <a>%(lockdownModeSettingName)s</a>, eller logga in och slå på Mullvad, för att avblockera internet."
+
+msgctxt "in-app-notifications"
+msgid "Turn on Mullvad, or turn off <a>%(lockdownModeSettingName)s</a>, to unblock the internet."
+msgstr "Slå på Mullvad eller stäng av <a>%(lockdownModeSettingName)s</a> för att avblockera internet."
+
+msgctxt "launch-view"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "Om dessa steg inte fungerar kan du rapportera problemet på GitHub."
+
+msgctxt "launch-view"
+msgid "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:"
+msgstr "Krteks systemtjänst kan inte startas. Nätverket kan förbli blockerat tills den körs igen. Så här ser du varför den inte startar:"
+
+msgctxt "launch-view"
+msgid "Krtek’s system service is off. To turn it on:"
+msgstr "Krteks systemtjänst är av. Så här slår du på den:"
+
+msgctxt "launch-view"
+msgid "To get back online without Krtek:"
+msgstr "Så här kommer du online igen utan Krtek:"
+
+msgctxt "launch-view"
+msgid "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem."
+msgstr "Det går inte att kontakta Krteks systemtjänst. Din anslutning kanske inte är säker. Välj \"Läs mer\" för att felsöka eller rapportera problemet."
+
+msgctxt "local-network-rules-feature"
+msgid "<b>It can reduce your anonymity</b> by making your device visible to others. Avoid it on public or untrusted networks."
+msgstr "<b>Det kan minska din anonymitet</b> genom att göra din enhet synlig för andra. Undvik det på offentliga eller ej betrodda nätverk."
+
+msgctxt "local-network-rules-feature"
+msgid "Add Wi-Fi name"
+msgstr "Lägg till Wi-Fi-namn"
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to choose local addresses."
+msgstr "Lägg till en regel för att välja lokala adresser."
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to start local delivery."
+msgstr "Lägg till en regel för att starta lokal leverans."
+
+msgctxt "local-network-rules-feature"
+msgid "Add rule"
+msgstr "Lägg till regel"
+
+msgctxt "local-network-rules-feature"
+msgid "Any Wi-Fi or wired network"
+msgstr "Valfritt Wi-Fi eller trådbundet nätverk"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: this system can’t tell at once when it is on another network"
+msgstr "Utan garanti: systemet kan inte avgöra direkt när det är på ett annat nätverk"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: with several cables, one that is moved is not noticed"
+msgstr "Utan garanti: med flera kablar märks det inte om en flyttas"
+
+msgctxt "local-network-rules-feature"
+msgid "Bypass while connected"
+msgstr "Förbikoppling vid anslutning"
+
+msgctxt "local-network-rules-feature"
+msgid "Check the name, local addresses and Wi-Fi names."
+msgstr "Kontrollera namnet, lokala adresser och Wi-Fi-namn."
+
+msgctxt "local-network-rules-feature"
+msgid "Conditions met"
+msgstr "Villkoren är uppfyllda"
+
+msgctxt "local-network-rules-feature"
+msgid "Connected to a different Wi-Fi"
+msgstr "Ansluten till ett annat Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Delete it."
+msgstr "Skadad, så den är av. Ta bort den."
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Edit or delete it."
+msgstr "Skadad, så den är av. Redigera eller ta bort den."
+
+msgctxt "local-network-rules-feature"
+msgid "Delete"
+msgstr "Ta bort"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete rule?"
+msgstr "Ta bort regeln?"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete “%(name)s”?"
+msgstr "Ta bort \"%(name)s\"?"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard"
+msgstr "Ignorera"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard changes?"
+msgstr "Ignorera ändringarna?"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit"
+msgstr "Redigera"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit rule"
+msgstr "Redigera regel"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable a rule to start local delivery."
+msgstr "Aktivera en regel för att starta lokal leverans."
+
+msgctxt "local-network-rules-feature"
+msgid "Enable local network rules?"
+msgstr "Aktivera regler för lokalt nätverk?"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable rule"
+msgstr "Aktivera regel"
+
+msgctxt "local-network-rules-feature"
+msgid "Excluded apps skip local rules"
+msgstr "Exkluderade appar hoppar över lokala regler"
+
+msgctxt "local-network-rules-feature"
+msgid "Forwarding"
+msgstr "Vidarebefordrar"
+
+msgctxt "local-network-rules-feature"
+msgid "How it works"
+msgstr "Så fungerar det"
+
+msgctxt "local-network-rules-feature"
+msgid "Keep editing"
+msgstr "Fortsätt redigera"
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect."
+msgstr "Krtek levererar adresser i aktiverade regler när deras villkor är uppfyllda och det lokala nätverket är tillgängligt. Lokal leverans fortsätter medan Mullvad ansluter, återansluter eller inte kan ansluta."
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek’s service does not answer. This may not be saved."
+msgstr "Krteks tjänst svarar inte. Detta kanske inte är sparat."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off."
+msgstr "Lokal leverans är av."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off. Turn on local network rules to use enabled rules."
+msgstr "Lokal leverans är av. Slå på regler för lokalt nätverk för att använda aktiverade regler."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is paused. Connect or disconnect Mullvad to resume."
+msgstr "Lokal leverans är pausad. Anslut eller koppla från Mullvad för att återuppta."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is unavailable. Change a rule or reconnect Mullvad to try again."
+msgstr "Lokal leverans är inte tillgänglig. Ändra en regel eller återanslut Mullvad för att försöka igen."
+
+msgctxt "local-network-rules-feature"
+msgid "Local forwarding is not available in this version yet."
+msgstr "Lokal vidarebefordran är inte tillgänglig i den här versionen än."
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules"
+msgstr "Regler för lokalt nätverk"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules are off"
+msgstr "Regler för lokalt nätverk är av"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network status is unavailable"
+msgstr "Status för lokalt nätverk är inte tillgänglig"
+
+msgctxt "local-network-rules-feature"
+msgid "Local range"
+msgstr "Lokalt intervall"
+
+msgctxt "local-network-rules-feature"
+msgid "Local rules are ready, even while Mullvad connects or cannot connect. Traffic is delivered only when a rule’s conditions are met and the local network is available."
+msgstr "Lokala regler är redo, även medan Mullvad ansluter eller inte kan ansluta. Trafik levereras bara när en regels villkor är uppfyllda och det lokala nätverket är tillgängligt."
+
+msgctxt "local-network-rules-feature"
+msgid "Match names exactly, including spaces. Leave empty for any network."
+msgstr "Namn måste matcha exakt, även mellanslag. Lämna tomt för valfritt nätverk."
+
+msgctxt "local-network-rules-feature"
+msgid "More than one Wi-Fi is connected"
+msgstr "Mer än ett Wi-Fi är anslutet"
+
+msgctxt "local-network-rules-feature"
+msgid "More than one network matches"
+msgstr "Mer än ett nätverk matchar"
+
+msgctxt "local-network-rules-feature"
+msgid "Name"
+msgstr "Namn"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs local network access"
+msgstr "Behöver åtkomst till lokalt nätverk"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs location access all the time"
+msgstr "Behöver åtkomst till plats hela tiden"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs precise location access"
+msgstr "Behöver åtkomst till exakt plats"
+
+msgctxt "local-network-rules-feature"
+msgid "No matching local network"
+msgstr "Inget matchande lokalt nätverk"
+
+msgctxt "local-network-rules-feature"
+msgid "Not connected to Wi-Fi"
+msgstr "Inte ansluten till Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved. The settings from before still apply."
+msgstr "Inte sparat. De tidigare inställningarna gäller fortfarande."
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk can’t be written to. The settings from before still apply."
+msgstr "Inte sparat: det går inte att skriva till disken. De tidigare inställningarna gäller fortfarande."
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk is full. The settings from before still apply."
+msgstr "Inte sparat: disken är full. De tidigare inställningarna gäller fortfarande."
+
+msgctxt "local-network-rules-feature"
+msgid "On: Excluded apps skip local rules and the WireGuard tunnel. Off: They can use both while Mullvad is disconnected. Changing this setting or the Mullvad connection can close open connections."
+msgstr "På: Exkluderade appar hoppar över lokala regler och WireGuard-tunneln. Av: De kan använda båda medan Mullvad är frånkopplat. Om du ändrar inställningen eller Mullvad-anslutningen kan öppna anslutningar stängas."
+
+msgctxt "local-network-rules-feature"
+msgid "Private IP ranges"
+msgstr "Privata IP-intervall"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove Wi-Fi name"
+msgstr "Ta bort Wi-Fi-namn"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove a Wi-Fi name before adding another."
+msgstr "Ta bort ett Wi-Fi-namn innan du lägger till ett annat."
+
+msgctxt "local-network-rules-feature"
+msgid "Rule is off"
+msgstr "Regeln är av"
+
+msgctxt "local-network-rules-feature"
+msgid "Save local addresses, optionally for a specific Wi-Fi."
+msgstr "Spara lokala adresser, om du vill för ett visst Wi-Fi."
+
+msgctxt "local-network-rules-feature"
+msgid "Save rule"
+msgstr "Spara regel"
+
+msgctxt "local-network-rules-feature"
+msgid "Sharing while connected"
+msgstr "Delning vid anslutning"
+
+msgctxt "local-network-rules-feature"
+msgid "The Wi-Fi name is not available yet. You can type it in."
+msgstr "Wi-Fi-namnet är inte tillgängligt än. Du kan skriva in det."
+
+msgctxt "local-network-rules-feature"
+msgid "The connected bypass allows local multicast and broadcast traffic, and traffic to and from private IP ranges, to bypass the Mullvad tunnel."
+msgstr "Förbikopplingen vid anslutning låter lokal multicast- och broadcast-trafik, samt trafik till och från privata IP-intervall, gå förbi Mullvad-tunneln."
+
+msgctxt "local-network-rules-feature"
+msgid "The system refused Krtek’s firewall rules. Until they are in place, traffic to your WireGuard and local ranges can go out directly."
+msgstr "Systemet nekade Krteks brandväggsregler. Tills de är på plats kan trafik till dina WireGuard- och lokala intervall gå ut direkt."
+
+msgctxt "local-network-rules-feature"
+msgid "This version of Krtek can’t read your saved WireGuard and local settings. They have not been changed. Update Krtek."
+msgstr "Den här versionen av Krtek kan inte läsa dina sparade WireGuard- och lokala inställningar. De har inte ändrats. Uppdatera Krtek."
+
+msgctxt "local-network-rules-feature"
+msgid "This was also changed somewhere else. Your changes are still here. Save replaces the other change."
+msgstr "Detta ändrades också någon annanstans. Dina ändringar finns kvar. Om du sparar ersätts den andra ändringen."
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location"
+msgstr "Slå på Plats"
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location to read the Wi-Fi name."
+msgstr "Slå på Plats för att läsa Wi-Fi-namnet."
+
+msgctxt "local-network-rules-feature"
+msgid "Unnamed rule"
+msgstr "Namnlös regel"
+
+msgctxt "local-network-rules-feature"
+msgid "Use %(range)s instead."
+msgstr "Använd %(range)s i stället."
+
+msgctxt "local-network-rules-feature"
+msgid "Use connected Wi-Fi"
+msgstr "Använd anslutet Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Use local file sharing, printing, media streaming and device discovery while connected to Mullvad."
+msgstr "Använd lokal fildelning, utskrift, mediestreaming och enhetsidentifiering medan du är ansluten till Mullvad."
+
+msgctxt "local-network-rules-feature"
+msgid "Use local ranges such as 192.168.1.0/24. Separate ranges with commas."
+msgstr "Använd lokala intervall som 192.168.1.0/24. Avgränsa intervall med kommatecken."
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for network details"
+msgstr "Väntar på nätverksinformation"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for rule status"
+msgstr "Väntar på regelstatus"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for the Wi-Fi name"
+msgstr "Väntar på Wi-Fi-namnet"
+
+msgctxt "local-network-rules-feature"
+msgid "While Mullvad is disconnected, other connections are blocked with Lockdown mode on, and sent normally with it off."
+msgstr "Medan Mullvad är frånkopplat blockeras andra anslutningar om Låsningsläge är på och skickas som vanligt om det är av."
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name"
+msgstr "Wi-Fi-namn"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name is unavailable"
+msgstr "Wi-Fi-namnet är inte tillgängligt"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi names (optional)"
+msgstr "Wi-Fi-namn (valfritt)"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi: %(names)s"
+msgstr "Wi-Fi: %(names)s"
+
+msgctxt "local-network-rules-feature"
+msgid "You can add rules now. Local forwarding is not available in this version yet."
+msgstr "Du kan lägga till regler nu. Lokal vidarebefordran är inte tillgänglig i den här versionen än."
+
+msgctxt "notifications"
+msgid "Private ranges are not protected. The system refused Krtek’s firewall rules."
+msgstr "Privata intervall är inte skyddade. Systemet nekade Krteks brandväggsregler."
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
+msgstr "Det går inte att blockera all nätverkstrafik. Felsök eller rapportera detta på GitHub."
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try updating your kernel or report this on GitHub."
+msgstr "Det går inte att blockera all nätverkstrafik. Testa att uppdatera din kernel eller rapportera detta på GitHub."
+
+msgctxt "notifications"
+msgid "Unable to set system DNS server. You can report this on GitHub."
+msgstr "Det går inte att ställa in systemets DNS-server. Du kan rapportera detta på GitHub."
+
+msgctxt "notifications"
+msgid "Unable to start tunnel connection. You can report this on GitHub."
+msgstr "Det går inte att starta tunnelanslutning. Du kan rapportera detta på GitHub."
+
+msgctxt "privacy-policy-view"
+msgid "Krtek does not track how you use the app and does not automatically upload crash reports or logs. It keeps your settings and diagnostic logs on your computer."
+msgstr "Krtek spårar inte hur du använder appen och laddar inte automatiskt upp kraschrapporter eller loggar. Dina inställningar och diagnostikloggar stannar på din dator."
+
+msgctxt "privacy-policy-view"
+msgid "Krtek is open source. Its code is on GitHub."
+msgstr "Krtek har öppen källkod. Koden finns på GitHub."
+
+msgctxt "privacy-policy-view"
+msgid "Krtek on GitHub"
+msgstr "Krtek på GitHub"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek saves your Mullvad account number on this computer and sends it to Mullvad to sign in and renew access. Krtek also contacts Mullvad to register this device, fetch the server list, and look up your public IP and approximate location. The IP lookup can run while Mullvad is disconnected."
+msgstr "Krtek sparar ditt Mullvad-kontonummer på den här datorn och skickar det till Mullvad för att logga in och förnya åtkomsten. Krtek kontaktar även Mullvad för att registrera enheten, hämta serverlistan och slå upp din offentliga IP och ungefärliga plats. IP-uppslagningen kan köras medan Mullvad är frånkopplat."
+
+msgctxt "privacy-policy-view"
+msgid "Mullvad’s privacy policy"
+msgstr "Mullvads integritetspolicy"
+
+msgctxt "privacy-policy-view"
+msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
+msgstr "GitHub-länken på sidan Rapportera ett problem öppnar Krteks offentliga ärenden i din webbläsare. Krtek fyller inte i någon rapport och laddar inte upp dina loggar."
+
+msgctxt "privacy-policy-view"
+msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached. On networks that pause WireGuard, they can go to the network’s own private DNS server instead, or to your usual DNS if there is none. Other names use your usual DNS."
+msgstr "Utan \"Dirigera genom Mullvad\" ansluter en WireGuard-tunnel direkt till den server du anger, och ett värdnamn slås upp med det aktuella nätverkets DNS. Med alternativet går både anslutningen och uppslagningen genom Mullvads tunnel och använder tunnelns DNS. När Split DNS är på skickas matchande namn bara till den DNS-server du har valt för Split DNS och misslyckas om den inte kan nås. På nätverk som pausar WireGuard kan de i stället gå till nätverkets egen privata DNS-server, eller till din vanliga DNS om det inte finns någon. Andra namn använder din vanliga DNS."
+
+msgctxt "select-location-view"
+msgid "Click “...“ on a location to add it to a list"
+msgstr "Klicka på \"...\" på en plats för att lägga till den i en lista"
+
+msgctxt "settings-import"
+msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
+msgstr "Kontakta Mullvads support om du har problem med att ansluta till VPN-servrar."
+
+msgctxt "settings-import"
+msgid "On some networks, where various types of censorship are being used, Mullvad's server IP addresses are sometimes blocked."
+msgstr "På vissa nätverk där olika typer av censur används blockeras ibland IP-adresserna till Mullvads servrar."
+
+msgctxt "settings-import"
+msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
+msgstr "För att kringgå detta kan du importera en fil eller text, som tillhandahålls av Mullvads supportteam, med nya IP-adresser som åsidosätter servrarnas standardadresser i Välj platsvy."
+
+msgctxt "settings-view"
+msgid "Application"
+msgstr "Program"
+
+msgctxt "settings-view"
+msgid "Mullvad settings"
+msgstr "Mullvad-inställningar"
+
+msgctxt "settings-view"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "settings-view"
+msgid "Tools"
+msgstr "Verktyg"
+
+msgctxt "settings-view"
+msgid "VPN"
+msgstr "VPN"
+
+msgctxt "settings-view"
+msgid "WireGuard settings"
+msgstr "WireGuard-inställningar"
+
+msgctxt "split-dns-feature"
+msgid "Add at least one domain."
+msgstr "Lägg till minst en domän."
+
+msgctxt "split-dns-feature"
+msgid "Add domain"
+msgstr "Lägg till domän"
+
+msgctxt "split-dns-feature"
+msgid "Add local network rule"
+msgstr "Lägg till regel för lokalt nätverk"
+
+msgctxt "split-dns-feature"
+msgid "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn it off to use it."
+msgstr "Appar med egen säker DNS (till exempel Chrome) hoppar över Split DNS. Stäng av den för att använda Split DNS."
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, over the local rule"
+msgstr "Frågas nu: %(servers)s, via den lokala regeln"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, this network’s DNS server"
+msgstr "Frågas nu: %(servers)s, det här nätverkets DNS-server"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, through WireGuard"
+msgstr "Frågas nu: %(servers)s, genom WireGuard"
+
+msgctxt "split-dns-feature"
+msgid "Automatic"
+msgstr "Automatisk"
+
+msgctxt "split-dns-feature"
+msgid "Away from home, Krtek won’t ask any other DNS server."
+msgstr "När du är borta frågar Krtek ingen annan DNS-server."
+
+msgctxt "split-dns-feature"
+msgid "Changing"
+msgstr "Ändras"
+
+msgctxt "split-dns-feature"
+msgid "Check the domains, DNS server IP and network."
+msgstr "Kontrollera domänerna, DNS-serverns IP och nätverket."
+
+msgctxt "split-dns-feature"
+msgid "Choose a WireGuard tunnel."
+msgstr "Välj en WireGuard-tunnel."
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network"
+msgstr "Välj ett lokalt nätverk"
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network."
+msgstr "Välj ett lokalt nätverk."
+
+msgctxt "split-dns-feature"
+msgid "Choose one DNS path."
+msgstr "Välj en DNS-väg."
+
+msgctxt "split-dns-feature"
+msgid "Connection"
+msgstr "Anslutning"
+
+msgctxt "split-dns-feature"
+msgid "DNS answers do not add local network rules. Use full names, like nas.lan; bare names are not expanded."
+msgstr "DNS-svar lägger inte till regler för lokalt nätverk. Använd fullständiga namn, som nas.lan; korta namn kompletteras inte."
+
+msgctxt "split-dns-feature"
+msgid "DNS server"
+msgstr "DNS-server"
+
+msgctxt "split-dns-feature"
+msgid "DNS server IP"
+msgstr "DNS-serverns IP"
+
+msgctxt "split-dns-feature"
+msgid "Domain"
+msgstr "Domän"
+
+msgctxt "split-dns-feature"
+msgid "Domains"
+msgstr "Domäner"
+
+msgctxt "split-dns-feature"
+msgid "Edit Split DNS"
+msgstr "Redigera Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Edit local rules"
+msgstr "Redigera lokala regler"
+
+msgctxt "split-dns-feature"
+msgid "Enter a DNS server IP, like 192.168.1.1."
+msgstr "Ange IP för en DNS-server, som 192.168.1.1."
+
+msgctxt "split-dns-feature"
+msgid "Enter a domain, like home.arpa."
+msgstr "Ange en domän, som home.arpa."
+
+msgctxt "split-dns-feature"
+msgid "Enter the DNS server IP to find a local rule."
+msgstr "Ange DNS-serverns IP för att hitta en lokal regel."
+
+msgctxt "split-dns-feature"
+msgid "Enter the IP address of your router or DNS server."
+msgstr "Ange IP-adressen till din router eller DNS-server."
+
+msgctxt "split-dns-feature"
+msgid "Failed, trying again. The log says why"
+msgstr "Misslyckades, försöker igen. Loggen visar varför"
+
+msgctxt "split-dns-feature"
+msgid "From your WireGuard profile."
+msgstr "Från din WireGuard-profil."
+
+msgctxt "split-dns-feature"
+msgid "Import WireGuard tunnel"
+msgstr "Importera WireGuard-tunnel"
+
+msgctxt "split-dns-feature"
+msgid "Includes subdomains, like nas.%(domain)s."
+msgstr "Inkluderar underdomäner, som nas.%(domain)s."
+
+msgctxt "split-dns-feature"
+msgid "Like other domains: no private DNS server here"
+msgstr "Som andra domäner: ingen privat DNS-server här"
+
+msgctxt "split-dns-feature"
+msgid "Local network"
+msgstr "Lokalt nätverk"
+
+msgctxt "split-dns-feature"
+msgid "Local network directly"
+msgstr "Lokalt nätverk direkt"
+
+msgctxt "split-dns-feature"
+msgid "Needs attention"
+msgstr "Behöver åtgärdas"
+
+msgctxt "split-dns-feature"
+msgid "No local rule includes this IP."
+msgstr "Ingen lokal regel innehåller denna IP."
+
+msgctxt "split-dns-feature"
+msgid "Off"
+msgstr "Av"
+
+msgctxt "split-dns-feature"
+msgid "On"
+msgstr "På"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked for two minutes: earlier lookups could still reach it"
+msgstr "På, men en DNS-server är blockerad i två minuter: tidigare uppslagningar kan fortfarande nå den"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would send it \"%(name)s\""
+msgstr "På, men en DNS-server är blockerad: ResolveUnicastSingleLabel=yes skulle skicka \"%(name)s\" till den"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: it is also set for %(domain)s"
+msgstr "På, men en DNS-server är blockerad: den är också angiven för %(domain)s"
+
+msgctxt "split-dns-feature"
+msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
+msgstr "På, men en annan DNS-server på datorn använder port 53, så systemets DNS är oförändrad"
+
+msgctxt "split-dns-feature"
+msgid "Only asked through WireGuard."
+msgstr "Frågas bara genom WireGuard."
+
+msgctxt "split-dns-feature"
+msgid "Remove domain %(position)d"
+msgstr "Ta bort domän %(position)d"
+
+msgctxt "split-dns-feature"
+msgid "Save"
+msgstr "Spara"
+
+msgctxt "split-dns-feature"
+msgid "Save turns on Split DNS."
+msgstr "När du sparar slås Split DNS på."
+
+msgctxt "split-dns-feature"
+msgid "Saving adds the local network rule and updates Split DNS together."
+msgstr "När du sparar läggs regeln för lokalt nätverk till och Split DNS uppdateras samtidigt."
+
+msgctxt "split-dns-feature"
+msgid "Set up a connection"
+msgstr "Konfigurera en anslutning"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS needs a WireGuard tunnel or a local network rule first."
+msgstr "Split DNS behöver först en WireGuard-tunnel eller en regel för lokalt nätverk."
+
+msgctxt "split-dns-feature"
+msgid "The saved split DNS settings are invalid. Edit them to fix this."
+msgstr "De sparade inställningarna för Split DNS är ogiltiga. Redigera dem för att åtgärda detta."
+
+msgctxt "split-dns-feature"
+msgid "The selected local rule doesn’t include this IP."
+msgstr "Den valda lokala regeln innehåller inte denna IP."
+
+msgctxt "split-dns-feature"
+msgid "This domain is already listed."
+msgstr "Domänen finns redan i listan."
+
+msgctxt "split-dns-feature"
+msgid "This local rule is off."
+msgstr "Den här lokala regeln är av."
+
+msgctxt "split-dns-feature"
+msgid "This tunnel can’t reach that DNS server. Check the IP or AllowedIPs."
+msgstr "Tunneln kan inte nå den DNS-servern. Kontrollera IP eller AllowedIPs."
+
+msgctxt "split-dns-feature"
+msgid "Use Split DNS"
+msgstr "Använd Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Use WireGuard for these domains, except where it is paused."
+msgstr "Använd WireGuard för dessa domäner, utom där det är pausat."
+
+msgctxt "split-dns-feature"
+msgid "Use the local network at home and WireGuard when away."
+msgstr "Använd det lokala nätverket hemma och WireGuard när du är borta."
+
+msgctxt "split-dns-feature"
+msgid "Use this rule wherever it applies, otherwise use WireGuard."
+msgstr "Använd den här regeln där den gäller, annars WireGuard."
+
+msgctxt "split-dns-feature"
+msgid "Use your local network only when this rule applies."
+msgstr "Använd ditt lokala nätverk bara när regeln gäller."
+
+msgctxt "split-dns-feature"
+msgid "Used on %(network)s"
+msgstr "Används på %(network)s"
+
+msgctxt "split-dns-feature"
+msgid "Used on any Wi-Fi or wired network"
+msgstr "Används på valfritt Wi-Fi eller trådbundet nätverk"
+
+msgctxt "split-dns-feature"
+msgid "WireGuard is off. Away from home, these domains have no answer."
+msgstr "WireGuard är av. När du är borta får dessa domäner inget svar."
+
+msgctxt "split-dns-feature"
+msgid "WireGuard tunnel"
+msgstr "WireGuard-tunnel"
+
+msgctxt "split-dns-feature"
+msgid "Your saved Split DNS settings need a connection."
+msgstr "Dina sparade inställningar för Split DNS behöver en anslutning."
+
+msgctxt "split-tunneling-view"
+msgid "Try again or report this on GitHub."
+msgstr "Försök igen eller rapportera detta på GitHub."
+
+msgctxt "split-tunneling-view"
+msgid "You can report this on GitHub."
+msgstr "Du kan rapportera detta på GitHub."
+
+msgctxt "support-view"
+msgid "Don't post logs. They can contain server names and addresses."
+msgstr "Publicera inte loggar. De kan innehålla servernamn och adresser."
+
+msgctxt "support-view"
+msgid "GitHub issues are public."
+msgstr "Ärenden på GitHub är offentliga."
+
+msgctxt "support-view"
+msgid "Krtek couldn't collect the logs."
+msgstr "Krtek kunde inte samla in loggarna."
+
+msgctxt "support-view"
+msgid "Never include your account number."
+msgstr "Ta aldrig med ditt kontonummer."
+
+msgctxt "support-view"
+msgid "Open Krtek's issues on GitHub"
+msgstr "Öppna Krteks ärenden på GitHub"
+
+msgctxt "support-view"
+msgid "You are using an old version of the app. Try updating first to see if that fixes the problem."
+msgstr "Du använder en gammal version av appen. Uppdatera först och se om det löser problemet."
+
+msgctxt "tools-feature"
+msgid "%(count)d more sent while the network changed, not counted"
+msgid_plural "%(count)d more sent while the network changed, not counted"
+msgstr[0] "%(count)d till skickades medan nätverket ändrades, räknas inte"
+msgstr[1] "%(count)d till skickades medan nätverket ändrades, räknas inte"
+
+msgctxt "tools-feature"
+msgid "%(number)s ms"
+msgstr "%(number)s ms"
+
+msgctxt "tools-feature"
+msgid "%(sent)d sent / %(received)d received / %(loss)d%% loss"
+msgstr "%(sent)d skickade / %(received)d mottagna / %(loss)d%% förlust"
+
+msgctxt "tools-feature"
+msgid "0 sent"
+msgstr "0 skickade"
+
+msgctxt "tools-feature"
+msgid "A (IPv4)"
+msgstr "A (IPv4)"
+
+msgctxt "tools-feature"
+msgid "AAAA (IPv6)"
+msgstr "AAAA (IPv6)"
+
+msgctxt "tools-feature"
+msgid "Answers"
+msgstr "Svar"
+
+msgctxt "tools-feature"
+msgid "Blocked"
+msgstr "Blockerat"
+
+msgctxt "tools-feature"
+msgid "Cellular: %(network)s"
+msgstr "Mobilnät: %(network)s"
+
+msgctxt "tools-feature"
+msgid "Check"
+msgstr "Kontrollera"
+
+msgctxt "tools-feature"
+msgid "Could not resolve the hostname."
+msgstr "Det gick inte att slå upp värdnamnet."
+
+msgctxt "tools-feature"
+msgid "DNS check"
+msgstr "DNS-kontroll"
+
+msgctxt "tools-feature"
+msgid "DNS check unavailable."
+msgstr "DNS-kontrollen är inte tillgänglig."
+
+msgctxt "tools-feature"
+msgid "DNS response code %(code)d"
+msgstr "DNS-svarskod %(code)d"
+
+msgctxt "tools-feature"
+msgid "DNS server used"
+msgstr "Använd DNS-server"
+
+msgctxt "tools-feature"
+msgid "Direct (no VPN)"
+msgstr "Direkt (ingen VPN)"
+
+msgctxt "tools-feature"
+msgid "Domain name"
+msgstr "Domännamn"
+
+msgctxt "tools-feature"
+msgid "Domain not found."
+msgstr "Domänen hittades inte."
+
+msgctxt "tools-feature"
+msgid "Enter a domain name."
+msgstr "Ange ett domännamn."
+
+msgctxt "tools-feature"
+msgid "Enter an IP address or hostname."
+msgstr "Ange en IP-adress eller ett värdnamn."
+
+msgctxt "tools-feature"
+msgid "Ethernet: %(network)s"
+msgstr "Ethernet: %(network)s"
+
+msgctxt "tools-feature"
+msgid "Finding route..."
+msgstr "Söker väg..."
+
+msgctxt "tools-feature"
+msgid "IP address or hostname"
+msgstr "IP-adress eller värdnamn"
+
+msgctxt "tools-feature"
+msgid "Interface unavailable"
+msgstr "Gränssnittet är inte tillgängligt"
+
+msgctxt "tools-feature"
+msgid "Latency"
+msgstr "Svarstid"
+
+msgctxt "tools-feature"
+msgid "Local network (direct)"
+msgstr "Lokalt nätverk (direkt)"
+
+msgctxt "tools-feature"
+msgid "Local network sharing forwards TCP and UDP only (ICMP ping is not supported over local rules)."
+msgstr "Lokal nätverksdelning vidarebefordrar bara TCP och UDP (ICMP-ping stöds inte över lokala regler)."
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN"
+msgstr "Mullvad VPN"
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN DNS"
+msgstr "Mullvad VPN-DNS"
+
+msgctxt "tools-feature"
+msgid "No ping sent"
+msgstr "Ingen ping skickad"
+
+msgctxt "tools-feature"
+msgid "No probe yet"
+msgstr "Ingen mätning än"
+
+msgctxt "tools-feature"
+msgid "No records"
+msgstr "Inga poster"
+
+msgctxt "tools-feature"
+msgid "No replies"
+msgstr "Inga svar"
+
+msgctxt "tools-feature"
+msgid "No reply from the server."
+msgstr "Inget svar från servern."
+
+msgctxt "tools-feature"
+msgid "No route to the split DNS server."
+msgstr "Ingen väg till servern för Split DNS."
+
+msgctxt "tools-feature"
+msgid "None - no query sent"
+msgstr "Ingen - ingen fråga skickad"
+
+msgctxt "tools-feature"
+msgid "Not reported"
+msgstr "Inte rapporterat"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Kill switch is on."
+msgstr "Inget skickat. Kill Switch är på."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is blocked."
+msgstr "Inget skickat. Mullvad är blockerat."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is connecting."
+msgstr "Inget skickat. Mullvad ansluter."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Not in the Allowed IPs of the tunnel."
+msgstr "Inget skickat. Inte bland tunnelns tillåtna IP-adresser."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Waiting for Mullvad."
+msgstr "Inget skickat. Väntar på Mullvad."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is off."
+msgstr "Inget skickat. WireGuard är av."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is unavailable."
+msgstr "Inget skickat. WireGuard är inte tillgängligt."
+
+msgctxt "tools-feature"
+msgid "Ping"
+msgstr "Ping"
+
+msgctxt "tools-feature"
+msgid "Relay: %(relay)s"
+msgstr "Relä: %(relay)s"
+
+msgctxt "tools-feature"
+msgid "Resolved IP"
+msgstr "Hittad IP"
+
+msgctxt "tools-feature"
+msgid "Results"
+msgstr "Resultat"
+
+msgctxt "tools-feature"
+msgid "Route out of device"
+msgstr "Väg ut från enheten"
+
+msgctxt "tools-feature"
+msgid "Route unknown"
+msgstr "Okänd väg"
+
+msgctxt "tools-feature"
+msgid "Routed range: %(range)s"
+msgstr "Dirigerat intervall: %(range)s"
+
+msgctxt "tools-feature"
+msgid "Rule: %(rule)s"
+msgstr "Regel: %(rule)s"
+
+msgctxt "tools-feature"
+msgid "Split DNS matched %(domain)s. Neither the local network nor WireGuard is active."
+msgstr "Split DNS matchade %(domain)s. Varken det lokala nätverket eller WireGuard är aktivt."
+
+msgctxt "tools-feature"
+msgid "Split DNS: %(domain)s"
+msgstr "Split DNS: %(domain)s"
+
+msgctxt "tools-feature"
+msgid "Stop"
+msgstr "Stoppa"
+
+msgctxt "tools-feature"
+msgid "System DNS (direct)"
+msgstr "Systemets DNS (direkt)"
+
+msgctxt "tools-feature"
+msgid "The DNS server did not answer."
+msgstr "DNS-servern svarade inte."
+
+msgctxt "tools-feature"
+msgid "The DNS server doesn’t know this name."
+msgstr "DNS-servern känner inte till namnet."
+
+msgctxt "tools-feature"
+msgid "The device did not report the route."
+msgstr "Enheten rapporterade inte vägen."
+
+msgctxt "tools-feature"
+msgid "The network changed: %(route)s"
+msgstr "Nätverket ändrades: %(route)s"
+
+msgctxt "tools-feature"
+msgid "The network changes all the time."
+msgstr "Nätverket ändras hela tiden."
+
+msgctxt "tools-feature"
+msgid "The program “ping” can’t be started: %(reason)s"
+msgstr "Programmet \"ping\" kan inte startas: %(reason)s"
+
+msgctxt "tools-feature"
+msgid "The program “ping” is not installed."
+msgstr "Programmet \"ping\" är inte installerat."
+
+msgctxt "tools-feature"
+msgid "The server could not answer."
+msgstr "Servern kunde inte svara."
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS."
+msgstr "Systemet kräver krypterad DNS."
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS. Enter an IP address to ping."
+msgstr "Systemet kräver krypterad DNS. Ange en IP-adress för att pinga."
+
+msgctxt "tools-feature"
+msgid "This is not available in this version yet."
+msgstr "Detta är inte tillgängligt i den här versionen än."
+
+msgctxt "tools-feature"
+msgid "This name has no address."
+msgstr "Namnet har ingen adress."
+
+msgctxt "tools-feature"
+msgid "Timeout"
+msgstr "Tidsgräns överskriden"
+
+msgctxt "tools-feature"
+msgid "Unreachable"
+msgstr "Kan inte nås"
+
+msgctxt "tools-feature"
+msgid "Via Mullvad: %(relay)s"
+msgstr "Via Mullvad: %(relay)s"
+
+msgctxt "tools-feature"
+msgid "Wi-Fi: %(network)s"
+msgstr "Wi-Fi: %(network)s"
+
+msgctxt "tools-feature"
+msgid "WireGuard tunnel"
+msgstr "WireGuard-tunnel"
+
+msgctxt "tools-feature"
+msgid "avg %(time)s"
+msgstr "medel %(time)s"
+
+msgctxt "tools-feature"
+msgid "seq=%(number)d"
+msgstr "seq=%(number)d"
+
+msgctxt "troubleshoot"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "Om dessa steg inte fungerar kan du rapportera problemet på GitHub."
+
+msgctxt "wireguard-settings-view"
+msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server."
+msgstr "Det är inte alla Mullvads servrar som är %(daita)s-aktiverade. Därför använder vi multihopp automatiskt för att aktivera %(daita)s med alla servrar."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(count)d condition"
+msgid_plural "%(count)d conditions"
+msgstr[0] "%(count)d villkor"
+msgstr[1] "%(count)d villkor"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s has a wrong value."
+msgstr "%(setting)s har ett felaktigt värde."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is missing."
+msgstr "%(setting)s saknas."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is there twice."
+msgstr "%(setting)s finns två gånger."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A damaged setting keeps this tunnel off. Check its ranges and conditions."
+msgstr "En skadad inställning håller tunneln avstängd. Kontrollera dess intervall och villkor."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A routed range is already used by a local network rule."
+msgstr "Ett dirigerat intervall används redan av en regel för lokalt nätverk."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Active / %(conditions)s"
+msgstr "Aktivt / %(conditions)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add a group."
+msgstr "Lägg till en grupp."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi"
+msgstr "Lägg till nuvarande Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi (%(network)s)"
+msgstr "Lägg till nuvarande Wi-Fi (%(network)s)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet"
+msgstr "Lägg till nuvarande undernät"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet (%(range)s)"
+msgstr "Lägg till undernät (%(range)s)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add group"
+msgstr "Lägg till grupp"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add range"
+msgstr "Lägg till intervall"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: Waiting for Mullvad"
+msgstr "Efter sparande: väntar på Mullvad"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard can connect through Mullvad"
+msgstr "Efter sparande: WireGuard kan ansluta genom Mullvad"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will connect"
+msgstr "Efter sparande: WireGuard ansluter"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will pause"
+msgstr "Efter sparande: WireGuard pausas"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Allowed IPs"
+msgstr "Tillåtna IP-adresser"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Already added"
+msgstr "Redan tillagt"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Amnezia Premium and Free keys aren’t supported."
+msgstr "Nycklar från Amnezia Premium och Free stöds inte."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any Wi-Fi"
+msgstr "Alla Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any network"
+msgstr "Alla nätverk"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch WireGuard"
+msgstr "Växla WireGuard automatiskt"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch conditions"
+msgstr "Villkor för växling"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Can’t start the tunnel. Krtek keeps trying."
+msgstr "Det går inte att starta tunneln. Krtek fortsätter att försöka."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose .conf or .vpn file"
+msgstr "Välj .conf- eller .vpn-fil"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose a network or enter an IP range for each group."
+msgstr "Välj ett nätverk eller ange ett IP-intervall för varje grupp."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose another file"
+msgstr "Välj en annan fil"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Configuration or Amnezia link"
+msgstr "Konfiguration eller Amnezia-länk"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connect only on matching networks"
+msgstr "Anslut bara på matchande nätverk"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(hours)d h ago"
+msgstr "Ansluten. Handshake för %(hours)d h sedan"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(minutes)d min ago"
+msgstr "Ansluten. Handshake för %(minutes)d min sedan"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(seconds)d s ago"
+msgstr "Ansluten. Handshake för %(seconds)d s sedan"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connecting..."
+msgstr "Ansluter ..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Could not check this network"
+msgstr "Det gick inte att kontrollera nätverket"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Could not save changes. Try again."
+msgstr "Det gick inte att spara ändringarna. Försök igen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Couldn’t import the WireGuard tunnel. Try again."
+msgstr "Det gick inte att importera WireGuard-tunneln. Försök igen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s"
+msgstr "Just nu på %(network)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s (%(address)s)"
+msgstr "Just nu på %(network)s (%(address)s)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "DNS (optional)"
+msgstr "DNS (valfritt)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Default routes can’t be selected. Choose specific ranges."
+msgstr "Standardrutter kan inte väljas. Välj specifika intervall."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete"
+msgstr "Ta bort"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete WireGuard tunnel?"
+msgstr "Ta bort WireGuard-tunneln?"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit"
+msgstr "Redigera"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit routed ranges"
+msgstr "Redigera dirigerade intervall"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enable conditional switching"
+msgstr "Aktivera villkorsstyrd växling"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a Wi-Fi name of 1 to 32 bytes."
+msgstr "Ange ett Wi-Fi-namn på 1 till 32 byte."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a network and prefix length, like 192.168.1.0/24."
+msgstr "Ange ett nätverk med prefixlängd, som 192.168.1.0/24."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter an IP range like 192.168.1.0/24."
+msgstr "Ange ett IP-intervall som 192.168.1.0/24."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter manually"
+msgstr "Ange manuellt"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Ethernet"
+msgstr "Ethernet"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "From the profile. Default routes can’t be selected."
+msgstr "Från profilen. Standardrutter kan inte väljas."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Group %(number)d"
+msgstr "Grupp %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "IP range"
+msgstr "IP-intervall"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "If the WireGuard tunnel is off or unavailable, its traffic is blocked."
+msgstr "Om WireGuard-tunneln är av eller inte tillgänglig blockeras dess trafik."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Import WireGuard"
+msgstr "Importera WireGuard"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Imported DNS"
+msgstr "Importerad DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Keys are hidden."
+msgstr "Nycklar är dolda."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Krtek’s service does not answer. The tunnel may not be deleted."
+msgstr "Krteks tjänst svarar inte. Tunneln kanske inte är borttagen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "MTU (optional)"
+msgstr "MTU (valfritt)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matches now"
+msgstr "Matchar nu"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matching conditions"
+msgstr "Villkor"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Network"
+msgstr "Nätverk"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No WireGuard tunnel yet. Add one from a configuration file, an Amnezia link, a QR code, or by hand."
+msgstr "Ingen WireGuard-tunnel än. Lägg till en från en konfigurationsfil, en Amnezia-länk, en QR-kod eller för hand."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No answer from the server. Krtek keeps trying."
+msgstr "Inget svar från servern. Krtek fortsätter att försöka."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No match"
+msgstr "Ingen matchning"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "None"
+msgstr "Inget"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk can’t be written to."
+msgstr "Inte borttagen: det går inte att skriva till disken."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk is full."
+msgstr "Inte borttagen: disken är full."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s"
+msgstr "Inte bland tunnelns tillåtna IP-adresser, så bara blockerade: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected"
+msgstr "Inte skyddat"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected: traffic to these ranges can go out directly."
+msgstr "Inte skyddat: trafik till dessa intervall kan gå ut direkt."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Off"
+msgstr "Av"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "One group is enough, but everything in it has to match."
+msgstr "Det räcker med en grupp, men allt i den måste stämma."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Or a picture of a QR code"
+msgstr "Eller en bild på en QR-kod"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paste configuration or link"
+msgstr "Klistra in konfiguration eller länk"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause WireGuard here and connect everywhere else."
+msgstr "Pausa WireGuard här och anslut överallt annars."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause on matching networks"
+msgstr "Pausa på matchande nätverk"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paused on %(network)s"
+msgstr "Pausat på %(network)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer endpoint"
+msgstr "Motpartens slutpunkt"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer public key"
+msgstr "Motpartens offentliga nyckel"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Persistent keepalive (optional)"
+msgstr "Beständig keepalive (valfritt)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Preshared key (optional)"
+msgstr "I förväg delad nyckel (valfritt)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Private key"
+msgstr "Privat nyckel"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Protocol"
+msgstr "Protokoll"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Public addresses stay blocked: %(ranges)s"
+msgstr "Offentliga adresser förblir blockerade: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Reading configuration..."
+msgstr "Läser konfigurationen..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove %(name)s"
+msgstr "Ta bort %(name)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove range %(position)d"
+msgstr "Ta bort intervall %(position)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove the duplicate routed range."
+msgstr "Ta bort det dubbla dirigerade intervallet."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Review configuration"
+msgstr "Granska konfigurationen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Route through Mullvad"
+msgstr "Dirigera genom Mullvad"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed range"
+msgstr "Dirigerat intervall"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed ranges"
+msgstr "Dirigerade intervall"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Run WireGuard only on a matching network."
+msgstr "Kör bara WireGuard på ett matchande nätverk."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Save ranges"
+msgstr "Spara intervall"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Saving will update your Split DNS settings."
+msgstr "När du sparar uppdateras dina inställningar för Split DNS."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Send WireGuard traffic inside Mullvad. Pauses while Mullvad is off."
+msgstr "Skicka WireGuard-trafik inuti Mullvad. Pausas medan Mullvad är av."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS uses the WireGuard tunnel. Change the split DNS path or turn off split DNS before deleting the tunnel."
+msgstr "Split DNS använder WireGuard-tunneln. Ändra vägen för Split DNS eller stäng av Split DNS innan du tar bort tunneln."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Suggested from your tunnel address"
+msgstr "Föreslaget från din tunneladress"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The WireGuard tunnel or local settings changed. Review your settings and try again."
+msgstr "WireGuard-tunneln eller lokala inställningar har ändrats. Granska dina inställningar och försök igen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel are gone or damaged. Import the configuration again."
+msgstr "Tunnelns nycklar är borta eller skadade. Importera konfigurationen igen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel can’t be read now. Krtek keeps trying."
+msgstr "Tunnelns nycklar kan inte läsas just nu. Krtek fortsätter att försöka."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The server’s name was not found. Krtek keeps trying."
+msgstr "Serverns namn hittades inte. Krtek fortsätter att försöka."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The system refused the tunnel. Krtek keeps trying."
+msgstr "Systemet nekade tunneln. Krtek fortsätter att försöka."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The tunnel was not deleted."
+msgstr "Tunneln togs inte bort."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no QR code in this picture."
+msgstr "Det finns ingen QR-kod i bilden."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no network. Krtek keeps trying."
+msgstr "Det finns inget nätverk. Krtek fortsätter att försöka."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "These settings are ignored."
+msgstr "Dessa inställningar ignoreras."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration can’t be used here. Krtek keeps trying."
+msgstr "Konfigurationen kan inte användas här. Krtek fortsätter att försöka."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration is too large."
+msgstr "Konfigurationen är för stor."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This file can’t be opened."
+msgstr "Filen kan inte öppnas."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not a WireGuard or AmneziaWG configuration."
+msgstr "Detta är inte en WireGuard- eller AmneziaWG-konfiguration."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not available in this version yet."
+msgstr "Detta är inte tillgängligt i den här versionen än."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link gives full access to a server. Share a connection instead."
+msgstr "Länken ger full åtkomst till en server. Dela en anslutning i stället."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has no connection to import."
+msgstr "Länken har ingen anslutning att importera."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has several connections. Share just one."
+msgstr "Länken har flera anslutningar. Dela bara en."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link is cut off or changed. Copy the whole link again."
+msgstr "Länken är avkortad eller ändrad. Kopiera hela länken igen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link uses a protocol Krtek doesn’t support."
+msgstr "Länken använder ett protokoll som Krtek inte stöder."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link was made by a newer Amnezia version."
+msgstr "Länken skapades med en nyare version av Amnezia."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This picture is too large."
+msgstr "Bilden är för stor."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This removes the WireGuard tunnel configuration and its keys."
+msgstr "Detta tar bort WireGuard-tunnelns konfiguration och nycklar."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This review expired. Cancel and import the configuration again."
+msgstr "Granskningen har gått ut. Avbryt och importera konfigurationen igen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
+msgstr "Trafik till dessa intervall går direkt över det här nätverket, inte via WireGuard."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Tunnel addresses"
+msgstr "Tunneladresser"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Unsupported settings"
+msgstr "Inställningar som inte stöds"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use WireGuard tunnel"
+msgstr "Använd WireGuard-tunnel"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use for Split DNS"
+msgstr "Använd för Split DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for Mullvad"
+msgstr "Väntar på Mullvad"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for network"
+msgstr "Väntar på nätverk"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting. Conditions are not available yet."
+msgstr "Väntar. Villkoren är inte tillgängliga än."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi name"
+msgstr "Wi-Fi-namn"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard active"
+msgstr "WireGuard aktivt"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard off"
+msgstr "WireGuard av"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard paused"
+msgstr "WireGuard pausat"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard stays off until you turn it on."
+msgstr "WireGuard förblir av tills du slår på det."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "cellular"
+msgstr "mobilnät"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "or"
+msgstr "eller"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "this network"
+msgstr "det här nätverket"

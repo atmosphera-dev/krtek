@@ -5,7 +5,7 @@ use super::{
     guard::Guard,
     neighbours, networks, nft,
     owned_table::OwnedTable,
-    permissions::{Permissions, Rule, either},
+    permissions::{Action, Permissions, Rule, either},
     reverse_path,
 };
 use crate::{Confirmed, InterfaceIndex, Openings, SystemPlan};
@@ -250,6 +250,22 @@ impl Firewall {
             self.failed.notify_one();
         }
         is_current.map_err(Error::Watch).and(closed)
+    }
+
+    /// What devices have told may have been missed. Asked again, they tell it to [`Self::learn`].
+    pub fn ask_devices_again(&self) -> Result<()> {
+        if !self.guard.has_to_be_told() {
+            return Ok(());
+        }
+        let state = self.lock();
+        let permissions = state.permissions.as_ref();
+        let connections = permissions.map(Permissions::connections);
+        let asked = connections.unwrap_or_default().into_iter().map(|one| {
+            neighbours::forget_unknown_devices(one.interface, &self.guard)
+                .map_err(Error::WaitingPackets)
+        });
+        // One that fails is no reason to leave out the others.
+        asked.fold(Ok(()), Result::and)
     }
 
     /// Approve the local networks, before anything lets packets through to where that is asked.
@@ -536,19 +552,20 @@ impl State {
     }
 
     /// What is refused must have somewhere to go by then. So the redirection is there first, and goes
-    /// last.
+    /// last. Who asks in between would have no answer.
     fn write_tables(
         &mut self,
         rules: &[Rule],
         dns_rules: Option<&[Rule]>,
         redirect_rules: &[Rule],
     ) -> io::Result<u32> {
-        if !redirect_rules.is_empty() {
+        let is_first = redirects_questions(redirect_rules);
+        if is_first {
             self.redirect.set(redirect_rules)?;
         }
         let port = nft::replace_table(&mut self.owner, rules, dns_rules)?;
-        if redirect_rules.is_empty() {
-            self.redirect.set(&[])?;
+        if !is_first {
+            self.redirect.set(redirect_rules)?;
         }
         Ok(port)
     }
@@ -565,6 +582,12 @@ impl State {
     }
 }
 
+/// Whether new questions go to the forwarder, and not only the answers to earlier ones come from it.
+fn redirects_questions(redirect_rules: &[Rule]) -> bool {
+    let mut rules = redirect_rules.iter();
+    rules.any(|rule| matches!(rule.action, Action::Redirect(_)))
+}
+
 /// Whether every address of `wanted` is in one of the ranges that are `held`.
 fn covers(held: &[IpNetwork], wanted: &[IpNetwork]) -> bool {
     wanted.iter().all(|range| {
@@ -577,6 +600,27 @@ fn covers(held: &[IpNetwork], wanted: &[IpNetwork]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::DnsRedirect;
+
+    #[test]
+    fn the_redirection_is_written_first_only_while_it_gets_questions() {
+        let rules = |dns| {
+            let plan = SystemPlan {
+                dns: Some(dns),
+                ..SystemPlan::off(1)
+            };
+            Permissions::of(&plan).redirect_rules()
+        };
+        let all = DnsRedirect {
+            advertised: vec!["192.0.2.1".parse().unwrap()],
+            is_answered: true,
+            ..DnsRedirect::default()
+        };
+        assert!(redirects_questions(&rules(all.clone())));
+        let last = rules(all.with_last_answers_only());
+        assert!(!last.is_empty() && !redirects_questions(&last));
+        assert!(!redirects_questions(&[]));
+    }
 
     #[test]
     fn ranges_are_held_only_if_every_address_is() {

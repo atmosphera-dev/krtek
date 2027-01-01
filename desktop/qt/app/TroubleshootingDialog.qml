@@ -39,6 +39,7 @@ Dialog {
 
     buttons: ButtonPair {
         ActionButton {
+            slim: true
             kind: ActionButton.Cancel
             raised: true
             text: Tr.now.text("", "Back")
@@ -46,6 +47,7 @@ Dialog {
         }
 
         ActionButton {
+            slim: true
             kind: ActionButton.Main
             raised: true
             text: root.reportText

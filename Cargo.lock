@@ -3099,6 +3099,7 @@ dependencies = [
  "ipnetwork",
  "krtek-dns",
  "krtek-netfilter",
+ "krtek-netlink",
  "krtek-private-paths",
  "libc",
  "log",
@@ -3125,11 +3126,27 @@ dependencies = [
 name = "krtek-netfilter"
 version = "0.0.0"
 dependencies = [
+ "krtek-netlink",
  "libc",
  "mnl",
  "netlink-sys",
  "nftnl",
  "nix 0.31.3",
+]
+
+[[package]]
+name = "krtek-netlink"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "libc",
+ "log",
+ "netlink-packet-core",
+ "netlink-packet-route",
+ "netlink-sys",
+ "nix 0.31.3",
+ "rtnetlink",
+ "tokio",
 ]
 
 [[package]]
@@ -3544,6 +3561,7 @@ dependencies = [
  "ipnetwork",
  "itertools 0.14.0",
  "mullvad-management-interface",
+ "mullvad-paths",
  "mullvad-types",
  "mullvad-version",
  "natord",
@@ -3552,11 +3570,13 @@ dependencies = [
  "serde_json",
  "talpid-cgroup",
  "talpid-types",
+ "tempfile",
  "thiserror 2.0.19",
  "tokio",
  "uuid",
  "windows-sys 0.61.2",
  "winresource",
+ "zbus",
 ]
 
 [[package]]
@@ -5748,6 +5768,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha1_smol"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bbfa15b3dddfee50a0fff136974b3e1bde555604ba463834a7eb7deb6417705d"
+
+[[package]]
 name = "sha2"
 version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6325,6 +6351,7 @@ dependencies = [
  "futures",
  "ipnetwork",
  "jnix",
+ "krtek-netlink",
  "libc",
  "log",
  "netlink-packet-core",
@@ -7464,6 +7491,7 @@ dependencies = [
  "getrandom 0.4.2",
  "js-sys",
  "serde_core",
+ "sha1_smol",
  "wasm-bindgen",
 ]
 
@@ -8378,6 +8406,7 @@ dependencies = [
  "rustix 1.1.4",
  "serde",
  "serde_repr",
+ "tokio",
  "tracing",
  "uds_windows",
  "uuid",

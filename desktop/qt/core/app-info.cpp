@@ -3,6 +3,10 @@
 
 namespace krtek {
 
+QString productName() {
+    return QStringLiteral("Krtek");
+}
+
 QString productVersion() {
     return QStringLiteral(KRTEK_PRODUCT_VERSION);
 }

@@ -4,3 +4,64 @@
 	Paste
 	Select All
 	Unknown
+api-access-methods-view	Failed to open method
+tools-feature	The DNS server doesn’t know this name.
+tools-feature	This name has no address.
+tools-feature	The DNS server did not answer.
+tools-feature	The network changes all the time.
+tools-feature	The program “ping” is not installed.
+tools-feature	The program “ping” can’t be started: %(reason)s
+tools-feature	The network changed: %(route)s
+tools-feature	%(count)d more sent while the network changed, not counted	%(count)d more sent while the network changed, not counted
+home-view	The system refused the firewall, so nothing is blocked. Krtek keeps trying.
+home-view	Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go.
+launch-view	Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:
+launch-view	To get back online without Krtek:
+launch-view	Unable to contact the Krtek system service. Your connection may not be secure. Choose "Learn more" to troubleshoot or report the problem.
+launch-view	If these steps don't work, you can report the problem on GitHub.
+troubleshoot	If these steps don't work, you can report the problem on GitHub.
+support-view	GitHub issues are public.
+support-view	Never include your account number.
+support-view	Open Krtek's issues on GitHub
+support-view	Don't post logs. They can contain server names and addresses.
+support-view	You are using an old version of the app. Try updating first to see if that fixes the problem.
+support-view	Krtek couldn't collect the logs.
+privacy-policy-view	The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs.
+auth-failure	Unable to authenticate account. You can report this on GitHub.
+notifications	Unable to start tunnel connection. You can report this on GitHub.
+notifications	Unable to set system DNS server. You can report this on GitHub.
+notifications	Unable to block all network traffic. Try updating your kernel or report this on GitHub.
+notifications	Unable to block all network traffic. Try troubleshooting or report this on GitHub.
+split-tunneling-view	You can report this on GitHub.
+split-tunneling-view	Try again or report this on GitHub.
+	Unable to verify account number, please contact Mullvad's support
+	Failed to delete account, please contact Mullvad's support
+	Thanks for being part of Mullvad's community.\\nPrivacy is for the people!
+connect-view	Either buy credit on Mullvad's website or redeem a voucher.
+settings-import	On some networks, where various types of censorship are being used, Mullvad's server IP addresses are sometimes blocked.
+settings-import	To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view.
+settings-import	If you are having issues connecting to VPN servers, please contact Mullvad's support.
+wireguard-settings-view	Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server.
+wireguard-tunnel-feature	One group is enough, but everything in it has to match.
+wireguard-tunnel-feature	Add group
+wireguard-tunnel-feature	Public addresses stay blocked: %(ranges)s
+wireguard-tunnel-feature	Add a group.
+wireguard-tunnel-feature	or
+wireguard-tunnel-feature	Group %(number)d
+wireguard-tunnel-feature	Network
+wireguard-tunnel-feature	Any network
+wireguard-tunnel-feature	Any Wi-Fi
+wireguard-tunnel-feature	Matches now
+wireguard-tunnel-feature	Choose a network or enter an IP range for each group.
+wireguard-tunnel-feature	Traffic to these ranges goes directly over this network, not through WireGuard.
+	Copied
+wireguard-tunnel-feature	Run WireGuard only on a matching network.
+privacy-policy-view	Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached. On networks that pause WireGuard, they can go to the network’s own private DNS server instead, or to your usual DNS if there is none. Other names use your usual DNS.
+split-dns-feature	Away from home, Krtek won’t ask any other DNS server.
+split-dns-feature	Use WireGuard for these domains, except where it is paused.
+split-dns-feature	WireGuard is off. Away from home, these domains have no answer.
+split-dns-feature	Only asked through WireGuard.
+split-dns-feature	Asked now: %(servers)s, through WireGuard
+split-dns-feature	Asked now: %(servers)s, this network’s DNS server
+split-dns-feature	Asked now: %(servers)s, over the local rule
+split-dns-feature	Like other domains: no private DNS server here

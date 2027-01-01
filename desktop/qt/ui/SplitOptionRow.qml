@@ -10,8 +10,9 @@ FocusScope {
     property string subtitle: ""
     property string description: subtitle
     property bool selected: false
-    // For screen readers.
-    required property string openText
+    // For screen readers. Without it there is no page, and no button.
+    property string openText: ""
+    readonly property bool opens: openText !== ""
 
     signal chosen
     signal openRequested
@@ -48,8 +49,12 @@ FocusScope {
             Accessible.role: Accessible.ListItem
             Accessible.selectable: true
             Accessible.selected: root.selected
+            Accessible.onPressAction: click()
             onClicked: root.chosen()
-            Keys.onRightPressed: open.forceActiveFocus(Qt.TabFocusReason)
+            Keys.onRightPressed: {
+                if (root.opens)
+                    open.forceActiveFocus(Qt.TabFocusReason);
+            }
 
             contentItem: OptionLabel {
                 text: root.text
@@ -63,8 +68,7 @@ FocusScope {
                 level: 1
                 hovered: option.hovered
                 pressed: option.down
-                topRightRadius: 0
-                bottomRightRadius: 0
+                continuesRight: root.opens
 
                 FocusRing {
                     visible: option.visualFocus
@@ -77,6 +81,7 @@ FocusScope {
             id: open
 
             Layout.fillHeight: true
+            visible: root.opens
             implicitWidth: 48
             focusPolicy: Qt.ClickFocus
             text: root.openText
@@ -97,8 +102,7 @@ FocusScope {
                 level: 1
                 hovered: open.hovered
                 pressed: open.down
-                topLeftRadius: 0
-                bottomLeftRadius: 0
+                continuesLeft: true
 
                 FocusRing {
                     visible: open.visualFocus

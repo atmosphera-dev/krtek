@@ -39,6 +39,8 @@ protected:
     // Call when the user has changed something.
     void edited();
 
+    PolicyAccess &m_access;
+
 private:
     void finishSaving(const Policy &stored);
 
@@ -146,7 +148,6 @@ private:
     void rebase(const Policy &policy) override;
     Policy current() const { return m_access.policy().value_or(m_opened); }
 
-    PolicyAccess &m_access;
     const Policy m_opened;
     SplitDnsEdit m_edit;
 };

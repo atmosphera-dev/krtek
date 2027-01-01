@@ -13,6 +13,8 @@
 
 namespace krtek::networks {
 Q_NAMESPACE
+// QML has to say which enum it means: several of them have an "Unavailable" or a "Tunnel".
+Q_CLASSINFO("RegisterEnumClassesUnscoped", "false")
 
 // The exact bytes of a Wi-Fi name as lowercase hex.
 using WifiName = QString;
@@ -64,18 +66,36 @@ public:
 enum class ConditionMode { PauseOnMatch, ConnectOnlyOnMatch };
 Q_ENUM_NS(ConditionMode)
 
+enum class GroupNetwork { Any, AnyWifi, Wifi, Ethernet };
+Q_ENUM_NS(GroupNetwork)
+
+// All parts of it have to match.
+struct ConditionGroup {
+    Q_GADGET
+    Q_PROPERTY(krtek::networks::GroupNetwork network MEMBER network)
+    Q_PROPERTY(QString wifiName MEMBER wifiName)
+    Q_PROPERTY(QString range MEMBER range)
+
+public:
+    GroupNetwork network = GroupNetwork::Any;
+    WifiName wifiName{}; // exactly with Wifi
+    QString range{};     // empty for every address, which Any can't have
+
+    bool operator==(const ConditionGroup &) const = default;
+};
+
+inline constexpr qsizetype maxConditionGroups = 32;
+
 struct Conditions {
     Q_GADGET
     Q_PROPERTY(bool enabled MEMBER enabled)
     Q_PROPERTY(krtek::networks::ConditionMode mode MEMBER mode)
-    Q_PROPERTY(QStringList wifiNames MEMBER wifiNames)
-    Q_PROPERTY(QStringList ranges MEMBER ranges)
+    Q_PROPERTY(QList<krtek::networks::ConditionGroup> groups MEMBER groups)
 
 public:
     bool enabled = false;
     ConditionMode mode = ConditionMode::PauseOnMatch;
-    QList<WifiName> wifiNames{};
-    QStringList ranges{};
+    QList<ConditionGroup> groups{}; // one of them is enough
 
     bool operator==(const Conditions &) const = default;
 };
@@ -168,7 +188,20 @@ enum class TunnelPhase {
 };
 Q_ENUM_NS(TunnelPhase)
 
-enum class PauseReason { Unknown, Wifi, Range, NoMatch };
+// Why the tunnel doesn't connect, while the service keeps trying.
+enum class TunnelProblem {
+    None,
+    KeysUnreadable,
+    ServerNotFound,
+    NoNetwork,
+    NoAnswer,
+    SystemRefused,
+    ConfigurationUnusable,
+    MullvadNotConnected,
+};
+Q_ENUM_NS(TunnelProblem)
+
+enum class PauseReason { Unknown, Group, NoMatch };
 Q_ENUM_NS(PauseReason)
 
 struct TunnelStatus {
@@ -176,20 +209,22 @@ struct TunnelStatus {
     Q_PROPERTY(krtek::networks::TunnelPhase phase MEMBER phase)
     Q_PROPERTY(qint64 lastHandshake MEMBER lastHandshake)
     Q_PROPERTY(krtek::networks::PauseReason pauseReason MEMBER pauseReason)
-    Q_PROPERTY(QString pauseMatch MEMBER pauseMatch)
+    Q_PROPERTY(krtek::networks::ConditionGroup pauseGroup MEMBER pauseGroup)
 
 public:
     quint64 revision = 0;
     TunnelPhase phase = TunnelPhase::Inactive;
     qint64 lastHandshake = 0;                       // with Connected, in seconds since 1970
     PauseReason pauseReason = PauseReason::Unknown; // with Paused
-    QString pauseMatch{};                           // the Wi-Fi name or the range of the reason
+    ConditionGroup pauseGroup{};                    // with the reason Group
+    TunnelProblem problem = TunnelProblem::None;    // with Connecting and Failed
     std::optional<CurrentNetwork> network{};
 
     bool operator==(const TunnelStatus &) const = default;
 };
 
-enum class Forwarding { NotAvailable, Off, Active, Paused, Failed };
+// Unknown: the service has said something that this version can't read.
+enum class Forwarding { NotAvailable, Off, Active, Paused, Failed, Unknown };
 Q_ENUM_NS(Forwarding)
 
 enum class WifiUnknown { PermissionMissing, LocationOff, NotOnWifi, MultipleWifi, Pending };
@@ -238,9 +273,39 @@ Q_ENUM_NS(Unprotected)
 enum class SplitDnsState { NotReported, Off, Changing, Active, PortInUse, Failed };
 Q_ENUM_NS(SplitDnsState)
 
+// Why systemd-resolved may not ask a DNS server: it would get names there that split DNS is for.
+enum class BlockedDnsReason { SameDomain, OneLabel, EarlierLookups };
+Q_ENUM_NS(BlockedDnsReason)
+
+struct BlockedDns {
+    BlockedDnsReason reason = BlockedDnsReason::SameDomain;
+    // That the server is also set for, or a name without a dot. Not with EarlierLookups.
+    QString domain{};
+
+    bool operator==(const BlockedDns &) const = default;
+};
+
+// Who answers the names of split DNS. At home that is not the server in the settings.
+enum class SplitDnsWay { Nobody, WireGuard, ThisNetwork, LocalRule, LikeOtherNames };
+Q_ENUM_NS(SplitDnsWay)
+
+struct SplitDnsAnswers {
+    SplitDnsWay way = SplitDnsWay::Nobody;
+    QStringList servers{}; // in the order in which they are asked
+
+    bool operator==(const SplitDnsAnswers &) const = default;
+};
+
 // What closes the local networks when this computer moves to another one.
 enum class LocalGuard { NotReported, Closed, System, BestEffort, SeveralCables };
 Q_ENUM_NS(LocalGuard)
+
+// Why nothing of what Mullvad should block is blocked, whatever its state says.
+enum class MullvadTableProblem {
+    Refused,        // by the system
+    OwnedByAnother, // another program holds the firewall table of this name
+};
+Q_ENUM_NS(MullvadTableProblem)
 
 struct LocalStatus {
     Q_GADGET
@@ -253,16 +318,31 @@ struct LocalStatus {
 public:
     quint64 revision = 0;
     bool observerAvailable = false;
-    Forwarding forwarding = Forwarding::NotAvailable;
+    Forwarding forwarding = Forwarding::Unknown;
     ConnectedWifi connectedWifi = WifiUnknown::Pending;
     QList<RuleStatus> rules{};
     // Also about the ranges of the WireGuard tunnel, even while it is off.
     std::optional<Unprotected> unprotected{};
     SplitDnsState splitDns = SplitDnsState::NotReported;
     LocalGuard localGuard = LocalGuard::NotReported;
+    QList<BlockedDns> blockedDns{}; // one for each server
+    std::optional<MullvadTableProblem> mullvadTable{};
+    // The conditions say that this is home, so the ranges of the tunnel are reached without it. Also
+    // while it is switched off.
+    bool rangesDirect = false;
+    // Missing while split DNS is not in place, and with an older service.
+    std::optional<SplitDnsAnswers> splitDnsAnswers{};
 
     bool operator==(const LocalStatus &) const = default;
 };
+
+// The part of it about split DNS.
+struct SplitDnsReport {
+    SplitDnsState state = SplitDnsState::NotReported;
+    QList<BlockedDns> blocked{};
+    std::optional<SplitDnsAnswers> answers{};
+};
+SplitDnsReport splitDnsReport(const std::optional<LocalStatus> &status);
 
 // Unknown until the service has answered.
 enum class Supported { Unknown, Yes, No };
@@ -284,10 +364,29 @@ public:
     bool operator==(const Support &) const = default;
 };
 
-enum class PolicyError { Conflict, Invalid, Unsupported, Failed };
+// With Failed, nobody knows whether it was saved.
+enum class PolicyError {
+    Conflict,
+    Invalid,
+    Unsupported,
+    Failed,
+    // Nothing was saved.
+    DiskFull,
+    DiskNotWritable,
+    RangeUsedTwice,
+};
 Q_ENUM_NS(PolicyError)
 
-enum class DeleteTunnelError { Conflict, InUseBySplitDns, Unsupported, Failed };
+enum class DeleteTunnelError {
+    Conflict,
+    InUseBySplitDns,
+    Unsupported,
+    Failed,
+    DiskFull,
+    DiskNotWritable,
+    RangeUsedTwice,
+    ServiceAway,
+};
 Q_ENUM_NS(DeleteTunnelError)
 
 // The form "Enter manually", as typed. Never store, log or show it anywhere else.
@@ -367,6 +466,11 @@ enum class ImportProblem {
     NoClientConfiguration,
     InvalidSetting,
     FileUnreadable,
+    NoQrCode,
+    PictureTooLarge,
+    DiskFull,
+    DiskNotWritable,
+    RangeUsedTwice,
     PreviewExpired,
     PolicyChanged,
     Unsupported,
@@ -374,6 +478,9 @@ enum class ImportProblem {
     Unexpected,
 };
 Q_ENUM_NS(ImportProblem)
+
+enum class SettingFault { Wrong, Missing, Twice };
+Q_ENUM_NS(SettingFault)
 
 struct ImportError {
     Q_GADGET
@@ -384,6 +491,7 @@ public:
     ImportProblem problem = ImportProblem::Unexpected;
     // With InvalidSetting: a fixed name of the service, never something from the configuration.
     QString setting{};
+    SettingFault fault = SettingFault::Wrong; // of that setting
 
     bool operator==(const ImportError &) const = default;
 };
@@ -477,8 +585,11 @@ enum class EditorProblem {
     Conflict,
     InvalidRule,
     SaveFailed,
+    ServiceAway, // so it may be saved or not
+    DiskFull,
+    DiskNotWritable,
+    RangeUsedTwice,
     Unsupported,
-    ConditionsSaveFailed,
     // Routed ranges
     RangeInvalid,
     DefaultRoute,
@@ -488,7 +599,7 @@ enum class EditorProblem {
     WifiNameInvalid,
     ConditionRangeInvalid,
     Duplicate,
-    PendingEntry,
+    AnyWithoutRange,
     NoCondition,
     // Split DNS
     SplitDnsIncomplete,

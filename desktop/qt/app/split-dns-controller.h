@@ -20,8 +20,10 @@ class SplitDnsController : public EditorController {
     Q_PROPERTY(krtek::app::SplitDnsForm *form READ form CONSTANT)
     Q_PROPERTY(bool turnsOn READ turnsOn NOTIFY changed)
     Q_PROPERTY(bool savesRule READ savesRule NOTIFY changed)
-    // Of Rule. Its button says "Next".
+    // Of Rule. Its button says "Next". Null before the first one.
     Q_PROPERTY(krtek::app::RuleForm *ruleForm READ ruleForm NOTIFY changed)
+    // Not one that the user comes back to from the editor.
+    Q_PROPERTY(bool isNewRule READ isNewRule NOTIFY changed)
 
 public:
     explicit SplitDnsController(Session &session);
@@ -32,6 +34,7 @@ public:
     bool turnsOn() const { return m_editing && m_editing->editor().edit().isFresh; }
     bool savesRule() const { return m_editing && m_editing->editor().edit().stagedRule; }
     RuleForm *ruleForm() const { return m_ruleForm.get(); }
+    bool isNewRule() const { return !m_stagedRule; }
 
     // Opens the editor instead when the settings are not complete.
     Q_INVOKABLE void switchTo(bool on);
@@ -61,7 +64,9 @@ private:
     networks::SplitDnsPage m_state;
     SplitDnsForm m_form;
     std::unique_ptr<SplitDnsEditing> m_editing;
+    // It stays after its step until there is another one, because the page lets go of it a moment later.
     std::unique_ptr<RuleForm> m_ruleForm;
+    bool m_isRuleOpen = false;
     bool m_hasStageProblem = false;
     // The settings when the repair started. Both steps compare with these to find a conflict.
     std::optional<networks::Policy> m_repair;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "private-networks/tunnel-texts.h"
 
+#include "private-networks/editor-texts.h"
 #include "private-networks/routed-ranges.h"
 #include "private-networks/wifi-name.h"
 
@@ -12,10 +13,8 @@ namespace krtek::networks {
 namespace {
 
 QString pausedOn(const TunnelStatus &status, const Catalog &catalog) {
-    if (status.pauseReason == PauseReason::Wifi)
-        return wifiNameText(status.pauseMatch);
-    if (status.pauseReason == PauseReason::Range)
-        return status.pauseMatch;
+    if (status.pauseReason == PauseReason::Group)
+        return groupText(status.pauseGroup, catalog);
     if (status.network && status.network->wifiName)
         return wifiNameText(*status.network->wifiName);
     if (status.network && status.network->transport == Transport::Cellular)
@@ -26,24 +25,55 @@ QString pausedOn(const TunnelStatus &status, const Catalog &catalog) {
 // The phases that read the same everywhere.
 QString phaseText(const std::optional<TunnelPhase> &phase, const Catalog &catalog) {
     switch (phase.value_or(TunnelPhase::Inactive)) {
-    case TunnelPhase::Connecting:
-        return catalog.text(translatable("wireguard-tunnel-feature", "Connecting..."));
     case TunnelPhase::WaitingForMullvad:
         return catalog.text(translatable("wireguard-tunnel-feature", "Waiting for Mullvad"));
     case TunnelPhase::WaitingForNetwork:
         return catalog.text(translatable("wireguard-tunnel-feature", "Waiting for network"));
     case TunnelPhase::Failed:
-        return catalog.text(
-            translatable("wireguard-tunnel-feature", "Couldn’t connect to the WireGuard tunnel."));
+        return catalog.text(translatable("wireguard-tunnel-feature",
+                                         "Can’t start the tunnel. Krtek keeps trying."));
     case TunnelPhase::KeysUnavailable:
         return catalog.text(
             translatable("wireguard-tunnel-feature",
-                         "Tunnel keys are unavailable. Import the configuration again."));
+                         "The keys of this tunnel are gone or damaged. Import the configuration "
+                         "again."));
+    // The service starts it, or has not answered yet and is asked again.
     case TunnelPhase::Inactive:
+    case TunnelPhase::Connecting:
     case TunnelPhase::Connected:
     case TunnelPhase::Paused:
+        return catalog.text(translatable("wireguard-tunnel-feature", "Connecting..."));
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
+// Why it doesn't connect yet, instead of the text of its phase.
+QString tunnelProblemText(TunnelProblem problem, TunnelPhase phase, const Catalog &catalog) {
+    switch (problem) {
+    case TunnelProblem::None:
+        return phaseText(phase, catalog);
+    case TunnelProblem::KeysUnreadable:
         return catalog.text(
-            translatable("wireguard-tunnel-feature", "WireGuard tunnel status is unavailable."));
+            translatable("wireguard-tunnel-feature",
+                         "The keys of this tunnel can’t be read now. Krtek keeps trying."));
+    case TunnelProblem::ServerNotFound:
+        return catalog.text(translatable("wireguard-tunnel-feature",
+                                         "The server’s name was not found. Krtek keeps trying."));
+    case TunnelProblem::NoNetwork:
+        return catalog.text(
+            translatable("wireguard-tunnel-feature", "There is no network. Krtek keeps trying."));
+    case TunnelProblem::NoAnswer:
+        return catalog.text(translatable("wireguard-tunnel-feature",
+                                         "No answer from the server. Krtek keeps trying."));
+    case TunnelProblem::SystemRefused:
+        return catalog.text(translatable("wireguard-tunnel-feature",
+                                         "The system refused the tunnel. Krtek keeps trying."));
+    case TunnelProblem::ConfigurationUnusable:
+        return catalog.text(
+            translatable("wireguard-tunnel-feature",
+                         "This configuration can’t be used here. Krtek keeps trying."));
+    case TunnelProblem::MullvadNotConnected:
+        return phaseText(TunnelPhase::WaitingForMullvad, catalog);
     }
     Q_UNREACHABLE_RETURN({});
 }
@@ -96,7 +126,37 @@ QString liveStateText(const Tunnel &tunnel, const std::optional<TunnelStatus> &s
     return phaseText(phase, catalog);
 }
 
+// Empty for any network, which only stands beside a range.
+QString groupNetworkText(const ConditionGroup &group, const Catalog &catalog) {
+    switch (group.network) {
+    case GroupNetwork::Any:
+        return {};
+    case GroupNetwork::AnyWifi:
+        return transportText(Transport::Wifi, catalog);
+    case GroupNetwork::Wifi:
+        return wifiNameText(group.wifiName);
+    case GroupNetwork::Ethernet:
+        return transportText(Transport::Ethernet, catalog);
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
+// The rest of a large range can be in many pieces.
+QString piecesText(const QStringList &pieces) {
+    constexpr qsizetype mostShown = 4;
+    QStringList shown = pieces.first(std::min(pieces.size(), mostShown));
+    if (pieces.size() > mostShown)
+        shown << u"..."_s;
+    return shown.join(u", "_s);
+}
+
 } // namespace
+
+QString groupText(const ConditionGroup &group, const Catalog &catalog) {
+    QStringList parts{groupNetworkText(group, catalog), group.range};
+    parts.removeAll(QString());
+    return parts.join(u", "_s);
+}
 
 QString pausedText(const std::optional<TunnelStatus> &status, const Catalog &catalog) {
     if (!status || status->phase != TunnelPhase::Paused)
@@ -121,6 +181,10 @@ QString tunnelStatusText(const Tunnel &tunnel, const std::optional<TunnelStatus>
                    ? phaseText(phase, catalog)
                    : catalog.text(translatable("wireguard-tunnel-feature", "Off"));
     }
+    if (surroundings.isDamaged)
+        return catalog.text(translatable("wireguard-tunnel-feature",
+                                         "A damaged setting keeps this tunnel off. Check its "
+                                         "ranges and conditions."));
     if (surroundings.isUnprotected)
         return catalog.text(translatable("wireguard-tunnel-feature", "Not protected"));
     if (phase == TunnelPhase::Connected)
@@ -130,16 +194,23 @@ QString tunnelStatusText(const Tunnel &tunnel, const std::optional<TunnelStatus>
     if (phase == TunnelPhase::WaitingForNetwork && !surroundings.observesNetworks)
         return catalog.text(
             translatable("wireguard-tunnel-feature", "Waiting. Conditions are not available yet."));
+    if (phase == TunnelPhase::Connecting || phase == TunnelPhase::Failed)
+        return tunnelProblemText(status->problem, *phase, catalog);
     return phaseText(phase, catalog);
 }
 
-QString tunnelScopeText(bool isUnprotected, const Catalog &catalog) {
-    return catalog.text(
-        isUnprotected
-            ? translatable("wireguard-tunnel-feature",
-                           "Not protected: traffic to these ranges can go out directly.")
-            : translatable("wireguard-tunnel-feature", "If the WireGuard tunnel is off or "
-                                                       "unavailable, its traffic is blocked."));
+QString tunnelScopeText(const std::optional<LocalStatus> &status, const Catalog &catalog) {
+    if (status && status->unprotected)
+        return catalog.text(
+            translatable("wireguard-tunnel-feature",
+                         "Not protected: traffic to these ranges can go out directly."));
+    if (status && status->rangesDirect)
+        return catalog.text(translatable("wireguard-tunnel-feature",
+                                         "Traffic to these ranges goes directly over this network, "
+                                         "not through WireGuard."));
+    return catalog.text(translatable("wireguard-tunnel-feature",
+                                     "If the WireGuard tunnel is off or unavailable, its traffic "
+                                     "is blocked."));
 }
 
 QString blockedRangesText(const QStringList &ranges, const QStringList &allowedIps,
@@ -147,15 +218,19 @@ QString blockedRangesText(const QStringList &ranges, const QStringList &allowedI
     const QStringList blocked = rangesOutside(ranges, allowedIps);
     if (blocked.isEmpty())
         return {};
-    // The rest of a large range can be in many pieces.
-    constexpr qsizetype mostShown = 4;
-    QStringList shown = blocked.first(std::min(blocked.size(), mostShown));
-    if (blocked.size() > mostShown)
-        shown << u"..."_s;
     return catalog.text(
         translatable("wireguard-tunnel-feature",
                      "Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s"),
-        {{u"ranges"_s, shown.join(u", "_s)}});
+        {{u"ranges"_s, piecesText(blocked)}});
+}
+
+QString blockedPublicText(const QStringList &ranges, const Catalog &catalog) {
+    const QStringList blocked = publicParts(ranges);
+    if (blocked.isEmpty())
+        return {};
+    return catalog.text(
+        translatable("wireguard-tunnel-feature", "Public addresses stay blocked: %(ranges)s"),
+        {{u"ranges"_s, piecesText(blocked)}});
 }
 
 QString conditionsText(const Tunnel &tunnel, const std::optional<TunnelStatus> &status,
@@ -166,7 +241,7 @@ QString conditionsText(const Tunnel &tunnel, const std::optional<TunnelStatus> &
         return catalog.text(translatable("wireguard-tunnel-feature", "WireGuard off"));
     if (isPausedByConditions(tunnel, status))
         return pausedText(status, catalog);
-    const qint64 count = tunnel.conditions.wifiNames.size() + tunnel.conditions.ranges.size();
+    const qint64 count = tunnel.conditions.groups.size();
     const QString conditions =
         catalog.plural(translatablePlural("wireguard-tunnel-feature", "%(count)d condition",
                                           "%(count)d conditions"),
@@ -240,10 +315,21 @@ QString deleteTunnelErrorText(DeleteTunnelError error, const Catalog &catalog) {
     case DeleteTunnelError::Unsupported:
         return catalog.text(
             translatable("wireguard-tunnel-feature", "This is not available in this version yet."));
+    case DeleteTunnelError::DiskFull:
+        return catalog.text(
+            translatable("wireguard-tunnel-feature", "Not deleted: the disk is full."));
+    case DeleteTunnelError::DiskNotWritable:
+        return catalog.text(
+            translatable("wireguard-tunnel-feature", "Not deleted: the disk can’t be written to."));
+    case DeleteTunnelError::RangeUsedTwice:
+        return problemText(EditorProblem::RangeUsedTwice, catalog);
+    case DeleteTunnelError::ServiceAway:
+        return catalog.text(
+            translatable("wireguard-tunnel-feature",
+                         "Krtek’s service does not answer. The tunnel may not be deleted."));
     case DeleteTunnelError::Failed:
-        return catalog.text(translatable("wireguard-tunnel-feature",
-                                         "The app could not finish deleting the WireGuard "
-                                         "tunnel."));
+        return catalog.text(
+            translatable("wireguard-tunnel-feature", "The tunnel was not deleted."));
     }
     Q_UNREACHABLE_RETURN({});
 }

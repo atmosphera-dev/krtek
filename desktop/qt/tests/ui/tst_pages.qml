@@ -30,6 +30,132 @@ ControlCase {
     }
 
     Component {
+        id: longLists
+
+        PageFrame {
+            property alias rows: rows
+            width: 400
+            height: 500
+            title: "Languages"
+
+            OptionList {
+                label: "Languages"
+
+                Repeater {
+                    id: rows
+
+                    model: 20
+                    OptionRow { wraps: false; text: "A row with a text that takes two lines or more without any width" }
+                }
+            }
+        }
+    }
+
+    function test_aLongListOpensInTheMiddle_data() {
+        return [{ tag: "in the middle", row: 10, y: 0 }, { tag: "first", row: 0, y: 1 }, { tag: "last", row: 19, y: -1 }];
+    }
+
+    function test_aLongListOpensInTheMiddle(data) {
+        // Before anything is drawn, as when a page opens.
+        const page = createTemporaryObject(longLists, test);
+        const row = page.rows.itemAt(data.row);
+        page.middleItem = row;
+        page.goTo("", false);
+        const area = page.scrollArea;
+        const end = area.contentHeight - area.height;
+        const middle = row.mapToItem(area, 0, row.height / 2).y;
+        if (data.y === 0)
+            fuzzyCompare(middle, area.height / 2, 1);
+        else
+            compare(area.contentY, data.y > 0 ? 0 : end);
+        // The user goes on from there, and comes back to it.
+        for (const position of [7, 0]) {
+            area.contentY = position;
+            page.goTo("", true);
+            compare(area.contentY, position);
+        }
+        waitForRendering(page);
+        area.contentY = 0;
+        page.goTo("", false);
+        if (data.y === 0)
+            fuzzyCompare(row.mapToItem(area, 0, row.height / 2).y, area.height / 2, 1);
+    }
+
+    Component {
+        id: growing
+
+        ScrollArea {
+            id: growingArea
+
+            property alias added: added
+            property alias answer: answer
+            width: 300
+            height: 200
+
+            ColumnLayout {
+                width: growingArea.viewWidth
+
+                Repeater { id: added; model: 0; Item { implicitHeight: 100 } }
+                Item { implicitHeight: 150 }
+                Note { id: answer; text: "Filled in" }
+            }
+        }
+    }
+
+    // Before the next frame, as after a button that adds a field above its answer.
+    function test_whatIsShownIsSeenAlsoWhenARowHasJustBeenAdded() {
+        const area = make(growing);
+        area.show(area.answer);
+        compare(area.contentY, 0);
+        area.added.model = 2;
+        area.show(area.answer);
+        verify(area.contentY > 100);
+        waitForRendering(area);
+        verifyInside(area.answer, area);
+    }
+
+    function test_aTextBetweenRowsIsNoRow() {
+        const rows = make(notedRows).switches;
+        compare(rows.map(row => [row.background.topLeftRadius > 0, row.background.bottomLeftRadius > 0]), [[true, true]]);
+    }
+
+    Component {
+        id: notedRows
+
+        SettingRows {
+            readonly property var switches: [row]
+            width: 300
+            SwitchRow { id: row; title: "Beta"; on: false }
+            Note { text: "About it" }
+        }
+    }
+
+    Component { id: areas; ScrollArea { width: 100; height: 100 } }
+
+    function test_readingWithPageKeys() {
+        const area = make(areas, { contentHeight: 214 });
+        verify(!area.pageKey(Qt.Key_Down, Qt.NoModifier));
+        verify(!area.pageKey(Qt.Key_PageDown, Qt.ControlModifier));
+        compare(area.contentY, 0);
+        verify(area.pageKey(Qt.Key_PageDown, Qt.NoModifier));
+        verify(area.contentY > 0 && area.contentY < area.height);
+        verify(area.pageKey(Qt.Key_PageDown, Qt.NoModifier));
+        compare(area.contentY, 114);
+        verify(area.pageKey(Qt.Key_PageUp, Qt.NoModifier));
+        verify(area.pageKey(Qt.Key_PageUp, Qt.NoModifier));
+        compare(area.contentY, 0);
+    }
+
+    function test_aPixelTooMuchIsNotScrolled_data() {
+        return [{ tag: "fits", height: 100, scrolls: false }, { tag: "a pixel", height: 101, scrolls: false }, { tag: "more", height: 102, scrolls: true }];
+    }
+
+    function test_aPixelTooMuchIsNotScrolled(data) {
+        const area = make(areas, { contentHeight: data.height });
+        compare(shownParts(area, "ScrollBar").length, data.scrolls ? 1 : 0);
+    }
+
+    Component {
         id: carousels
 
         Carousel {
@@ -46,6 +172,36 @@ ControlCase {
     function cleanup() {
         Theme.windowSize = Qt.size(800, 640);
         Theme.reducedMotion = false;
+    }
+
+    function test_thePageEndsAtTheBottomWithoutButtons() {
+        const page = make(pages);
+        const area = parts(page, "ScrollArea")[0];
+        const end = () => area.mapToItem(page, 0, area.height).y;
+        verify(end() < page.height - 44);
+        page.hasFooter = false;
+        waitForRendering(page);
+        compare(end(), page.height);
+    }
+
+    // Whoever wants no motion still sees where they were taken, but nothing fades.
+    function test_aRowIsPointedOutWithoutFading_data() {
+        return [{ tag: "motion", reduced: false }, { tag: "reduced", reduced: true }];
+    }
+
+    function test_aRowIsPointedOutWithoutFading(data) {
+        const page = make(pages);
+        const area = parts(page, "ScrollArea")[0];
+        const shade = parts(area, "QQuickItem").find(item => item.objectName === "shade");
+        const seen = [];
+        shade.darknessChanged.connect(() => seen.push(shade.darkness));
+        Theme.reducedMotion = data.reduced;
+        area.pointOut(page.field);
+        tryCompare(shade, "darkness", 0.5);
+        tryCompare(shade, "darkness", 0);
+        Theme.reducedMotion = false;
+        const steps = seen.filter(darkness => darkness > 0 && darkness < 0.5);
+        compare(steps.length === 0, data.reduced);
     }
 
     function test_theTitleAndTheButtonsStay() {
@@ -67,6 +223,20 @@ ControlCase {
         verify(title.truncated);
     }
 
+    Component {
+        id: places
+
+        Item {
+            property Item target
+
+            function takeFocus() {
+                target?.forceActiveFocus();
+            }
+
+            function flash() {}
+        }
+    }
+
     function test_aPageTakesTheFocusWhereItIsNeeded() {
         const page = make(pages);
         page.takeFocus();
@@ -75,6 +245,18 @@ ControlCase {
         page.takeFocus();
         verify(page.last.activeFocus);
         verify(page.scrollArea.contentY > 0);
+        // A place that is off doesn't take it.
+        page.initialFocus = null;
+        page.last.focus = false;
+        test.forceActiveFocus();
+        const place = target => createTemporaryObject(places, page.last.parent, { target });
+        page.places = { "off": place(null), "on": place(page.last) };
+        page.goTo("off");
+        page.takeFocus();
+        verify(shownParts(page, "LineText")[0].activeFocus);
+        page.goTo("on");
+        page.takeFocus();
+        verify(page.last.activeFocus);
     }
 
     function test_theButtonsAskThePage() {

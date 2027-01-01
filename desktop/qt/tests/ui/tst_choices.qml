@@ -169,10 +169,30 @@ ControlCase {
         verify(field.invalid);
         keyClick(Qt.Key_Return);
         compare(chosen.count, 1, "not a wrong one");
+        verify(field.activeFocus, "and it can be corrected");
         keyClick(Qt.Key_Backspace);
         verify(!field.invalid);
         keyClick(Qt.Key_Return);
         compare(chosen.signalArguments[1][0], "9999");
+    }
+
+    function test_enterEndsTheTypingAndTheKeysGoOnFromThere() {
+        const page = make(stacks);
+        const field = parts(page.input, "SmallField")[0];
+        const submit = () => {
+            mouseClick(field);
+            verify(field.activeFocus && field.background.focused);
+            keyClick(Qt.Key_Return);
+            verify(!field.activeFocus && !field.background.focused);
+        };
+        submit();
+        keyClick(Qt.Key_Tab);
+        verify(page.after.activeFocus);
+        submit();
+        keyClick(Qt.Key_Up);
+        verify(page.split.activeFocus);
+        keyClick(Qt.Key_Down);
+        verify(field.activeFocus, "it is a field again");
     }
 
     Component { id: numbers; IntValidator { bottom: 0; top: 100 } }

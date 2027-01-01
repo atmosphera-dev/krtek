@@ -9,6 +9,7 @@ import net.mullvad.mullvadvpn.lib.model.LatLong
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.LocationAccess
 import net.mullvad.mullvadvpn.lib.model.TunnelState
+import net.mullvad.mullvadvpn.lib.model.usesWifiNames
 
 data class ConnectUiState(
     val internetLocation: GeoIpLocation?,
@@ -56,10 +57,8 @@ data class MainWireGuardState(
     val locationMissing: Boolean = false,
     val unprotected: Boolean = false,
 ) {
-    /** Only a tunnel that is on and compares Wi-Fi names is affected by missing access. */
     internal fun withLocationAccess(access: LocationAccess): MainWireGuardState {
         val tunnel = policy?.homeTunnels?.singleOrNull()
-        val needed = tunnel?.enabled == true && tunnel.conditions.usesWifiNames
-        return copy(locationMissing = needed && !access.wifiNames)
+        return copy(locationMissing = tunnel?.usesWifiNames == true && !access.wifiNames)
     }
 }

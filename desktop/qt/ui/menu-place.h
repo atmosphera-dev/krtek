@@ -24,7 +24,7 @@ public:
     qreal room() const { return m_room; }
 
     // `gap` is kept free on both sides of the menu.
-    Q_INVOKABLE void measure(QQuickItem *item, qreal menuHeight, qreal gap);
+    Q_INVOKABLE void measure(QQuickItem *item, qreal menuHeight, qreal gap, bool prefersAbove);
 
 signals:
     void changed();

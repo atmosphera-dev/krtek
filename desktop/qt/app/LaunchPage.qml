@@ -11,56 +11,135 @@ Page {
     property bool explains: false
 
     title: "Krtek"
+    scrollArea: area
+    Keys.onPressed: event => event.accepted = area.pageKey(event.key, event.modifiers)
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: Theme.pageLeft
-        anchors.rightMargin: Theme.pageRight
         anchors.topMargin: 24
-        anchors.bottomMargin: 24
-        spacing: 48
+        anchors.bottomMargin: 40
+        spacing: Theme.groupGap
 
-        Item {
+        ScrollArea {
+            id: area
+
             Layout.fillWidth: true
             Layout.fillHeight: true
+            contentHeight: instructions.implicitHeight
 
-            UiText {
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width
-                color: Theme.faint
-                text: Tr.now.text("launch-view", "Connecting to Krtek system service...")
-                wrapMode: Text.Wrap
-                horizontalAlignment: Text.AlignHCenter
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
+            Item {
+                x: Theme.pageLeft
+                width: area.viewWidth - Theme.pageLeft - Theme.pageRight
+                height: Math.max(area.height, area.contentHeight)
+
+                ColumnLayout {
+                    id: instructions
+
+                    readonly property bool known: root.controller.isServiceOff || root.controller.isServiceFailing
+                    readonly property string problem: root.controller.isServiceOff
+                        ? Tr.now.text("launch-view", "Krtek’s system service is off. To turn it on:")
+                        : Tr.now.text("launch-view", "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:")
+                    readonly property list<string> parts: Tr.now.separateLastSentence(problem)
+
+                    anchors.centerIn: parent
+                    width: parent.width
+                    spacing: Theme.compact ? Theme.sectionGap : Theme.groupGap
+
+                    UiText {
+                        Layout.fillWidth: true
+                        look: Theme.strongText
+                        color: Theme.value
+                        text: Tr.now.text("launch-view", "Connecting to Krtek system service...")
+                        wrapMode: Text.Wrap
+                        alert: true
+                    }
+
+                    TextCard {
+                        visible: !instructions.known
+                        color: Theme.noticeTrack
+                        border.color: Theme.noticeEdge
+
+                        IconLine {
+                            glyph: "error"
+                            color: Theme.nosePink
+                            centered: true
+
+                            UiText {
+                                readonly property string message: Tr.now.text("launch-view", "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem.")
+
+                                Layout.fillWidth: true
+                                look: Theme.body
+                                text: Tr.now.boldLead(message)
+                                textFormat: Text.StyledText
+                                wrapMode: Text.Wrap
+                                Accessible.name: message
+                            }
+                        }
+                    }
+
+                    IconLine {
+                        Layout.rightMargin: Theme.compact ? Theme.sectionGap : 0
+                        visible: instructions.known
+                        centered: true
+                        glyph: root.controller.isServiceOff ? "power-settings-new" : "error"
+                        color: root.controller.isServiceOff ? Theme.hatYellow : Theme.nosePink
+
+                        UiText {
+                            Layout.fillWidth: true
+                            look: Theme.title
+                            color: root.controller.isServiceOff ? Theme.ink : Theme.nosePink
+                            text: instructions.parts[0]
+                            wrapMode: Text.Wrap
+                            alert: true
+                            Accessible.name: instructions.problem
+                        }
+                    }
+
+                    UiText {
+                        Layout.fillWidth: true
+                        visible: instructions.known && text !== ""
+                        text: instructions.parts[1]
+                        wrapMode: Text.Wrap
+                        // Already read as part of the alert.
+                        Accessible.ignored: true
+                    }
+
+                    CommandBox {
+                        visible: instructions.known || root.controller.isServiceSilent
+                        commands: root.controller.isServiceOff ? root.controller.startCommand
+                            : root.controller.isServiceFailing ? root.controller.logCommand
+                            : root.controller.restartCommand
+                    }
+
+                    UiText {
+                        Layout.fillWidth: true
+                        visible: recovery.visible
+                        text: Tr.now.text("launch-view", "To get back online without Krtek:")
+                        wrapMode: Text.Wrap
+                    }
+
+                    CommandBox {
+                        id: recovery
+
+                        visible: root.controller.isServiceFailing && commands !== ""
+                        commands: root.controller.resetCommands
+                    }
+                }
             }
         }
 
-        ColumnLayout {
+        // Reserve the same footer when only the start command is shown.
+        Item {
             Layout.fillWidth: true
-            Layout.margins: 16
-            spacing: 16
-
-            UiText {
-                Layout.fillWidth: true
-                look: Theme.strongText
-                text: root.controller.isServiceOff
-                    ? Tr.now.text("launch-view", "Krtek’s system service is off. To turn it on:")
-                    : Tr.now.text("launch-view", "Unable to contact the Krtek system service, your connection might be unsecure. Please troubleshoot or send a problem report by clicking the \"Learn more\" button.")
-                wrapMode: Text.Wrap
-                Accessible.role: root.controller.isServiceOff ? Accessible.AlertMessage : Accessible.StaticText
-                Accessible.name: text
-            }
-
-            // To be copied into a terminal.
-            SelectableText {
-                Layout.fillWidth: true
-                visible: root.controller.isServiceOff
-                look: Theme.strongText
-                text: root.controller.startCommand
-            }
+            Layout.leftMargin: Theme.pageLeft + 16
+            Layout.rightMargin: Theme.pageRight + 16
+            implicitHeight: help.implicitHeight
 
             ActionButton {
+                id: help
+
+                anchors.fill: parent
+                slim: true
                 visible: !root.controller.isServiceOff
                 text: Tr.now.text("", "Learn more")
                 onClicked: root.explains = true
@@ -78,12 +157,12 @@ Page {
             Tr.now.text("launch-view", "Reinstalling the app"),
             Tr.now.text("launch-view", "Disabling third party antivirus software")
         ]
-        advice: Tr.now.text("launch-view", "If these steps do not work please send a problem report.")
-        reportText: Tr.now.text("launch-view", "Send problem report")
+        advice: Tr.now.text("launch-view", "If these steps don't work, you can report the problem on GitHub.")
+        reportText: Tr.now.text("support-view", "Report a problem")
         onCancelRequested: root.explains = false
         onReportRequested: {
             root.explains = false;
-            root.controller.sendProblemReport();
+            root.controller.reportProblem();
         }
     }
 }

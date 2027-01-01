@@ -88,6 +88,23 @@ private slots:
         QCOMPARE(m_transitions, QList{PageTransition::None});
     }
 
+    void opensThePageAgain() {
+        m_navigation->push(Route::SplitDns, {{u"a"_s, 1}});
+        finishTransitions();
+        const auto before = m_navigation->current();
+        m_navigation->rememberScrollPosition(before.id, 20);
+        m_transitions.clear();
+        m_navigation->renew();
+        compare(Route::SplitDns, 6);
+        const auto &entry = m_navigation->shown();
+        QVERIFY(entry.id != before.id);
+        QCOMPARE(entry.arguments, before.arguments);
+        QVERIFY(!entry.scrollPosition);
+        // Nothing slides, and Back goes the same way as before.
+        QCOMPARE(m_transitions, QList{PageTransition::None});
+        QCOMPARE(entry.transition, before.transition);
+    }
+
     void letsAnEditorAskBeforeItIsLeft() {
         LeaveQuestion question(m_navigation->leaveGuard());
         question.setState(true, false);
@@ -103,6 +120,37 @@ private slots:
         }
         question.discard();
         compare(Route::VpnSettings, 4);
+    }
+
+    void backLeavesAStepInsideOfThePageFirst() {
+        const auto pageId = m_navigation->current().id;
+        int left = 0;
+        std::unique_ptr<BackStep> step;
+        step = std::make_unique<BackStep>(m_navigation->backSteps(), pageId, [&] {
+            ++left;
+            step.reset();
+        });
+        LeaveQuestion question(m_navigation->leaveGuard());
+        question.setState(true, false);
+        // What was typed there would be lost too.
+        m_navigation->goBack();
+        QVERIFY(question.asking());
+        QCOMPARE(left, 0);
+        question.discard();
+        QCOMPARE(left, 1);
+        compare(Route::UserInterfaceSettings, 5);
+        m_navigation->goBack();
+        compare(Route::VpnSettings, 4);
+    }
+
+    void otherWaysOutLeaveAPageWithItsStep() {
+        const BackStep step(m_navigation->backSteps(), m_navigation->current().id,
+                            [] { QFAIL("Only Back is about the step"); });
+        m_navigation->openFromFrame(Route::Account);
+        compare(Route::Account, 6);
+        // The page with the step is not open any more.
+        m_navigation->goBack();
+        compare(Route::UserInterfaceSettings, 5);
     }
 
     void doesNotAskWhenThePageCantStay() {
@@ -139,12 +187,22 @@ private slots:
         compare(Route::Account, 6);
     }
 
+    void leadsToARowOnce() {
+        m_navigation->push(Route::VpnSettings,
+                           {{u"row"_s, u"mtu-setting"_s}, {u"section"_s, u"dns"_s}});
+        const quint64 id = m_navigation->current().id;
+        QCOMPARE(m_navigation->takePlace(id), u"mtu-setting"_s);
+        QCOMPARE(m_navigation->takePlace(id), QString());
+        QCOMPARE(m_navigation->current().arguments, (QVariantMap{{u"section"_s, u"dns"_s}}));
+        QCOMPARE(m_navigation->takePlace(id + 1), QString());
+    }
+
     void remembersHowAPageWasLeft() {
         const quint64 id = m_navigation->current().id;
         m_navigation->rememberScrollPosition(id, 120);
         m_navigation->rememberSection(id, u"advanced"_s, true);
-        m_navigation->push(Route::Support);
-        QCOMPARE(m_navigation->current().scrollPosition, 0);
+        m_navigation->push(Route::PrivacyPolicy);
+        QVERIFY(!m_navigation->current().scrollPosition);
         QVERIFY(m_navigation->current().openSections.isEmpty());
 
         m_navigation->pop();
@@ -154,19 +212,19 @@ private slots:
         // Opened again it is a new page.
         m_navigation->pop();
         m_navigation->push(Route::UserInterfaceSettings);
-        QCOMPARE(m_navigation->current().scrollPosition, 0);
+        QVERIFY(!m_navigation->current().scrollPosition);
         m_navigation->rememberScrollPosition(id, 50);
-        QCOMPARE(m_navigation->current().scrollPosition, 0);
+        QVERIFY(!m_navigation->current().scrollPosition);
     }
 
     void changesTheScreenOnceMoreAtMost() {
-        m_navigation->push(Route::Support);
-        QCOMPARE(m_navigation->shown().route, Route::Support);
+        m_navigation->push(Route::PrivacyPolicy);
+        QCOMPARE(m_navigation->shown().route, Route::PrivacyPolicy);
         m_navigation->push(Route::ProblemReport);
         m_navigation->pop();
         m_navigation->push(Route::AppInfo);
         QCOMPARE(m_navigation->current().route, Route::AppInfo);
-        QCOMPARE(m_navigation->shown().route, Route::Support);
+        QCOMPARE(m_navigation->shown().route, Route::PrivacyPolicy);
         QCOMPARE(m_transitions, QList{PageTransition::Push});
 
         m_navigation->transitionFinished();

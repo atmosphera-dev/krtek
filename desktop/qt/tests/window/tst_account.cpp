@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The account behind the pages, with the fake service. The cases about its pages are in tst_*-page.cpp.
 #include "app-for-tests.h"
+#include "other-account.h"
 
 #include "account/account-routes.h"
 
@@ -21,22 +22,6 @@ const QString number = u"1234123412341234"_s;
 void setExpiry(AppForTests &app, int days) {
     const auto expiry = QDateTime::currentDateTimeUtc().addDays(days).toString(Qt::ISODate);
     app.service.control(u"set"_s, {{u"name"_s, u"expiry"_s}, {u"value"_s, expiry}});
-}
-
-const QString otherNumber = u"4321432143214321"_s;
-
-QJsonObject deviceNamed(const QString &name) {
-    return {{u"id"_s, name}, {u"name"_s, name}, {u"created"_s, u"2026-02-10T12:00:00Z"_s}};
-}
-
-// As after "krtek account login" with another account. The service doesn't log out in between.
-void switchAccount(AppForTests &app) {
-    const QJsonObject device{{u"account_number"_s, otherNumber},
-                             {u"device"_s, deviceNamed(u"loud owl"_s)}};
-    const QJsonObject state{{u"state"_s, u"LOGGED_IN"_s}, {u"device"_s, device}};
-    const QJsonObject event{{u"cause"_s, u"LOGGED_IN"_s}, {u"new_state"_s, state}};
-    app.service.control(u"event"_s, {{u"value"_s, QJsonObject{{u"device"_s, event}}}});
-    QTRY_COMPARE(app.session.account.number(), otherNumber);
 }
 
 } // namespace
@@ -189,7 +174,8 @@ private slots:
         // The service doesn't know it, and Mullvad does.
         const auto removed = account.removeDevice(u"lost"_s);
         waitForCall(app.service, u"RemoveDevice"_s);
-        switchAccount(app);
+        app.service.showScene(u"logged-out"_s);
+        QTRY_VERIFY(account.number().isEmpty());
         app.service.control(
             u"answer"_s,
             {{u"call"_s, u"ListDevices"_s},
@@ -199,6 +185,55 @@ private slots:
         QCOMPARE(app.waitForRequest(u"ListDevices"_s), number);
         QVERIFY(!waitFor(removed));
         QVERIFY(account.devices().isEmpty());
+    }
+
+    void aRemovalCountsOnlyForItsAccount() {
+        AppForTests app;
+        auto &account = app.session.account;
+        app.service.holdNext(u"RemoveDevice"_s);
+        bool isTold = false;
+        const auto removed =
+            account.removeDevice(u"lost"_s).then([&isTold](bool) { isTold = true; });
+        waitForCall(app.service, u"RemoveDevice"_s);
+        switchAccount(app);
+        app.service.release(u"RemoveDevice"_s);
+        QTRY_VERIFY(removed.isFinished());
+        QVERIFY(!isTold);
+        QVERIFY(account.devices().isEmpty());
+    }
+
+    void aDeletionCountsOnlyForItsAccount() {
+        AppForTests app;
+        app.service.control(u"answer"_s, {{u"call"_s, u"DeleteAccount"_s},
+                                          {u"type"_s, u"Empty"_s},
+                                          {u"value"_s, QJsonObject()},
+                                          {u"hold"_s, true}});
+        bool isTold = false;
+        const auto deleted = app.session.account.deleteAccount(number).then(
+            [&isTold](const auto &) { isTold = true; });
+        waitForCall(app.service, u"DeleteAccount"_s);
+        switchAccount(app);
+        app.service.release(u"DeleteAccount"_s);
+        QTRY_VERIFY(deleted.isFinished());
+        QVERIFY(!isTold);
+    }
+
+    void onlyTheAccountThatWasCreatedIsNew() {
+        AppForTests app(u"first-start"_s);
+        auto &account = app.session.account;
+        account.createAccount();
+        QTRY_COMPARE(app.route(), Route::Expired);
+        QVERIFY(account.login().isNewAccount() && !account.newDevice().isEmpty());
+        app.session.navigation.push(Route::Settings);
+        QTRY_COMPARE(app.route(), Route::Settings);
+        setExpiry(app, 30);
+        switchAccount(app, number);
+        QVERIFY(account.isLoggedIn() && !account.login().isNewAccount());
+        QCOMPARE(account.newDevice(), QString());
+        QTRY_VERIFY(account.expiry());
+        // Nobody has paid here.
+        app.session.navigation.pop();
+        QTRY_COMPARE(app.route(), Route::Expired);
     }
 
     void aVoucherCountsOnlyForItsAccount() {

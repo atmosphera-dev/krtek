@@ -26,6 +26,7 @@ pub mod tunnel;
 pub mod tunnel_state;
 pub mod version;
 pub mod wireguard;
+mod with_settings;
 
 /// A value parser that parses "on" or "off" into a boolean
 #[derive(Debug, Clone, Copy)]

@@ -4,5 +4,5 @@
 source "$(dirname "${BASH_SOURCE[0]}")/guest-env"
 
 cmake -S . -B build-dev -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
-    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "$@"
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${local_options[@]}" "$@"
 cmake --build build-dev

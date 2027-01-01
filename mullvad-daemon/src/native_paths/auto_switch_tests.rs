@@ -10,7 +10,9 @@ use krtek_native_paths::{Network, Transport};
 use krtek_private_paths::{ImplementationStatus, IntentChange, Plan, WireGuard};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, SsidIdentity,
-    home_tunnel::{HomeConditionMode, HomeConditions, HomePauseReason, HomeTunnelState},
+    home_tunnel::{
+        HomeConditionMode, HomeConditions, HomePauseReason, HomeTunnelState, OldConditions,
+    },
 };
 use std::sync::Arc;
 
@@ -43,17 +45,39 @@ fn home_ssid() -> SsidIdentity {
     SsidIdentity::from_bytes(b"home".to_vec()).unwrap()
 }
 
+/// The reason of a group that is only the name "home", or only the range of [`conditional`].
+fn matching(old: OldConditions) -> HomePauseReason {
+    HomePauseReason::MatchingGroup(old.groups().remove(0))
+}
+
+fn by_name() -> HomePauseReason {
+    matching(OldConditions {
+        ssids: vec![home_ssid()],
+        cidrs: vec![],
+    })
+}
+
+fn by_range() -> HomePauseReason {
+    matching(OldConditions {
+        ssids: vec![],
+        cidrs: vec!["10.4.0.0/16".parse().unwrap()],
+    })
+}
+
 /// With the name "home", the range 10.4.0.0/16, or both.
 fn conditional(mode: HomeConditionMode, by_name: bool, by_range: bool) -> LocalNetworkAccess {
     let mut policy = home_policy(&[RANGE]);
     policy.home_tunnels[0].conditions = HomeConditions {
         enabled: true,
         mode,
-        ssids: by_name.then(home_ssid).into_iter().collect(),
-        cidrs: by_range
-            .then(|| "10.4.0.0/16".parse().unwrap())
-            .into_iter()
-            .collect(),
+        groups: OldConditions {
+            ssids: by_name.then(home_ssid).into_iter().collect(),
+            cidrs: by_range
+                .then(|| "10.4.0.0/16".parse().unwrap())
+                .into_iter()
+                .collect(),
+        }
+        .groups(),
     };
     assert!(policy.validate().is_ok());
     policy
@@ -79,16 +103,12 @@ fn is_running(policy: &Policy) -> bool {
 
 #[test]
 fn the_tunnel_restarts_only_when_it_may_run_or_no_longer() {
-    use HomePauseReason::{MatchingCidr, MatchingSsid, NoMatch};
+    use HomePauseReason::NoMatch;
     use WireGuard::{Paused, WaitingForNetwork};
-    let range = || MatchingCidr("10.4.0.0/16".parse().unwrap());
     let pause_on_match = [
         (vec![wifi(Some("cafe"), ELSEWHERE)], None),
-        (
-            vec![wifi(Some("home"), ELSEWHERE)],
-            Some(Paused(MatchingSsid(home_ssid()))),
-        ),
-        (vec![cable(IN_RANGE)], Some(Paused(range()))),
+        (vec![wifi(Some("home"), ELSEWHERE)], Some(Paused(by_name()))),
+        (vec![cable(IN_RANGE)], Some(Paused(by_range()))),
         (vec![cable(ELSEWHERE)], None),
         (vec![], Some(WaitingForNetwork)),
     ];
@@ -143,7 +163,7 @@ fn networks_seen_before_there_is_a_tunnel_still_decide() {
     assert_eq!(see(&policy, &[wifi(Some("home"), ELSEWHERE)]), NOTHING);
     let saved = conditional(HomeConditionMode::PauseOnMatch, true, false);
     assert!(policy.commit(&saved, |_| ()));
-    let paused = WireGuard::Paused(HomePauseReason::MatchingSsid(home_ssid()));
+    let paused = WireGuard::Paused(by_name());
     assert_eq!(policy.plan().wireguard, paused);
 }
 

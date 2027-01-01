@@ -17,18 +17,10 @@ UiText {
     textFormat: Text.StyledText
     linkColor: Theme.ink
     wrapMode: Text.Wrap
-    activeFocusOnTab: hasLink
-    Accessible.role: hasLink ? Accessible.Link : Accessible.StaticText
     Accessible.name: spokenText
-    Accessible.description: hasLink ? linkName : ""
-    Accessible.onPressAction: {
-        if (hasLink)
-            linkActivated("a");
-    }
-    Keys.enabled: hasLink
-    Keys.onReturnPressed: linkActivated("a")
-    Keys.onEnterPressed: linkActivated("a")
-    Keys.onSpacePressed: linkActivated("a")
+    // Qt lists the links of a text as elements of their own. For a link in a line that is cut off that ends the
+    // app (QTextLine::y() without a line). So `link` stands for the whole text.
+    Accessible.ignored: hasLink
 
     PlainText {
         id: plain
@@ -40,8 +32,28 @@ UiText {
         cursorShape: root.hoveredLink === "" ? Qt.ArrowCursor : Qt.PointingHandCursor
     }
 
-    FocusRing {
-        visible: root.activeFocus && root.hasLink
-        innerRadius: 4
+    Item {
+        id: link
+
+        objectName: "link"
+        anchors.fill: parent
+        activeFocusOnTab: root.hasLink
+        Accessible.ignored: !root.hasLink
+        Accessible.role: Accessible.Link
+        Accessible.name: root.spokenText
+        Accessible.description: root.linkName
+        Accessible.onPressAction: {
+            if (root.hasLink)
+                root.linkActivated("a");
+        }
+        Keys.enabled: root.hasLink
+        Keys.onReturnPressed: root.linkActivated("a")
+        Keys.onEnterPressed: root.linkActivated("a")
+        Keys.onSpacePressed: root.linkActivated("a")
+
+        FocusRing {
+            visible: link.activeFocus && root.hasLink
+            innerRadius: 4
+        }
     }
 }

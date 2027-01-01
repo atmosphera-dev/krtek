@@ -37,6 +37,9 @@ struct PreferenceValues {
 PreferenceValues readPreferences(const QJsonObject &contents, QString *problem);
 QJsonObject writePreferences(const PreferenceValues &values);
 
+// Whether the app opens its window when it starts. Otherwise it is only in the tray.
+bool opensWindowAtStart(const PreferenceValues &values);
+
 class Preferences : public QObject {
     Q_OBJECT
 

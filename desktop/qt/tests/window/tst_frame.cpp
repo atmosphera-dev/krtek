@@ -53,7 +53,7 @@ private slots:
     void namesAPortThatIsNotOffered() {
         AppForTests app(u"blocked"_s);
         QCOMPARE(noticeText(app),
-                 u"Unable to start tunnel connection. Please send a problem report."_s);
+                 u"Unable to start tunnel connection. You can report this on GitHub."_s);
         app.service.control(
             u"change_settings"_s,
             {{u"value"_s,
@@ -209,8 +209,8 @@ private slots:
         QTRY_VERIFY(!isDialogOpen(app));
         QCOMPARE(app.focusName(), u"Troubleshoot"_s);
         app.click(u"Troubleshoot"_s);
-        QTRY_VERIFY(app.has(u"Send problem report"_s));
-        app.click(u"Send problem report"_s);
+        QTRY_VERIFY(app.has(u"Report a problem"_s));
+        app.click(u"Report a problem"_s);
         waitForPage(app, Route::ProblemReport);
         QVERIFY(!isDialogOpen(app));
     }
@@ -343,6 +343,10 @@ private slots:
                 QVERIFY(x <= last);
                 last = x;
                 hasMoved = hasMoved || (x > 0 && x < 1);
+                // The page that leaves is not seen through it: there is a row of its at this height.
+                const int left = qCeil(pages.last()->mapToScene(QPointF()).x());
+                if (left < app.window.width() - 10)
+                    QCOMPARE(app.window.grabWindow().pixelColor(left + 3, 143), QColor(Qt::black));
             }
             QTest::qWait(10);
         }

@@ -22,7 +22,6 @@ public:
     bool holds = false;
 
     int saves = 0;
-    int keptPages = 0;
     QList<quint64> deletedFrom; // the snapshots
 
     bool isRead() const override { return true; }
@@ -33,10 +32,6 @@ public:
     }
     void deleteTunnel(const Policy &shown, PrepareChange prepare, Finished finished) override {
         run({shown, prepare, finished, true});
-    }
-    std::shared_ptr<void> keepPage() override {
-        ++keptPages;
-        return {this, [this](void *) { --keptPages; }};
     }
 
     void letGo() {

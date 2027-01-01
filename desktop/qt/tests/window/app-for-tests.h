@@ -22,15 +22,31 @@ public:
     struct Options {
         QString scene = QStringLiteral("logged-in");
         bool startService = true;
+        // What the service has to know before the app asks it.
+        std::function<void(FakeService &)> prepareService{};
+        // Otherwise the test opens the window, or something does that it looks at.
+        bool showWindow = true;
         // The user has seen the changes in this version, so there is no notice about them.
         bool changesSeen = true;
-        QStringList serviceCommand{QStringLiteral("echo"), QStringLiteral("active")};
+        QStringList serviceCommand{QStringLiteral("echo"), QStringLiteral("ActiveState=active")};
+        // Then a service that has stopped answering is noticed soon.
+        bool isImpatient = false;
         krtek::app::Account::Clock clock = &QDateTime::currentDateTimeUtc;
         // The clocks of the app and the service stand still at this moment.
         QDateTime now{};
         std::chrono::milliseconds resetDelay = std::chrono::minutes(2);
         std::chrono::milliseconds loginResultTime{0};
+        std::chrono::milliseconds importResultTime = std::chrono::minutes(2);
+        std::chrono::milliseconds apiResultTime = std::chrono::minutes(2);
+        std::chrono::milliseconds apiReachableTime{0};
         std::function<void(krtek::PreferenceValues &)> preferences{};
+        QString pingProgram = QStringLiteral("false");
+        // From the start, and not chosen later.
+        QString language{};
+        QString version = krtek::productVersion();
+        QString changes = krtek::app::Versions::writtenChanges();
+        // An app has started when krtek-exclude ends without an error, however long that takes.
+        krtek::app::Apps::Options apps{.startTime = std::chrono::hours(1)};
     };
     explicit AppForTests(const Options &options);
     explicit AppForTests(const QString &scene = QStringLiteral("logged-in"));
@@ -42,8 +58,11 @@ public:
     krtek::Preferences preferences;
     krtek::Catalog catalog;
     QList<QUrl> openedLinks;
+    // How often the app wanted to end.
+    int timesEnded = 0;
     const struct Prepared {
-        Prepared(const Options &options, FakeService &service, krtek::Preferences &preferences);
+        Prepared(const Options &options, FakeService &service, krtek::Preferences &preferences,
+                 krtek::Catalog &catalog);
     } prepared;
     krtek::app::Session session;
     krtek::app::MainWindow mainWindow;
@@ -68,7 +87,7 @@ public:
     // A switch or a checkbox, as a screen reader hears it.
     bool isChecked(const QString &name);
     // What is said about it besides its name, for example the state of a connection.
-    QString description(const QString &name);
+    QString description(const QString &name, QAccessible::Role role = QAccessible::NoRole);
     // An item without a name for screen readers.
     QQuickItem *item(const QString &objectName);
     // The shown items of a QML type, in the order of the tree.

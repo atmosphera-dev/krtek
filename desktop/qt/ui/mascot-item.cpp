@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mascot-item.h"
 
+#include "wiped-picture.h"
+
 #include <QQuickWindow>
 #include <QTimerEvent>
 
@@ -42,12 +44,6 @@ QImage pictureOf(Picture picture, QSize pixels) {
         last.removeFirst();
     last << Scaled{picture, middle};
     return middle;
-}
-
-QRgb mixed(QRgb from, QRgb to, int part) {
-    const auto mix = [part](int a, int b) { return (a * (256 - part) + b * part) >> 8; };
-    return qRgba(mix(qRed(from), qRed(to)), mix(qGreen(from), qGreen(to)),
-                 mix(qBlue(from), qBlue(to)), mix(qAlpha(from), qAlpha(to)));
 }
 
 } // namespace
@@ -146,20 +142,8 @@ QImage Mascot::draw(QSize pixels, qreal) const {
     const auto &transition = m_wipe.current();
     if (m_wipe.isFinished())
         return pictureOf(transition.to, pixels);
-    const QImage from = pictureOf(transition.from, pixels);
-    const QImage to = pictureOf(transition.to, pixels);
-    QImage image(pixels, QImage::Format_ARGB32_Premultiplied);
-    for (int y = 0; y < pixels.height(); ++y) {
-        const qreal revealed = mascot::revealedAt((y + 0.5) / pixels.height(), m_wipe.progress(),
-                                                  transition.direction, transition.band);
-        const int part = qRound(revealed * 256);
-        const auto *fromLine = reinterpret_cast<const QRgb *>(from.constScanLine(y));
-        const auto *toLine = reinterpret_cast<const QRgb *>(to.constScanLine(y));
-        auto *line = reinterpret_cast<QRgb *>(image.scanLine(y));
-        for (int x = 0; x < pixels.width(); ++x)
-            line[x] = mixed(fromLine[x], toLine[x], part);
-    }
-    return image;
+    return wipedPicture(pictureOf(transition.from, pixels), pictureOf(transition.to, pixels),
+                        m_wipe);
 }
 
 } // namespace krtek::ui

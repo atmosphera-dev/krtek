@@ -1,0 +1,26 @@
+# Krtek for Arch Linux with the Qt app, which is built here. ../build.sh fills in the @...@.
+pkgname=krtek-bin
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc='VPN client for Mullvad and your own WireGuard tunnel'
+arch=('x86_64')
+url='https://github.com/atmosphera-dev/krtek'
+license=('GPL-3.0-or-later')
+depends=('dbus' 'iputils' 'qt6-base' 'qt6-declarative' 'qt6-grpc' 'qt6-imageformats' 'qt6-svg' 'qt6-wayland' 'wayland' 'zxing-cpp')
+makedepends=('cmake' 'ninja' 'wayland-protocols')
+optdepends=('xdg-desktop-portal: file dialogs of the desktop')
+provides=('krtek')
+conflicts=('krtek')
+options=('!strip' '!debug' '!lto')
+install=krtek.install
+
+build() {
+  '@SCRIPTS@/app.sh' build '@APP_BUILD@' '@PRODUCT_VERSION@'
+}
+
+package() {
+  '@SCRIPTS@/app.sh' install '@APP_BUILD@' '@SERVICE_FILES@' "$pkgdir"
+  install -d "$pkgdir/usr/share/doc/krtek"
+  ln -s /opt/Krtek/resources/CHANGELOG.md "$pkgdir/usr/share/doc/krtek/CHANGELOG.md"
+  chmod u+s "$pkgdir/usr/bin/krtek-exclude"
+}

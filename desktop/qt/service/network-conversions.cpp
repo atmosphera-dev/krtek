@@ -123,12 +123,67 @@ std::optional<ConditionMode> readMode(rpc::HomeConditions::Mode mode) {
     return {};
 }
 
+template <typename To, typename From, typename Convert>
+std::optional<QList<To>> readAll(const QList<From> &from, Convert convert) {
+    QList<To> all;
+    for (const auto &each : from) {
+        const auto converted = convert(each);
+        if (!converted)
+            return {};
+        all << *converted;
+    }
+    return all;
+}
+
+std::optional<GroupNetwork> readGroupNetwork(rpc::HomeConditionGroup::Network network) {
+    switch (network) {
+    case rpc::HomeConditionGroup::Network::ANY:
+        return GroupNetwork::Any;
+    case rpc::HomeConditionGroup::Network::ANY_WIFI:
+        return GroupNetwork::AnyWifi;
+    case rpc::HomeConditionGroup::Network::WIFI:
+        return GroupNetwork::Wifi;
+    case rpc::HomeConditionGroup::Network::ETHERNET:
+        return GroupNetwork::Ethernet;
+    }
+    return {};
+}
+
+std::optional<ConditionGroup> readGroup(const rpc::HomeConditionGroup &from) {
+    ConditionGroup group{.range = from.hasCidr() ? from.cidr() : QString()};
+    const bool isReadable =
+        take(group.network, readGroupNetwork(from.network())) &&
+        (!from.hasSsidHex() || take(group.wifiName, wifiNameFromHex(from.ssidHex()))) &&
+        (!from.hasCidr() || isIpv4Prefix(group.range));
+    return isReadable ? std::optional(group) : std::nullopt;
+}
+
+// Beside groups, the names and ranges are only for clients that don't know groups. A service that
+// doesn't know them has nothing else, and there each name and each range is a group.
+QList<rpc::HomeConditionGroup> groupsOf(const rpc::HomeConditions &from) {
+    QList<rpc::HomeConditionGroup> groups = from.groups();
+    if (!groups.isEmpty())
+        return groups;
+    for (const QString &name : from.ssidHex()) {
+        rpc::HomeConditionGroup group;
+        group.setNetwork(rpc::HomeConditionGroup::Network::WIFI);
+        group.setSsidHex(name);
+        groups << group;
+    }
+    for (const QString &range : from.cidrs()) {
+        rpc::HomeConditionGroup group;
+        group.setNetwork(rpc::HomeConditionGroup::Network::ANY);
+        group.setCidr(range);
+        groups << group;
+    }
+    return groups;
+}
+
 std::optional<Conditions> readConditions(const rpc::HomeConditions &from) {
-    Conditions conditions{.enabled = from.enabled(), .ranges = from.cidrs()};
+    Conditions conditions{.enabled = from.enabled()};
     const bool isReadable =
         take(conditions.mode, readMode(from.mode())) &&
-        std::ranges::all_of(conditions.ranges, isIpv4Prefix) &&
-        take(conditions.wifiNames, readWifiNames(from.ssidHex(), wifiNameFromHex));
+        take(conditions.groups, readAll<ConditionGroup>(groupsOf(from), readGroup));
     return isReadable ? std::optional(conditions) : std::nullopt;
 }
 
@@ -173,18 +228,6 @@ std::optional<Tunnel> readTunnel(const rpc::HomeTunnel &from) {
     return tunnel;
 }
 
-template <typename To, typename From, typename Convert>
-std::optional<QList<To>> readAll(const QList<From> &from, Convert convert) {
-    QList<To> all;
-    for (const auto &each : from) {
-        const auto converted = convert(each);
-        if (!converted)
-            return {};
-        all << *converted;
-    }
-    return all;
-}
-
 // The stored one with this id, to keep what the app doesn't know about it.
 template <typename Stored>
 std::optional<Stored> findStored(const QList<Stored> &all, const QString &id) {
@@ -192,6 +235,13 @@ std::optional<Stored> findStored(const QList<Stored> &all, const QString &id) {
         return stored.id_proto().compare(id, Qt::CaseInsensitive) == 0;
     });
     return found == all.end() ? std::nullopt : std::optional(*found);
+}
+
+// Of several with one id in a damaged file, the one that still looks like this rule.
+rpc::LocalBypassRule storedRule(const QList<rpc::LocalBypassRule> &all, const LocalRule &rule) {
+    const auto same = std::ranges::find_if(
+        all, [&rule](const rpc::LocalBypassRule &stored) { return readRule(stored) == rule; });
+    return same == all.end() ? findStored(all, rule.id).value_or(rpc::LocalBypassRule()) : *same;
 }
 
 rpc::LocalBypassRule writeRule(rpc::LocalBypassRule rule, const LocalRule &from) {
@@ -206,23 +256,97 @@ rpc::LocalBypassRule writeRule(rpc::LocalBypassRule rule, const LocalRule &from)
     return rule;
 }
 
-rpc::HomeConditions writeConditions(rpc::HomeConditions conditions, const Conditions &from) {
+rpc::HomeConditionGroup::Network writeGroupNetwork(GroupNetwork network) {
+    switch (network) {
+    case GroupNetwork::Any:
+        return rpc::HomeConditionGroup::Network::ANY;
+    case GroupNetwork::AnyWifi:
+        return rpc::HomeConditionGroup::Network::ANY_WIFI;
+    case GroupNetwork::Wifi:
+        return rpc::HomeConditionGroup::Network::WIFI;
+    case GroupNetwork::Ethernet:
+        return rpc::HomeConditionGroup::Network::ETHERNET;
+    }
+    Q_UNREACHABLE_RETURN(rpc::HomeConditionGroup::Network::ANY);
+}
+
+// A group has no id. The same one keeps what the app doesn't know about it.
+rpc::HomeConditionGroup storedGroup(const QList<rpc::HomeConditionGroup> &all,
+                                    const ConditionGroup &group) {
+    const auto same = std::ranges::find_if(
+        all, [&group](const auto &stored) { return readGroup(stored) == group; });
+    return same == all.end() ? rpc::HomeConditionGroup() : *same;
+}
+
+rpc::HomeConditionGroup writeGroup(rpc::HomeConditionGroup group, const ConditionGroup &from) {
+    group.setNetwork(writeGroupNetwork(from.network));
+    group.clearSsidHex();
+    if (!from.wifiName.isEmpty())
+        group.setSsidHex(from.wifiName);
+    group.clearCidr();
+    if (!from.range.isEmpty())
+        group.setCidr(from.range);
+    return group;
+}
+
+// What a service reads that doesn't know groups.
+struct OldConditions {
+    QStringList names;
+    QStringList ranges;
+};
+
+// Exactly the same conditions, or nothing if there is a group that it has no words for.
+std::optional<OldConditions> oldFormOf(const QList<ConditionGroup> &groups) {
+    OldConditions old;
+    for (const ConditionGroup &group : groups) {
+        if (group.network == GroupNetwork::Wifi && group.range.isEmpty())
+            old.names << group.wifiName;
+        else if (group.network == GroupNetwork::Any && !group.range.isEmpty())
+            old.ranges << group.range;
+        else
+            return {};
+    }
+    return old;
+}
+
+// Nothing if the service doesn't know groups and would lose some of them.
+std::optional<rpc::HomeConditions> writeConditions(rpc::HomeConditions conditions,
+                                                   const Conditions &from) {
+    const bool knowsGroups = !conditions.groups().isEmpty();
+    const bool isOld =
+        !knowsGroups && !(conditions.ssidHex().isEmpty() && conditions.cidrs().isEmpty());
     conditions.setEnabled(from.enabled);
     conditions.setMode(from.mode == ConditionMode::PauseOnMatch
                            ? rpc::HomeConditions::Mode::PAUSE_ON_MATCH
                            : rpc::HomeConditions::Mode::CONNECT_ONLY_ON_MATCH);
-    conditions.setSsidHex(from.wifiNames);
-    conditions.setCidrs(from.ranges);
+    QList<rpc::HomeConditionGroup> groups;
+    for (const ConditionGroup &group : from.groups)
+        groups << writeGroup(storedGroup(conditions.groups(), group), group);
+    conditions.setGroups(groups);
+    // A service that knows groups writes the old form itself. Without any group, what is there would
+    // bring the old ones back.
+    if (knowsGroups && !groups.isEmpty())
+        return conditions;
+    const auto old = oldFormOf(from.groups);
+    if (!old && isOld)
+        return {};
+    // Without any conditions, nobody can tell whether the service knows groups. If it doesn't, it
+    // refuses to turn on conditions that it can't read, instead of keeping some of them.
+    conditions.setSsidHex(old ? old->names : QStringList());
+    conditions.setCidrs(old ? old->ranges : QStringList());
     return conditions;
 }
 
-rpc::HomeTunnel writeTunnel(rpc::HomeTunnel tunnel, const Tunnel &from) {
+std::optional<rpc::HomeTunnel> writeTunnel(rpc::HomeTunnel tunnel, const Tunnel &from) {
+    const auto conditions = writeConditions(
+        valueOf(tunnel, &rpc::HomeTunnel::hasConditions, &rpc::HomeTunnel::conditions),
+        from.conditions);
+    if (!conditions)
+        return {};
     tunnel.setEnabled(from.enabled);
     tunnel.setRouteThroughMullvad(from.throughMullvad);
     tunnel.setRoutedPrefixes(from.routedRanges);
-    tunnel.setConditions(writeConditions(
-        valueOf(tunnel, &rpc::HomeTunnel::hasConditions, &rpc::HomeTunnel::conditions),
-        from.conditions));
+    tunnel.setConditions(*conditions);
     return tunnel;
 }
 
@@ -267,14 +391,20 @@ std::optional<TunnelPhase> readStatusError(rpc::HomeTunnelStatus::Error error) {
 
 bool readPause(TunnelStatus &status, const rpc::HomeConditionPause &pause) {
     status.phase = TunnelPhase::Paused;
+    // A group that is only a name or only a range comes in the form that old clients know.
     if (pause.hasMatchingSsidHex()) {
-        status.pauseReason = PauseReason::Wifi;
-        return take(status.pauseMatch, wifiNameFromHex(pause.matchingSsidHex()));
+        status.pauseReason = PauseReason::Group;
+        status.pauseGroup.network = GroupNetwork::Wifi;
+        return take(status.pauseGroup.wifiName, wifiNameFromHex(pause.matchingSsidHex()));
     }
     if (pause.hasMatchingCidr()) {
-        status.pauseReason = PauseReason::Range;
-        status.pauseMatch = pause.matchingCidr();
-        return normalizeIpv4Cidr(status.pauseMatch) == status.pauseMatch;
+        status.pauseReason = PauseReason::Group;
+        status.pauseGroup.range = pause.matchingCidr();
+        return normalizeIpv4Cidr(status.pauseGroup.range) == status.pauseGroup.range;
+    }
+    if (pause.hasMatchingGroup()) {
+        status.pauseReason = PauseReason::Group;
+        return take(status.pauseGroup, readGroup(pause.matchingGroup()));
     }
     status.pauseReason = pause.hasNoMatch() ? PauseReason::NoMatch : PauseReason::Unknown;
     return pause.hasNoMatch() || pause.hasUnknown();
@@ -358,6 +488,12 @@ std::optional<RuleStatus> readRuleStatus(const rpc::LocalRuleStatus &from) {
     return rule;
 }
 
+std::optional<BlockedDns> readBlockedDns(const rpc::BlockedDnsServer &from) {
+    const auto reason = sameValue(from.reason(), BlockedDnsReason::EarlierLookups);
+    return reason ? std::optional(BlockedDns{.reason = *reason, .domain = from.domain()})
+                  : std::nullopt;
+}
+
 ImportError readRefusal(const rpc::HomeImportRefusal &refusal) {
     using From = rpc::HomeImportRefusal::Reason;
     switch (refusal.reason()) {
@@ -379,7 +515,8 @@ ImportError readRefusal(const rpc::HomeImportRefusal &refusal) {
         return {ImportProblem::NoClientConfiguration, {}};
     case From::INVALID_FIELD:
         if (!refusal.field().isEmpty())
-            return {ImportProblem::InvalidSetting, refusal.field()};
+            return {ImportProblem::InvalidSetting, refusal.field(),
+                    sameValue(refusal.fault(), SettingFault::Twice).value_or(SettingFault::Wrong)};
         break;
     case From::UNRECOGNIZED:
         break;
@@ -444,8 +581,8 @@ std::optional<Policy> readPolicy(const rpc::LocalNetworkAccess &from, quint64 sn
     return isReadable ? std::optional(policy) : std::nullopt;
 }
 
-std::optional<rpc::LocalNetworkAccess> writePolicy(const rpc::LocalNetworkAccess &stored,
-                                                   const Policy &policy) {
+Result<rpc::LocalNetworkAccess, PolicyError> writePolicy(const rpc::LocalNetworkAccess &stored,
+                                                         const Policy &policy) {
     rpc::LocalNetworkAccess changed = stored;
     changed.setEnabled(policy.enabled);
     changed.setSkipLocalRulesForExcludedApps(policy.skipLocalRulesForExcludedApps);
@@ -458,23 +595,28 @@ std::optional<rpc::LocalNetworkAccess> writePolicy(const rpc::LocalNetworkAccess
 
     QList<rpc::LocalBypassRule> rules;
     for (const LocalRule &rule : policy.rules)
-        rules << writeRule(findStored(stored.rules(), rule.id).value_or(rpc::LocalBypassRule()),
-                           rule);
+        rules << writeRule(storedRule(stored.rules(), rule), rule);
     changed.setRules(rules);
 
     QList<rpc::HomeTunnel> tunnels;
     for (const Tunnel &tunnel : policy.tunnels) {
         const auto storedTunnel = findStored(stored.homeTunnels(), tunnel.id);
         if (!storedTunnel)
-            return {};
-        tunnels << writeTunnel(*storedTunnel, tunnel);
+            return PolicyError::Conflict;
+        const auto written = writeTunnel(*storedTunnel, tunnel);
+        if (!written)
+            return PolicyError::Unsupported;
+        tunnels << *written;
     }
     changed.setHomeTunnels(tunnels);
     return changed;
 }
 
 std::optional<TunnelStatus> readTunnelStatus(const rpc::HomeTunnelStatus &from) {
-    TunnelStatus status{.revision = from.revision()};
+    TunnelStatus status{.revision = from.revision(),
+                        // One that only a newer service knows is none.
+                        .problem = sameValue(from.problem(), TunnelProblem::MullvadNotConnected)
+                                       .value_or(TunnelProblem::None)};
     if (status.revision == 0 || !readPhase(status, from))
         return {};
     if (from.hasNetwork()) {
@@ -483,6 +625,12 @@ std::optional<TunnelStatus> readTunnelStatus(const rpc::HomeTunnelStatus &from) 
             return {};
     }
     return status;
+}
+
+std::optional<SplitDnsAnswers> readSplitDnsAnswers(const rpc::SplitDnsAnswers &from) {
+    // Of a way that only a newer service knows, nothing can be said.
+    const auto way = sameValue(from.way(), SplitDnsWay::LikeOtherNames);
+    return way ? std::optional(SplitDnsAnswers{*way, from.servers()}) : std::nullopt;
 }
 
 LocalStatus readLocalStatus(const rpc::LocalNetworkStatus &from) {
@@ -498,13 +646,24 @@ LocalStatus readLocalStatus(const rpc::LocalNetworkStatus &from) {
     if (from.hasUnprotected())
         status.unprotected = sameValue(from.unprotected(), Unprotected::VpnPermissionMissing)
                                  .value_or(Unprotected::Interrupted);
+    if (from.hasMullvadTable())
+        status.mullvadTable = sameValue(from.mullvadTable(), MullvadTableProblem::OwnedByAnother)
+                                  .value_or(MullvadTableProblem::Refused);
+    status.rangesDirect = from.rangesDirect();
+    if (from.hasSplitDnsAnswers())
+        status.splitDnsAnswers = readSplitDnsAnswers(from.splitDnsAnswers());
     const bool isReadable =
         take(status.forwarding, sameValue(from.forwarding(), Forwarding::Failed)) &&
         take(status.connectedWifi,
              readConnectedWifi(valueOf(from, &rpc::LocalNetworkStatus::hasCurrentWifi,
                                        &rpc::LocalNetworkStatus::currentWifi))) &&
-        take(status.rules, readAll<RuleStatus>(from.rules(), readRuleStatus));
-    return isReadable ? status : LocalStatus{.revision = from.revision()};
+        take(status.rules, readAll<RuleStatus>(from.rules(), readRuleStatus)) &&
+        take(status.blockedDns, readAll<BlockedDns>(from.blockedDns(), readBlockedDns));
+    // That something is not blocked is too important to go with the rest.
+    return isReadable ? status
+                      : LocalStatus{.revision = from.revision(),
+                                    .unprotected = status.unprotected,
+                                    .mullvadTable = status.mullvadTable};
 }
 
 rpc::HomeImportRequest writeImportText(const QByteArray &utf8) {
@@ -586,7 +745,25 @@ QList<DnsAnswer> readDnsAnswers(const rpc::DnsCheckResponse &response) {
     return answers;
 }
 
+namespace {
+
+// The word that the service puts beside the code when nothing was saved. They are in
+// mullvad-management-interface/src/lib.rs.
+template <typename Error> std::optional<Error> saveProblem(const CallError &error) {
+    if (error.details == "not_saved_disk_full")
+        return Error::DiskFull;
+    if (error.details == "not_saved_disk_not_writable")
+        return Error::DiskNotWritable;
+    if (error.details == "range_used_twice")
+        return Error::RangeUsedTwice;
+    return {};
+}
+
+} // namespace
+
 PolicyError policyError(const CallError &error) {
+    if (const auto problem = saveProblem<PolicyError>(error))
+        return *problem;
     switch (error.code) {
     case StatusCode::Aborted:
         return PolicyError::Conflict;
@@ -600,6 +777,8 @@ PolicyError policyError(const CallError &error) {
 }
 
 DeleteTunnelError deleteTunnelError(const CallError &error) {
+    if (const auto problem = saveProblem<DeleteTunnelError>(error))
+        return *problem;
     switch (error.code) {
     case StatusCode::Aborted:
         return DeleteTunnelError::Conflict;
@@ -613,6 +792,8 @@ DeleteTunnelError deleteTunnelError(const CallError &error) {
 }
 
 ImportError importError(const CallError &error) {
+    if (const auto problem = saveProblem<ImportProblem>(error))
+        return {*problem, {}};
     switch (error.code) {
     case StatusCode::InvalidArgument:
         return {ImportProblem::InvalidInput, {}};
@@ -622,6 +803,7 @@ ImportError importError(const CallError &error) {
         return {ImportProblem::PolicyChanged, {}};
     case StatusCode::Unimplemented:
         return {ImportProblem::Unsupported, {}};
+    case StatusCode::NoConnection:
     case StatusCode::Unavailable:
     case StatusCode::DeadlineExceeded:
         return {ImportProblem::Unavailable, {}};

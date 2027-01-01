@@ -11,6 +11,7 @@ PageFrame {
         : Tr.now.text("device-management", "Too many devices")
     announcement: title
     footer: EditorFooter {
+        slim: true
         cancelText: Tr.now.text("", "Back")
         saveText: Tr.now.text("device-management", "Continue with login")
         canSave: root.controller.hasRoom

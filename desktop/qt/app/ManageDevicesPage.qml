@@ -12,8 +12,6 @@ PageFrame {
 
     Note {
         text: Tr.now.text("device-management", "View and manage all your logged in devices. You can have up to 5 devices on one account at a time. Each device gets a name when logged in to help you tell them apart easily.")
-        Accessible.role: Accessible.StaticText
-        Accessible.name: text
     }
 
     DeviceRows {
@@ -50,11 +48,11 @@ PageFrame {
             visible: root.controller.hasFailed
             look: Theme.title
             text: Tr.now.text("", "Failed to fetch list of devices")
-            Accessible.role: Accessible.AlertMessage
-            Accessible.name: text
+            alert: true
         }
 
         ActionButton {
+            slim: true
             visible: root.controller.hasFailed
             enabled: !root.controller.isReading
             text: Tr.now.text("device-management", "Try again")

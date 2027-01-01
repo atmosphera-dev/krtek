@@ -14,6 +14,7 @@
 #include <QLoggingCategory>
 
 using namespace Qt::StringLiterals;
+using namespace std::chrono_literals;
 
 namespace krtek::service {
 namespace {
@@ -90,9 +91,9 @@ DaemonClient::DaemonClient(ClientOptions options, QObject *parent)
     m_retry.setInterval(m_options.retryAfter);
     connect(&m_retry, &QTimer::timeout, this, &DaemonClient::connectNow);
     m_silence.setSingleShot(true);
-    m_silence.setInterval(m_options.answerWithin);
-    connect(&m_silence, &QTimer::timeout, this,
-            [this] { giveUp(u"The service does not answer"_s); });
+    connect(&m_silence, &QTimer::timeout, this, &DaemonClient::onSilence);
+    m_nextQuestion.setSingleShot(true);
+    connect(&m_nextQuestion, &QTimer::timeout, this, &DaemonClient::askWhetherItAnswers);
 }
 
 DaemonClient::~DaemonClient() = default;
@@ -126,18 +127,19 @@ void DaemonClient::fail(const QString &reason) {
 
 void DaemonClient::connectNow() {
     const QString socket = QFileInfo(m_options.socket).canonicalFilePath();
-    if (const auto problem = socketProblem(socket, m_options.owner))
+    if (const auto problem = socketProblem(socket, m_options.owner)) {
+        setSilentFor(0ms);
         return fail(*problem);
+    }
 
     ++m_era;
     auto *connection = new Connection(socket, this);
     m_calls->connection = connection;
-    connect(connection, &Connection::heard, this, [this] {
-        m_silence.stop();
-        m_lastProblem.clear();
+    connect(connection, &Connection::heard, this, &DaemonClient::onHeard);
+    connect(connection, &Connection::ended, this, [this](const CallError &error) {
+        setSilentFor(0ms);
+        giveUp(error.message);
     });
-    connect(connection, &Connection::ended, this,
-            [this](const CallError &error) { giveUp(error.message); });
     connect(connection, &Connection::upgradeEvent, this, [this](const rpc::AppUpgradeEvent &event) {
         emit upgradeProgressed(readUpgradeEvent(event));
     });
@@ -147,13 +149,58 @@ void DaemonClient::connectNow() {
         else
             qCWarning(log) << "Skipped an event of kind" << int(event.eventField());
     });
-    m_silence.start();
+    m_silence.start(m_options.answerWithin);
     connection->listen();
     if (m_calls->connection == connection)
         emit opened();
 }
 
+void DaemonClient::onHeard() {
+    if (m_isAsking || m_nextQuestion.isActive())
+        return;
+    m_silence.stop();
+    // A service that hangs can still answer in parts. Only the question shows that all of it is back.
+    const bool wasSilent = m_silentFor > 0ms;
+    if (!wasSilent)
+        m_lastProblem.clear();
+    m_nextQuestion.start(wasSilent ? 0ms : m_options.askEvery);
+}
+
+void DaemonClient::onSilence() {
+    setSilentFor(m_silentFor + m_silence.intervalAsDuration());
+    giveUp(u"The service does not answer"_s);
+}
+
+// A service that hangs keeps its connections open, and what it said last would look like the present
+// state for ever. This question goes through all of the service, and leaves nothing in its log. Any
+// answer will do, also that of an older service that doesn't know the question.
+void DaemonClient::askWhetherItAnswers() {
+    m_isAsking = true;
+    m_silence.start(m_options.hangsAfter);
+    getTunnelStatus().then(this, [this, era = m_era](const auto &) {
+        if (isConnected() && era == m_era)
+            onAnswer();
+    });
+}
+
+void DaemonClient::onAnswer() {
+    m_isAsking = false;
+    setSilentFor(0ms);
+    m_lastProblem.clear();
+    m_silence.stop();
+    m_nextQuestion.start(m_options.askEvery);
+}
+
+void DaemonClient::setSilentFor(std::chrono::milliseconds time) {
+    const bool wasSilent = isSilent();
+    m_silentFor = time;
+    if (isSilent() != wasSilent)
+        emit silentChanged();
+}
+
 void DaemonClient::drop(bool planned) {
+    m_isAsking = false;
+    m_nextQuestion.stop();
     m_silence.stop();
     if (planned)
         m_retry.stop();

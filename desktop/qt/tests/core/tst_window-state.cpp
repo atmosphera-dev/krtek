@@ -23,6 +23,11 @@ class WindowStateTest : public QObject {
     Q_OBJECT
 
 private slots:
+    void opensInTheMiddle() {
+        const QRect screen(100, 50, 1000, 700);
+        QCOMPARE(windowInTheMiddle({800, 640}, screen), QRect(200, 80, 800, 640));
+    }
+
     void opensAt800x640AndIsNeverSmallerThan640x480() {
         QCOMPARE(defaultWindowSize, QSize(800, 640));
         QCOMPARE(smallestWindowSize, QSize(640, 480));

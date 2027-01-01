@@ -65,8 +65,6 @@ PageFrame {
                 Layout.topMargin: 12
                 visible: text !== ""
                 text: root.controller.state.hint
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
             }
         }
 
@@ -75,6 +73,7 @@ PageFrame {
         }
 
         ActionButton {
+            slim: true
             kind: ActionButton.Main
             text: Tr.now.text("redeem-voucher-view", "Redeem")
             enabled: root.controller.state.canSend
@@ -82,6 +81,7 @@ PageFrame {
         }
 
         ActionButton {
+            slim: true
             text: Tr.now.text("", "Cancel")
             onClicked: root.controller.cancel()
         }

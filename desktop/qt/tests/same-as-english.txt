@@ -1,0 +1,30 @@
+# Translations that may be the same as the English text, because the word is the same there. One per
+# line, with a tab between the languages and the text. "*" are all languages.
+*	Split DNS
+*	VPN
+*	Mullvad VPN
+*	Ping
+*	Wi-Fi
+*	Ethernet
+*	A (IPv4)
+*	AAAA (IPv6)
+*	seq=%(number)d
+*	%(number)s ms
+*	Wi-Fi: %(names)s
+*	Wi-Fi: %(network)s
+*	Ethernet: %(network)s
+*	Split DNS: %(domain)s
+da nb nl sv	Via Mullvad: %(relay)s
+da	Stop
+da	Timeout
+de it nl pt	Relay: %(relay)s
+de	Name
+de	Domain
+de	Domains
+de	DNS (optional)
+de	MTU (optional)
+fr	Application
+fr	%(count)d condition
+it	Off
+it	On
+nl	Protocol

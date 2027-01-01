@@ -22,15 +22,16 @@ SplitDnsController::SplitDnsController(Session &session)
 void SplitDnsController::update() {
     const auto &policy = m_session.policySaver.policy();
     const auto condition = m_session.policySaver.condition();
-    const auto &local = m_session.service.networks().local;
+    const auto &[tunnel, local, support] = m_session.service.networks();
     const Catalog &catalog = m_session.catalog;
     m_state = networks::splitDnsPage(
         {.condition = condition,
          .policy = policy,
-         .state = local ? local->splitDns : networks::SplitDnsState::NotReported,
+         .report = networks::splitDnsReport(local),
+         .isTunnelConnected = tunnel && tunnel->phase == networks::TunnelPhase::Connected,
          .problem = m_changes.problem()},
         catalog);
-    if (!m_editing && !m_ruleForm) {
+    if (!m_editing && !m_isRuleOpen) {
         m_step = networks::splitDnsStep(condition, policy);
         if (m_step == SplitDnsStep::Editor && policy->snapshot != m_savedOver)
             return openSetup();
@@ -45,7 +46,7 @@ void SplitDnsController::update() {
                   .isSaving = editor.isSaving(),
                   .canSave = editor.canSave(),
                   .errorText = networks::problemText(editor.problem(), catalog)};
-    } else if (m_ruleForm) {
+    } else if (m_isRuleOpen) {
         auto &editor = m_ruleForm->editor();
         m_step = SplitDnsStep::Rule;
         const auto problem = m_hasStageProblem
@@ -57,7 +58,9 @@ void SplitDnsController::update() {
         footer.errorText =
             networks::ruleErrorText(editor.draft(), problem, footer.canSave, condition, catalog);
     }
+    footer.outlastsService = true;
     setFooter(footer);
+    setInnerStep(m_repair.has_value());
     emit changed();
 }
 
@@ -74,14 +77,19 @@ void SplitDnsController::openEditorStep(const networks::Policy &opened,
     connect(m_editing.get(), &SplitDnsEditing::changed, this, &SplitDnsController::update);
     connect(&m_editing->editor(), &networks::Editor::saved, this, &SplitDnsController::finish,
             Qt::QueuedConnection);
-    m_ruleForm.reset();
+    m_isRuleOpen = false;
     update();
 }
 
 void SplitDnsController::openRuleStep() {
+    if (m_ruleForm)
+        m_ruleForm.release()->deleteLater();
     m_ruleForm = std::make_unique<RuleForm>(m_session, m_stagedRule);
+    m_isRuleOpen = true;
     m_hasStageProblem = false;
     connect(m_ruleForm.get(), &RuleForm::changed, this, [this] {
+        if (!m_isRuleOpen)
+            return;
         m_hasStageProblem = false;
         update();
     });
@@ -149,7 +157,7 @@ void SplitDnsController::finish() {
     m_repair.reset();
     m_stagedRule.reset();
     m_stagedDraft.reset();
-    m_ruleForm.reset();
+    m_isRuleOpen = false;
     m_editing.reset();
     update();
 }

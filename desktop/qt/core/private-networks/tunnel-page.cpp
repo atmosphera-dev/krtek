@@ -3,6 +3,7 @@
 
 #include "private-networks/editor-texts.h"
 #include "private-networks/import-texts.h"
+#include "private-networks/ip-range.h"
 #include "private-networks/routed-ranges.h"
 #include "private-networks/split-dns-texts.h"
 #include "private-networks/tunnel-texts.h"
@@ -31,11 +32,18 @@ WireGuardStep wireGuardStep(const WireGuardStepInput &input) {
         return *input.import;
     if (input.hasTunnel)
         return WireGuardStep::Tunnel;
-    if (input.condition == PolicyCondition::Unreadable ||
-        input.condition == PolicyCondition::Invalid)
+    if (input.condition == PolicyCondition::Unreadable)
         return WireGuardStep::Unavailable;
     return input.condition == PolicyCondition::Loading || input.isSaved ? WireGuardStep::Nothing
                                                                         : WireGuardStep::Choices;
+}
+
+bool isImportStep(WireGuardStep step) {
+    return hasKeys(step) || step == WireGuardStep::File || step == WireGuardStep::Review;
+}
+
+bool hasKeys(WireGuardStep step) {
+    return step == WireGuardStep::Paste || step == WireGuardStep::Manual;
 }
 
 QString wireGuardTitle(WireGuardStep step, const Catalog &catalog) {
@@ -52,13 +60,20 @@ bool observesNetworks(const std::optional<LocalStatus> &status) {
 TunnelPage tunnelPage(const TunnelPageInput &input, const Catalog &catalog) {
     const Tunnel &tunnel = input.tunnel;
     const bool isUnprotected = input.local && input.local->unprotected;
-    const bool canChange = input.condition == PolicyCondition::Ready && !input.isBusy;
+    const bool canChange = canChangePolicy(input.condition) && !input.isBusy;
+    const QString byTunnel = blockedRangesText(tunnel.routedRanges, tunnel.allowedIps, catalog);
+    const QString atHome = blockedPublicText(tunnel.routedRanges, catalog);
+    const bool isDirect = !isUnprotected && input.local && input.local->rangesDirect;
+    const QString &blocked = isDirect ? atHome : byTunnel;
+    QStringList blockedTexts{byTunnel, atHome};
+    blockedTexts.removeAll(QString());
     return {
         .isOn = tunnel.enabled,
         .status = tunnelStatusText(tunnel, input.status,
                                    {.now = input.now,
                                     .observesNetworks = observesNetworks(input.local),
-                                    .isUnprotected = isUnprotected},
+                                    .isUnprotected = isUnprotected,
+                                    .isDamaged = input.isDamaged},
                                    catalog),
         .isUnprotected = tunnel.enabled && isUnprotected,
         .isPaused = tunnel.enabled && !isUnprotected && input.status &&
@@ -68,12 +83,12 @@ TunnelPage tunnelPage(const TunnelPageInput &input, const Catalog &catalog) {
         .isPausedByConditions = isPausedByConditions(tunnel, input.status),
         .protocol = protocolName(tunnel.amneziaWg),
         .routedRanges = valuesText(tunnel.routedRanges, catalog),
-        .splitDns = splitDnsRowText(
-            input.condition, input.splitDnsOn,
-            input.local ? input.local->splitDns : SplitDnsState::NotReported, catalog),
-        .scope = tunnelScopeText(isUnprotected, catalog),
+        .splitDns = splitDnsRowText(input.condition, input.splitDnsOn, splitDnsReport(input.local),
+                                    catalog),
+        .scope = tunnelScopeText(input.local, catalog),
         .scopeIsProblem = isUnprotected,
-        .blockedRanges = blockedRangesText(tunnel.routedRanges, tunnel.allowedIps, catalog),
+        .blockedTexts = blockedTexts,
+        .blockedShown = blocked.isEmpty() ? -1 : int(blockedTexts.indexOf(blocked)),
         .canSwitch = canChange && canSwitchTunnel(tunnel, input.status),
         .canChange = canChange,
         .canDelete = canChange && input.deletion != Supported::No,
@@ -111,63 +126,83 @@ FieldNote describeRange(const QString &text, const QStringList &allowedIps,
 }
 
 ConditionsPage conditionsPage(const ConditionsInput &input, const Catalog &catalog) {
-    const Conditions &conditions = input.draft.conditions;
+    const ConditionsDraft &draft = input.draft;
     const auto network = input.status ? input.status->network : std::nullopt;
-    const auto wifi = network ? network->wifiName : std::nullopt;
-    const auto subnet = currentSubnet(network);
+    const auto wifi = currentWifiGroup(network);
+    const auto subnet = currentSubnetGroup(network);
+    const auto addText = [&catalog](const std::optional<ConditionGroup> &group,
+                                    const Message &named, const Message &unnamed,
+                                    const QString &argument) {
+        return group ? catalog.text(named, {{argument, groupText(*group, catalog)}})
+                     : catalog.text(unnamed);
+    };
     ConditionsPage page{
-        .isEnabled = conditions.enabled,
-        .mode = conditions.mode,
+        .isEnabled = draft.enabled,
+        .mode = draft.mode,
         .network = input.observesNetworks ? currentNetworkText(network, catalog)
                                           : problemText(EditorProblem::Unsupported, catalog),
         .live = liveConditionsText(input.tunnel, input.status,
                                    previewConditions(input.tunnel.conditions, network), catalog),
-        .typedWifi = input.draft.wifiText,
-        .wifiProblem = problemText(input.draft.wifiProblem, catalog),
-        .canAddWifi = wifi && !conditions.wifiNames.contains(*wifi),
-        .typedRange = input.draft.rangeText,
-        .rangeProblem = problemText(input.draft.rangeProblem, catalog),
-        .canAddRange = subnet && !conditions.ranges.contains(*subnet),
+        .canAddGroup = canAddGroup(draft),
+        .addWifiText = addText(
+            wifi, translatable("wireguard-tunnel-feature", "Add current Wi-Fi (%(network)s)"),
+            translatable("wireguard-tunnel-feature", "Add current Wi-Fi"), u"network"_s),
+        .canAddWifi = canAddGroup(draft, wifi),
+        .addRangeText = addText(
+            subnet, translatable("wireguard-tunnel-feature", "Add current subnet (%(range)s)"),
+            translatable("wireguard-tunnel-feature", "Add current subnet"), u"range"_s),
+        .canAddRange = canAddGroup(draft, subnet),
     };
-    page.addWifiText =
-        wifi ? catalog.text(
-                   translatable("wireguard-tunnel-feature", "Add current Wi-Fi (%(network)s)"),
-                   {{u"network"_s, wifiNameText(*wifi)}})
-             : catalog.text(translatable("wireguard-tunnel-feature", "Add current Wi-Fi"));
-    page.addRangeText =
-        subnet ? catalog.text(
-                     translatable("wireguard-tunnel-feature", "Add current subnet (%(range)s)"),
-                     {{u"range"_s, *subnet}})
-               : catalog.text(translatable("wireguard-tunnel-feature", "Add current subnet"));
     // About the conditions, which do nothing while they or the tunnel are off.
-    if (input.observesNetworks && conditions.enabled && input.tunnel.enabled &&
-        conditions != input.tunnel.conditions && !conditionsProblem(input.draft))
-        page.future = futureConditionsText(previewConditions(conditions, network), input.tunnel,
+    const auto conditions = conditionsFromDraft(draft);
+    if (input.observesNetworks && conditions && conditions->enabled && input.tunnel.enabled &&
+        *conditions != input.tunnel.conditions)
+        page.future = futureConditionsText(previewConditions(*conditions, network), input.tunnel,
                                            input.status, catalog);
     return page;
+}
+
+QList<GroupRow> groupRows(const ConditionsDraft &draft,
+                          const std::optional<CurrentNetwork> &network, const Catalog &catalog) {
+    QList<GroupRow> rows;
+    for (qsizetype i = 0; i < draft.groups.size(); ++i) {
+        const GroupDraft &group = draft.groups[i];
+        const bool isNamed = group.network == GroupNetwork::Wifi;
+        const auto rangeProblem = conditionRangeProblem(group);
+        // Of what is still missing, only the end of the page speaks.
+        const auto shownProblem = [&catalog](const MaybeProblem &problem, const QString &typed) {
+            return typed.isEmpty() ? QString() : problemText(problem, catalog);
+        };
+        const bool repeats = isRepeated(draft, i);
+        rows << GroupRow{
+            .key = QString::number(group.id),
+            .network = group.network,
+            .wifiName = group.wifiName.text,
+            .hasWifiName = isNamed,
+            .wifiProblem = shownProblem(wifiNameProblem(group), group.wifiName.text),
+            .range = group.range,
+            .rangeProblem = shownProblem(rangeProblem, group.range),
+            .rangePlaceholder = group.network == GroupNetwork::Any
+                                    ? u"192.168.1.0/24"_s
+                                    : catalog.text(translatable("", "Any")),
+            .mark = repeats ? problemText(EditorProblem::Duplicate, catalog)
+                    : draft.enabled && matchesNow(group, network)
+                        ? catalog.text(translatable("wireguard-tunnel-feature", "Matches now"))
+                        : QString(),
+            .markIsProblem = repeats,
+            .hasProblem = repeats || rangeProblem || wifiNameProblem(group),
+        };
+    }
+    return rows;
 }
 
 QString conditionsErrorText(const ConditionsDraft &draft, const MaybeProblem &problem,
                             const Catalog &catalog) {
     if (!problem)
         return problemText(conditionsProblem(draft), catalog);
-    const bool hasOwnText =
-        problem == EditorProblem::Unsupported || problem == EditorProblem::Conflict;
-    return problemText(hasOwnText ? *problem : EditorProblem::ConditionsSaveFailed, catalog);
-}
-
-QList<TextRow> wifiRows(const QList<WifiName> &names) {
-    QList<TextRow> rows;
-    for (const WifiName &name : names)
-        rows << TextRow{.key = name, .text = wifiNameText(name)};
-    return rows;
-}
-
-QList<TextRow> rangeRows(const QStringList &ranges) {
-    QList<TextRow> rows;
-    for (const QString &range : ranges)
-        rows << TextRow{.key = range, .text = range};
-    return rows;
+    // The text about an invalid rule names fields that are not on this page.
+    return problemText(problem == EditorProblem::InvalidRule ? EditorProblem::SaveFailed : *problem,
+                       catalog);
 }
 
 } // namespace krtek::networks

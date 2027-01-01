@@ -56,19 +56,21 @@ class NoticesTest : public QObject {
 
 private slots:
     void saysNothingWithoutAReason() {
-        QCOMPARE(noticeKind({.known = true, .access = Access::Ready}, false, false),
-                 NoticeKind::Nothing);
+        QCOMPARE(noticeKind({.known = true, .access = Access::Ready}, {}), NoticeKind::Nothing);
         QCOMPARE(noticeContent({.state = {.known = true, .access = Access::Ready}}, catalog),
                  NoticeContent());
     }
 
     void saysNothingUntilTheStateIsKnown() {
-        QCOMPARE(noticeKind({.access = Access::OutOfTime}, true, true), NoticeKind::Nothing);
+        QCOMPARE(noticeKind({.access = Access::OutOfTime},
+                            {.wireGuardProblem = true, .notification = true}),
+                 NoticeKind::Nothing);
     }
 
     void neverHidesThatTrafficMightLeak() {
         for (const auto access : allAccess)
-            QCOMPARE(noticeKind({.known = true, .mullvad = Error, .access = access}, true, true),
+            QCOMPARE(noticeKind({.known = true, .mullvad = Error, .access = access},
+                                {.wireGuardProblem = true, .notification = true}),
                      NoticeKind::Notification);
     }
 
@@ -77,29 +79,43 @@ private slots:
             for (const auto access : allAccess) {
                 const HomeState state{
                     .known = true, .mullvad = mullvad, .access = access, .unprotected = true};
-                QCOMPARE(noticeKind(state, true, true), NoticeKind::RangesUnprotected);
+                QCOMPARE(noticeKind(state, {.wireGuardProblem = true, .notification = true}),
+                         NoticeKind::RangesUnprotected);
             }
         }
-        QCOMPARE(noticeKind({.known = true, .mullvad = Error, .unprotected = true}, true, true),
+        QCOMPARE(noticeKind({.known = true, .mullvad = Error, .unprotected = true},
+                            {.wireGuardProblem = true, .notification = true}),
                  NoticeKind::Notification);
     }
 
     void answersWhatTheUserJustDid() {
         HomeState state{.known = true, .mullvad = Connecting, .access = Access::OutOfTime};
-        QCOMPARE(noticeKind(state, false, true), NoticeKind::OutOfTime);
-        QCOMPARE(noticeKind(state, true, true), NoticeKind::WireGuardProblem);
+        QCOMPARE(noticeKind(state, {.notification = true}), NoticeKind::OutOfTime);
+        QCOMPARE(noticeKind(state, {.wireGuardProblem = true, .notification = true}),
+                 NoticeKind::WireGuardProblem);
+        QCOMPARE(noticeKind(state, {.mullvadProblem = true, .wireGuardProblem = true}),
+                 NoticeKind::MullvadProblem);
+        state.unprotected = true;
+        QCOMPARE(noticeKind(state, {.mullvadProblem = true}), NoticeKind::RangesUnprotected);
+        state.unprotected = false;
         state.mullvad = Error;
-        QCOMPARE(noticeKind(state, true, true), NoticeKind::Notification);
+        QCOMPARE(noticeKind(state, {.wireGuardProblem = true, .notification = true}),
+                 NoticeKind::Notification);
         const auto notice = noticeContent(
             {.state = {.known = true, .access = Access::Ready}, .wireGuardProblem = u"Not saved"_s},
             catalog);
         QCOMPARE(notice.title, u"WireGuard"_s);
         QCOMPARE(notice.text, u"Not saved"_s);
+        const auto mullvad = noticeContent(
+            {.state = {.known = true, .access = Access::Ready}, .mullvadProblem = u"No answer"_s},
+            catalog);
+        QCOMPARE(mullvad.title, u"Mullvad"_s);
+        QCOMPARE(mullvad.text, u"No answer"_s);
     }
 
     void putsTheAccountFirst() {
         QCOMPARE(noticeKind({.known = true, .mullvad = Connecting, .access = Access::DeviceRemoved},
-                            false, true),
+                            {.notification = true}),
                  NoticeKind::DeviceRemoved);
         QVERIFY(loginUnblocksInternet(Connecting));
         QVERIFY(!loginUnblocksInternet(Disconnected));
@@ -122,19 +138,45 @@ private slots:
 
     void explainsBlockedTrafficBeforeOtherNotices() {
         HomeState state{.known = true, .mullvad = Connecting, .access = Access::Ready};
-        QCOMPARE(noticeKind(state, false, true), NoticeKind::Connecting);
+        QCOMPARE(noticeKind(state, {.notification = true}), NoticeKind::Connecting);
         QVERIFY(noticeContent({.state = state}, catalog).inProgress);
         state.mullvad = Blocked;
-        QCOMPARE(noticeKind(state, false, true), NoticeKind::Blocked);
+        QCOMPARE(noticeKind(state, {.notification = true}), NoticeKind::Blocked);
         state.mullvad = Disconnected;
         state.note = TrafficNote::Lockdown;
-        QCOMPARE(noticeKind(state, false, true), NoticeKind::Traffic);
+        QCOMPARE(noticeKind(state, {.notification = true}), NoticeKind::Traffic);
         state.note = TrafficNote::Direct;
-        QCOMPARE(noticeKind(state, false, true), NoticeKind::Notification);
-        QCOMPARE(noticeKind(state, false, false), NoticeKind::Traffic);
+        QCOMPARE(noticeKind(state, {.notification = true}), NoticeKind::Notification);
+        QCOMPARE(noticeKind(state, {}), NoticeKind::Traffic);
         const auto note = noticeContent({.state = state}, catalog);
         QCOMPARE(note.shape, NoticeShape::Plain);
         QCOMPARE(note.text, u"Other traffic goes out directly."_s);
+    }
+
+    void saysBeforeAllElseThatNothingIsBlocked() {
+        using enum networks::MullvadTableProblem;
+        for (const auto mullvad : {Connected, Connecting, Blocked, Disconnected, Error}) {
+            HomeState state{.known = true,
+                            .mullvad = mullvad,
+                            .access = Access::OutOfTime,
+                            .unprotected = true,
+                            .tableProblem = Refused};
+            QCOMPARE(noticeKind(
+                         state,
+                         {.mullvadProblem = true, .wireGuardProblem = true, .notification = true}),
+                     NoticeKind::NothingBlocked);
+            const auto refused =
+                noticeContent({.state = state, .unblock = UnblockAction::Disconnect}, catalog);
+            QCOMPARE(refused.text, u"The system refused the firewall, so nothing is blocked. "
+                                   "Krtek keeps trying."_s);
+            // There is nothing to unblock.
+            QCOMPARE(refused.action, NoticeAction::Nothing);
+            state.tableProblem = OwnedByAnother;
+            QCOMPARE(noticeContent({.state = state}, catalog).text,
+                     u"Another program has taken over Krtek’s firewall table, so nothing is "
+                     "blocked. Krtek blocks again when that program lets it go."_s);
+        }
+        QCOMPARE(noticeKind({.tableProblem = Refused}, {}), NoticeKind::Nothing);
     }
 
     void unblocksOnlyWithoutAnAccount() {
@@ -275,7 +317,7 @@ private slots:
         QTest::newRow("DNS") << SetDnsError << u"Unable to set system DNS server."_s;
         QTest::newRow("start") << StartTunnelError << u"Unable to start tunnel connection."_s;
         QTest::newRow("device") << CreateTunnelDeviceError
-                                << u"Unable to start tunnel connection. Please send"_s;
+                                << u"Unable to start tunnel connection. You can report"_s;
         QTest::newRow("offline") << IsOffline << u"Your device is offline."_s;
         QTest::newRow("apps") << SplitTunnelError
                               << u"Failed to start split tunneling. To unblock network traffic, "

@@ -2,14 +2,14 @@
 //! the WireGuard engine. System DNS is in [`forwarder`].
 
 use super::{
-    split_dns::{dns_plan, dns_redirect, hides_dns_of_network},
+    split_dns::{answers, apps_need_forwarder, dns_plan, dns_redirect, system_chooses},
     system_plan::{Mullvad, or_off, system_plan},
 };
 use crate::settings::home_tunnel::into_runtime;
 use keys::KeyTries;
 use krtek_native_paths::{
     self as native_paths, AppGroup, DnsManager, DnsPlan, DnsRedirect, Error, Guard, HookError,
-    InterfaceIndex, NativePaths, Network, Networks, Path, Status, SystemPlan, Transport,
+    InterfaceIndex, Listed, NativePaths, Network, Networks, Path, Status, SystemPlan, Transport,
     names::{DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK, TUNNEL_INTERFACE},
 };
 use krtek_private_paths::{
@@ -18,7 +18,7 @@ use krtek_private_paths::{
 };
 use mullvad_types::settings::local_network_access::{
     home_tunnel::{HomeTunnelProblem, HomeTunnelState},
-    status::{BlockedDnsServer, LocalGuard, SplitDnsState},
+    status::{BlockedDnsServer, LocalGuard, SplitDnsAnswers, SplitDnsState},
 };
 use std::{
     io,
@@ -102,6 +102,8 @@ struct State {
     plan: Arc<Plan>,
     /// What the system was last told, or is being told.
     system: SystemPlan,
+    /// The last plan that the system was brought to, whether that has worked or not.
+    settled: u64,
     mullvad: Mullvad,
     /// Those that `plan` was made from. A local range is only opened for the connection that the
     /// policy has looked at.
@@ -193,14 +195,14 @@ impl State {
             .is_some_and(|spec| spec.generation == generation)
     }
 
-    /// Whether apps can't reach the network's DNS server, with every range open that is permitted. A
-    /// range that is about to open is blocked for a moment, and the forwarder is not for that: apps
-    /// would lose questions each time it comes and goes.
-    fn hides_dns_of_network(&self) -> bool {
+    /// Whether apps can't reach the network's DNS server without the forwarder. `next` is what the
+    /// system is about to be.
+    fn apps_need_forwarder(&self, next: &SystemPlan) -> bool {
         let (link, apps) = (self.link.as_ref(), self.excluded_apps);
         let networks = Some(&self.networks);
         let opened = system_plan(0, &self.plan, link, networks, &self.mullvad, apps);
-        !self.stopped && hides_dns_of_network(&opened, &self.networks)
+        let has_forwarder = self.dns.has_forwarder();
+        !self.stopped && apps_need_forwarder(has_forwarder, &opened, next, &self.networks)
     }
 
     /// Returns whether the system has to do anything else than before.
@@ -210,21 +212,27 @@ impl State {
         }
         let revision = self.system.revision + 1;
         let (link, apps) = (self.link.as_ref(), self.excluded_apps);
-        let may_open = !self.stopped && self.networks.with_counts;
-        let networks = may_open.then_some(&self.networks);
+        let networks = self.open_networks();
         let mut next = system_plan(revision, &self.plan, link, networks, &self.mullvad, apps);
         let connection = self.mullvad.connection.as_ref();
-        let asks = dns_plan(&self.plan, &next, connection, &self.networks);
+        let asks = dns_plan(&self.plan, &next, connection, &self.networks, networks);
         if self.keeps_names {
             // Neither the names nor what is refused because of them.
             let dns = self.system.dns.clone();
             next.dns = dns.map(|dns| DnsRedirect {
                 is_answered: false,
+                home_servers: vec![],
                 ..dns
             });
             return self.replace(next);
         }
-        let is_wanted = self.wants_split_dns() || self.hides_dns_of_network();
+        let is_wanted = self.wants_split_dns() || self.apps_need_forwarder(&next);
+        // While Mullvad is on, they are claimed with all others.
+        let chooses = system_chooses(&self.plan.dns, &self.networks);
+        self.dns.leave_names(
+            chooses && asks.listed_by == Listed::LikeOthers,
+            &asks.listed,
+        );
         let names = self.claimed_names();
         self.dns.want(is_wanted, names);
         if self.dns.is_redirecting() {
@@ -235,16 +243,45 @@ impl State {
                 &self.networks,
                 is_system_dns,
                 self.dns.has_forwarder(),
-                self.dns.gate(&asks.listed, &self.networks),
+                self.dns.gate(&self.kept_names(), &self.networks),
             );
-            next.dns = Some(DnsRedirect {
+            let redirect = DnsRedirect {
                 is_left: self.dns.is_waiting(&self.networks),
                 ..redirect
+            };
+            next.dns = Some(match self.dns.is_finishing() {
+                true => redirect.with_last_answers_only(),
+                false => redirect,
             });
         }
-        // It stops asking a server before the way there is closed, and may ask one too early.
-        self.dns.set_plan(asks);
-        self.replace(next)
+        let has_changed = self.replace(next);
+        // It stops asking a server before the way there is closed. One that it asks too early is asked
+        // again once the system is settled.
+        self.dns.set_plan(DnsPlan {
+            is_changing: self.is_changing(),
+            ..asks
+        });
+        has_changed
+    }
+
+    /// Whether names may have no answer only because something is on its way: the system to its plan,
+    /// the DNS servers of a network that has just changed, or Mullvad.
+    fn is_changing(&self) -> bool {
+        self.system.revision != self.settled
+            || !self.networks.just_changed.is_empty()
+            || self.mullvad.is_changing()
+    }
+
+    /// The system was brought to the plan of `revision`, or that has failed.
+    fn settled(&mut self, revision: u64) {
+        self.settled = self.settled.max(revision);
+        self.dns.set_changing(self.is_changing());
+    }
+
+    /// Those that something may be open to.
+    fn open_networks(&self) -> Option<&Networks> {
+        let may_open = !self.stopped && self.networks.with_counts;
+        may_open.then_some(&self.networks)
     }
 
     fn replace(&mut self, next: SystemPlan) -> bool {
@@ -284,13 +321,15 @@ impl LinuxPaths {
         let listed = plan.dns.matcher.clone().unwrap_or_default();
         let dns = match native_paths::has_left_dns() {
             true => forwarder::State::after_another(&listed),
-            false => forwarder::State::default(),
+            false => forwarder::State::at_start(&listed),
         };
+        let first = SystemPlan::off(first_revision());
         let shared = Arc::new(Shared {
             system,
             state: Mutex::new(State {
                 plan,
-                system: SystemPlan::off(first_revision()),
+                settled: first.revision,
+                system: first,
                 mullvad: Mullvad::default(),
                 networks: Networks::default(),
                 dns,
@@ -357,10 +396,19 @@ impl LinuxPaths {
         self.shared.restrict_to_state(&mut state);
     }
 
+    /// Who answers listed names right now. `None` while split DNS is not in place.
+    pub fn split_dns_answers(&self) -> Option<SplitDnsAnswers> {
+        let is_answering = self.shared.lock().answers_listed_names();
+        is_answering.then(|| answers(&self.shared.ways().asks.listed_by))
+    }
+
     pub fn blocked_dns_servers(&self) -> Vec<BlockedDnsServer> {
         let state = self.shared.lock();
         match state.dns.is_redirecting() {
-            true => state.dns.blocked_servers(&state.plan, &state.networks),
+            true => {
+                let kept = state.kept_names();
+                state.dns.blocked_servers(&kept, &state.networks)
+            }
             false => vec![],
         }
     }
@@ -502,15 +550,19 @@ impl Shared {
             self.dns_wanted.notify_one();
         }
         self.guard()
-            .set_needed(plan.has_local_rules && !state.stopped);
+            .set_needed(plan.may_go_directly && !state.stopped);
     }
 
     pub fn current_status(&self) -> ImplementationStatus {
         let state = self.lock();
         let system = self.system.status().borrow().clone();
         let ranges = applied(&system, state.system.revision);
+        let local = guard_of(&system, &state.system, &state.networks);
         ImplementationStatus {
-            local: guard_of(&system, &state.system, &state.networks),
+            ranges_direct: ranges == Applied::Active
+                && local != LocalGuard::Closed
+                && has_direct_ranges(&state.plan, &state.system),
+            local,
             applied: (ranges == Applied::Active || ranges == Applied::Idle)
                 .then_some(state.plan.revision),
             ranges,
@@ -535,6 +587,7 @@ impl Shared {
                 &state.system,
                 connection.as_ref(),
                 &state.networks,
+                state.open_networks(),
             ),
             is_redirecting: state.dns.is_redirecting(),
             system: state.system.clone(),
@@ -543,7 +596,7 @@ impl Shared {
         }
     }
 
-    /// Counts the changes of the networks, once there are Local rules to carry out.
+    /// Counts the changes of the networks, once a range can go directly somewhere.
     pub fn guard(&self) -> Guard {
         self.system.guard()
     }
@@ -617,7 +670,9 @@ impl Shared {
                 state.system.clone()
             };
             let revision = plan.revision;
-            match self.system.apply(plan).await {
+            let applied = self.system.apply(plan).await;
+            self.lock().settled(revision);
+            match applied {
                 Err(Error::Superseded) if self.lock().system.revision != revision => (),
                 result => return result,
             }
@@ -877,16 +932,28 @@ fn guard_of(status: &Status, plan: &SystemPlan, networks: &Networks) -> LocalGua
         native_paths::LocalGuard::Closed | native_paths::LocalGuard::Ended => LocalGuard::Closed,
         native_paths::LocalGuard::Kernel => LocalGuard::System,
         native_paths::LocalGuard::BestEffort => {
-            let mut open = plan.paths.iter().filter_map(|(_, path)| match path {
-                Path::Local(local) => networks.get(local.connection.interface),
+            let ranges = plan.paths.iter().filter_map(|(_, path)| match path {
+                Path::Local(local) => Some(local),
                 Path::Blocked | Path::WireGuard => None,
             });
+            let servers = plan.dns.iter().flat_map(|dns| &dns.home_servers);
+            let open = ranges.chain(servers.map(|server| &server.local));
+            let mut open = open.filter_map(|local| networks.get(local.connection.interface));
             match open.any(has_several_cables) {
                 true => LocalGuard::SeveralCables,
                 false => LocalGuard::BestEffort,
             }
         }
     }
+}
+
+/// Whether the ranges of the tunnel go into the network that is home, as `system` has it.
+fn has_direct_ranges(plan: &Plan, system: &SystemPlan) -> bool {
+    let mut paths = system.paths.iter();
+    plan.ranges.is_at_home()
+        && paths.any(|(range, path)| {
+            matches!(path, Path::Local(_)) && plan.ranges.overlaps_tunnel(*range)
+        })
 }
 
 /// Such as a bond, or a bridge with two cables. The kernel counts each cable for itself.
@@ -904,7 +971,11 @@ fn first_revision() -> u64 {
 }
 
 #[cfg(test)]
+mod home_tests;
+#[cfg(test)]
 mod lost_server_tests;
+#[cfg(test)]
+mod stripped_tests;
 
 #[cfg(test)]
 mod tests {
@@ -912,7 +983,9 @@ mod tests {
     use crate::{
         native_paths::{
             LocalNetworkRuntime,
-            fixtures::{connection, home_policy, local_rule, network, networks, parameters},
+            fixtures::{
+                condition, connection, home_policy, local_rule, network, networks, parameters,
+            },
             observation::observed,
             policy::Policy,
         },
@@ -965,6 +1038,72 @@ mod tests {
         assert_eq!(closed, LocalGuard::Closed);
     }
 
+    #[test]
+    fn the_ranges_count_as_direct_only_at_home_and_once_the_system_has_opened_them() {
+        let mut saved = home_policy(&["192.168.7.0/24"]);
+        saved.enabled = true;
+        saved.rules = vec![local_rule("Part", "192.168.7.0/25")];
+        let cable = network(3, Transport::Cable, "192.168.7.5/24", None);
+        let seen = networks(&[cable]);
+        let mullvad = Mullvad::default();
+        for is_home in [true, false] {
+            if is_home {
+                saved.home_tunnels[0].conditions = condition("192.168.7.0/24");
+            } else {
+                // The rule opens a part of the range here, but that is not what this is about.
+                saved.home_tunnels[0].conditions = Default::default();
+            }
+            let policy = Policy::new(&saved);
+            let _ = policy.observe_networks(observed(Some(&seen)), |_| ());
+            let plan = policy.plan();
+            let system = |networks| system_plan(1, &plan, None, networks, &mullvad, None);
+            let open = system(Some(&seen));
+            let mut paths = open.paths.iter();
+            assert!(paths.any(|(_, path)| matches!(path, Path::Local(_))));
+            assert_eq!(has_direct_ranges(&plan, &open), is_home);
+            assert!(!has_direct_ranges(&plan, &system(None)));
+        }
+    }
+
+    /// Then both have one way, and are one path that is wider than the range of the tunnel.
+    #[test]
+    fn a_wider_rule_does_not_hide_that_the_ranges_go_directly() {
+        let mut saved = home_policy(&["192.168.7.0/26"]);
+        saved.enabled = true;
+        saved.rules = vec![local_rule("Wide", "192.168.7.0/24")];
+        saved.home_tunnels[0].conditions = condition("192.168.7.0/24");
+        assert!(saved.validate().is_ok());
+        let seen = networks(&[network(3, Transport::Cable, "192.168.7.5/24", None)]);
+        let policy = Policy::new(&saved);
+        let _ = policy.observe_networks(observed(Some(&seen)), |_| ());
+        let plan = policy.plan();
+        let system = system_plan(1, &plan, None, Some(&seen), &Mullvad::default(), None);
+        let of_tunnel = saved.home_tunnels[0].routed_prefixes[0];
+        let mut paths = system.paths.iter();
+        assert!(paths.all(|(range, _)| *range != of_tunnel), "they are one");
+        assert!(has_direct_ranges(&plan, &system));
+    }
+
+    /// On these networks, before anything was done for it.
+    pub(super) fn state(saved: &LocalNetworkAccess, seen: Networks) -> State {
+        let policy = Policy::new(saved);
+        let _ = policy.observe_networks(observed(Some(&seen)), |_| ());
+        State {
+            plan: policy.plan(),
+            system: SystemPlan::off(1),
+            settled: 1,
+            mullvad: Mullvad::default(),
+            networks: seen,
+            dns: forwarder::State::default(),
+            excluded_apps: None,
+            link: None,
+            engine: Engine::None,
+            stopped: false,
+            keeps_names: false,
+            closed: false,
+        }
+    }
+
     /// The router is also the network's DNS server, as in most homes.
     #[test]
     fn the_forwarder_does_not_come_for_the_moment_before_a_range_is_open() {
@@ -976,31 +1115,27 @@ mod tests {
         let mut cable = network(3, Transport::Cable, "192.168.7.5/24", None);
         cable.dns_servers = vec!["192.168.7.1".parse().unwrap()];
         let seen = networks(&[cable]);
-        let policy = Policy::new(&saved);
-        let _ = policy.observe_networks(observed(Some(&seen)), |_| ());
-        let mut state = State {
-            plan: policy.plan(),
-            system: SystemPlan::off(1),
-            mullvad: Mullvad::default(),
-            networks: Networks {
-                with_counts: false,
-                ..seen
-            },
-            dns: forwarder::State::default(),
-            excluded_apps: None,
-            link: None,
-            engine: Engine::None,
-            stopped: false,
-            keeps_names: false,
-            closed: false,
-        };
+        let mut state = state(&saved, seen);
         for (with_counts, is_open) in [(false, false), (true, true)] {
             state.networks.with_counts = with_counts;
             assert!(state.decide());
             let path = state.system.paths[0].1;
             assert_eq!(matches!(path, Path::Local(_)), is_open);
             assert!(!state.dns.is_redirecting());
+            // Names wait for an answer until the system is like that.
+            assert!(state.is_changing());
+            state.settled(state.system.revision - 1);
+            assert!(state.is_changing(), "that was an older plan");
+            state.settled(state.system.revision);
+            assert!(!state.is_changing());
         }
+        state.networks.just_changed = vec![state.networks.list[0].interface];
+        assert!(state.is_changing());
+        state.networks.just_changed.clear();
+        state.mullvad.observe(TunnelPhase::Connecting);
+        assert!(state.is_changing());
+        state.mullvad.observe(TunnelPhase::Disconnected);
+        assert!(!state.is_changing());
         // The rule is for another network, so its range stays blocked here.
         state.networks.list[0].interface = InterfaceIndex(4);
         assert!(state.decide());
@@ -1054,6 +1189,24 @@ mod tests {
         use mullvad_types::settings::local_network_access::status::UnprotectedReason;
         use std::{io::Write, process::Stdio};
         in_namespace(async || {
+            // Nobody else can change a table that has an owner, so it has to be there before the
+            // one of Krtek. It goes when the owner does.
+            let mut owner = std::process::Command::new("nft")
+                .arg("-i")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap();
+            let command = b"add table inet krtek-private { flags owner; }\n";
+            owner.stdin.as_mut().unwrap().write_all(command).unwrap();
+            let is_there = async {
+                while !left().contains("krtek-private") {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            };
+            let is_there = tokio::time::timeout(Duration::from_secs(10), is_there).await;
+            assert!(is_there.is_ok(), "nft has not made the table");
+
             let mut saved = home_policy(&["10.0.0.0/8"]);
             saved.home_tunnels[0].enabled = false;
             let vault = Arc::new(FileVault::new(std::env::temp_dir()));
@@ -1061,18 +1214,6 @@ mod tests {
             runtime.block().await;
             let (target, phase) = (TargetState::Unsecured, TunnelPhase::Disconnected);
             runtime.update(&saved, target, phase).await;
-            assert_eq!(runtime.status().unprotected, None);
-
-            // Nobody else can change a table that has an owner. It goes when the owner does.
-            let mut owner = std::process::Command::new("nft")
-                .arg("-i")
-                .stdin(Stdio::piped())
-                .stdout(Stdio::null())
-                .spawn()
-                .unwrap();
-            let commands = b"delete table inet krtek-private; \
-                add table inet krtek-private { flags owner; }\n";
-            owner.stdin.as_mut().unwrap().write_all(commands).unwrap();
             for expected in [Some(UnprotectedReason::Interrupted), None] {
                 let changed = async {
                     while runtime.status().unprotected != expected {
@@ -1170,10 +1311,8 @@ mod tests {
         in_namespace(async || {
             let mut saved = home_policy(&["10.0.0.0/8"]);
             saved.home_tunnels[0].conditions = HomeConditions {
-                enabled: true,
                 mode: HomeConditionMode::ConnectOnlyOnMatch,
-                cidrs: vec!["192.168.8.0/24".parse().unwrap()],
-                ..Default::default()
+                ..condition("192.168.8.0/24")
             };
             let vault = Arc::new(FileVault::new(std::env::temp_dir()));
             let mut runtime = LocalNetworkRuntime::new(&saved, vault).unwrap();

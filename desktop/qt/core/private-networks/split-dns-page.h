@@ -19,6 +19,7 @@ struct SplitDnsPage {
     Q_PROPERTY(bool canSwitch MEMBER canSwitch)
     Q_PROPERTY(QStringList domains MEMBER domains)
     Q_PROPERTY(QString resolver MEMBER resolver)
+    Q_PROPERTY(QString resolverNote MEMBER resolverNote)
     Q_PROPERTY(QString path MEMBER path)
     Q_PROPERTY(QString rule MEMBER rule)
     Q_PROPERTY(QString status MEMBER status)
@@ -34,6 +35,8 @@ public:
     // The rest is empty where there is nothing to show.
     QStringList domains{};
     QString resolver{};
+    // Who is asked now, which can be another server, or else when this one is.
+    QString resolverNote{};
     QString path{};
     QString rule{};
     QString status{};
@@ -44,7 +47,8 @@ public:
 struct SplitDnsInput {
     PolicyCondition condition = PolicyCondition::Ready;
     std::optional<Policy> policy{};
-    SplitDnsState state = SplitDnsState::NotReported;
+    SplitDnsReport report{};
+    bool isTunnelConnected = false;
     MaybeProblem problem{};
 };
 SplitDnsPage splitDnsPage(const SplitDnsInput &input, const Catalog &catalog);

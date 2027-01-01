@@ -113,8 +113,8 @@ void showNewAccount(App &app) {
 
 } // namespace
 
-const QList<AccountPicture> &accountPictures() {
-    static const QList<AccountPicture> all{
+const QList<PagePicture> &accountPictures() {
+    static const QList<PagePicture> all{
         {u"S05_first"_s, u"first-start"_s, openLogin},
         {u"S05_saved-account"_s, u"logged-out"_s, openLogin},
         {u"S05_filled"_s, u"logged-out"_s,

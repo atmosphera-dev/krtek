@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "icon.h"
+#include "illustration.h"
 #include "mascot-item.h"
 #include "soft-shadow.h"
 
 #include <QQuickWindow>
+#include <QSGImageNode>
 #include <QSignalSpy>
 #include <QTest>
+
+#include <memory>
 
 using namespace Qt::StringLiterals;
 using namespace krtek;
@@ -29,6 +33,12 @@ QImage still(Picture picture) {
     item.setParentItem(nullptr);
     return image;
 }
+
+// Shows what an icon gives to the graphics card.
+class IconForScene : public ui::Icon {
+public:
+    using ui::Icon::updatePaintNode;
+};
 
 // Counts how often the timers of an item fire.
 class TimerEvents : public QObject {
@@ -74,6 +84,55 @@ private slots:
         icon.setColor(Qt::white);
         // In the filled part, beside the letter.
         QCOMPARE(icon.draw({24, 24}, 1).pixelColor(5, 12), QColor(Qt::white));
+    }
+
+    // The tests draw without a graphics card, where nothing gets blurred. So this is about the numbers.
+    void eachPixelOfAPictureIsOneOfTheScreen() {
+        for (const qreal scale : {1.0, 1.25, 1.5, 1.75, 2.0}) {
+            for (const qreal size : {18.0, 24.0}) {
+                const QSize pixels = (QSizeF(size, size) * scale).toSize();
+                const QRectF rect = ui::rectOnScreenPixels(pixels, scale);
+                QCOMPARE(rect.size() * scale, pixels.toSizeF());
+                // Half a pixel off, the middle of a pixel of the screen is not on the edge of two of the picture.
+                const qreal middle = 10 - (9.5 + rect.x() * scale);
+                QVERIFY(middle > 0.4 && middle < 0.495);
+            }
+        }
+    }
+
+    void onlyAnIconThatTurnsIsBlurred() {
+        QQuickWindow window;
+        IconForScene icon;
+        icon.setGlyph(u"check"_s);
+        icon.setSize({24, 24});
+        icon.setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(!window.grabWindow().isNull());
+        const std::unique_ptr<QSGNode> node(icon.updatePaintNode(nullptr, nullptr));
+        const auto *image = static_cast<QSGImageNode *>(node.get());
+        QVERIFY(image);
+        QCOMPARE(image->filtering(), QSGTexture::Nearest);
+        QCOMPARE(image->rect(), ui::rectOnScreenPixels({24, 24}, 1));
+        icon.setSmooth(true);
+        QCOMPARE(icon.updatePaintNode(node.get(), nullptr), node.get());
+        QCOMPARE(image->filtering(), QSGTexture::Linear);
+        QCOMPARE(image->rect(), icon.boundingRect());
+    }
+
+    void aPictureHasRoundCorners() {
+        for (const auto &name : {u"daita-off"_s, u"daita-on"_s, u"multihop"_s}) {
+            krtek::ui::Illustration picture;
+            picture.setName(name);
+            QCOMPARE(QSizeF(picture.implicitWidth(), picture.implicitHeight()), QSizeF(288, 90));
+            const auto image = picture.draw({576, 180}, 2);
+            QCOMPARE(image.pixelColor(0, 0).alpha(), 0);
+            QCOMPARE(image.pixelColor(575, 179).alpha(), 0);
+            QCOMPARE(image.pixelColor(288, 2).alpha(), 255);
+        }
+        QTest::ignoreMessage(QtWarningMsg, "There is no picture \"nothing\"");
+        krtek::ui::Illustration missing;
+        missing.setName(u"nothing"_s);
+        QVERIFY(missing.draw({10, 10}, 1).pixelColor(5, 5).alpha() == 0);
     }
 
     void saysWhenThereIsNoSuchIcon() {

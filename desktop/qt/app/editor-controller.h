@@ -12,7 +12,8 @@ namespace krtek::app {
 // it saves.
 class EditorController : public QObject {
     Q_OBJECT
-    QML_ANONYMOUS
+    QML_ELEMENT
+    QML_UNCREATABLE("C++ makes it")
     // Everything on the page has to be locked: what is typed now would be lost when it closes.
     Q_PROPERTY(bool isSaving READ isSaving NOTIFY editorChanged)
     Q_PROPERTY(bool canSave READ canSave NOTIFY editorChanged)
@@ -39,6 +40,8 @@ signals:
 protected:
     struct Footer {
         bool isDirty = false; // there is something to lose
+        // Then the page also stays when the service goes away, until the user closes it.
+        bool outlastsService = false;
         bool isSaving = false;
         bool canSave = false;
         QString errorText{};
@@ -50,14 +53,21 @@ protected:
     virtual void close();
     // After everything was saved.
     void closeSaved();
+    // While the page shows a step inside of itself, Back closes that and not the page.
+    void setInnerStep(bool isInner);
     // For a page about something that is gone, to which the way back can lead. Not before it is there.
     void closeLater();
 
     Session &m_session;
 
 private:
+    void keepEntries();
+
+    const quint64 m_pageId;
     Footer m_footer;
     LeaveQuestion m_question;
+    std::unique_ptr<BackStep> m_backStep;
+    std::shared_ptr<void> m_keptPage;
 };
 
 } // namespace krtek::app

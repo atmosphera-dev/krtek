@@ -3,7 +3,7 @@ use krtek_native_paths::{
 };
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalNetworkAccess,
-    home_tunnel::HomeTunnel,
+    home_tunnel::{GroupNetwork, HomeConditionGroup, HomeConditions, HomeTunnel},
     split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
 };
 use talpid_core::private_paths::MullvadConnection;
@@ -52,7 +52,19 @@ pub fn local_rule(name: &str, range: &str) -> LocalBypassRule {
     }
 }
 
-/// The same, and it has the DNS server for names under `home`.
+/// On where this machine has an address in `range`, on any network.
+pub fn condition(range: &str) -> HomeConditions {
+    HomeConditions {
+        enabled: true,
+        groups: vec![HomeConditionGroup {
+            network: GroupNetwork::Any,
+            cidr: Some(range.parse().unwrap()),
+        }],
+        ..Default::default()
+    }
+}
+
+/// The tunnel of [`home_policy`], and it has the DNS server for names under `home`.
 pub fn split_dns_through_wireguard(ranges: &[&str], server: &str) -> LocalNetworkAccess {
     let mut policy = home_policy(ranges);
     policy.split_dns = SplitDnsPolicy {
@@ -148,6 +160,7 @@ pub fn network(number: u32, transport: Transport, address: &str, wifi: Option<&[
         wifi_below: None,
         carrier_losses: None,
         count: None,
+        awaits_count: false,
     }
 }
 

@@ -4,6 +4,7 @@ use crate::{
 };
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess,
+    eligibility::NetworkLease,
     home_tunnel::{
         HomeConditionDecision, HomePauseReason, HomeTunnel, HomeTunnelProblem, HomeTunnelState,
     },
@@ -26,11 +27,12 @@ pub struct Plan {
     pub excluded_apps_skip: bool,
     /// The policy depends on networks and Wi-Fi names, so somebody has to watch them.
     pub observe: bool,
-    /// There are Local rules that are on, wherever this machine is now.
-    pub has_local_rules: bool,
+    /// There are networks where a range goes directly, wherever this machine is now.
+    pub may_go_directly: bool,
 }
 
-/// What the WireGuard tunnel should be doing. Its ranges are private in every case but `None`.
+/// What the WireGuard tunnel should be doing. Its ranges are private in every case but `None`: they go
+/// into the tunnel, directly where the conditions say that this is home, or nowhere.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum WireGuard {
     /// No tunnel is saved.
@@ -94,8 +96,9 @@ impl Plan {
                 other,
             },
             excluded_apps_skip: inputs.policy.skip_local_rules_for_excluded_apps,
-            observe: needs_policy_observation(&inputs.policy),
-            has_local_rules: !inputs.policy.announced_routes().is_empty(),
+            observe: needs_policy_observation(&inputs.policy) || inputs.may_be_at_home(),
+            may_go_directly: !inputs.policy.announced_routes().is_empty()
+                || inputs.may_be_at_home(),
         }
     }
 }
@@ -111,10 +114,16 @@ fn local_server(inputs: &PathInputs) -> Option<LocalServer> {
     let lease = inputs.dns_lease(address);
     lease
         .filter(|_| inputs.observation_confirmed)
-        .map(|lease| LocalServer {
-            address,
+        .map(LocalServer::from)
+}
+
+impl From<NetworkLease> for LocalServer {
+    fn from(lease: NetworkLease) -> Self {
+        Self {
+            address: lease.destination,
             interface_index: lease.interface_index,
-        })
+        }
+    }
 }
 
 impl WireGuard {
@@ -188,6 +197,8 @@ pub struct ImplementationStatus {
     /// What keeps that tunnel from connecting.
     pub wireguard_problem: Option<HomeTunnelProblem>,
     pub local: LocalGuard,
+    /// The ranges of the tunnel go directly into the network that is home.
+    pub ranges_direct: bool,
 }
 
 impl ImplementationStatus {
@@ -227,10 +238,9 @@ pub trait PrivatePaths: Send {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::home_profile;
-    use mullvad_types::settings::local_network_access::{
-        home_tunnel,
-        split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
+    use crate::fixtures::{condition, home_profile};
+    use mullvad_types::settings::local_network_access::split_dns::{
+        SplitDnsPolicy, TunnelDnsAssociation,
     };
 
     fn policy(enabled: bool) -> LocalNetworkAccess {
@@ -276,11 +286,7 @@ mod tests {
     fn conditions_wait_for_a_network_and_ask_for_observation() {
         let mut policy = policy(true);
         assert!(!plan(&policy, |_| ()).observe);
-        policy.home_tunnels[0].conditions = home_tunnel::HomeConditions {
-            enabled: true,
-            cidrs: vec!["192.168.8.0/24".parse().unwrap()],
-            ..Default::default()
-        };
+        policy.home_tunnels[0].conditions = condition("192.168.8.0/24");
         let plan = plan(&policy, |_| ());
         assert_eq!(plan.wireguard, WireGuard::WaitingForNetwork);
         assert!(plan.observe);

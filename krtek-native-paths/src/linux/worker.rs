@@ -11,11 +11,11 @@ use crate::{
     SystemPlan,
     names::{DNS_FIREWALL_TABLE, FIREWALL_TABLE},
 };
-use futures::{StreamExt, channel::mpsc::UnboundedReceiver as MessageReceiver, future::BoxFuture};
+use futures::{StreamExt, future::BoxFuture};
 use krtek_netfilter::{REPAIR_PAUSE, Watcher};
-use netlink_packet_core::{NetlinkMessage, NetlinkPayload};
+use krtek_netlink::{Change, Changes};
 use netlink_packet_route::{RouteNetlinkMessage, rule::RuleMessage};
-use rtnetlink::{MulticastGroup, sys::SocketAddr};
+use rtnetlink::MulticastGroup;
 use std::{error::Error as _, sync::Arc, time::Duration};
 use tokio::{
     sync::{mpsc, oneshot},
@@ -39,7 +39,7 @@ const GROUPS: [MulticastGroup; 8] = [
 const HOOK_PAUSE: Duration = Duration::from_millis(50);
 /// After something failed.
 const RETRY_PAUSE: Duration = Duration::from_secs(1);
-/// The kernel drops messages about changes when there are too many. So look anyway.
+/// Look also when nobody has told about a change.
 const CHECK_INTERVAL: Duration = Duration::from_secs(10);
 
 pub type SetFirstRules = Box<
@@ -68,7 +68,7 @@ pub struct Worker {
     routing: Routing,
     set_first_rules: SetFirstRules,
     commands: mpsc::UnboundedReceiver<Command>,
-    changes: MessageReceiver<(NetlinkMessage<RouteNetlinkMessage>, SocketAddr)>,
+    changes: Changes,
     table_changes: Watcher,
     target: Target,
     /// Whether every step for the plan worked.
@@ -81,6 +81,8 @@ pub struct Worker {
     local: Vec<LocalInterface>,
     next_check: Instant,
     last_repair: Option<Instant>,
+    /// What devices have told may have been missed, and they were not asked again yet.
+    ask_devices: bool,
 }
 
 impl Worker {
@@ -89,11 +91,10 @@ impl Worker {
         set_first_rules: SetFirstRules,
         commands: mpsc::UnboundedReceiver<Command>,
     ) -> Result<Self> {
-        let (connection, handle, changes) =
-            rtnetlink::new_multicast_connection(&GROUPS).map_err(Error::Watch)?;
+        let handle = krtek_netlink::connection_for_requests().map_err(Error::Watch)?;
+        let changes = krtek_netlink::changes(&GROUPS).map_err(Error::Watch)?;
         let table_changes =
             Watcher::new(&[FIREWALL_TABLE, DNS_FIREWALL_TABLE]).map_err(Error::Watch)?;
-        tokio::spawn(connection);
         Ok(Worker {
             firewall,
             routing: Routing::new(handle),
@@ -108,6 +109,7 @@ impl Worker {
             local: vec![],
             next_check: Instant::now() + CHECK_INTERVAL,
             last_repair: None,
+            ask_devices: false,
         })
     }
 
@@ -125,7 +127,10 @@ impl Worker {
                     }
                     None => return,
                 },
-                Some((change, _)) = self.changes.next() => self.network_changed(&change),
+                Some(change) = self.changes.next() => match change {
+                    Change::To(change) => self.network_changed(&change),
+                    Change::Missed => self.changes_missed(),
+                },
                 ports = self.table_changes.changed_from() => self.table_changed(ports),
                 () = self.firewall.failed.notified() => self.check_soon(),
                 () = sleep_until(self.next_check) => self.repair().await,
@@ -133,13 +138,26 @@ impl Worker {
         }
     }
 
-    fn network_changed(&mut self, change: &NetlinkMessage<RouteNetlinkMessage>) {
+    /// Everything is compared with the plan, and devices are asked again for what they may have told.
+    fn changes_missed(&mut self) {
+        self.ask_devices = true;
+        self.check_soon();
+    }
+
+    fn ask_devices_again(&mut self) {
+        let asked = self.firewall.ask_devices_again();
+        self.ask_devices = asked.is_err();
+        if let Err(error) = asked {
+            log::warn!("A device stays blocked: {}", describe(&error));
+            self.next_check = Instant::now() + RETRY_PAUSE;
+        }
+    }
+
+    fn network_changed(&mut self, change: &RouteNetlinkMessage) {
         let Target::Plan(plan) = &self.target else {
             return;
         };
-        if let NetlinkPayload::InnerMessage(RouteNetlinkMessage::NewNeighbour(neighbour)) =
-            &change.payload
-        {
+        if let RouteNetlinkMessage::NewNeighbour(neighbour) = change {
             if let Some((interface, address)) = told_address(neighbour)
                 && let Err(error) = self.firewall.learn(interface, address)
             {
@@ -147,9 +165,7 @@ impl Worker {
             }
             return;
         }
-        if let NetlinkPayload::InnerMessage(change) = &change.payload
-            && routing::concerns_us(change, plan)
-        {
+        if routing::concerns_us(change, plan) {
             let pause = match change {
                 RouteNetlinkMessage::NewRule(_) | RouteNetlinkMessage::DelRule(_) => HOOK_PAUSE,
                 _ => Duration::ZERO,
@@ -229,8 +245,11 @@ impl Worker {
         result
     }
 
-    /// Blocks, rules, openings, routes. All that takes something away is tried, whatever happens
+    /// Blocks, rules, routes, openings. All that takes something away is tried, whatever happens
     /// to the rest of it. Only when all of it worked, something is opened.
+    ///
+    /// The routes come before the openings. They let nothing through by themselves, but without
+    /// them the kernel drops the answers to what has left already (`rp_filter`).
     async fn take_steps(&mut self, plan: &SystemPlan) -> Result<bool> {
         let firewall = self.firewall.restrict(plan);
         let routes = self.routing.restrict(plan).await;
@@ -245,8 +264,9 @@ impl Worker {
         routes?;
         rules?;
         marks?;
+        let is_ready = self.route(plan, Reason::NewPlan).await?;
         self.firewall.permit(plan)?;
-        self.route(plan, Reason::NewPlan).await
+        Ok(is_ready)
     }
 
     /// The hook in Mullvad's code does it, and does it again whenever Mullvad connects. Asking it
@@ -266,6 +286,9 @@ impl Worker {
     /// Look whether everything is still as it should be, and put it right.
     async fn repair(&mut self) {
         self.next_check = Instant::now() + CHECK_INTERVAL;
+        if self.ask_devices {
+            self.ask_devices_again();
+        }
         let plan = match self.target.clone() {
             Target::Any => {
                 self.finish_restriction();

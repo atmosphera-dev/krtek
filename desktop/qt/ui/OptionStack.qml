@@ -11,6 +11,17 @@ ColumnLayout {
     property string footer: ""
     default property alias options: column.data
     property alias headerActions: header.actions
+    // See `DarkPlaces`.
+    readonly property real litFrom: header.height
+
+    // For the setting that the user has been taken to.
+    function takeFocus() {
+        roving.focusStart();
+    }
+
+    function flash() {
+        header.flash();
+    }
 
     Layout.fillWidth: true
     spacing: 4

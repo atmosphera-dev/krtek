@@ -24,3 +24,12 @@ if(NOT translations)
 endif()
 qt_add_resources(krtek-core "krtek-locales" PREFIX "/krtek/locales" BASE "${locales}"
     FILES ${translations} OPTIONS --compress-algo zlib --compress 9)
+
+# Those of the texts that only this app has. The app looks here first.
+set(own_locales "${PROJECT_SOURCE_DIR}/locales")
+file(GLOB own_translations CONFIGURE_DEPENDS "${own_locales}/*/krtek.po")
+if(NOT own_translations)
+    message(FATAL_ERROR "No translations in ${own_locales}")
+endif()
+qt_add_resources(krtek-core "krtek-own-locales" PREFIX "/krtek/locales" BASE "${own_locales}"
+    FILES ${own_translations} OPTIONS --compress-algo zlib --compress 9)

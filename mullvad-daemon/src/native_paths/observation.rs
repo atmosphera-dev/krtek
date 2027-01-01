@@ -16,6 +16,8 @@ pub struct Observed {
     pub is_known: bool,
     /// If not, it can pause the tunnel and not resume it.
     pub is_complete: bool,
+    /// The selected network may get an address at any moment, and then be another one than it seems.
+    pub awaits_address: bool,
 }
 
 /// `None` if the networks can't be read. Then none is known, also not the one from before.
@@ -32,6 +34,7 @@ pub fn observed(networks: Option<&Networks>) -> Observed {
         },
         is_known: networks.is_some(),
         is_complete: networks.is_some() && !selected.is_some_and(waits_for_its_name),
+        awaits_address: networks.is_some_and(|networks| networks.awaits_address),
     }
 }
 

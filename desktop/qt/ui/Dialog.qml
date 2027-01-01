@@ -16,6 +16,7 @@ T.Popup {
     property color iconColor: Theme.ink
     // For the icons with a wide edge of their own.
     property int iconMargin: 8
+    property int buttonMargin: 10
     property bool busy: false
     default property alias body: body.data
     property alias buttons: buttons.data
@@ -49,7 +50,11 @@ T.Popup {
     focus: true
     closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
     onShownChanged: follow()
-    Component.onCompleted: follow()
+    Component.onCompleted: {
+        // Qt's item around the content is a dialog without a name for screen readers.
+        contentItem.parent.Accessible.ignored = true;
+        follow();
+    }
     // It closes by itself only when the user wants to leave it.
     onAboutToHide: {
         if (shown)
@@ -61,20 +66,18 @@ T.Popup {
         follow();
     }
 
-    enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.dialogMotion; easing.type: Easing.OutQuad }
-        NumberAnimation { property: "scale"; from: 0.9; to: 1; duration: Theme.dialogMotion; easing.type: Easing.OutQuad }
-    }
-
-    exit: Transition {
-        NumberAnimation { property: "opacity"; to: 0; duration: Theme.dialogMotion; easing.type: Easing.OutQuad }
-        NumberAnimation { property: "scale"; to: 0.9; duration: Theme.dialogMotion; easing.type: Easing.OutQuad }
-    }
+    enter: PopupEntering {}
+    exit: PopupLeaving {}
 
     T.Overlay.modal: Rectangle {
         color: Theme.scrim
 
-        Behavior on opacity { NumberAnimation { duration: Theme.dialogMotion } }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Theme.dialogMotion
+                easing: Theme.curves.ease
+            }
+        }
     }
 
     background: Rectangle {
@@ -105,7 +108,7 @@ T.Popup {
 
             Spinner {
                 Layout.alignment: Qt.AlignHCenter
-                Layout.topMargin: 8
+                Layout.topMargin: root.iconMargin
                 visible: root.busy
                 size: 48
             }
@@ -122,8 +125,11 @@ T.Popup {
 
             // What doesn't fit into the window can be scrolled. The buttons stay.
             ScrollArea {
+                id: area
+
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                contentHeight: body.implicitHeight
                 // The bar is in the padding of the dialog.
                 Layout.rightMargin: -gutter
                 gutter: 16
@@ -133,6 +139,7 @@ T.Popup {
                     id: body
 
                     width: parent.width
+                    height: Math.max(implicitHeight, area.height)
                     spacing: 12
                 }
             }
@@ -141,7 +148,7 @@ T.Popup {
                 id: buttons
 
                 Layout.fillWidth: true
-                Layout.topMargin: 10
+                Layout.topMargin: root.buttonMargin
                 spacing: 8
             }
         }

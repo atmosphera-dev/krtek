@@ -44,6 +44,7 @@ talpid-lan-forwarder = { path = "../talpid-lan-forwarder" }
 talpid-netstack = { path = "../talpid-netstack" }
 
 [target.'cfg(any(target_os = "android", target_os = "linux"))'.dev-dependencies]
+nix = { workspace = true, features = ["sched"] }
 smoltcp = { version = "0.13", default-features = false, features = [
   "medium-ip",
   "proto-ipv4",
@@ -62,6 +63,9 @@ netlink-proto = { workspace = true }
 rtnetlink = { workspace = true }
 talpid-dbus = { workspace = true }
 talpid-time = { path = "../talpid-time" }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+nix = { workspace = true, features = ["sched"] }
 
 [target."cfg(unix)".dependencies]
 libc = "0.2.150"

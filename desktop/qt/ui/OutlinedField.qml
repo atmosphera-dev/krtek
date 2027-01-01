@@ -60,6 +60,8 @@ FocusScope {
                     focus: true
                     leftPadding: 17
                     rightPadding: 17
+                    // The letters are one pixel below the middle, as in the old app.
+                    spaceAbove: 2
                     label: root.label
                     value: root.value
                     placeholderText: root.placeholder

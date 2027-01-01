@@ -49,6 +49,8 @@ impl From<&LocalNetworkStatus> for proto::LocalNetworkStatus {
             mullvad_table: status.mullvad_table.map(|problem| {
                 proto::local_network_status::MullvadTableProblem::from(problem) as i32
             }),
+            ranges_direct: status.ranges_direct,
+            split_dns_answers: status.split_dns_answers.as_ref().map(From::from),
         }
     }
 }
@@ -136,6 +138,11 @@ impl TryFrom<proto::LocalNetworkStatus> for LocalNetworkStatus {
                 .into_iter()
                 .map(BlockedDnsServer::try_from)
                 .collect::<Result<_, _>>()?,
+            ranges_direct: status.ranges_direct,
+            split_dns_answers: status
+                .split_dns_answers
+                .map(SplitDnsAnswers::try_from)
+                .transpose()?,
             mullvad_table: status
                 .mullvad_table
                 .map(|problem| {
@@ -144,6 +151,45 @@ impl TryFrom<proto::LocalNetworkStatus> for LocalNetworkStatus {
                         .map_err(|_| invalid())
                 })
                 .transpose()?,
+        })
+    }
+}
+
+impl From<&SplitDnsAnswers> for proto::SplitDnsAnswers {
+    fn from(answers: &SplitDnsAnswers) -> Self {
+        use proto::split_dns_answers::Way;
+        let way = match answers.way {
+            SplitDnsWay::Nobody => Way::Nobody,
+            SplitDnsWay::WireGuard => Way::Wireguard,
+            SplitDnsWay::ThisNetwork => Way::ThisNetwork,
+            SplitDnsWay::LocalRule => Way::LocalRule,
+            SplitDnsWay::LikeOtherNames => Way::LikeOtherNames,
+        };
+        Self {
+            way: way as i32,
+            servers: answers.servers.iter().map(ToString::to_string).collect(),
+        }
+    }
+}
+
+impl TryFrom<proto::SplitDnsAnswers> for SplitDnsAnswers {
+    type Error = FromProtobufTypeError;
+
+    fn try_from(answers: proto::SplitDnsAnswers) -> Result<Self, Self::Error> {
+        use proto::split_dns_answers::Way;
+        let invalid = || FromProtobufTypeError::invalid_argument("invalid split DNS answers");
+        let way = match Way::try_from(answers.way).map_err(|_| invalid())? {
+            Way::Nobody => SplitDnsWay::Nobody,
+            Way::Wireguard => SplitDnsWay::WireGuard,
+            Way::ThisNetwork => SplitDnsWay::ThisNetwork,
+            Way::LocalRule => SplitDnsWay::LocalRule,
+            Way::LikeOtherNames => SplitDnsWay::LikeOtherNames,
+        };
+        let servers = answers.servers.iter();
+        let servers = servers.map(|server| server.parse().map_err(|_| invalid()));
+        Ok(Self {
+            way,
+            servers: servers.collect::<Result<_, _>>()?,
         })
     }
 }
@@ -350,8 +396,48 @@ mod tests {
                 settings_source: SettingsSource::File,
                 blocked_dns: vec![],
                 mullvad_table: None,
+                ranges_direct: false,
+                split_dns_answers: None,
             })
             .collect()
+    }
+
+    #[test]
+    fn who_answers_listed_names_is_an_additional_field_that_others_leave_out() {
+        let policy = Default::default();
+        let servers = ["10.4.10.53", "fd00::53"].map(|server| server.parse().unwrap());
+        for (number, way) in [
+            (0, SplitDnsWay::Nobody),
+            (1, SplitDnsWay::WireGuard),
+            (2, SplitDnsWay::ThisNetwork),
+            (3, SplitDnsWay::LocalRule),
+            (4, SplitDnsWay::LikeOtherNames),
+        ] {
+            let answers = SplitDnsAnswers {
+                way,
+                servers: servers.into(),
+            };
+            assert!(!format!("{answers:?}").contains("10.4"));
+            let sample = LocalNetworkStatus {
+                split_dns_answers: Some(answers),
+                ..LocalNetworkStatus::from_observation(&policy, None)
+            };
+            let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+            let wire = proto::LocalNetworkStatus::decode(encoded.as_slice()).unwrap();
+            assert_eq!(wire.split_dns_answers.as_ref().unwrap().way, number);
+            assert_eq!(LocalNetworkStatus::try_from(wire.clone()).unwrap(), sample);
+            for change in [
+                |answers: &mut proto::SplitDnsAnswers| answers.way = 99,
+                |answers: &mut proto::SplitDnsAnswers| answers.servers.push("home".into()),
+            ] {
+                let mut wire = wire.clone();
+                change(wire.split_dns_answers.as_mut().unwrap());
+                assert!(LocalNetworkStatus::try_from(wire).is_err());
+            }
+        }
+        let without = LocalNetworkStatus::from_observation(&policy, None);
+        let wire = proto::LocalNetworkStatus::from(&without);
+        assert_eq!(wire.split_dns_answers, None);
     }
 
     #[test]
@@ -498,6 +584,22 @@ mod tests {
             let mut wire = wire.clone();
             change(&mut wire.blocked_dns[0]);
             assert!(LocalNetworkStatus::try_from(wire).is_err());
+        }
+    }
+
+    #[test]
+    fn that_the_ranges_go_directly_is_an_additional_field_that_others_leave_out() {
+        let policy = Default::default();
+        for ranges_direct in [true, false] {
+            let sample = LocalNetworkStatus {
+                ranges_direct,
+                ..LocalNetworkStatus::from_observation(&policy, None)
+            };
+            let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+            assert_eq!(encoded.ends_with(&[13 << 3, 1]), ranges_direct);
+            let decoded = proto::LocalNetworkStatus::decode(encoded.as_slice()).unwrap();
+            let read = LocalNetworkStatus::try_from(decoded).unwrap();
+            assert_eq!(read.ranges_direct, ranges_direct);
         }
     }
 

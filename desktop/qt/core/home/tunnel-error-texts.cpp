@@ -27,14 +27,14 @@ QString authFailureText(tunnel::AuthFailure failure, const Catalog &catalog) {
                                          "shortly."));
     case tunnel::AuthFailure::Unknown:
         return catalog.text(translatable(
-            "auth-failure", "Unable to authenticate account. Please send a problem report."));
+            "auth-failure", "Unable to authenticate account. You can report this on GitHub."));
     }
     Q_UNREACHABLE_RETURN({});
 }
 
 QString startFailureText(const Catalog &catalog) {
     return catalog.text(translatable(
-        "notifications", "Unable to start tunnel connection. Please send a problem report."));
+        "notifications", "Unable to start tunnel connection. You can report this on GitHub."));
 }
 
 QString parameterErrorText(tunnel::ParameterError error, const Catalog &catalog) {
@@ -66,10 +66,10 @@ QString leakText(const tunnel::ErrorDetails &error, const Catalog &catalog) {
     if (error.cause == tunnel::ErrorCause::SetFirewallPolicyError)
         return catalog.text(translatable("notifications",
                                          "Unable to block all network traffic. Try updating your "
-                                         "kernel or send a problem report."));
+                                         "kernel or report this on GitHub."));
     return catalog.text(translatable("notifications",
-                                     "Unable to block all network traffic. Please troubleshoot or "
-                                     "send a problem report."));
+                                     "Unable to block all network traffic. Try troubleshooting or "
+                                     "report this on GitHub."));
 }
 
 bool isVmwareProblem(const tunnel::ErrorDetails &error) {
@@ -94,7 +94,7 @@ QString tunnelErrorText(const tunnel::ErrorDetails &error, const Catalog &catalo
             "notifications", "Unable to apply firewall rules. Try updating your kernel."));
     case tunnel::ErrorCause::SetDnsError:
         return catalog.text(translatable(
-            "notifications", "Unable to set system DNS server. Please send a problem report."));
+            "notifications", "Unable to set system DNS server. You can report this on GitHub."));
     case tunnel::ErrorCause::CreateTunnelDeviceError:
         if (isVmwareProblem(error))
             return catalog.text(translatable("notifications",

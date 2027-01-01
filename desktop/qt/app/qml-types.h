@@ -7,15 +7,25 @@
 #include "account/delete-account.h"
 #include "account/login-page.h"
 #include "account/voucher-page.h"
+#include "desktop/problem-report-page.h"
+#include "desktop/split-tunneling-page.h"
+#include "desktop/update-page.h"
 #include "home/connection-details.h"
 #include "home/frame.h"
 #include "home/main-page.h"
 #include "home/notice-content.h"
+#include "locations/enums.h"
 #include "navigation-guard.h"
 #include "navigation-rules.h"
 #include "private-networks/rules-page.h"
 #include "private-networks/split-dns-page.h"
 #include "private-networks/tunnel-page.h"
+#include "row-list.h"
+#include "settings/access-method-form.h"
+#include "settings/app-info-page.h"
+#include "settings/obfuscation-pages.h"
+#include "settings/overrides-page.h"
+#include "settings/vpn-page.h"
 #include "tools/tool-pages.h"
 
 #include <qqmlregistration.h>
@@ -107,11 +117,25 @@ struct PageSlideForQml {
     QML_VALUE_TYPE(pageSlide)
 };
 
-// The enums of krtek::networks, as `Networks.Review`.
+// The enums of krtek::networks, as `Networks.WireGuardStep.Review`.
 struct NetworksForQml {
     Q_GADGET
     QML_FOREIGN_NAMESPACE(krtek::networks)
     QML_NAMED_ELEMENT(Networks)
+};
+
+// The enums of krtek::proxies, as `Proxies.Shadowsocks`.
+struct ProxiesForQml {
+    Q_GADGET
+    QML_FOREIGN_NAMESPACE(krtek::proxies)
+    QML_NAMED_ELEMENT(Proxies)
+};
+
+// The enums of krtek::locations, as `Locations.Place`.
+struct LocationsForQml {
+    Q_GADGET
+    QML_FOREIGN_NAMESPACE(krtek::locations)
+    QML_NAMED_ELEMENT(Locations)
 };
 
 struct LeaveQuestionForQml {
@@ -136,6 +160,12 @@ struct ReviewPageForQml {
 struct ConditionsPageForQml {
     Q_GADGET
     QML_FOREIGN(krtek::networks::ConditionsPage)
+    QML_ANONYMOUS
+};
+
+struct GroupRowForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::networks::GroupRow)
     QML_ANONYMOUS
 };
 
@@ -172,6 +202,66 @@ struct PingPageForQml {
 struct DnsCheckPageForQml {
     Q_GADGET
     QML_FOREIGN(krtek::tools::DnsCheckPage)
+    QML_ANONYMOUS
+};
+
+struct RowListForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::RowList)
+    QML_ANONYMOUS
+};
+
+struct VpnPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::settings::VpnPage)
+    QML_ANONYMOUS
+};
+
+struct PortPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::settings::PortPage)
+    QML_ANONYMOUS
+};
+
+struct OverridesPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::settings::OverridesPage)
+    QML_ANONYMOUS
+};
+
+struct AppInfoPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::settings::AppInfoPage)
+    QML_ANONYMOUS
+};
+
+struct ProxyFieldsForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::proxies::ProxyFields)
+    QML_ANONYMOUS
+};
+
+struct SplitTunnelingPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::desktop::SplitTunnelingPage)
+    QML_ANONYMOUS
+};
+
+struct AppDialogForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::desktop::AppDialog)
+    QML_ANONYMOUS
+};
+
+struct ProblemReportPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::desktop::ProblemReportPage)
+    QML_ANONYMOUS
+};
+
+struct UpdatePageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::desktop::UpdatePage)
     QML_ANONYMOUS
 };
 

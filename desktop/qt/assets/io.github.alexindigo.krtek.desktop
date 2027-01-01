@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Krtek
+Exec=krtek-gui
+Terminal=false
+Type=Application
+Icon=io.github.alexindigo.krtek
+StartupWMClass=io.github.alexindigo.krtek
+Comment=Krtek VPN client
+Categories=Network;

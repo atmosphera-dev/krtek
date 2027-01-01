@@ -131,7 +131,9 @@ public-DNS finding or provide physical-phone/cellular certification.
 # Linux split DNS
 
 Turn it on with `krtek split-dns on` or in the app. Listed names go only to your own DNS
-server, or have no answer. All other names are looked up as without Krtek.
+server, or have no answer. All other names are looked up as without Krtek. On networks that pause
+WireGuard, listed names are looked up as without Krtek, too: see "What to expect".
+`krtek split-dns status` says which server is asked now.
 
 ## With systemd-resolved
 
@@ -163,13 +165,29 @@ such as a browser with its own secure DNS, are not concerned.
   until it is sure about the claims. systemd-resolved sends data with that packet (TCP Fast
   Open), and Linux only repeats such a packet after a second. Krtek does not turn Fast Open
   off, because that would concern the whole system.
+- **On the networks that pause WireGuard**, your domains are looked up as without Krtek, by the DNS
+  server that the network hands out. You don't have to set it, and another part of your home can have
+  another one. That is also so while WireGuard is off, and with Mullvad on. The server in the settings is
+  only asked through WireGuard, when you are away. If the network hands out no private DNS server, such
+  as 192.168.1.1, but only public ones, your domains are looked up like all others: by Mullvad while it
+  is on.
+  Then the settings of systemd-resolved count for them as without Krtek, for example an encrypted
+  server for the whole system.
+- **For about a second after a change of the network**, names wait for their answer if the new network's
+  DNS server has an address in one of your ranges. Until then it can still be the one of the network
+  before. Where WireGuard pauses, your domains wait for that server, too.
 - **While Krtek's service is not running after a crash**, your domains have no answer, and
   all other lookups through systemd-resolved go on, unless Mullvad was on: then Krtek answers every
   name, and none has an answer. Programs that ask your network's or your
   VPN's DNS server directly are refused, and so is a server on port 53 with a claim to your
   domains. This ends when the service is back, or when you turn split DNS off or remove Krtek.
 - **On, and new domains, count from the moment that the status says "On"**, which takes a
-  fraction of a second. What was asked before that has been asked already.
+  fraction of a second. What was asked before that has been asked already. systemd-resolved goes on
+  with such a lookup for up to two minutes, so a server with encryption can get the name a little later.
+  What was asked while it was on stays at home also when you turn it off and on again at once. Servers
+  with encryption are not asked then until about two seconds after that.
+- **At the start of the computer** no name of your domains gets out, either. While Krtek's service
+  starts, systemd-resolved can't ask servers with encryption at all, for about two seconds.
 
 ## Known limits on Linux
 
@@ -190,4 +208,12 @@ such as a browser with its own secure DNS, are not concerned.
 - **A program can ask for one connection by name**, as `resolvectl query -i eth0` does. Then
   systemd-resolved leaves out all claims. If Krtek can't look into the questions to that
   connection's DNS server, it gets the name, also one of your domains.
+- **systemd-resolved runs, but the system doesn't use it:** `/etc/resolv.conf` is a file of its own
+  instead of a link to that of systemd-resolved. Krtek sets that file then, and has no claims in
+  systemd-resolved. Programs that ask it all the same, as `resolvectl query` does and on many systems
+  every program (`resolve` in `/etc/nsswitch.conf`), get your domains from the servers in
+  `resolved.conf`. Make the file a link, or turn systemd-resolved off:
+  `ln -sf ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf`.
+- **Another program has port 53 on every address**, which the status says. Then Krtek has no claims,
+  either, and a server with encryption in the settings of systemd-resolved gets your domains.
 - Programs with their own encrypted DNS skip split DNS, as everywhere.

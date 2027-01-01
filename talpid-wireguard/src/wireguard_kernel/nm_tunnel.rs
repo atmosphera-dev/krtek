@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use talpid_dbus::{
     dbus,
     network_manager::{
-        DeviceConfig, Error as NetworkManagerError, NMDevice, NetworkManager, Variant, VariantMap,
+        DeviceConfig, Error as NetworkManagerError, NetworkManager, Variant, VariantMap,
     },
 };
 
@@ -26,7 +26,6 @@ pub type NetworkManagerTunnel = (NetworkManagerDevice, TunnelType);
 
 pub struct NetworkManagerDevice {
     network_manager: NetworkManager,
-    network_manager_device: NMDevice,
     interface: String,
 }
 
@@ -34,10 +33,9 @@ impl NetworkManagerDevice {
     pub fn dns(config: &Config, interface: String) -> std::result::Result<Self, nm_tunnel::Error> {
         let network_manager = NetworkManager::new().map_err(Error::NetworkManager)?;
         let config_map = convert_config_to_dbus(config, interface.clone());
-        let network_manager_device = network_manager.create_network_device(&config_map)?;
+        network_manager.create_dns_device(&interface, config_map)?;
         Ok(NetworkManagerDevice {
             network_manager,
-            network_manager_device,
             interface,
         })
     }
@@ -54,11 +52,7 @@ impl Tunnel for NetworkManagerTunnel {
     }
 
     fn stop(self: Box<Self>) -> std::result::Result<(), TunnelError> {
-        if let Err(err) = self
-            .0
-            .network_manager
-            .remove_network_device(self.0.network_manager_device)
-        {
+        if let Err(err) = self.0.network_manager.remove_dns_device() {
             log::error!("Failed to remove NetworkManager device: {}", err);
         }
         Box::new(self.1).stop()

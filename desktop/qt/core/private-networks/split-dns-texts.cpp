@@ -7,6 +7,31 @@
 using namespace Qt::StringLiterals;
 
 namespace krtek::networks {
+namespace {
+
+// The command line also says which server it is.
+QString blockedDnsText(const BlockedDns &blocked, const Catalog &catalog) {
+    switch (blocked.reason) {
+    case BlockedDnsReason::SameDomain:
+        return catalog.text(
+            translatable("split-dns-feature",
+                         "On, but a DNS server is blocked: it is also set for %(domain)s"),
+            {{u"domain"_s, blocked.domain}});
+    case BlockedDnsReason::OneLabel:
+        return catalog.text(
+            translatable("split-dns-feature",
+                         "On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would "
+                         "send it \"%(name)s\""),
+            {{u"name"_s, blocked.domain}});
+    case BlockedDnsReason::EarlierLookups:
+        return catalog.text(translatable("split-dns-feature",
+                                         "On, but a DNS server is blocked for two minutes: earlier "
+                                         "lookups could still reach it"));
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
+} // namespace
 
 QString splitDnsPathText(SplitDnsPath path, const Catalog &catalog) {
     switch (path) {
@@ -31,8 +56,8 @@ QString splitDnsPathHelp(SplitDnsPath path, const std::optional<LocalRule> &rule
                 : translatable("split-dns-feature",
                                "Use the local network at home and WireGuard when away."));
     case SplitDnsPath::Tunnel:
-        return catalog.text(
-            translatable("split-dns-feature", "Use WireGuard for these domains, even at home."));
+        return catalog.text(translatable(
+            "split-dns-feature", "Use WireGuard for these domains, except where it is paused."));
     case SplitDnsPath::Local:
         return catalog.text(translatable("split-dns-feature",
                                          "Use your local network only when this rule applies."));
@@ -57,8 +82,8 @@ QString splitDnsUsedOnText(const LocalRule &rule, const Catalog &catalog) {
                         {{u"network"_s, ruleNetworkText(rule, catalog)}});
 }
 
-QString splitDnsStateText(SplitDnsState state, const Catalog &catalog) {
-    switch (state) {
+QString splitDnsStateText(const SplitDnsReport &report, const Catalog &catalog) {
+    switch (report.state) {
     case SplitDnsState::Changing:
         return catalog.text(translatable("split-dns-feature", "Changing"));
     case SplitDnsState::PortInUse:
@@ -68,10 +93,41 @@ QString splitDnsStateText(SplitDnsState state, const Catalog &catalog) {
     case SplitDnsState::Failed:
         return catalog.text(
             translatable("split-dns-feature", "Failed, trying again. The log says why"));
+    case SplitDnsState::Active:
+        return report.blocked.isEmpty() ? QString()
+                                        : blockedDnsText(report.blocked.first(), catalog);
     case SplitDnsState::NotReported:
     case SplitDnsState::Off:
-    case SplitDnsState::Active:
         return {};
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
+QString splitDnsAskedText(const std::optional<SplitDnsAnswers> &answers, bool isTunnelConnected,
+                          const Catalog &catalog) {
+    if (!answers)
+        return {};
+    const TextArguments servers{{u"servers"_s, answers->servers.join(u", "_s)}};
+    switch (answers->way) {
+    case SplitDnsWay::Nobody:
+        return {};
+    case SplitDnsWay::WireGuard:
+        return isTunnelConnected
+                   ? catalog.text(translatable("split-dns-feature",
+                                               "Asked now: %(servers)s, through WireGuard"),
+                                  servers)
+                   : QString();
+    case SplitDnsWay::ThisNetwork:
+        return catalog.text(
+            translatable("split-dns-feature", "Asked now: %(servers)s, this network’s DNS server"),
+            servers);
+    case SplitDnsWay::LocalRule:
+        return catalog.text(
+            translatable("split-dns-feature", "Asked now: %(servers)s, over the local rule"),
+            servers);
+    case SplitDnsWay::LikeOtherNames:
+        return catalog.text(
+            translatable("split-dns-feature", "Like other domains: no private DNS server here"));
     }
     Q_UNREACHABLE_RETURN({});
 }
@@ -81,9 +137,9 @@ QString splitDnsRepairText(const Catalog &catalog) {
         "split-dns-feature", "The saved split DNS settings are invalid. Edit them to fix this."));
 }
 
-QString splitDnsRowText(PolicyCondition condition, bool enabled, SplitDnsState state,
+QString splitDnsRowText(PolicyCondition condition, bool enabled, const SplitDnsReport &report,
                         const Catalog &catalog) {
-    if (splitDnsNeedsAttention(condition, state))
+    if (splitDnsNeedsAttention(condition, report))
         return catalog.text(translatable("split-dns-feature", "Needs attention"));
     return catalog.text(enabled ? translatable("split-dns-feature", "On")
                                 : translatable("split-dns-feature", "Off"));

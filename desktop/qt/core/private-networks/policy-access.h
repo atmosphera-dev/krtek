@@ -30,9 +30,6 @@ public:
     // would be left without it, see `deletionError()`.
     virtual void deleteTunnel(const Policy &shown, PrepareChange prepare, Finished finished) = 0;
 
-    // Keeps the page open while the service is away, for as long as somebody has the result.
-    [[nodiscard]] virtual std::shared_ptr<void> keepPage() = 0;
-
 signals:
     void policyChanged();
 };

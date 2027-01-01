@@ -29,9 +29,12 @@ struct FakeImportCalls : ImportCalls {
     QPromise<PreviewResult> openPreview;
     QPromise<ConfirmResult> openConfirmation;
     QPromise<ImportContents> openFile;
+    QPromise<bool> openReturn;
+    int waits = 0;
 
     QStringList files;
-    QList<QByteArray> sent; // shared with the secret, as in a message to the service
+    QList<QByteArray> sent;    // shared with the secret, as in a message to the service
+    QList<QByteArray> arrived; // the same, as it was then
     QList<ImportConfirmation> confirmed;
     QStringList cancelled;
 
@@ -42,10 +45,12 @@ struct FakeImportCalls : ImportCalls {
     }
     Answer<ImportPreview> previewImport(const SecretBytes &utf8) override {
         sent << utf8.bytes();
+        arrived << QByteArray(utf8.bytes().constData(), utf8.bytes().size());
         return answer(holdsPreview, preview, openPreview);
     }
     Answer<ImportPreview> previewManualImport(const SecretTunnel &typed) override {
         sent << typed.tunnel().privateKey.toUtf8();
+        arrived << sent.last();
         return answer(holdsPreview, preview, openPreview);
     }
     Answer<Done> confirmImport(const ImportConfirmation &confirmation) override {
@@ -55,6 +60,11 @@ struct FakeImportCalls : ImportCalls {
     Answer<Done> cancelImport(const QString &draftId) override {
         cancelled << draftId;
         return QtFuture::makeReadyValueFuture<ConfirmResult>(Done());
+    }
+
+    QFuture<bool> serviceIsBack() override {
+        ++waits;
+        return answer(true, false, openReturn);
     }
 
     template <typename Value>
@@ -262,9 +272,14 @@ private slots:
         m_calls->confirmation = ImportError{ImportProblem::PolicyChanged};
         m_session->confirm(policy);
         QTRY_COMPARE(state().failure, ImportError{ImportProblem::PolicyChanged});
+        // The second one replaces the other change.
+        QVERIFY(canSaveImport(state(), policy));
+        m_calls->confirmation = ImportError{ImportProblem::PreviewExpired};
+        m_session->confirm(policy);
+        QTRY_COMPARE(state().failure, ImportError{ImportProblem::PreviewExpired});
         QVERIFY(!canSaveImport(state(), policy));
         m_session->confirm(policy);
-        QCOMPARE(m_calls->confirmed.size(), 2);
+        QCOMPARE(m_calls->confirmed.size(), 3);
     }
 
     void saysWhyAConfigurationCouldNotBeRead() {
@@ -274,6 +289,81 @@ private slots:
         QVERIFY(!state().isReading);
         m_session->previewText(QString(maxImportBytes + 1, u'x'));
         QCOMPARE(state().failure, ImportError{ImportProblem::InputTooLarge});
+        QCOMPARE(m_calls->sent.size(), 1);
+    }
+
+    void sendsItAgainWhenTheServiceIsBack_data() {
+        QTest::addColumn<QString>("source");
+        for (const auto *source : {"text", "form", "file"})
+            QTest::newRow(source) << QString::fromLatin1(source);
+    }
+
+    void sendsItAgainWhenTheServiceIsBack() {
+        QFETCH(const QString, source);
+        m_calls->preview = ImportError{ImportProblem::Unavailable};
+        if (source == u"text")
+            m_session->previewText(u"canary"_s);
+        else if (source == u"form")
+            m_session->previewManual({.privateKey = u"canary"_s});
+        else
+            m_session->previewFile(u"/home/user/tunnel.conf"_s);
+        QTRY_COMPARE(m_calls->waits, 1);
+        // The page goes on saying that it reads.
+        QVERIFY(state().isReading);
+        QVERIFY(!state().failure);
+        const auto expected = source == u"file" ? "from the file"_ba : "canary"_ba;
+        QCOMPARE(m_calls->sent, QList{expected});
+        m_calls->preview = importPreview();
+        m_calls->holdsPreview = true;
+        settle(m_calls->openReturn, true);
+        QTRY_COMPARE(m_calls->arrived, (QList{expected, expected}));
+        settle(m_calls->openPreview, m_calls->preview);
+        QTRY_VERIFY(state().preview);
+        QCOMPARE(m_calls->files.size(), source == u"file" ? 1 : 0);
+        if (source != u"form")
+            QTRY_COMPARE(m_calls->sent.last(), QByteArray(expected.size(), '\0'));
+    }
+
+    void saysSoWhenTheServiceStaysAway() {
+        m_calls->preview = ImportError{ImportProblem::Unavailable};
+        m_session->previewText(u"canary"_s);
+        QTRY_COMPARE(m_calls->waits, 1);
+        settle(m_calls->openReturn, false);
+        QTRY_COMPARE(state().failure, ImportError{ImportProblem::Unavailable});
+        QVERIFY(!state().isReading);
+        QTRY_COMPARE(m_calls->sent, QList{QByteArray(6, '\0')});
+    }
+
+    // Something in it may be why the service has gone.
+    void sendsItAgainOnlyOnce() {
+        m_calls->preview = ImportError{ImportProblem::Unavailable};
+        m_session->previewText(u"canary"_s);
+        QTRY_COMPARE(m_calls->waits, 1);
+        settle(m_calls->openReturn, true);
+        QTRY_COMPARE(state().failure, ImportError{ImportProblem::Unavailable});
+        QCOMPARE(m_calls->sent.size(), 2);
+        QCOMPARE(m_calls->waits, 1);
+    }
+
+    void keepsNothingForTheServiceWhenTheUserLeaves_data() {
+        QTest::addColumn<bool>("isPageGone");
+        QTest::newRow("cancelled") << false;
+        QTest::newRow("page closed") << true;
+    }
+
+    void keepsNothingForTheServiceWhenTheUserLeaves() {
+        QFETCH(const bool, isPageGone);
+        m_calls->preview = ImportError{ImportProblem::Unavailable};
+        m_session->previewText(u"canary"_s);
+        QTRY_COMPARE(m_calls->waits, 1);
+        QCOMPARE(m_calls->sent, QList{"canary"_ba});
+        if (isPageGone)
+            m_session.reset();
+        else
+            m_session->cancel();
+        QCOMPARE(m_calls->sent, QList{QByteArray(6, '\0')});
+        settle(m_calls->openReturn, true);
+        QCoreApplication::processEvents();
         QCOMPARE(m_calls->sent.size(), 1);
     }
 

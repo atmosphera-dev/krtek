@@ -3,6 +3,8 @@
 
 #include <QtMinMax>
 
+#include <algorithm>
+
 namespace krtek {
 
 std::optional<int> rowAfterKey(Qt::Key key, int current, int count, ListEnds ends) {
@@ -38,6 +40,16 @@ std::optional<DropdownStep> dropdownStep(Qt::Key key, bool isOpen, int highlight
     return {};
 }
 
+int searchedOption(const QStringList &options, int current, const QString &typed) {
+    const int count = static_cast<int>(options.size());
+    for (int i = 1; i <= count; ++i) {
+        const int index = (qMax(current, -1) + i) % count;
+        if (index != current && options[index].startsWith(typed, Qt::CaseInsensitive))
+            return index;
+    }
+    return current;
+}
+
 int highlightedOption(int highlighted, int count) {
     return qMax(qMin(highlighted, count - 1), 0);
 }
@@ -49,6 +61,20 @@ MenuPlacement menuPlacement(qreal menuHeight, qreal spaceBelow, qreal spaceAbove
 
 qreal scrolledToShow(qreal scrolled, qreal viewHeight, qreal top, qreal height) {
     return qMin(qMax(scrolled, top + height - viewHeight), top);
+}
+
+QList<Span> spansBeside(QList<Span> parts, qreal height) {
+    std::ranges::sort(parts, {}, &Span::top);
+    QList<Span> rest;
+    qreal reached = 0;
+    for (const auto &part : std::as_const(parts)) {
+        if (part.top > reached)
+            rest.append({reached, qMin(part.top, height)});
+        reached = qMax(reached, part.bottom);
+    }
+    if (reached < height)
+        rest.append({reached, height});
+    return rest;
 }
 
 } // namespace krtek

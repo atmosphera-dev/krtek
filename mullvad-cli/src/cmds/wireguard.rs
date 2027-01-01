@@ -1,4 +1,7 @@
-use super::{BooleanOption, local_network::describe_unprotected, receive_confirmation};
+use super::{
+    BooleanOption, local_network::describe_unprotected, receive_confirmation,
+    with_settings::with_settings,
+};
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, Subcommand};
 use ipnetwork::{IpNetwork, Ipv4Network};
@@ -6,11 +9,12 @@ use mullvad_management_interface::{Code, Error as RpcError, MullvadProxyClient, 
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, SsidIdentity,
     home_tunnel::{
-        HomeConditionMode, HomeConditionNetwork, HomeConditionTransport, HomeConditions,
-        HomePauseReason, HomeTunnel, HomeTunnelProblem, HomeTunnelState,
-        PolicyError as TunnelFault,
+        GroupNetwork, HomeConditionGroup, HomeConditionMode, HomeConditionNetwork,
+        HomeConditionTransport, HomeConditions, HomePauseReason, HomeTunnel, HomeTunnelProblem,
+        HomeTunnelState, MAX_CONDITION_GROUPS, OldConditions, PolicyError as TunnelFault,
     },
-    status::UnprotectedReason,
+    is_in_local_scope,
+    status::{LocalNetworkStatus, UnprotectedReason},
 };
 use std::{
     fs::File,
@@ -40,7 +44,8 @@ pub enum Wireguard {
     /// Turn the tunnel on
     On,
 
-    /// Turn the tunnel off. Its ranges stay blocked
+    /// Turn the tunnel off. Its ranges stay blocked. Only on networks that pause it, their private
+    /// addresses go directly
     Off,
 
     /// Delete the tunnel and its keys. Its ranges are no longer blocked
@@ -50,7 +55,8 @@ pub enum Wireguard {
         assume_yes: bool,
     },
 
-    /// Manage the address ranges that only the tunnel may reach
+    /// Manage the address ranges that only the tunnel may reach. Only on networks that pause it, their
+    /// private addresses go directly
     #[clap(subcommand)]
     Ranges(Ranges),
 
@@ -67,7 +73,8 @@ pub enum Conditions {
     /// Show the conditions, and the network that they look at
     Get,
 
-    /// Pause the tunnel on these networks, for example at home
+    /// Pause the tunnel on these networks, for example at home. The private addresses in its ranges go
+    /// directly there, also while the tunnel is off
     PauseOn(NetworkList),
 
     /// Run the tunnel only on these networks
@@ -80,15 +87,21 @@ pub enum Conditions {
     Off,
 }
 
-/// The networks of a condition. One of them is enough.
+/// The networks of a condition. One group is enough, and all parts of it have to match.
 #[derive(Args, Debug)]
 #[group(required = true, multiple = true)]
 pub struct NetworkList {
-    /// Name of a Wi-Fi network. Can be repeated
+    /// A kind of network and the range that this computer's address is in, for example
+    /// "wifi=Home,range=192.168.1.0/24". The network is "wifi=NAME", "wifi" for any Wi-Fi, or
+    /// "ethernet". The range can be left out, or be alone. Can be repeated
+    #[arg(long, value_parser = parse_group)]
+    group: Vec<HomeConditionGroup>,
+
+    /// Name of a Wi-Fi network, a group by itself. Can be repeated
     #[arg(long)]
     wifi: Vec<String>,
 
-    /// Range that this computer's address is in, for example 192.168.1.0/24. Can be repeated
+    /// Range that this computer's address is in, a group by itself. Can be repeated
     #[arg(long)]
     range: Vec<Ipv4Network>,
 }
@@ -299,22 +312,20 @@ fn describe_import(preview: &types::HomeImportPreview) -> String {
 
 async fn status() -> Result<()> {
     let mut rpc = MullvadProxyClient::new().await?;
-    let policy = current_policy(&mut rpc).await?;
+    let status = async |rpc: &mut MullvadProxyClient| Ok(rpc.get_home_tunnel_status().await?);
+    let (policy, status) = with_settings(&mut rpc, current_policy, status).await?;
     let Some(tunnel) = policy.home_tunnels.first() else {
         println!("No WireGuard tunnel. Import one with \"wireguard import\"");
         return Ok(());
     };
-    let status = rpc.get_home_tunnel_status().await?;
-    let unprotected = rpc.get_local_network_status().await?.unprotected;
+    let local = rpc.get_local_network_status().await?;
+    let ranges = RangesNow::of(&local, tunnel);
     let now = chrono::Utc::now().timestamp();
     if is_damaged(&policy) {
         println!("{DAMAGED}");
     }
     let (state, problem) = (&status.state, status.problem);
-    print!(
-        "{}",
-        describe_tunnel(tunnel, state, problem, unprotected, now)
-    );
+    print!("{}", describe_tunnel(tunnel, state, problem, ranges, now));
     Ok(())
 }
 
@@ -322,17 +333,43 @@ const DAMAGED: &str = "Something in the settings of this tunnel is damaged, so i
                        ranges and conditions again, or import it again";
 
 /// Damaged AmneziaWG settings are in the status, as keys that can't be used.
-fn is_damaged(policy: &LocalNetworkAccess) -> bool {
+pub(super) fn is_damaged(policy: &LocalNetworkAccess) -> bool {
     policy
         .tunnel_fault()
         .is_some_and(|fault| fault != TunnelFault::InvalidAmnezia)
+}
+
+/// What happens to packets for the tunnel's ranges while it can't take them.
+#[derive(Clone, Copy)]
+enum RangesNow {
+    Blocked,
+    /// This is home.
+    Direct {
+        /// Some of their addresses are public, and those stay blocked.
+        has_public: bool,
+    },
+    /// Nobody blocks them, although somebody should.
+    Unprotected(UnprotectedReason),
+}
+
+impl RangesNow {
+    fn of(status: &LocalNetworkStatus, tunnel: &HomeTunnel) -> Self {
+        let mut ranges = tunnel.routed_prefixes.iter();
+        match status.unprotected {
+            Some(reason) => Self::Unprotected(reason),
+            None if status.ranges_direct => Self::Direct {
+                has_public: ranges.any(|range| !is_in_local_scope(*range)),
+            },
+            None => Self::Blocked,
+        }
+    }
 }
 
 fn describe_tunnel(
     tunnel: &HomeTunnel,
     state: &HomeTunnelState,
     problem: Option<HomeTunnelProblem>,
-    unprotected: Option<UnprotectedReason>,
+    ranges_now: RangesNow,
     now: i64,
 ) -> String {
     let ranges: Vec<_> = tunnel
@@ -342,10 +379,14 @@ fn describe_tunnel(
         .collect();
     let server = endpoint(&tunnel.endpoint_host, tunnel.endpoint_port.into());
     let through_mullvad = BooleanOption::from(tunnel.route_through_mullvad);
+    let unprotected = match ranges_now {
+        RangesNow::Unprotected(reason) => Some(reason),
+        RangesNow::Blocked | RangesNow::Direct { .. } => None,
+    };
     [
         line(
             "WireGuard",
-            &describe_state(tunnel.enabled, state, problem, unprotected.is_none(), now),
+            &describe_state(tunnel.enabled, state, problem, ranges_now, now),
         ),
         describe_unprotected(unprotected).to_owned(),
         line("Server", &server),
@@ -359,16 +400,20 @@ fn describe_state(
     enabled: bool,
     state: &HomeTunnelState,
     problem: Option<HomeTunnelProblem>,
-    are_ranges_held: bool,
+    ranges_now: RangesNow,
     now: i64,
 ) -> String {
-    let blocked = |reason: &str| match are_ranges_held {
-        true => format!("{reason}. Its ranges are blocked"),
-        false => reason.to_owned(),
+    let with_ranges = |reason: &str| match ranges_now {
+        RangesNow::Blocked => format!("{reason}. Its ranges are blocked"),
+        RangesNow::Direct { has_public: false } => format!("{reason}. Its ranges go directly"),
+        RangesNow::Direct { has_public: true } => {
+            format!("{reason}. Its ranges go directly, but public addresses stay blocked")
+        }
+        RangesNow::Unprotected(_) => reason.to_owned(),
     };
     // What only another import can put right is said for a tunnel that is off, too.
     if !enabled && *state != HomeTunnelState::CredentialsUnavailable {
-        return blocked("Off");
+        return with_ranges("Off");
     }
     match state {
         HomeTunnelState::Connected {
@@ -378,22 +423,23 @@ fn describe_state(
             format!("Connected, last handshake {seconds} seconds ago")
         }
         HomeTunnelState::Connecting | HomeTunnelState::CarrierFailed => match problem {
-            Some(problem) => blocked(describe_problem(problem)),
+            Some(problem) => with_ranges(describe_problem(problem)),
             None if *state == HomeTunnelState::Connecting => "Connecting".to_owned(),
-            None => blocked("Failed, trying again"),
+            None => with_ranges("Failed, trying again"),
         },
-        HomeTunnelState::Inactive => blocked("Not running"),
-        HomeTunnelState::WaitingForMullvad => blocked("Waiting for Mullvad to connect"),
-        HomeTunnelState::WaitingForNetwork => blocked("Waiting until the network is known"),
+        HomeTunnelState::Inactive => with_ranges("Not running"),
+        HomeTunnelState::WaitingForMullvad => with_ranges("Waiting for Mullvad to connect"),
+        HomeTunnelState::WaitingForNetwork => with_ranges("Waiting until the network is known"),
         HomeTunnelState::CredentialsUnavailable => {
-            blocked("Its keys are gone or damaged. Import the tunnel again")
+            with_ranges("Its keys are gone or damaged. Import the tunnel again")
         }
-        HomeTunnelState::PausedByCondition { reason } => blocked(match reason {
-            HomePauseReason::MatchingSsid(_) => "Paused on this Wi-Fi network",
-            HomePauseReason::MatchingCidr(_) => "Paused on this network",
-            HomePauseReason::NoMatch => "Paused, not on one of its networks",
-            HomePauseReason::Unknown => "Paused, the Wi-Fi name is not known",
-        }),
+        HomeTunnelState::PausedByCondition { reason } => match reason {
+            HomePauseReason::MatchingGroup(group) => {
+                with_ranges(&format!("Paused on {}", describe_group(group)))
+            }
+            HomePauseReason::NoMatch => with_ranges("Paused, not on one of its networks"),
+            HomePauseReason::Unknown => with_ranges("Paused, the Wi-Fi name is not known"),
+        },
     }
 }
 
@@ -473,7 +519,7 @@ fn set_conditions(conditions: &mut HomeConditions, command: Conditions) -> Resul
         }
         Conditions::On => {
             ensure!(
-                !conditions.ssids.is_empty() || !conditions.cidrs.is_empty(),
+                !conditions.groups.is_empty(),
                 "There are no conditions. Set them with \"pause-on\" or \"only-on\""
             );
             conditions.enabled = true;
@@ -482,20 +528,72 @@ fn set_conditions(conditions: &mut HomeConditions, command: Conditions) -> Resul
         Conditions::PauseOn(networks) => (HomeConditionMode::PauseOnMatch, networks),
         Conditions::OnlyOn(networks) => (HomeConditionMode::ConnectOnlyOnMatch, networks),
     };
-    let mut ranges = vec![];
-    for range in networks.range {
-        let range = Ipv4Network::new(range.network(), range.prefix())?;
-        if !ranges.contains(&range) {
-            ranges.push(range);
-        }
-    }
+    let groups = networks.groups()?;
+    ensure!(
+        groups.len() <= MAX_CONDITION_GROUPS,
+        "At most {MAX_CONDITION_GROUPS} groups are possible"
+    );
     *conditions = HomeConditions {
         enabled: true,
         mode,
-        ssids: wifi_names(&networks.wifi)?,
-        cidrs: ranges,
+        groups,
     };
     Ok(())
+}
+
+impl NetworkList {
+    /// Each one once.
+    fn groups(self) -> Result<Vec<HomeConditionGroup>> {
+        let mut groups = vec![];
+        let cidrs = self.range.into_iter().map(canonical).collect();
+        let alone = OldConditions {
+            ssids: wifi_names(&self.wifi)?,
+            cidrs,
+        };
+        for group in self.group.into_iter().chain(alone.groups()) {
+            if !groups.contains(&group) {
+                groups.push(group);
+            }
+        }
+        Ok(groups)
+    }
+}
+
+/// The range that an address with a prefix is in.
+fn canonical(range: Ipv4Network) -> Ipv4Network {
+    Ipv4Network::new(range.network(), range.prefix()).expect("the same prefix")
+}
+
+/// `wifi=NAME`, `wifi`, `ethernet` or `range=RANGE`, and the first three also with `,range=RANGE`. A
+/// name can have a comma.
+fn parse_group(text: &str) -> Result<HomeConditionGroup> {
+    let (network, range) = match text.strip_prefix("range=") {
+        Some(range) => (None, Some(range)),
+        None => match text.rsplit_once(",range=") {
+            Some((network, range)) => (Some(network), Some(range)),
+            None => (Some(text), None),
+        },
+    };
+    let network = match network {
+        None => GroupNetwork::Any,
+        Some("wifi") => GroupNetwork::AnyWifi,
+        Some("ethernet") => GroupNetwork::Ethernet,
+        Some(network) => {
+            let name = network.strip_prefix("wifi=").with_context(|| {
+                "A group is \"wifi=NAME\", \"wifi\", \"ethernet\" or \"range=RANGE\", \
+                 and can end with \",range=RANGE\""
+            })?;
+            GroupNetwork::Wifi(wifi_names(&[name.to_owned()])?.remove(0))
+        }
+    };
+    let range = range.map(|range| {
+        let range = range.parse::<Ipv4Network>();
+        range.context("A range is written like 192.168.1.0/24")
+    });
+    Ok(HomeConditionGroup {
+        network,
+        cidr: range.transpose()?.map(canonical),
+    })
 }
 
 fn describe_conditions(
@@ -506,22 +604,30 @@ fn describe_conditions(
         HomeConditionMode::PauseOnMatch => "Paused on these networks",
         HomeConditionMode::ConnectOnlyOnMatch => "Only on these networks",
     };
-    let names: Vec<_> = conditions.ssids.iter().map(wifi_name).collect();
-    let ranges: Vec<_> = conditions
-        .cidrs
-        .iter()
-        .map(Ipv4Network::to_string)
-        .collect();
     let mut text = line(
         "Conditions",
         &BooleanOption::from(conditions.enabled).to_string(),
     );
-    if !names.is_empty() || !ranges.is_empty() {
+    if !conditions.groups.is_empty() {
         text += &line("Tunnel", mode);
-        text += &line("Wi-Fi", &list_or_none(&names));
-        text += &line("Ranges", &list_or_none(&ranges));
+    }
+    for (index, group) in conditions.groups.iter().enumerate() {
+        text += &line(&format!("Group {}", index + 1), &describe_group(group));
     }
     text + &line("This network", &describe_network(network))
+}
+
+fn describe_group(group: &HomeConditionGroup) -> String {
+    let network = match &group.network {
+        GroupNetwork::Any => "Any network".to_owned(),
+        GroupNetwork::AnyWifi => "Any Wi-Fi".to_owned(),
+        GroupNetwork::Wifi(name) => format!("Wi-Fi {}", wifi_name(name)),
+        GroupNetwork::Ethernet => "Ethernet".to_owned(),
+    };
+    match group.cidr {
+        Some(range) => format!("{network}, {range}"),
+        None => network,
+    }
 }
 
 fn describe_network(network: Option<&HomeConditionNetwork>) -> String {
@@ -531,7 +637,7 @@ fn describe_network(network: Option<&HomeConditionNetwork>) -> String {
     let kind = match (network.transport, &network.ssid) {
         (HomeConditionTransport::Wifi, Some(name)) => format!("Wi-Fi {}", wifi_name(name)),
         (HomeConditionTransport::Wifi, None) => "Wi-Fi, its name is not known".to_owned(),
-        (HomeConditionTransport::Ethernet, _) => "Cable".to_owned(),
+        (HomeConditionTransport::Ethernet, _) => "Ethernet".to_owned(),
         (HomeConditionTransport::Cellular, _) => "Cellular".to_owned(),
         (HomeConditionTransport::Other, _) => "Other".to_owned(),
     };
@@ -609,7 +715,7 @@ async fn change_tunnel(change: impl FnOnce(&mut HomeTunnel)) -> Result<()> {
 }
 
 /// The daemon refuses the change if someone else has changed the settings meanwhile.
-pub(super) async fn change_policy(
+pub(crate) async fn change_policy(
     change: impl FnOnce(&mut LocalNetworkAccess) -> Result<()>,
 ) -> Result<()> {
     let mut rpc = MullvadProxyClient::new().await?;
@@ -749,16 +855,42 @@ mod tests {
         assert!(run("conditions on").is_err(), "there are none yet");
         let paused = run("conditions pause-on --wifi Home --range 192.168.1.7/24").unwrap();
         assert!(paused.enabled && paused.mode == HomeConditionMode::PauseOnMatch);
-        assert_eq!(paused.cidrs, ["192.168.1.0/24".parse().unwrap()]);
+        let described = |conditions: &HomeConditions| -> Vec<_> {
+            conditions.groups.iter().map(describe_group).collect()
+        };
+        let expected = ["Wi-Fi Home", "Any network, 192.168.1.0/24"];
+        assert_eq!(described(&paused), expected);
         let off = run("conditions off").unwrap();
-        assert!(!off.enabled && off.ssids == paused.ssids);
+        assert!(!off.enabled && off.groups == paused.groups);
         assert!(run("conditions on").unwrap() == paused);
         let only = run("conditions only-on --wifi Work").unwrap();
         assert_eq!(only.mode, HomeConditionMode::ConnectOnlyOnMatch);
-        assert!(only.cidrs.is_empty());
-        for wrong in ["conditions pause-on", "conditions only-on --range home"] {
+        assert_eq!(described(&only), ["Wi-Fi Work"]);
+        let groups = run(
+            "conditions pause-on --group wifi=a,b,range=10.4.0.7/16 --group ethernet \
+             --group ethernet --group wifi,range=10.4.0.0/16 --group range=10.5.0.0/16 \
+             --range 10.5.0.0/16",
+        );
+        let expected = [
+            "Wi-Fi a,b, 10.4.0.0/16",
+            "Ethernet",
+            "Any Wi-Fi, 10.4.0.0/16",
+            "Any network, 10.5.0.0/16",
+        ];
+        assert_eq!(described(&groups.unwrap()), expected);
+        for wrong in [
+            "conditions pause-on",
+            "conditions only-on --range home",
+            "conditions pause-on --group home",
+            "conditions pause-on --group wifi=",
+            "conditions pause-on --group ethernet,range=home",
+        ] {
             assert!(parse(wrong).is_err(), "{wrong}");
         }
+        let too_many =
+            (0..=MAX_CONDITION_GROUPS).map(|index| format!(" --range 10.{index}.0.0/16"));
+        let too_many = "conditions pause-on".to_owned() + &too_many.collect::<String>();
+        assert!(run(&too_many).is_err());
 
         let network = HomeConditionNetwork {
             transport: HomeConditionTransport::Wifi,
@@ -769,8 +901,8 @@ mod tests {
             describe_conditions(&paused, Some(&network)),
             "Conditions:      on\n\
              Tunnel:          Paused on these networks\n\
-             Wi-Fi:           Home\n\
-             Ranges:          192.168.1.0/24\n\
+             Group 1:         Wi-Fi Home\n\
+             Group 2:         Any network, 192.168.1.0/24\n\
              This network:    Wi-Fi (bytes ff63616665), 192.168.7.5/24\n"
         );
     }
@@ -919,7 +1051,7 @@ mod tests {
         let connected = HomeTunnelState::Connected {
             last_handshake_unix_seconds: 100,
         };
-        let text = describe_tunnel(&tunnel(), &connected, None, None, 107);
+        let text = describe_tunnel(&tunnel(), &connected, None, RangesNow::Blocked, 107);
         assert_eq!(
             text,
             "WireGuard:       Connected, last handshake 7 seconds ago\n\
@@ -928,27 +1060,35 @@ mod tests {
              Ranges:          192.168.50.0/24, fd50::/64\n"
         );
         let is_blocked = |enabled, state| {
-            describe_state(enabled, &state, None, true, 107).ends_with(". Its ranges are blocked")
+            describe_state(enabled, &state, None, RangesNow::Blocked, 107)
+                .ends_with(". Its ranges are blocked")
         };
         assert!(is_blocked(false, HomeTunnelState::Inactive));
         let damaged = describe_state(
             false,
             &HomeTunnelState::CredentialsUnavailable,
             None,
-            true,
+            RangesNow::Blocked,
             107,
         );
         assert!(damaged.contains("Import the tunnel again"), "{damaged}");
         assert!(!is_blocked(true, connected));
         let unreadable = Some(HomeTunnelProblem::KeysUnreadable);
-        let text = describe_state(true, &HomeTunnelState::Connecting, unreadable, true, 107);
+        let text = describe_state(
+            true,
+            &HomeTunnelState::Connecting,
+            unreadable,
+            RangesNow::Blocked,
+            107,
+        );
         assert_eq!(
             text,
             "Its keys can't be read now, trying again. Its ranges are blocked"
         );
         let silent = Some(HomeTunnelProblem::NoAnswer);
+        let lost = RangesNow::Unprotected(UnprotectedReason::Interrupted);
         for state in [HomeTunnelState::Connecting, HomeTunnelState::CarrierFailed] {
-            let text = describe_state(true, &state, silent, false, 107);
+            let text = describe_state(true, &state, silent, lost, 107);
             assert_eq!(text, "No answer from the server, trying again");
         }
         for state in [
@@ -962,8 +1102,56 @@ mod tests {
     }
 
     #[test]
+    fn at_home_the_status_names_the_group_and_says_that_the_ranges_go_directly() {
+        let mut status = LocalNetworkStatus::from_observation(&Default::default(), None);
+        let now = |status: &LocalNetworkStatus, enabled, state: &HomeTunnelState| {
+            describe_state(enabled, state, None, RangesNow::of(status, &tunnel()), 107)
+        };
+        let paused = HomeTunnelState::PausedByCondition {
+            reason: HomePauseReason::MatchingGroup(
+                parse_group("ethernet,range=10.4.0.0/16").unwrap(),
+            ),
+        };
+        let off = HomeTunnelState::Inactive;
+        for (is_direct, ranges) in [(false, "are blocked"), (true, "go directly")] {
+            status.ranges_direct = is_direct;
+            let expected = format!("Paused on Ethernet, 10.4.0.0/16. Its ranges {ranges}");
+            assert_eq!(now(&status, true, &paused), expected);
+            assert_eq!(
+                now(&status, false, &off),
+                format!("Off. Its ranges {ranges}")
+            );
+        }
+        status.unprotected = Some(UnprotectedReason::Interrupted);
+        assert_eq!(now(&status, false, &off), "Off");
+    }
+
+    #[test]
+    fn the_status_says_that_public_addresses_stay_blocked_at_home() {
+        let mut status = LocalNetworkStatus::from_observation(&Default::default(), None);
+        status.ranges_direct = true;
+        let exception = ", but public addresses stay blocked";
+        for (list, has_public) in [
+            (&["10.4.0.0/16", "fd50::/64"][..], false),
+            (&["10.4.0.0/16", "9.9.9.9/32"], true),
+            (&["0.0.0.0/1"], true),
+            (&["100.64.0.0/10"], true),
+        ] {
+            let tunnel = HomeTunnel {
+                routed_prefixes: ranges(list),
+                enabled: false,
+                ..tunnel()
+            };
+            let now = RangesNow::of(&status, &tunnel);
+            let text = describe_tunnel(&tunnel, &HomeTunnelState::Inactive, None, now, 107);
+            assert!(text.contains("Its ranges go directly"), "{text}");
+            assert_eq!(text.contains(exception), has_public, "{text}");
+        }
+    }
+
+    #[test]
     fn ranges_that_are_not_held_are_never_called_blocked() {
-        let unprotected = Some(UnprotectedReason::Interrupted);
+        let unprotected = RangesNow::Unprotected(UnprotectedReason::Interrupted);
         for state in [HomeTunnelState::Inactive, HomeTunnelState::CarrierFailed] {
             for enabled in [true, false] {
                 let tunnel = HomeTunnel {

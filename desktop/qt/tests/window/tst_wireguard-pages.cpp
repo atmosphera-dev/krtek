@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The classes behind the pages of the WireGuard tunnel, against the fake service.
 #include "auto-switch-controller.h"
+#include "file-portal.h"
 #include "ranges-controller.h"
 #include "session-for-tests.h"
 #include "wireguard-controller.h"
 
-#include <QDBusConnection>
-#include <QDBusMessage>
-#include <QDBusObjectPath>
 #include <QFile>
 #include <QJsonArray>
 #include <QMetaProperty>
@@ -57,31 +55,6 @@ QImage qrCode(const QByteArray &contents) {
     }
     return image;
 }
-
-// Answers a question for a file with this one, or as if the user had cancelled.
-class FilePortal : public QObject {
-    Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.portal.FileChooser")
-
-public:
-    std::optional<QString> file;
-
-public slots:
-    Q_SCRIPTABLE QDBusObjectPath OpenFile(const QString &, const QString &,
-                                          const QVariantMap &options, const QDBusMessage &message) {
-        const QString sender = message.service().mid(1).replace(u'.', u'_');
-        const QString path = u"/org/freedesktop/portal/desktop/request/%1/%2"_s.arg(
-            sender, options[u"handle_token"_s].toString());
-        auto answer =
-            QDBusMessage::createSignal(path, u"org.freedesktop.portal.Request"_s, u"Response"_s);
-        QVariantMap results;
-        if (file)
-            results[u"uris"_s] = QStringList{QUrl::fromLocalFile(*file).toString()};
-        answer << (file ? 0u : 1u) << results;
-        QDBusConnection::sessionBus().send(answer);
-        return QDBusObjectPath(path);
-    }
-};
 
 QVariantMap filledForm() {
     return {{u"privateKey"_s, QString::fromLatin1(key)},
@@ -173,7 +146,7 @@ private slots:
         page.enterManually();
         page.noteForm(form);
         page.reviewForm(form);
-        QTRY_COMPARE(page.errorText(), u"Check Endpoint in your configuration."_s);
+        QTRY_COMPARE(page.errorText(), u"Endpoint has a wrong value."_s);
         QCOMPARE(page.step(), WireGuardStep::Manual);
     }
 
@@ -199,6 +172,42 @@ private slots:
         waitForCall(app.service, u"CancelHomeImport"_s);
     }
 
+    // The service goes away while it reads, and is started again.
+    void readsAgainWhenTheServiceIsBack() {
+        SessionForTests app(u"logged-in"_s);
+        app.session.navigation.push(Route::WireGuardSettings);
+        app::WireGuardController page(app.session);
+        page.paste();
+        page.noteText(u"x"_s);
+        app.service.holdNext(u"PreviewHomeImport"_s);
+        page.reviewText(QString::fromUtf8(configuration));
+        waitForCall(app.service, u"PreviewHomeImport"_s);
+        app.service.kill();
+        QTRY_VERIFY(app.session.service.contact() != service::ServiceState::Contact::Connected);
+        QVERIFY(page.isReading());
+        QCOMPARE(page.step(), WireGuardStep::Paste);
+        QCOMPARE(app.route(), Route::WireGuardSettings);
+        app.service.start(u"logged-in"_s);
+        QTRY_COMPARE(page.step(), WireGuardStep::Review);
+        QCOMPARE(page.review().endpoint, u"home.example.net:51820"_s);
+        QCOMPARE(app.route(), Route::WireGuardSettings);
+        QCOMPARE(page.errorText(), QString());
+    }
+
+    void waitsForAServiceOnlyIfItIsAway() {
+        SessionForTests app(u"logged-in"_s);
+        app::NetworkCalls calls(app.session.client, app.session.service, {},
+                                std::chrono::milliseconds(200));
+        // It is there, so the refusal was its own.
+        QCOMPARE(calls.serviceIsBack().result(), false);
+        app.service.kill();
+        QTRY_VERIFY(!app.session.client.isConnected());
+        const auto staysAway = calls.serviceIsBack();
+        QVERIFY(!staysAway.isFinished());
+        QTRY_VERIFY(staysAway.isFinished());
+        QCOMPARE(staysAway.result(), false);
+    }
+
     void saysWhenTheReviewIsTooOld() {
         SessionForTests app(u"logged-in"_s);
         app::WireGuardController page(app.session);
@@ -206,11 +215,41 @@ private slots:
         page.noteText(u"x"_s);
         page.reviewText(QString::fromUtf8(configuration));
         QTRY_COMPARE(page.step(), WireGuardStep::Review);
-        app.changePolicy({{u"enabled"_s, true}});
+        app.service.control(u"expire_draft"_s);
         page.save();
         QTRY_VERIFY(page.errorText().startsWith(u"This review expired."_s));
         QVERIFY(!page.canSave());
         QCOMPARE(page.step(), WireGuardStep::Review);
+    }
+
+    void savesAnImportAlthoughOtherSettingsHaveChanged() {
+        SessionForTests app(u"tunnel-saved"_s);
+        app::WireGuardController page(app.session);
+        page.paste();
+        page.noteText(u"x"_s);
+        page.reviewText(QString::fromUtf8(configuration));
+        QTRY_COMPARE(page.step(), WireGuardStep::Review);
+        // Turning the tunnel on during the review is no conflict either.
+        app.changePolicy({{u"enabled"_s, true}});
+        page.save();
+        QTRY_COMPARE(page.step(), WireGuardStep::Tunnel);
+        QCOMPARE(page.errorText(), QString());
+    }
+
+    void replacesATunnelThatChangedMeanwhileOnlyWithASecondSave() {
+        SessionForTests app(u"tunnel-saved"_s);
+        app::WireGuardController page(app.session);
+        page.paste();
+        page.noteText(u"x"_s);
+        page.reviewText(QString::fromUtf8(configuration));
+        QTRY_COMPARE(page.step(), WireGuardStep::Review);
+        app.changePolicy({{u"home_tunnels"_s, QJsonArray()}});
+        page.save();
+        QTRY_VERIFY(page.errorText().startsWith(u"This was also changed somewhere else."_s));
+        QCOMPARE(page.step(), WireGuardStep::Review);
+        QVERIFY(page.canSave());
+        page.save();
+        QTRY_COMPARE(page.step(), WireGuardStep::Tunnel);
     }
 
     void readsAFileOrAPictureOfACode_data() {
@@ -262,15 +301,16 @@ private slots:
         app::WireGuardController page(app.session);
         page.chooseFile();
         QTRY_COMPARE(page.step(), WireGuardStep::File);
-        QVERIFY(page.errorText().startsWith(u"Couldn’t read the file."_s));
+        QCOMPARE(page.errorText(), u"This file can’t be opened."_s);
         const QString path = m_folder.filePath(u"empty.png"_s);
         QImage picture(50, 50, QImage::Format_RGB32);
         picture.fill(Qt::white);
         QVERIFY(picture.save(path));
         portal.portal->file = path;
         QVERIFY(page.canSave());
-        page.save(); // "Try again"
+        page.save(); // "Choose another file"
         QTRY_VERIFY(!page.isReading() && page.canImport());
+        QTRY_COMPARE(page.errorText(), u"There is no QR code in this picture."_s);
         QCOMPARE(page.step(), WireGuardStep::File);
         page.cancel();
         QCOMPARE(page.step(), WireGuardStep::Choices);
@@ -390,7 +430,7 @@ private slots:
         // Somebody else is faster.
         app.changePolicy({{u"home_tunnels"_s, QJsonArray()}});
         page.save();
-        QTRY_COMPARE(page.errorText(), u"Could not save the rules. Try again."_s);
+        QTRY_COMPARE(page.errorText(), u"Not saved. The settings from before still apply."_s);
         QCOMPARE(app.route(), Route::WireGuardRanges);
         page.cancel();
         QVERIFY(page.question()->asking());
@@ -458,28 +498,38 @@ private slots:
         app.session.navigation.push(Route::WireGuardAutoSwitch);
         app::AutoSwitchController page(app.session);
         page.setEnabled(true);
-        QCOMPARE(page.errorText(), u"Add a Wi-Fi name or IP range."_s);
+        QCOMPARE(page.errorText(), u"Add a group."_s);
         QVERIFY(!page.canSave());
         page.chooseMode(networks::ConditionMode::ConnectOnlyOnMatch);
-        page.typeWifiName(u"Shed"_s);
-        QCOMPARE(page.errorText(), u"Add or clear the pending entry before saving."_s);
-        page.addWifiName();
-        QCOMPARE(page.wifiNames()->rowCount(), 1);
-        page.typeRange(u"nope"_s);
-        page.addRange();
-        QVERIFY(!page.state().rangeProblem.isEmpty());
-        page.typeRange(u"172.16.5.9/16"_s);
-        page.addRange();
-        QCOMPARE(page.addressRanges()->rowCount(), 1);
-        page.removeRange(u"172.16.0.0/16"_s);
-        QCOMPARE(page.addressRanges()->rowCount(), 0);
+        QSignalSpy added(&page, &app::AutoSwitchController::groupAdded);
+        page.addGroup();
+        QCOMPARE(added.takeFirst().first(), 0);
+        QVERIFY(!page.canSave());
+        const auto key = [&page](int row) {
+            return page.groups()
+                ->index(row, 0)
+                .data(page.groups()->roleNames().key("key"))
+                .toString();
+        };
+        page.chooseNetwork(key(0), networks::GroupNetwork::Wifi);
+        page.typeWifiName(key(0), u"Shed"_s);
+        page.typeRange(key(0), u"172.16.5.9/16"_s);
+        page.addCurrentSubnet();
+        QCOMPARE(added.takeFirst().first(), 1);
+        page.typeRange(key(1), u"nope"_s);
+        QCOMPARE(page.errorText(), u"Enter an IP range like 192.168.1.0/24."_s);
+        page.removeGroup(key(1));
+        QCOMPARE(page.groups()->rowCount(), 1);
         QVERIFY(page.canSave());
         page.save();
         QTRY_COMPARE(app.route(), Route::Main);
+        const networks::ConditionGroup named{.network = networks::GroupNetwork::Wifi,
+                                             .wifiName = u"53686564"_s,
+                                             .range = u"172.16.0.0/16"_s};
         QTRY_COMPARE(app.policy().tunnels.first().conditions,
                      (networks::Conditions{.enabled = true,
                                            .mode = networks::ConditionMode::ConnectOnlyOnMatch,
-                                           .wifiNames = {u"53686564"_s}}));
+                                           .groups = {named}}));
     }
 
     void offersNothingThatAnOldServiceCanNotDo() {
@@ -491,22 +541,6 @@ private slots:
     }
 
 private:
-    struct PortalOnBus {
-        PortalOnBus() {
-            auto bus = QDBusConnection::sessionBus();
-            if (!bus.registerObject(u"/org/freedesktop/portal/desktop"_s, portal.get(),
-                                    QDBusConnection::ExportScriptableSlots) ||
-                !bus.registerService(u"org.freedesktop.portal.Desktop"_s))
-                qFatal("The portal can't be on the bus");
-        }
-        ~PortalOnBus() {
-            auto bus = QDBusConnection::sessionBus();
-            bus.unregisterService(u"org.freedesktop.portal.Desktop"_s);
-            bus.unregisterObject(u"/org/freedesktop/portal/desktop"_s);
-        }
-        std::unique_ptr<FilePortal> portal = std::make_unique<FilePortal>();
-    };
-
     QTemporaryDir m_folder;
 };
 

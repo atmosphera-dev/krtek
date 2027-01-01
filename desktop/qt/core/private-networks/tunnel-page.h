@@ -22,6 +22,10 @@ struct WireGuardStepInput {
     bool isSaved = false;
 };
 WireGuardStep wireGuardStep(const WireGuardStepInput &input);
+// The steps of an import, which Back leaves one by one.
+bool isImportStep(WireGuardStep step);
+// The user types or pastes keys in these.
+bool hasKeys(WireGuardStep step);
 QString wireGuardTitle(WireGuardStep step, const Catalog &catalog);
 
 struct TunnelPage {
@@ -38,7 +42,8 @@ struct TunnelPage {
     Q_PROPERTY(QString splitDns MEMBER splitDns)
     Q_PROPERTY(QString scope MEMBER scope)
     Q_PROPERTY(bool scopeIsProblem MEMBER scopeIsProblem)
-    Q_PROPERTY(QString blockedRanges MEMBER blockedRanges)
+    Q_PROPERTY(QStringList blockedTexts MEMBER blockedTexts)
+    Q_PROPERTY(int blockedShown MEMBER blockedShown)
     Q_PROPERTY(bool canSwitch MEMBER canSwitch)
     Q_PROPERTY(bool canChange MEMBER canChange)
     Q_PROPERTY(bool canDelete MEMBER canDelete)
@@ -57,7 +62,10 @@ public:
     QString splitDns{};
     QString scope{};
     bool scopeIsProblem = false;
-    QString blockedRanges{}; // empty when there are none
+    // What can be blocked of the ranges, on any network, and which of these texts is true on this one. None
+    // is -1.
+    QStringList blockedTexts{};
+    int blockedShown = -1;
     bool canSwitch = false;
     bool canChange = false; // for everything but the switch and Delete
     bool canDelete = false;
@@ -69,6 +77,7 @@ public:
 struct TunnelPageInput {
     Tunnel tunnel{};
     PolicyCondition condition = PolicyCondition::Ready;
+    bool isDamaged = false; // see tunnelFault()
     bool splitDnsOn = false;
     std::optional<TunnelStatus> status{};
     std::optional<LocalStatus> local{};
@@ -122,12 +131,9 @@ struct ConditionsPage {
     Q_PROPERTY(QString network MEMBER network)
     Q_PROPERTY(QString live MEMBER live)
     Q_PROPERTY(QString future MEMBER future)
-    Q_PROPERTY(QString typedWifi MEMBER typedWifi)
-    Q_PROPERTY(QString wifiProblem MEMBER wifiProblem)
+    Q_PROPERTY(bool canAddGroup MEMBER canAddGroup)
     Q_PROPERTY(QString addWifiText MEMBER addWifiText)
     Q_PROPERTY(bool canAddWifi MEMBER canAddWifi)
-    Q_PROPERTY(QString typedRange MEMBER typedRange)
-    Q_PROPERTY(QString rangeProblem MEMBER rangeProblem)
     Q_PROPERTY(QString addRangeText MEMBER addRangeText)
     Q_PROPERTY(bool canAddRange MEMBER canAddRange)
 
@@ -136,13 +142,10 @@ public:
     ConditionMode mode = ConditionMode::PauseOnMatch;
     QString network{};
     QString live{};
-    QString future{}; // empty while there is nothing to save
-    QString typedWifi{};
-    QString wifiProblem{};
+    QString future{};         // empty while there is nothing to save
+    bool canAddGroup = false; // there is room for another one
     QString addWifiText{};
-    bool canAddWifi = false; // the current one: it is known, and not in the list
-    QString typedRange{};
-    QString rangeProblem{};
+    bool canAddWifi = false; // the current one: it is known, and not a group yet
     QString addRangeText{};
     bool canAddRange = false;
 
@@ -156,23 +159,42 @@ struct ConditionsInput {
     bool observesNetworks = true;
 };
 ConditionsPage conditionsPage(const ConditionsInput &input, const Catalog &catalog);
-// The line above the buttons. Otherwise as on Android: one text for every failed save on this page.
+// The line above the buttons.
 QString conditionsErrorText(const ConditionsDraft &draft, const MaybeProblem &problem,
                             const Catalog &catalog);
 
-// A name or a range in a list. Names that look the same are told apart by their key.
-struct TextRow {
+// A group on the page. It keeps its key while it is edited.
+struct GroupRow {
     Q_GADGET
     Q_PROPERTY(QString key MEMBER key)
-    Q_PROPERTY(QString text MEMBER text)
+    Q_PROPERTY(krtek::networks::GroupNetwork network MEMBER network)
+    Q_PROPERTY(QString wifiName MEMBER wifiName)
+    Q_PROPERTY(bool hasWifiName MEMBER hasWifiName)
+    Q_PROPERTY(QString wifiProblem MEMBER wifiProblem)
+    Q_PROPERTY(QString range MEMBER range)
+    Q_PROPERTY(QString rangeProblem MEMBER rangeProblem)
+    Q_PROPERTY(QString rangePlaceholder MEMBER rangePlaceholder)
+    Q_PROPERTY(QString mark MEMBER mark)
+    Q_PROPERTY(bool markIsProblem MEMBER markIsProblem)
+    Q_PROPERTY(bool hasProblem MEMBER hasProblem)
 
 public:
     QString key{};
-    QString text{};
+    GroupNetwork network = GroupNetwork::Any;
+    QString wifiName{};
+    bool hasWifiName = false; // it is asked for
+    QString wifiProblem{};
+    QString range{};
+    QString rangeProblem{};
+    QString rangePlaceholder{}; // an example, or that there need not be one
+    QString mark{};             // that it matches now, or that it is there twice
+    bool markIsProblem = false;
+    bool hasProblem =
+        false; // it can't be saved, and can be removed even while the conditions are off
 
-    bool operator==(const TextRow &) const = default;
+    bool operator==(const GroupRow &) const = default;
 };
-QList<TextRow> wifiRows(const QList<WifiName> &names);
-QList<TextRow> rangeRows(const QStringList &ranges);
+QList<GroupRow> groupRows(const ConditionsDraft &draft,
+                          const std::optional<CurrentNetwork> &network, const Catalog &catalog);
 
 } // namespace krtek::networks

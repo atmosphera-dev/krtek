@@ -59,6 +59,16 @@ private slots:
         QCOMPARE(menuPlacement(200, 100, 150), MenuPlacement::Below);
     }
 
+    void findsWhatIsBesideSomeParts() {
+        using Spans = QList<Span>;
+        QCOMPARE(spansBeside({}, 100), (Spans{{0, 100}}));
+        QCOMPARE(spansBeside({{20, 30}, {60, 100}}, 100), (Spans{{0, 20}, {30, 60}}));
+        // In any order, one in the other, and side by side.
+        QCOMPARE(spansBeside({{50, 60}, {10, 40}, {20, 30}, {60, 70}}, 100),
+                 (Spans{{0, 10}, {40, 50}, {70, 100}}));
+        QCOMPARE(spansBeside({{0, 100}}, 100), Spans{});
+    }
+
     void aListStopsOrWrapsAtItsEnds() {
         QCOMPARE(rowAfterKey(Qt::Key_Down, 2, 3, ListEnds::Stop), 2);
         QCOMPARE(rowAfterKey(Qt::Key_Down, 2, 3, ListEnds::Wrap), 0);
@@ -67,6 +77,24 @@ private slots:
         QCOMPARE(rowAfterKey(Qt::Key_Down, -1, 3, ListEnds::Wrap), 0);
         QCOMPARE(rowAfterKey(Qt::Key_End, 0, 3, ListEnds::Wrap), 2);
         QVERIFY(!rowAfterKey(Qt::Key_Left, 0, 3, ListEnds::Wrap));
+    }
+
+    void findsWhatWasTyped() {
+        const QStringList options{QStringLiteral("Shadowsocks"), QStringLiteral("SOCKS5 remote"),
+                                  QStringLiteral("SOCKS5 local")};
+        const auto searched = [&options](int current, const char *typed) {
+            return searchedOption(options, current, QString::fromLatin1(typed));
+        };
+        // Always another one than the present, from there on and around.
+        QCOMPARE(searched(0, "s"), 1);
+        QCOMPARE(searched(1, "s"), 2);
+        QCOMPARE(searched(2, "s"), 0);
+        QCOMPARE(searched(0, "socks5 l"), 2);
+        QCOMPARE(searched(-1, "S"), 0);
+        // And the present one if nothing else fits.
+        QCOMPARE(searched(0, "sh"), 0);
+        QCOMPARE(searched(1, "x"), 1);
+        QCOMPARE(searchedOption({}, -1, QStringLiteral("x")), -1);
     }
 
     void scrollsAsLittleAsNeeded() {

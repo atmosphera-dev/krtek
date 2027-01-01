@@ -25,4 +25,14 @@ void installFonts() {
     QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
 }
 
+void useLettersOf(const QString &language) {
+    // The end of the names of the two families that systems have.
+    static const QHash<QString, QString> ends{
+        {u"ja"_s, u"JP"_s}, {u"ko"_s, u"KR"_s}, {u"zh-CN"_s, u"SC"_s}, {u"zh-TW"_s, u"TC"_s}};
+    QStringList families;
+    if (const auto end = ends.value(language); !end.isEmpty())
+        families = {u"Noto Sans CJK "_s + end, u"Noto Sans "_s + end, u"Source Han Sans "_s + end};
+    QFontDatabase::setApplicationFallbackFontFamilies(QChar::Script_Han, families);
+}
+
 } // namespace krtek::ui

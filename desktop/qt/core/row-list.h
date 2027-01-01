@@ -4,6 +4,8 @@
 #include <QAbstractListModel>
 #include <QMetaProperty>
 
+#include <algorithm>
+
 namespace krtek {
 
 // The rows of a list on the screen. Each is a Q_GADGET, and its properties are the roles, so that a
@@ -41,8 +43,16 @@ public:
 
     void setRows(const QList<Row> &rows) {
         const auto before = m_rows.size();
-        for (qsizetype i = before - 1; i >= 0; --i) {
-            if (find(rows, m_rows[i].key, 0) < 0)
+        // Only between those that are the same at both ends, as most of a long list are.
+        qsizetype start = 0;
+        while (start < std::min(before, rows.size()) && m_rows[start].key == rows[start].key)
+            ++start;
+        qsizetype end = before;
+        while (end > start && end - before + rows.size() > start &&
+               m_rows[end - 1].key == rows[end - 1 - before + rows.size()].key)
+            --end;
+        for (qsizetype i = end - 1; i >= start; --i) {
+            if (find(rows, m_rows[i].key, start) < 0)
                 removeAt(int(i));
         }
         for (qsizetype i = 0; i < rows.size(); ++i)

@@ -420,6 +420,163 @@ fn only_a_different_network_means_a_new_connection() {
     assert!(network_changed(None, Some(&first)));
 }
 
+/// The network becomes another one while the system gets ready for the first connection.
+#[derive(Default)]
+struct Arriving(AtomicUsize);
+
+impl HomeSystem for Arriving {
+    async fn open(&self, _: HomeLink) -> io::Result<()> {
+        if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
+            ip(&["link", "set", "lo", "mtu", "1500"]);
+        }
+        Ok(())
+    }
+}
+
+fn ip(arguments: &[&str]) {
+    let done = std::process::Command::new("ip").args(arguments).status();
+    assert!(done.unwrap().success(), "ip {arguments:?}");
+}
+
+/// The server drops a handshake that comes right after another one.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn the_server_gets_one_handshake_when_the_network_changes_meanwhile() {
+    nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNET).expect("needs root");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        ip(&["link", "set", "lo", "up"]);
+        let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let mut config = config("127.0.0.1", false);
+        config.endpoint_port = server.local_addr().unwrap().port();
+        let system = Arc::new(Arriving::default());
+        let (_mullvad, changes) = watch::channel(None);
+        let home = HomeNative::spawn(config, names(), system.clone(), changes, Arc::default());
+
+        let mut frame = [0; 2048];
+        let first = tokio::time::timeout(TIMEOUT, server.recv(&mut frame)).await;
+        assert!(is_request(&frame[..first.unwrap().unwrap()]));
+        // By itself it asks again after five seconds.
+        let second = tokio::time::timeout(Duration::from_secs(2), server.recv(&mut frame)).await;
+        assert!(second.is_err(), "another one right after the first");
+        assert_eq!(
+            system.0.load(Ordering::SeqCst),
+            2,
+            "the network changed once"
+        );
+        home.stop().await.unwrap();
+    });
+}
+
+/// Nothing to prepare.
+struct AnySystem;
+
+impl HomeSystem for AnySystem {
+    async fn open(&self, _: HomeLink) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A server in a namespace of its own, at the other end of the link `lan`. Tells who sent the first packet.
+fn server_behind_lan(server: Ipv4Addr, port: u16) -> tokio::sync::oneshot::Receiver<IpAddr> {
+    let (namespace_sender, namespace) = std::sync::mpsc::channel();
+    let (link_sender, link) = std::sync::mpsc::channel::<()>();
+    let (ready_sender, ready) = std::sync::mpsc::channel::<()>();
+    let (sender, first) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNET).expect("needs root");
+        // SAFETY: It only returns a number.
+        namespace_sender.send(unsafe { libc::gettid() }).unwrap();
+        link.recv().unwrap();
+        ip(&["link", "set", "far", "up"]);
+        ip(&["address", "add", &server.to_string(), "dev", "far"]);
+        ip(&["route", "add", "default", "dev", "far"]);
+        let socket = std::net::UdpSocket::bind((server, port)).unwrap();
+        ready_sender.send(()).unwrap();
+        let (_, from) = socket.recv_from(&mut [0; 2048]).unwrap();
+        let _ = sender.send(from.ip());
+    });
+    let namespace = namespace.recv().unwrap().to_string();
+    ip(&[
+        "link", "add", "lan", "type", "veth", "peer", "name", "far", "netns", &namespace,
+    ]);
+    ip(&["link", "set", "lan", "up"]);
+    link_sender.send(()).unwrap();
+    // Whatever is sent before that is lost, and nobody would notice that it was too early.
+    ready.recv().unwrap();
+    first
+}
+
+/// NetworkManager sets the route of a new network before its address. In between the kernel takes the one of
+/// any other link, and the server's answer to that can't come back.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn the_first_handshake_has_the_address_of_the_new_network() {
+    nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNET).expect("needs root");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        ip(&["link", "add", "other", "type", "dummy"]);
+        ip(&["link", "set", "other", "up"]);
+        ip(&["address", "add", "192.0.0.54", "dev", "other"]);
+        let server = Ipv4Addr::new(198, 51, 100, 22);
+        let config = config(&server.to_string(), false);
+        let mut first = server_behind_lan(server, config.endpoint_port);
+        ip(&["route", "add", &server.to_string(), "dev", "lan"]);
+        let (_mullvad, changes) = watch::channel(None);
+        let home = HomeNative::spawn(
+            config,
+            names(),
+            Arc::new(AnySystem),
+            changes,
+            Arc::default(),
+        );
+
+        let early = tokio::time::timeout(Duration::from_millis(500), &mut first).await;
+        assert!(early.is_err(), "sent before there is an address: {early:?}");
+        ip(&["address", "add", "10.4.10.104", "dev", "lan"]);
+        let from = tokio::time::timeout(TIMEOUT, first).await.unwrap();
+        assert_eq!(from.unwrap(), IpAddr::from([10, 4, 10, 104]));
+        home.stop().await.unwrap();
+    });
+}
+
+/// It never gets one of its own.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_link_that_borrows_its_address_gets_a_handshake_too() {
+    nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNET).expect("needs root");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        ip(&["link", "add", "other", "type", "dummy"]);
+        ip(&["link", "set", "other", "up"]);
+        ip(&["address", "add", "192.0.2.7", "dev", "other"]);
+        let server = Ipv4Addr::new(198, 51, 100, 22);
+        let config = config(&server.to_string(), false);
+        let first = server_behind_lan(server, config.endpoint_port);
+        ip(&["route", "add", &server.to_string(), "dev", "lan"]);
+        let (_mullvad, changes) = watch::channel(None);
+        let home = HomeNative::spawn(
+            config,
+            names(),
+            Arc::new(AnySystem),
+            changes,
+            Arc::default(),
+        );
+        let from = tokio::time::timeout(TIMEOUT, first).await.unwrap();
+        assert_eq!(from.unwrap(), IpAddr::from([192, 0, 2, 7]));
+        home.stop().await.unwrap();
+    });
+}
+
 #[test]
 fn an_endpoint_has_moved_only_if_its_address_is_no_longer_listed() {
     let ip = |last| IpAddr::from([192, 0, 2, last]);

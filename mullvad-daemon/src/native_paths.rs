@@ -88,7 +88,12 @@ impl LocalNetworkRuntime {
         tokio::spawn(async move {
             let of_local = |status: &ImplementationStatus| {
                 let ranges = (status.ranges.clone(), status.is_unprotected);
-                (status.dns.clone(), ranges, status.local)
+                (
+                    status.dns.clone(),
+                    ranges,
+                    status.local,
+                    status.ranges_direct,
+                )
             };
             let mut last = of_local(&changes.borrow());
             while changes.changed().await.is_ok() {
@@ -234,6 +239,7 @@ impl LocalNetworkRuntime {
         let mut sample = with_delivery(self.policy.local_status(), policy, &system);
         sample.split_dns = self.paths.split_dns_state();
         sample.blocked_dns = self.paths.blocked_dns_servers();
+        sample.split_dns_answers = self.paths.split_dns_answers();
         sample.mullvad_table = self.mullvad_table;
         self.local.publish_sample(sample)
     }
@@ -340,6 +346,7 @@ fn with_delivery(
     };
     status.forwarding = availability;
     status.local_guard = system.local;
+    status.ranges_direct = system.ranges_direct;
     let unprotected = system.is_unprotected;
     status.with_unprotected(unprotected.then_some(UnprotectedReason::Interrupted))
 }
@@ -500,6 +507,8 @@ mod tests {
         same.list[0].dns_servers = vec!["192.168.7.1".parse().unwrap()];
         same.list[1].count = Some(7);
         same.unsettled = vec![same.list[0].interface];
+        same.just_changed = same.unsettled.clone();
+        same.with_old_servers = same.unsettled.clone();
         same.is_dns_outdated = true;
         assert!(!is_another(&at_home, &same));
 

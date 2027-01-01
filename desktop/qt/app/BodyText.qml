@@ -8,6 +8,4 @@ UiText {
     Layout.fillWidth: true
     look: Theme.body
     wrapMode: Text.Wrap
-    Accessible.role: Accessible.StaticText
-    Accessible.name: text
 }

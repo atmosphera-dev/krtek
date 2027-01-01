@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dropdown-state.h"
 
+#include <QMouseEvent>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -41,7 +42,35 @@ private slots:
         QVERIFY(state.press(Qt::Key_Down, true));
         QCOMPARE(state.highlighted(), 2);
     }
+
+    void onlyAPointerThatMovesChooses() {
+        DropdownState state;
+        state.setOptions({QVariantMap{{u"value"_s, 1}}, QVariantMap{{u"value"_s, 2}},
+                          QVariantMap{{u"value"_s, 3}}});
+        QQuickWindow window;
+        state.setWindow(&window);
+        const auto move = [&window] {
+            QMouseEvent event(QEvent::MouseMove, QPointF(5, 5), QPointF(5, 5), Qt::NoButton,
+                              Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(&window, &event);
+        };
+        state.press(Qt::Key_Return, false);
+        state.pointAt(1);
+        QCOMPARE(state.highlighted(), 0);
+        move();
+        state.pointAt(1);
+        QCOMPARE(state.highlighted(), 1);
+        // The options move under it.
+        state.press(Qt::Key_End, false);
+        state.pointAt(1);
+        QCOMPARE(state.highlighted(), 2);
+        // Another window has nothing to do with it any more.
+        state.setWindow(nullptr);
+        move();
+        state.pointAt(1);
+        QCOMPARE(state.highlighted(), 2);
+    }
 };
 
-QTEST_GUILESS_MAIN(DropdownStateTest)
+QTEST_MAIN(DropdownStateTest)
 #include "tst_dropdown-state.moc"

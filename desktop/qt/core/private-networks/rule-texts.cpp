@@ -63,6 +63,8 @@ QString forwardingText(const Policy &policy, const std::optional<LocalStatus> &s
     if (status->unprotected)
         return unprotectedText(catalog);
     switch (status->forwarding) {
+    case Forwarding::Unknown:
+        return {};
     case Forwarding::NotAvailable:
         return catalog.text(translatable("local-network-rules-feature",
                                          "Local forwarding is not available in this version yet."));
@@ -104,7 +106,7 @@ QString localGuardText(LocalGuard guard, const Catalog &catalog) {
 }
 
 QString enableRulesText(const std::optional<LocalStatus> &status, const Catalog &catalog) {
-    if (!status || status->forwarding == Forwarding::NotAvailable)
+    if (status && status->forwarding == Forwarding::NotAvailable)
         return catalog.text(translatable("local-network-rules-feature",
                                          "You can add rules now. Local forwarding is not available "
                                          "in this version yet."));
@@ -132,6 +134,14 @@ QString ruleStateText(const std::optional<RuleStatus> &status, const Catalog &ca
         return catalog.text(inactiveMessage(status->reason));
     }
     Q_UNREACHABLE_RETURN({});
+}
+
+QString damagedRuleText(bool canOnlyBeDeleted, const Catalog &catalog) {
+    return catalog.text(
+        canOnlyBeDeleted
+            ? translatable("local-network-rules-feature", "Damaged, so it is off. Delete it.")
+            : translatable("local-network-rules-feature",
+                           "Damaged, so it is off. Edit or delete it."));
 }
 
 QString ruleName(const LocalRule &rule, const Catalog &catalog) {

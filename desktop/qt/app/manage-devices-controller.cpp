@@ -6,14 +6,7 @@ namespace krtek::app {
 ManageDevicesController::ManageDevicesController(Session &session)
     : m_session(session), m_devices(session) {
     connect(&session.account, &Account::devicesChanged, this, &ManageDevicesController::changed);
-    connect(&session.account, &Account::changed, this, &ManageDevicesController::onAccountChanged);
     read();
-}
-
-// Somebody can log in with another account without logging out first, for example with `krtek`.
-void ManageDevicesController::onAccountChanged() {
-    if (m_session.account.isLoggedIn() && m_session.account.number() != m_number)
-        read();
 }
 
 bool ManageDevicesController::isLoading() const {
@@ -25,8 +18,6 @@ bool ManageDevicesController::hasFailed() const {
 }
 
 void ManageDevicesController::read() {
-    m_wasRead = m_wasRead && m_number == m_session.account.number();
-    m_number = m_session.account.number();
     m_isReading = true;
     emit changed();
     m_session.account.readDevices().then(this, [this](bool) {

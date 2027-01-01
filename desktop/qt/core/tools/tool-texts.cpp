@@ -210,15 +210,28 @@ QString millisecondsText(double milliseconds, const Catalog &catalog) {
                         {{u"number"_s, locale.toString(rounded, 'f', digits)}});
 }
 
-QString pingMessageText(PingMessage message, const Catalog &catalog) {
+QString pingMessageText(PingMessage message, const QString &reason, const Catalog &catalog) {
     switch (message) {
     case PingMessage::LookupFailed:
         return catalog.text(translatable("tools-feature", "Could not resolve the hostname."));
     case PingMessage::EncryptedDns:
         return catalog.text(translatable(
             "tools-feature", "The system requires encrypted DNS. Enter an IP address to ping."));
-    case PingMessage::NetworkChanged:
-        return catalog.text(translatable("tools-feature", "Network changed. Ping again."));
+    case PingMessage::UnknownName:
+        return catalog.text(
+            translatable("tools-feature", "The DNS server doesn’t know this name."));
+    case PingMessage::NoAddress:
+        return catalog.text(translatable("tools-feature", "This name has no address."));
+    case PingMessage::NoAnswer:
+        return catalog.text(translatable("tools-feature", "The DNS server did not answer."));
+    case PingMessage::AlwaysChanging:
+        return catalog.text(translatable("tools-feature", "The network changes all the time."));
+    case PingMessage::NotInstalled:
+        return catalog.text(translatable("tools-feature", "The program “ping” is not installed."));
+    case PingMessage::NotStarted:
+        return catalog.text(
+            translatable("tools-feature", "The program “ping” can’t be started: %(reason)s"),
+            {{u"reason"_s, reason}});
     case PingMessage::Unsupported:
         return toolUnsupportedText(catalog);
     }
@@ -231,11 +244,29 @@ Detail pingProbeText(const PingProbe &probe, const Catalog &catalog) {
         return {.text = millisecondsText(probe.latencyMs.value_or(0), catalog)};
     case ProbeOutcome::Timeout:
         return {.text = catalog.text(translatable("tools-feature", "Timeout")), .isError = true};
+    // The last two end the ping, and its message says why.
     case ProbeOutcome::Unreachable:
+    case ProbeOutcome::NotInstalled:
+    case ProbeOutcome::NotStarted:
         return {.text = catalog.text(translatable("tools-feature", "Unreachable")),
                 .isError = true};
     }
     Q_UNREACHABLE_RETURN({});
+}
+
+QString routeChangeText(const RouteChange &change, const Catalog &catalog) {
+    return catalog.text(translatable("tools-feature", "The network changed: %(route)s"),
+                        {{u"route"_s, routeTitle(change.route, catalog)}});
+}
+
+QString pingLeftOutText(int count, const Catalog &catalog) {
+    return count == 0
+               ? QString()
+               : catalog.plural(translatablePlural(
+                                    "tools-feature",
+                                    "%(count)d more sent while the network changed, not counted",
+                                    "%(count)d more sent while the network changed, not counted"),
+                                count, {{u"count"_s, count}});
 }
 
 QString pingCountsText(const PingSummary &summary, const Catalog &catalog) {

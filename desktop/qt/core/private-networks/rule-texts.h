@@ -17,6 +17,8 @@ QString enableRulesText(const std::optional<LocalStatus> &status, const Catalog 
 
 // Without a status the service has not said anything about the rule yet.
 QString ruleStateText(const std::optional<RuleStatus> &status, const Catalog &catalog);
+// In place of that, for a rule that is damaged.
+QString damagedRuleText(bool canOnlyBeDeleted, const Catalog &catalog);
 QString ruleName(const LocalRule &rule, const Catalog &catalog);
 // "Wi-Fi: Burrow", or that any network will do.
 QString ruleNetworkText(const LocalRule &rule, const Catalog &catalog);

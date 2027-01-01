@@ -47,7 +47,9 @@ QList<Cidr> subtractCidrs(const Cidr &cidr, const QList<Cidr> &others);
 std::optional<Cidr> parsePrefix(QStringView text);
 // A network without host bits.
 RangeResult parseNetwork(QStringView text);
-// A network that lies completely in one private or link-local range.
+// The private and link-local ranges.
+const QList<Cidr> &localScopes();
+// A network that lies completely in one of them.
 RangeResult parseLocalCidr(QStringView text);
 
 // The one spelling of a numeric address, or nothing for anything else.

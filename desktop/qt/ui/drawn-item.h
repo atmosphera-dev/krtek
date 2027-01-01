@@ -6,8 +6,12 @@
 
 namespace krtek::ui {
 
+// The place in an item for a picture of it, so that each of the pixels is one of the screen.
+QRectF rectOnScreenPixels(QSize pixels, qreal scale);
+
 // An item that is drawn into an image, once for each pixel of the screen. So it looks the same with and
-// without a graphics card.
+// without a graphics card. Between two pixels it moves to one of them and stays sharp, unless it is `smooth`,
+// for one that turns.
 class DrawnItem : public QQuickItem {
     Q_OBJECT
 

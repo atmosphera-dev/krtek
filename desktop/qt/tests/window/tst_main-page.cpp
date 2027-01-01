@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the controls of the main page do. From test/e2e/mocked/main-layout, tunnel-state and
 // feature-indicators.
-#include "app-for-tests.h"
+#include "network-app.h"
 
+#include <QJsonArray>
 #include <QJsonObject>
 
 using namespace Qt::StringLiterals;
@@ -48,7 +49,7 @@ private slots:
         QTRY_COMPARE(headline(app), u"Connected"_s);
         QVERIFY(app.isChecked(u"Mullvad"_s));
         QVERIFY(!app.isChecked(u"WireGuard"_s));
-        QCOMPARE(app.description(u"Mullvad"_s), u"Connected"_s);
+        QCOMPARE(app.description(u"Mullvad"_s, QAccessible::CheckBox), u"Connected"_s);
         QVERIFY(app.service.takeCalls().contains(u"ConnectTunnel"_s));
         app.click(u"Mullvad"_s, QAccessible::CheckBox);
         QTRY_COMPARE(headline(app), u"Disconnected"_s);
@@ -68,14 +69,6 @@ private slots:
         app.click(u"Mullvad"_s, QAccessible::CheckBox);
         QCOMPARE(headline(app), u"Disconnecting..."_s);
         app.release(u"DisconnectTunnel"_s);
-        QTRY_COMPARE(headline(app), u"Disconnected"_s);
-    }
-
-    void goesBackWhenConnectingFails() {
-        AppForTests app;
-        app.service.failNext(u"ConnectTunnel"_s, u"UNAVAILABLE"_s);
-        app.click(u"Mullvad"_s, QAccessible::CheckBox);
-        QCOMPARE(headline(app), u"Connecting..."_s);
         QTRY_COMPARE(headline(app), u"Disconnected"_s);
     }
 
@@ -120,11 +113,99 @@ private slots:
         app.service.takeCalls();
         app.click(u"WireGuard"_s, QAccessible::CheckBox);
         QTRY_VERIFY(app.isChecked(u"WireGuard"_s));
-        QTRY_COMPARE(app.description(u"WireGuard"_s), u"Connected"_s);
+        QTRY_COMPARE(app.description(u"WireGuard"_s, QAccessible::CheckBox), u"Connected"_s);
         QVERIFY(!app.isChecked(u"Mullvad"_s));
         QCOMPARE(app.service.takeCalls().count(u"SetLocalNetworkAccess"_s), 1);
         app.click(u"WireGuard"_s, QAccessible::CheckBox);
         QTRY_VERIFY(!app.isChecked(u"WireGuard"_s));
+    }
+
+    // A click is a press and a release. What the service tells between the two takes nothing away from it.
+    void aClickOnWireGuardIsNotLost_data() {
+        QTest::addColumn<QString>("event");
+        QTest::addColumn<QSize>("size");
+        for (const auto &size : bothSizes) {
+            for (const auto &event :
+                 {u"nothing"_s, u"no status yet"_s, u"tunnel"_s, u"local"_s, u"settings"_s,
+                  u"Mullvad"_s, u"notice"_s, u"focus elsewhere"_s, u"window gets active"_s})
+                QTest::addRow("%s, %d", qPrintable(event), size.width()) << event << size;
+        }
+    }
+    void aClickOnWireGuardIsNotLost() {
+        QFETCH(QString, event);
+        QFETCH(QSize, size);
+        NetworkApp app(
+            {.scene = u"tunnel-saved"_s, .prepareService = [&event](FakeService &service) {
+                 if (event != u"no status yet"_s)
+                     return;
+                 service.holdNext(u"GetHomeTunnelStatus"_s);
+                 service.holdNext(u"GetLocalNetworkStatus"_s);
+             }});
+        app.resize(size);
+        if (event == u"no status yet"_s)
+            QVERIFY(!app.session.service.networks().tunnel);
+        QWindow other;
+        for (const bool on : {true, false}) {
+            QTRY_VERIFY(app.isEnabled(u"WireGuard"_s));
+            auto *control = app.control(u"WireGuard"_s, QAccessible::CheckBox);
+            const auto place = control->mapToScene({control->width() / 2, 4}).toPoint();
+            app.service.takeCalls();
+            if (event == u"focus elsewhere"_s)
+                app.control(u"Settings"_s)->forceActiveFocus(Qt::TabFocusReason);
+            if (event == u"window gets active"_s) {
+                other.show();
+                other.requestActivate();
+                QVERIFY(QTest::qWaitForWindowActive(&other));
+            }
+            QTest::mouseMove(&app.window, place);
+            QTest::mousePress(&app.window, Qt::LeftButton, {}, place);
+            if (event == u"tunnel"_s)
+                app.sendStatus(u"home_tunnel_status"_s, {{u"connecting"_s, QJsonObject()}});
+            if (event == u"local"_s)
+                app.sendStatus(u"local_network_status"_s, {{u"forwarding"_s, u"ACTIVE"_s}});
+            if (event == u"settings"_s)
+                app.changePolicy(
+                    {{u"split_dns"_s,
+                      QJsonObject{{u"suffixes"_s, QJsonArray{on ? u"a"_s : u"b"_s}}}}});
+            if (event == u"Mullvad"_s)
+                app.session.connection.run(on ? home::MullvadAction::Connect
+                                              : home::MullvadAction::Disconnect);
+            if (event == u"notice"_s)
+                app.sendStatus(u"home_tunnel_status"_s, {{u"error"_s, u"CARRIER_FAILED"_s}});
+            if (event == u"window gets active"_s) {
+                app.window.requestActivate();
+                QVERIFY(QTest::qWaitForWindowActive(&app.window));
+            }
+            app.window.grabWindow();
+            QTest::mouseRelease(&app.window, Qt::LeftButton, {}, place);
+            QTRY_COMPARE(app.isChecked(u"WireGuard"_s), on);
+            QCOMPARE(app.service.takeCalls().count(u"SetLocalNetworkAccess"_s), 1);
+        }
+    }
+
+    // Qt ends every press in a window that gets inactive. Nothing may be left of it.
+    void aWindowThatGetsInactiveEndsAClick() {
+        AppForTests app(u"tunnel-saved"_s);
+        auto *control = app.control(u"WireGuard"_s, QAccessible::CheckBox);
+        const auto place = control->mapToScene({control->width() / 2, 4}).toPoint();
+        app.service.takeCalls();
+        QTest::mouseMove(&app.window, place);
+        QTest::mousePress(&app.window, Qt::LeftButton, {}, place);
+        QVERIFY(control->property("pressed").toBool());
+        QWindow other;
+        other.show();
+        other.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&other));
+        QVERIFY(!app.window.isActive());
+        QVERIFY(!control->property("pressed").toBool());
+        QTest::mouseRelease(&app.window, Qt::LeftButton, {}, place);
+
+        app.window.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&app.window));
+        app.click(u"WireGuard"_s, QAccessible::CheckBox);
+        QTRY_VERIFY(app.isChecked(u"WireGuard"_s));
+        // Only the second click has asked for anything.
+        QCOMPARE(app.service.takeCalls().count(u"SetLocalNetworkAccess"_s), 1);
     }
 
     // Both are actions that a screen reader finds on a switch.
@@ -164,7 +245,7 @@ private slots:
         app.click(u"WireGuard"_s, QAccessible::CheckBox);
         QTRY_VERIFY(app.isChecked(u"WireGuard"_s));
         QCOMPARE(app.service.takeCalls().count(u"SetLocalNetworkAccess"_s), 2);
-        QVERIFY(!app.has(u"Could not save the rules. Try again."_s));
+        QVERIFY(!app.has(u"Not saved. The settings from before still apply."_s));
     }
 
     void switchesAfterTheServiceCameBack() {
@@ -179,6 +260,95 @@ private slots:
         QCOMPARE(app.route(), Route::Main);
     }
 
+    void saysThatMullvadCouldNotBeTurnedOn() {
+        AppForTests app(u"logged-in"_s);
+        const auto text = [&app] {
+            return app.item(u"notice-slot"_s)
+                ->findChild<QObject *>(u"notice"_s)
+                ->property("text")
+                .toString();
+        };
+        // Not more than fit into ten seconds.
+        app.service.control(
+            u"fail"_s,
+            {{u"call"_s, u"ConnectTunnel"_s}, {u"code"_s, u"UNAVAILABLE"_s}, {u"times"_s, 7}});
+        app.click(u"Mullvad"_s, QAccessible::CheckBox);
+        // For as long as it is tried, and then back to what it was.
+        QCOMPARE(headline(app), u"Connecting..."_s);
+        QTRY_COMPARE_WITH_TIMEOUT(
+            text(), u"Krtek’s service does not answer. Mullvad may still be off."_s, 20'000);
+        QCOMPARE_GT(app.service.takeCalls().count(u"ConnectTunnel"_s), 1);
+        QCOMPARE(headline(app), u"Disconnected"_s);
+        QVERIFY(!app.isChecked(u"Mullvad"_s));
+        // The next try begins without the old message.
+        app.click(u"Mullvad"_s, QAccessible::CheckBox);
+        QVERIFY(!text().contains(u"does not answer"_s));
+        QTRY_COMPARE(headline(app), u"Connected"_s);
+        QVERIFY(app.isChecked(u"Mullvad"_s));
+    }
+
+    void saysThatNothingIsBlocked() {
+        AppForTests app(u"blocked-without-firewall"_s);
+        const auto text = [&app] {
+            return app.item(u"notice-slot"_s)
+                ->findChild<QObject *>(u"notice"_s)
+                ->property("text")
+                .toString();
+        };
+        QTRY_VERIFY2(
+            text().startsWith(u"The system refused the firewall, so nothing is blocked."_s),
+            qPrintable(text()));
+        QCOMPARE(headline(app), u"Not protected"_s);
+        // Also while Mullvad says that all is well.
+        app.showScene(u"connected-without-firewall"_s);
+        QTRY_VERIFY2(text().startsWith(u"Another program has taken over"_s), qPrintable(text()));
+        QCOMPARE(headline(app), u"Not protected"_s);
+        app.showScene(u"blocked"_s);
+        QTRY_COMPARE(headline(app), u"Blocked"_s);
+        QVERIFY(!text().contains(u"nothing is blocked"_s));
+    }
+
+    void repeatsAClickWhileTheServiceIsAwayForAMoment() {
+        AppForTests app(u"logged-in"_s);
+        app.service.failNext(u"ConnectTunnel"_s, u"UNAVAILABLE"_s);
+        app.click(u"Mullvad"_s, QAccessible::CheckBox);
+        QTRY_COMPARE(app.session.connection.state().phase, tunnel::Phase::Connected);
+        QCOMPARE(app.service.takeCalls().count(u"ConnectTunnel"_s), 2);
+        QVERIFY(!app.session.connection.problem());
+    }
+
+    // Choosing a server also connects, while the switch is still being tried.
+    void goesOnConnectingWhenThatIsWantedOnceMore() {
+        AppForTests app;
+        app.service.control(
+            u"fail"_s,
+            {{u"call"_s, u"ConnectTunnel"_s}, {u"code"_s, u"UNAVAILABLE"_s}, {u"times"_s, 2}});
+        auto &connection = app.session.connection;
+        const auto first = connection.connectTunnel();
+        waitForCall(app.service, u"ConnectTunnel"_s);
+        QCOMPARE(connection.state().phase, tunnel::Phase::Connecting);
+        const auto second = connection.connectTunnel();
+        QVERIFY(!first.isFinished() && !second.isFinished());
+        QTRY_COMPARE_WITH_TIMEOUT(connection.state().phase, tunnel::Phase::Connected, 20'000);
+        QTRY_VERIFY(first.isFinished() && second.isFinished());
+        QVERIFY(first.result() && second.result());
+    }
+
+    void neverConnectsAfterADisconnect() {
+        AppForTests app(u"logged-in"_s);
+        app.service.control(
+            u"fail"_s,
+            {{u"call"_s, u"ConnectTunnel"_s}, {u"code"_s, u"UNAVAILABLE"_s}, {u"times"_s, 7}});
+        app.click(u"Mullvad"_s, QAccessible::CheckBox);
+        waitForCall(app.service, u"ConnectTunnel"_s);
+        // From the tray, for example.
+        app.session.connection.disconnectTunnel(tunnel::DisconnectSource::TrayDisconnect);
+        waitForCall(app.service, u"DisconnectTunnel"_s);
+        // Longer than the pause before the next try.
+        QTest::qWait(1200);
+        QVERIFY(!app.service.takeCalls().contains(u"ConnectTunnel"_s));
+    }
+
     void saysWhyWireGuardWasNotSwitched() {
         AppForTests app(u"tunnel-saved"_s);
         app.service.control(u"fail"_s, {{u"call"_s, u"SetLocalNetworkAccess"_s},
@@ -189,7 +359,7 @@ private slots:
                         ->findChild<QObject *>(u"notice"_s)
                         ->property("text")
                         .toString()
-                        .contains(u"Could not save the rules."));
+                        .contains(u"Not saved."));
         QVERIFY(!app.isChecked(u"WireGuard"_s));
         QVERIFY(app.isEnabled(u"WireGuard"_s));
     }

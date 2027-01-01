@@ -25,10 +25,11 @@ void changeEverything(Policy &policy) {
     policy.rules.first().name = u"Theirs"_s;
     policy.tunnels.first().enabled = false;
     policy.tunnels.first().routedRanges = {u"10.7.0.0/16"_s};
-    policy.tunnels.first().conditions.ranges = {u"172.16.0.0/16"_s};
+    policy.tunnels.first().conditions.groups = {{.range = u"172.16.0.0/16"_s}};
     policy.splitDns.suffixes = {u"theirs."_s};
 }
 
+const ConditionGroup named{.network = GroupNetwork::Wifi, .wifiName = burrow};
 const LocalRule anywhere = with(localRule(), [](auto &rule) { rule.wifiNames.clear(); });
 
 QStringList namesOf(const RuleEditor &editor) {
@@ -84,10 +85,10 @@ private slots:
         {
             FakePolicyAccess access(opened);
             ConditionsEditor editor(access, tunnel);
-            editor.setDraft(addWifiName(editor.draft(), burrow));
+            editor.setDraft(withGroup(editor.draft(), named));
             saveTwice(editor, access);
             QCOMPARE(access.stored, expected([](auto &policy) {
-                         policy.tunnels.first().conditions = {.wifiNames = {burrow}};
+                         policy.tunnels.first().conditions = {.groups = {named}};
                      }));
         }
         {
@@ -153,25 +154,33 @@ private slots:
         QCOMPARE(access.stored.rules, QList{with(rule, [](auto &rule) { rule.name = u"Mine"_s; })});
     }
 
-    void keepsThePageWithItsEntriesWhenTheServiceStaysAway() {
+    void keepsTheEntriesWhenTheServiceStaysAway() {
         FakePolicyAccess access(opened);
         access.isAway = true;
         access.refusals = {PolicyError::Failed, PolicyError::Failed};
         ChangeSession page(access);
         const auto turnOn = [](const Policy &policy) { return prepareRulesSwitch(policy, true); };
         QVERIFY(page.save(turnOn));
-        QCOMPARE(page.problem(), EditorProblem::SaveFailed);
-        // There is nothing to lose on this page.
-        QCOMPARE(access.keptPages, 0);
-        auto editor = std::make_unique<RuleEditor>(access, rule);
-        editor->setName(u"Mine"_s);
-        editor->save();
-        QCOMPARE(editor->problem(), EditorProblem::SaveFailed);
-        editor->setName(u"Mine too"_s);
-        QCOMPARE(editor->problem(), MaybeProblem());
-        QCOMPARE(access.keptPages, 1);
-        editor.reset();
-        QCOMPARE(access.keptPages, 0);
+        QCOMPARE(page.problem(), EditorProblem::ServiceAway);
+        RuleEditor editor(access, rule);
+        QVERIFY(!editor.isDirty());
+        // Also before anybody has tried to save.
+        editor.setName(u"Mine"_s);
+        QVERIFY(editor.isDirty());
+        editor.setName(rule.name);
+        QVERIFY(!editor.isDirty());
+        editor.setName(u"Mine"_s);
+        editor.save();
+        QCOMPARE(editor.problem(), EditorProblem::ServiceAway);
+        QVERIFY(editor.isDirty());
+        editor.setName(u"Mine too"_s);
+        QCOMPARE(editor.problem(), MaybeProblem());
+        QVERIFY(editor.isDirty());
+        access.isAway = false;
+        editor.save();
+        QVERIFY(!editor.isDirty());
+        editor.setName(u"Mine again"_s);
+        QVERIFY(editor.isDirty());
     }
 
     void makesOneChangeAtATime() {
@@ -214,10 +223,10 @@ private slots:
         FakePolicyAccess access(opened);
         ConditionsEditor editor(access, tunnel);
         QVERIFY(!editor.isDirty());
-        editor.setDraft(withTypedWifiName(editor.draft(), u"Sh"_s));
+        editor.setDraft(withNewGroup(editor.draft()));
         QVERIFY(editor.isDirty());
         editor.save();
-        QCOMPARE(editor.problem(), EditorProblem::PendingEntry);
+        QCOMPARE(editor.problem(), EditorProblem::AnyWithoutRange);
     }
 
     void fillsInTheConnectedNetworkExactlyAndOnlyOnce() {

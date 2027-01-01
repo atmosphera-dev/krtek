@@ -2,6 +2,7 @@
 #pragma once
 
 #include "daemon-client.h"
+#include "growing-pause.h"
 
 #include <array>
 #include <functional>
@@ -57,6 +58,8 @@ public:
     bool isSplitTunnelSupported() const { return m_isSplitTunnelSupported; }
     bool isPerformingPostUpgrade() const { return m_isPerformingPostUpgrade; }
     const Networks &networks() const { return m_networks; }
+    // Between the questions for a status in there, while there is no answer.
+    static GrowingPause pauseForStatus();
 
     // Also asked for by the app itself, for example when its window gets the focus.
     void readVersionInfo();
@@ -76,6 +79,7 @@ signals:
     void settingsChanged(const krtek::settings::Settings &before);
     void relayListChanged();
     void currentAccessMethodChanged();
+    void shadowsocksCiphersChanged();
     void versionInfoChanged();
     void isPerformingPostUpgradeChanged();
     void networksChanged();
@@ -113,6 +117,9 @@ private:
     void takeEvent(const networks::LocalStatus &status);
 
     void readNetworks();
+    template <typename Status>
+    void askForStatus(DaemonClient::Answer<Status> (DaemonClient::*ask)(),
+                      std::optional<Status> Networks::*place, GrowingPause pause);
     void probe(NetworkFeature feature);
     void setSupport(NetworkFeature feature, networks::Supported supported);
     void resetNetworks();

@@ -186,6 +186,7 @@ fn nft_rule<'a>(chain: &'a nftnl::Chain<'_>, rule: &Rule) -> io::Result<nftnl::R
         }
         Action::Block => nft_rule.add_expr(&rule.chain.block()),
         Action::Drop => nft_rule.add_expr(&Verdict::Drop),
+        Action::Reset => nft_rule.add_expr(&Verdict::Reject(RejectionType::TcpRst)),
         Action::Mark(mark) => {
             nft_rule.add_expr(&nft_expr!(immediate data mark));
             nft_rule.add_expr(&nft_expr!(meta mark set));

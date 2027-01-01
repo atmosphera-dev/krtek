@@ -1966,6 +1966,7 @@ fn many_openings(count: u16) -> Openings {
         local: LocalOpenings {
             ranges: ranges.collect(),
             dns_fwmark: DNS_TUNNEL_MARK,
+            ..LocalOpenings::default()
         },
         ..Openings::default()
     }
@@ -2268,6 +2269,78 @@ fn the_internet_works_on_a_network_that_has_a_private_range() {
             [],
             "what, plan, rp_filter of all and of the interface"
         );
+    });
+}
+
+/// A socket that is bound to the interface, like those of systemd-resolved, can send without the
+/// range's route. But the kernel drops the answer if nothing would go back the way it came. So a
+/// range may only be open once its route is there.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn what_leaves_while_a_local_range_opens_has_its_answer() {
+    in_namespace(async || {
+        let router = Router::new();
+        sh("sysctl -qw net.ipv4.conf.all.rp_filter=1 net.ipv4.conf.lan.rp_filter=1");
+        let namespace = std::fs::File::open(format!("/run/netns/{}", router.0)).unwrap();
+        let (is_bound, bound) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            nix::sched::setns(namespace, nix::sched::CloneFlags::CLONE_NEWNET).unwrap();
+            let server = std::net::UdpSocket::bind("192.168.50.1:7").unwrap();
+            is_bound.send(()).unwrap();
+            while let Ok((_, client)) = server.recv_from(&mut [0; 16]) {
+                let _ = server.send_to(b"answer", client);
+            }
+        });
+        // What is sent before that has no answer, whatever the order.
+        bound.recv().unwrap();
+        let (paths, _) = native_paths();
+        let range = "192.168.50.0/24".parse().unwrap();
+        let (mut answered, mut lost) = (0, 0);
+        for round in 0..20 {
+            let closed = SystemPlan {
+                paths: vec![(range, Path::Blocked)],
+                ..plan(2 * round + 1).blocked()
+            };
+            paths.apply(closed).await.unwrap();
+            let is_open = Arc::new(AtomicBool::new(false));
+            let ends = is_open.clone();
+            let asking = std::thread::spawn(move || {
+                let mut sent = vec![];
+                while !ends.load(Ordering::SeqCst) {
+                    let socket = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+                    socket2::SockRef::from(&socket)
+                        .bind_device(Some(b"lan"))
+                        .unwrap();
+                    if socket.send_to(b"question", "192.168.50.1:7").is_ok() {
+                        sent.push(socket);
+                    }
+                    std::thread::sleep(Duration::from_micros(200));
+                }
+                sent
+            });
+            let local = LocalPath {
+                connection: connection().await,
+                gateway: Some("192.168.50.1".parse().unwrap()),
+            };
+            let open = SystemPlan {
+                paths: vec![(range, Path::Local(local))],
+                ..plan(2 * round + 2).blocked()
+            };
+            paths.apply(open).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            is_open.store(true, Ordering::SeqCst);
+            let sent = asking.join().unwrap();
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            for socket in sent {
+                socket.set_nonblocking(true).unwrap();
+                match socket.recv(&mut [0; 16]) {
+                    Ok(_) => answered += 1,
+                    Err(_) => lost += 1,
+                }
+            }
+        }
+        assert!(answered > 20, "{answered} answers");
+        assert_eq!(lost, 0, "{answered} others were answered");
     });
 }
 
@@ -2765,4 +2838,132 @@ fn without_the_routes_strangers_in_the_same_range_are_not_reached() {
             }
         });
     }
+}
+
+/// Room for a few dozen changes in every new socket of the whole system, for as long as this lives.
+struct SmallBuffers(String);
+
+/// Only the first network namespace can change it.
+fn buffer_setting(arguments: &str) -> String {
+    let namespace = "nsenter --net=/proc/1/ns/net";
+    sh(&format!("{namespace} sysctl -n {arguments}"))
+}
+
+impl SmallBuffers {
+    fn new() -> Self {
+        let before = buffer_setting("net.core.rmem_default");
+        buffer_setting("-w net.core.rmem_default=8000");
+        SmallBuffers(before)
+    }
+}
+
+impl Drop for SmallBuffers {
+    fn drop(&mut self) {
+        buffer_setting(&format!("-w net.core.rmem_default={}", self.0));
+    }
+}
+
+/// Routes of somebody else that come and go all the time, until this is dropped.
+struct ManyChanges(Arc<AtomicBool>, Option<std::thread::JoinHandle<()>>);
+
+impl ManyChanges {
+    fn new() -> Self {
+        let lines = |what: &'static str| {
+            let line = move |n| {
+                format!(
+                    "route {what} 10.{}.{}.0/24 dev lan table 4000\n",
+                    n / 250,
+                    n % 250
+                )
+            };
+            (0..1000).map(line).collect::<String>()
+        };
+        let file = std::env::temp_dir().join(format!("many-changes-{}", std::process::id()));
+        std::fs::write(&file, lines("add") + &lines("del")).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
+        // In the namespace of the thread that starts it.
+        let thread = std::thread::spawn(move || {
+            while !stopped.load(Ordering::Relaxed) {
+                sh(&format!("ip -batch {}", file.display()));
+            }
+            std::fs::remove_file(&file).unwrap();
+        });
+        ManyChanges(stop, Some(thread))
+    }
+}
+
+impl Drop for ManyChanges {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+        self.1.take().unwrap().join().unwrap();
+    }
+}
+
+async fn soon<F: Future>(what: &str, work: F) -> F::Output {
+    let done = tokio::time::timeout(Duration::from_secs(60), work).await;
+    done.unwrap_or_else(|_| panic!("{what}: no answer"))
+}
+
+/// The kernel drops what doesn't fit, and an answer among it would never come.
+#[test]
+#[ignore = "needs root"]
+fn the_route_manager_answers_while_more_changes_than_fit_arrive() {
+    in_namespace(|| async {
+        let _small = SmallBuffers::new();
+        let (fwmark, table_id) = (mullvad_types::TUNNEL_FWMARK, mullvad_types::TUNNEL_TABLE_ID);
+        let routes = RouteManagerHandle::spawn(fwmark, table_id).await.unwrap();
+        let many = ManyChanges::new();
+        for round in 0..200 {
+            let what = format!("round {round}");
+            soon(&what, routes.create_routing_rules(true))
+                .await
+                .unwrap();
+            assert!(sh("ip rule").contains("suppress_prefixlength"));
+            soon(&what, routes.clear_routing_rules()).await.unwrap();
+        }
+        // A change that is missed is known all the same.
+        sh(
+            "ip link add late type dummy && ip link set late up && ip route add 203.0.113.0/24 dev late",
+        );
+        drop(many);
+        let destination = "203.0.113.7".parse().unwrap();
+        let mut found = None;
+        for _ in 0..50 {
+            found = soon("late", routes.get_destination_route(destination, None))
+                .await
+                .ok();
+            if found.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let found = found.flatten().expect("a route over the new link");
+        assert_eq!(found.get_node().get_device(), Some("late"));
+    });
+}
+
+#[test]
+#[ignore = "needs root"]
+fn the_private_paths_answer_and_repair_while_more_changes_than_fit_arrive() {
+    in_namespace(|| async {
+        let _small = SmallBuffers::new();
+        let (paths, _) = native_paths();
+        let many = ManyChanges::new();
+        for revision in 1..=60 {
+            let what = format!("plan {revision}");
+            soon(&what, paths.apply(plan(revision))).await.unwrap();
+        }
+        assert!(is_unreachable("192.168.60.20"));
+        sh("ip route flush table 27506");
+        // Well before the regular look, which comes every ten seconds.
+        for _ in 0..50 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if is_unreachable("192.168.60.20") {
+                break;
+            }
+        }
+        assert!(is_unreachable("192.168.60.20"), "it is not repaired");
+        drop(many);
+    });
 }

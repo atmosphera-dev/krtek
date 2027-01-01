@@ -43,6 +43,13 @@ private slots:
         QCOMPARE(rangesOutside({QString(), u"10.0"_s}, allowed), QStringList());
     }
 
+    void findsTheirPublicParts() {
+        QCOMPARE(publicParts({u"10.4.0.0/16"_s, u"192.168.1.0/24"_s, u"fd50::/64"_s}),
+                 QStringList());
+        QCOMPARE(publicParts({u"8.8.8.0/24"_s, u"10.0.0.0/7"_s}),
+                 (QStringList{u"8.8.8.0/24"_s, u"11.0.0.0/8"_s}));
+    }
+
     void findsTheFirstRangeThatCanNotBeUsed() {
         const auto policy =
             policyWith({with(localRule(), [](auto &rule) { rule.ranges = {u"fd00::/64"_s}; })});

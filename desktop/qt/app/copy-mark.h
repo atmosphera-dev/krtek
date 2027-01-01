@@ -11,14 +11,16 @@ namespace krtek::app {
 class CopyMark : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("C++ makes it")
     Q_PROPERTY(bool copied READ isCopied NOTIFY changed)
 
 public:
     explicit CopyMark(QObject *parent = nullptr);
 
     bool isCopied() const { return m_shown.isActive(); }
-    void copy(const QString &text);
+    // Again, the moment starts anew.
+    Q_INVOKABLE void copy(const QString &text);
+    // Something else is there to be copied.
+    Q_INVOKABLE void forget();
 
 signals:
     void changed();

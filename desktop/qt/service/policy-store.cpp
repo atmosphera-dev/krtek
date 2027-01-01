@@ -19,16 +19,16 @@ std::optional<rpc::LocalNetworkAccess> PolicyStore::expected(quint64 snapshot) c
     return snapshot != 0 && snapshot == m_snapshot ? std::optional(m_policy) : std::nullopt;
 }
 
-std::optional<rpc::LocalNetworkPolicyUpdate>
+Result<rpc::LocalNetworkPolicyUpdate, networks::PolicyError>
 PolicyStore::update(const networks::Policy &policy) const {
     const auto stored = expected(policy.snapshot);
     if (!stored)
-        return {};
+        return networks::PolicyError::Conflict;
     const auto changed = writePolicy(*stored, policy);
     if (!changed)
-        return {};
+        return changed.error();
     rpc::LocalNetworkPolicyUpdate update;
-    update.setPolicy(*changed);
+    update.setPolicy(changed.value());
     update.setExpected(*stored);
     return update;
 }

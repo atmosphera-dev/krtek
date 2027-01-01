@@ -10,7 +10,7 @@ Item {
     required property FrameController frame
     readonly property var notice: frame.notice
 
-    readonly property color signColor: [Theme.nosePink, Theme.grassGreen, Theme.hatYellow, Theme.nosePink][notice.sign]
+    readonly property color signColor: [Theme.nosePink, Theme.hatYellow, Theme.hatYellow, Theme.nosePink][notice.sign]
     readonly property bool isAlarming: notice.sign === Words.Block || notice.sign === Words.Bad
 
     objectName: "notice-slot"

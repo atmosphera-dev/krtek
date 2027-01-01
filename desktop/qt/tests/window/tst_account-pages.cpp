@@ -5,6 +5,7 @@
 #include "device-list.h"
 #include "login-controller.h"
 #include "manage-devices-controller.h"
+#include "other-account.h"
 #include "too-many-devices-controller.h"
 
 #include <QClipboard>
@@ -331,17 +332,22 @@ private slots:
         openDevices(app);
         app.waitFor(u"Quick Badger, Created: 2026-02-10"_s);
         app.service.takeCalls();
-        const QJsonObject device{
-            {u"account_number"_s, u"4321432143214321"_s},
-            {u"device"_s, QJsonObject{{u"id"_s, u"other"_s},
-                                      {u"name"_s, u"loud owl"_s},
-                                      {u"created"_s, u"2026-02-10T12:00:00Z"_s}}}};
-        const QJsonObject event{
-            {u"cause"_s, u"LOGGED_IN"_s},
-            {u"new_state"_s, QJsonObject{{u"state"_s, u"LOGGED_IN"_s}, {u"device"_s, device}}}};
-        app.service.control(u"event"_s, {{u"value"_s, QJsonObject{{u"device"_s, event}}}});
-        QCOMPARE(app.waitForRequest(u"ListDevices"_s), u"4321432143214321"_s);
+        switchAccount(app);
+        QCOMPARE(app.waitForRequest(u"ListDevices"_s), otherNumber);
         QVERIFY(!app.has(u"Quick Badger, Created: 2026-02-10"_s));
+    }
+
+    void aFailedRemovalIsNothingForTheNextAccount() {
+        AppForTests app;
+        openDevices(app);
+        app.waitFor(u"Remove device named quick badger"_s);
+        app.service.failNext(u"RemoveDevice"_s, u"UNAVAILABLE"_s);
+        click(app, u"Remove device named quick badger"_s);
+        click(app, u"Remove"_s);
+        app.waitFor(u"Failed to remove device"_s);
+        switchAccount(app);
+        QTRY_VERIFY(!app.has(u"Failed to remove device"_s, QAccessible::Dialog));
+        QCOMPARE(app.route(), Route::ManageDevices);
     }
 
     void triesAgainToReadTheDevices() {
@@ -421,6 +427,64 @@ private slots:
         QCOMPARE(app.route(), Route::Account);
     }
 
+    void readsBothWarningsBeforeDeletingWithTheKeyboard() {
+        AppForTests app;
+        app.resize({640, 480});
+        app.session.navigation.push(Route::DeleteAccount);
+        QTRY_COMPARE(app.route(), Route::DeleteAccount);
+        QVERIFY(app.has(u"Deleting your account:"_s, QAccessible::Heading));
+        QVERIFY(app.has(u"Refunds will not be possible."_s, QAccessible::ListItem));
+        QVERIFY(app.has(u"Deleting your account cannot be undone."_s, QAccessible::StaticText));
+        const QString agree =
+            u"By checking this box I agree to the risks involved with deleting my account"_s;
+        QVERIFY(app.has(agree, QAccessible::CheckBox));
+        const auto place = [&app](const QString &name) {
+            const auto *item = app.control(name);
+            return item->mapRectToScene(QRectF({}, item->size()));
+        };
+        const auto next = place(u"Continue"_s);
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), agree);
+        app.press(Qt::Key_Space);
+        QVERIFY(app.isChecked(agree));
+        QCOMPARE(place(u"Continue"_s), next);
+        // With a longer agreement the button starts below the fold.
+        app.preferences.change([](auto &values) { values.preferredLocale = u"de"_s; });
+        const auto weiter = app.catalog.text(translatable("", "Continue"));
+        QVERIFY(weiter != u"Continue"_s);
+        app.waitFor(weiter);
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), weiter);
+        QTRY_VERIFY(place(weiter).bottom() <= app.window.height());
+        app.preferences.change([](auto &values) { values.preferredLocale = u"system"_s; });
+        QTRY_COMPARE(app.focusName(), u"Continue"_s);
+        app.press(Qt::Key_Return);
+        QTRY_COMPARE(app.route(), Route::DeleteAccountConfirmation);
+        QVERIFY(app.has(u"Warning: This action cannot be undone."_s, QAccessible::StaticText));
+        QVERIFY(app.has(u"Account recovery will not be possible."_s, QAccessible::ListItem));
+        const auto field = place(digits);
+        const auto eye = place(u"Show account number"_s);
+        const auto cancel = place(u"Cancel"_s);
+        app.press(Qt::Key_Tab);
+        QVERIFY(app.control(digits)->hasActiveFocus());
+        app.type(number);
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), u"Show account number"_s);
+        app.press(Qt::Key_Return);
+        QCOMPARE(place(u"Hide account number"_s), eye);
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), u"Cancel"_s);
+        app.press(Qt::Key_Tab);
+        QCOMPARE(app.focusName(), u"Delete"_s);
+        app.service.holdNext(u"DeleteAccount"_s);
+        app.press(Qt::Key_Return);
+        waitForCall(app.service, u"DeleteAccount"_s);
+        QCOMPARE(place(digits), field);
+        QCOMPARE(place(u"Cancel"_s), cancel);
+        app.service.release(u"DeleteAccount"_s);
+        QTRY_COMPARE(app.route(), Route::AccountDeleted);
+    }
+
     void deletesTheAccountAfterItsNumberWasEntered() {
         AppForTests app;
         openConfirmation(app);
@@ -484,6 +548,29 @@ private slots:
         app.showScene(u"removed-device"_s);
         QCOMPARE(app.route(), Route::DeleteAccountConfirmation);
         QVERIFY(app.has(problem));
+    }
+
+    // Another program has logged in with it while the answer was on its way.
+    void doesNotDeleteTheNextAccount() {
+        AppForTests app;
+        openConfirmation(app);
+        app.service.control(u"answer"_s, {{u"call"_s, u"DeleteAccount"_s},
+                                          {u"type"_s, u"Empty"_s},
+                                          {u"value"_s, QJsonObject()},
+                                          {u"hold"_s, true}});
+        app.fill(digits, number);
+        click(app, u"Delete"_s);
+        waitForCall(app.service, u"DeleteAccount"_s);
+        switchAccount(app);
+        QTRY_COMPARE(app.control(digits, QAccessible::EditableText)->property("text").toString(),
+                     QString());
+        app.service.release(u"DeleteAccount"_s);
+        // The next answer is here, so that one was too.
+        waitFor(app.session.client.getExpiry(number));
+        QCOMPARE(app.session.navigation.current().route, Route::DeleteAccountConfirmation);
+        // Nothing holds the user back.
+        click(app, u"Cancel"_s);
+        QTRY_VERIFY(app.route() != Route::DeleteAccountConfirmation);
     }
 
     void hasNothingToDeleteOnceLoggedOut() {

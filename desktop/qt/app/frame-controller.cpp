@@ -30,12 +30,16 @@ void FrameController::update() {
                                    .expiry = m_session.account.expiry(),
                                    .now = m_session.account.now()},
                                   catalog);
-    m_notice = home::noticeContent({.state = state,
-                                    .wireGuardProblem = networks::problemText(problem, catalog),
-                                    .notification = home::appNotice(appNoticeInput(), catalog),
-                                    .unblock = m_session.connection.unblockAction(),
-                                    .busy = m_isLeaving || m_session.connection.isUnblocking()},
-                                   catalog);
+    const auto &mullvadProblem = m_session.connection.problem();
+    m_notice = home::noticeContent(
+        {.state = state,
+         .mullvadProblem =
+             mullvadProblem ? home::mullvadActionProblemText(*mullvadProblem, catalog) : QString(),
+         .wireGuardProblem = networks::problemText(problem, catalog),
+         .notification = home::appNotice(appNoticeInput(), catalog),
+         .unblock = m_session.connection.unblockAction(),
+         .busy = m_isLeaving || m_session.connection.isUnblocking()},
+        catalog);
     m_hasUpdate = m_session.versions.info().suggested.has_value();
     // A dialog closes when its reason is gone.
     m_asksToUnblock = m_asksToUnblock && state.access == home::Access::DeviceRemoved;
@@ -72,7 +76,7 @@ void FrameController::goBack() {
     if (current == Route::TooManyDevices)
         m_session.account.cancelLogin();
     else if (hasBackButton(current))
-        m_session.navigation.popOrMain();
+        m_session.navigation.goBack();
 }
 
 // Input methods and fields keep the keys that they use, and an open dialog gets all of them.
@@ -199,7 +203,7 @@ void FrameController::closeTroubleshooting() {
     emit changed();
 }
 
-void FrameController::sendProblemReport() {
+void FrameController::reportProblem() {
     closeTroubleshooting();
     m_session.navigation.push(Route::ProblemReport, {}, PageTransition::Show);
 }

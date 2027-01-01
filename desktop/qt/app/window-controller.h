@@ -33,7 +33,13 @@ public:
                      QObject *parent = nullptr);
     ~WindowController() override;
 
-    void show();
+    // The token comes from whoever asks for the window, and lets it come to the front on Wayland.
+    void show(const QString &activationToken = {});
+    void hide();
+    // Shown is also a window behind others or a minimized one.
+    void toggle(const QString &activationToken = {});
+    // Whether the user can have it in front of them.
+    bool isVisible() const;
 
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;
@@ -42,6 +48,8 @@ private:
     QSize storedSize() const;
     bool hasSizeOfItsOwn() const;
     void place(const QRect &bounds);
+    void rememberFrame();
+    QPoint framePosition() const;
     void followScreen();
     void onVisibleChanged(bool visible);
     void onChanged();
@@ -58,6 +66,7 @@ private:
     QTimer m_settleTimer;
     QTimer m_saveTimer;
     bool m_isRestored = false;
+    QMargins m_frame; // around the window when it was last shown
 };
 
 } // namespace krtek::app

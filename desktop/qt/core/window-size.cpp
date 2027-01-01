@@ -16,6 +16,12 @@ QRect fitWindowBounds(const QRect &bounds, const QRect &screen) {
         size};
 }
 
+QRect windowInTheMiddle(QSize size, const QRect &screen) {
+    QRect window({}, size);
+    window.moveCenter(screen.center());
+    return window;
+}
+
 WindowReaction reactionToWindowChange(bool isShown, bool isSettling) {
     if (!isShown)
         return WindowReaction::Ignore;

@@ -37,7 +37,6 @@ Rectangle {
     border.color: Theme.noticeEdge
     Accessible.role: Accessible.Notification
     Accessible.name: title
-    Accessible.description: spokenText
 
     ColumnLayout {
         id: content

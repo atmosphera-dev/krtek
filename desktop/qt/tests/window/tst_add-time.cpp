@@ -2,10 +2,13 @@
 // Time for the account, and the way of a new one. The cases of account-expiry.spec.ts and
 // account.spec.ts. That nothing moves on any page of the account is at the end.
 #include "app-for-tests.h"
+#include "other-account.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QTimeZone>
+
+#include <algorithm>
 
 using namespace Qt::StringLiterals;
 using namespace krtek;
@@ -139,6 +142,20 @@ private slots:
         QCOMPARE(app.session.navigation.length(), 1);
     }
 
+    void aVoucherOnItsWayDoesNotHoldUpTheNextAccount() {
+        AppForTests app;
+        open(app, Route::RedeemVoucher);
+        app.service.holdNext(u"SubmitVoucher"_s);
+        app.fill(field, voucher);
+        app.press(Qt::Key_Return);
+        waitForCall(app.service, u"SubmitVoucher"_s);
+        switchAccount(app);
+        QTRY_VERIFY(!app.has(u"Verifying voucher..."_s));
+        app.fill(field, voucher);
+        QVERIFY(app.isEnabled(u"Redeem"_s));
+        app.service.release(u"SubmitVoucher"_s);
+    }
+
     void redeemsAVoucher() {
         AppForTests app(u"out-of-time"_s);
         open(app, Route::Expired);
@@ -186,6 +203,65 @@ private slots:
         QTRY_COMPARE(app.route(), Route::Main);
     }
 
+    void readsTheResultAndContinuesWithTheKeyboard() {
+        const auto next = u"Next"_s;
+        const auto start = u"Start using the app"_s;
+        for (const auto &size : {QSize(800, 640), QSize(640, 480)}) {
+            QRectF action;
+            const auto check = [&](AppForTests &app, const QString &message, QAccessible::Role role,
+                                   const QString &button) {
+                app.window.grabWindow();
+                const auto *label = app.control(message, role);
+                const auto *go = app.control(button, QAccessible::Button);
+                const auto rect = go->mapRectToScene(go->boundingRect());
+                if (action.isNull())
+                    action = rect;
+                QCOMPARE(rect, action);
+                QVERIFY(rect.bottom() <= size.height());
+                const auto items = app.items(u"QQuickItem"_s);
+                const auto mark = std::ranges::find_if(items, [](const QQuickItem *item) {
+                    return item->isVisible() && item->property("glyph").toString() == u"positive"_s;
+                });
+                QVERIFY(mark != items.end());
+                const auto icon = (*mark)->mapRectToScene((*mark)->boundingRect());
+                const auto text = label->mapRectToScene(label->boundingRect());
+                QVERIFY(icon.bottom() < text.top());
+                QVERIFY(text.bottom() < rect.top());
+                QVERIFY(qAbs(icon.center().x() - rect.center().x()) <= 0.5);
+                QVERIFY(qAbs(text.center().x() - rect.center().x()) <= 0.5);
+                app.press(Qt::Key_Tab);
+                QCOMPARE(app.focusName(), button);
+                app.press(Qt::Key_Return);
+            };
+            {
+                AppForTests app(u"out-of-time"_s);
+                app.resize(size);
+                open(app, Route::Expired);
+                setExpiry(app, 30 * day);
+                QTRY_COMPARE(app.route(), Route::TimeAdded);
+                check(app, u"Time was successfully added"_s, QAccessible::Heading, next);
+                QTRY_COMPARE(app.route(), Route::Main);
+            }
+            AppForTests app(u"first-start"_s);
+            app.resize(size);
+            open(app, Route::Login);
+            click(app, u"Create new account"_s);
+            QTRY_COMPARE(app.route(), Route::Expired);
+            click(app, u"Redeem voucher"_s);
+            app.fill(field, voucher);
+            app.press(Qt::Key_Return);
+            QTRY_COMPARE(app.route(), Route::VoucherSuccess);
+            check(app, u"Voucher was successfully redeemed"_s, QAccessible::Heading, next);
+            QTRY_COMPARE(app.route(), Route::SetupFinished);
+            QVERIFY(hasTitle(app, u"You\u2019re all set!"_s));
+            check(app,
+                  u"Go ahead and start using the app to begin reclaiming your online privacy."_s,
+                  QAccessible::StaticText, start);
+            QTRY_COMPARE(app.route(), Route::Main);
+            QVERIFY(app.openedLinks.isEmpty());
+        }
+    }
+
     void leadsANewAccountToItsFirstConnection() {
         AppForTests app(u"first-start"_s);
         open(app, Route::Login);
@@ -205,12 +281,10 @@ private slots:
         QTRY_COMPARE(app.route(), Route::VoucherSuccess);
         click(app, u"Next"_s);
         QTRY_COMPARE(app.route(), Route::SetupFinished);
-        click(app, u"Learn about privacy"_s);
-        QTRY_COMPARE(app.openedLinks.size(), 1);
-        QCOMPARE(app.openedLinks.first().toString(),
-                 u"https://mullvad.net/help/first-steps-towards-online-privacy/"_s);
+        QVERIFY(!app.has(u"Learn about privacy"_s));
         click(app, u"Start using the app"_s);
         QTRY_COMPARE(app.route(), Route::Main);
+        QVERIFY(app.openedLinks.isEmpty());
         QVERIFY(!app.session.account.login().isNewAccount());
         QVERIFY(app.isEnabled(u"Mullvad"_s));
     }

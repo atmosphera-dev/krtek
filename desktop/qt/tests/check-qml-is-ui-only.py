@@ -8,6 +8,9 @@ from pathlib import Path
 IMPORTS = {"QtQuick", "QtQuick.Effects", "QtQuick.Layouts", "QtQuick.Shapes", "QtQuick.Templates",
            "QtQuick.Window", "QtQml", "QtQml.Models"}
 MODULE_IMPORTS = {"ui": IMPORTS, "app": IMPORTS | {"Krtek.Ui"}}
+# The dialogs for a desktop without a portal for files.
+FILE_IMPORTS = {name: {"QtQuick.Dialogs"}
+                for name in ("AppFileDialog.qml", "OverridesFileDialog.qml", "OwnFileDialog.qml")}
 
 FORBIDDEN = {
     "a loop or a decision with several steps": r"\b(for|while|do|switch|try|throw)\b\s*[({]",
@@ -50,7 +53,7 @@ def check(root):
         if not files:
             sys.exit(f"No QML files in {root / module}")
         for path in files:
-            for number, what in problems(path.read_text(), imports):
+            for number, what in problems(path.read_text(), imports | FILE_IMPORTS.get(path.name, set())):
                 print(f"{path}:{number}: QML must not have {what}")
                 found += 1
         for path in sorted((root / module).rglob("*.js")):

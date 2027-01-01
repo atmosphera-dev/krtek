@@ -6,26 +6,25 @@ mod snapshot;
 
 use super::{
     Error, Result,
-    guard::Guard,
+    guard::{Counted, Demand, Guard},
     lookup::interface_with_mark,
     netlink::Connection,
     routing::has_ipv6,
     wifi::{Family, Wifi, WifiInterfaces},
 };
 use crate::{
+    InterfaceIndex,
     names::DNS_DIRECT_MARK,
     networks::{Confirmed, Network, Networks, Transport},
 };
 use dns::DnsServers;
 use dns_files::DnsFiles;
+use krtek_netlink::Listener;
 use netlink_packet_core::NLM_F_DUMP;
 use netlink_packet_route::{
     RouteNetlinkMessage, address::AddressMessage, link::LinkMessage, route::RouteMessage,
 };
-use netlink_sys::{
-    AsyncSocket, AsyncSocketExt, SocketAddr, TokioSocket,
-    protocols::{NETLINK_GENERIC, NETLINK_ROUTE},
-};
+use netlink_sys::protocols::{NETLINK_GENERIC, NETLINK_ROUTE};
 use snapshot::{Listed, candidates};
 use std::{
     io,
@@ -53,6 +52,9 @@ const FIRST_WIFI_PAUSE: Duration = Duration::from_millis(100);
 const RETRY_PAUSE: Duration = Duration::from_secs(1);
 /// After a change, because its messages do not come all at once.
 const SETTLED: Duration = Duration::from_secs(1);
+/// How long a network may have a route and no address before it counts as it is. NetworkManager sets the
+/// address up to 0.2 s after the route.
+const LONGEST_WITHOUT_ADDRESS: Duration = Duration::from_secs(2);
 /// How often to start over in one look, when something changes during it.
 const ATTEMPTS: u32 = 10;
 const ATTEMPT_PAUSE: Duration = Duration::from_millis(10);
@@ -65,12 +67,13 @@ const ATTEMPT_PAUSE: Duration = Duration::from_millis(10);
 /// Has to be called inside a Tokio runtime. It ends when nobody has the receiver any more.
 pub fn watch_networks(guard: &Guard) -> Result<watch::Receiver<Option<Networks>>> {
     let watcher = Watcher {
-        guard_needed: guard.needed(),
+        guard_demand: guard.demand(),
         reader: Some(Reader::new(guard.clone()).map_err(Error::Watch)?),
         changes: Changes::new().map_err(Error::Watch)?,
         networks: watch::Sender::default(),
         dns: DnsServers::default(),
         dns_files: DnsFiles::new().map_err(Error::Watch)?,
+        arrival: Arrival::default(),
     };
     let networks = watcher.networks.subscribe();
     tokio::spawn(watcher.run());
@@ -87,19 +90,21 @@ pub fn still_has(connection: &Confirmed) -> io::Result<bool> {
 
 struct Watcher {
     /// The counts come and go with it.
-    guard_needed: watch::Receiver<bool>,
+    guard_demand: watch::Receiver<Demand>,
     /// Not here while it is looking.
     reader: Option<Reader>,
     changes: Changes,
     networks: watch::Sender<Option<Networks>>,
     dns: DnsServers,
     dns_files: DnsFiles,
+    arrival: Arrival,
 }
 
 impl Watcher {
     async fn run(mut self) {
         let mut wifi_pause = FIRST_WIFI_PAUSE;
         let mut next_look = Instant::now();
+        let mut last_look = None;
         let mut has_changed = true;
         let mut is_failing = false;
         loop {
@@ -111,11 +116,11 @@ impl Watcher {
                 () = self.changes.changed() => {
                     wifi_pause = FIRST_WIFI_PAUSE;
                     has_changed = true;
-                    next_look = next_look.min(Instant::now() + PAUSE);
+                    next_look = next_look.min(look_after_change(last_look, Instant::now()));
                     continue;
                 }
                 // The reader keeps the other end.
-                Ok(()) = self.guard_needed.changed() => {
+                Ok(()) = self.guard_demand.changed() => {
                     next_look = Instant::now();
                     continue;
                 }
@@ -155,11 +160,17 @@ impl Watcher {
                 Ok(_) if has_changed => SETTLED,
                 Ok(_) => CHECK_INTERVAL,
             };
+            last_look = Some(Instant::now());
             is_failing = networks.is_err();
             has_changed = false;
             next_look = Instant::now() + pause;
             let mut networks = networks.ok();
             if let Some(networks) = &mut networks {
+                let until = self
+                    .arrival
+                    .waits_until(networks.selected(), Instant::now());
+                networks.awaits_address = until.is_some();
+                next_look = until.map_or(next_look, |until| next_look.min(until));
                 self.dns_files.follow();
                 let before = self.networks.borrow();
                 self.dns.follow(before.as_ref(), networks, Instant::now());
@@ -209,6 +220,42 @@ impl Watcher {
     }
 }
 
+/// When to look again after a change: at once, unless the last look was just now. Whoever arrives at home
+/// waits for this.
+fn look_after_change(last_look: Option<Instant>, now: Instant) -> Instant {
+    last_look.map_or(now, |last| now.max(last + PAUSE))
+}
+
+/// How long the selected network has been there without an address.
+#[derive(Default)]
+struct Arrival {
+    without_address: Option<(InterfaceIndex, Instant)>,
+}
+
+impl Arrival {
+    /// Until when an address may still come. `None` if there is one, or if none has come for so long that
+    /// the link may borrow one for good.
+    fn waits_until(&mut self, selected: Option<&Network>, now: Instant) -> Option<Instant> {
+        let new = selected.filter(|network| !has_address(network));
+        let since = new.map(|network| match self.without_address {
+            Some((interface, since)) if interface == network.interface => (interface, since),
+            _ => (network.interface, now),
+        });
+        self.without_address = since;
+        let until = since?.1 + LONGEST_WITHOUT_ADDRESS;
+        (now < until).then_some(until)
+    }
+}
+
+/// With IPv6 every link has an address that gets no further, before a network gives any.
+fn has_address(network: &Network) -> bool {
+    let mut addresses = network.addresses.iter();
+    addresses.any(|address| match address.ip() {
+        IpAddr::V4(_) => true,
+        IpAddr::V6(address) => !address.is_unicast_link_local(),
+    })
+}
+
 /// Whether a Wi-Fi network is there of which it is not known yet which one it is.
 fn waits_for_wifi(networks: &Networks) -> bool {
     let mut networks = networks.list.iter();
@@ -256,12 +303,14 @@ impl Reader {
     fn look_once(&mut self) -> io::Result<Networks> {
         self.family = self.wifi.family()?;
         let wifi = self.wifi_interfaces()?;
-        let with_counts = self.guard.is_needed();
-        let candidates = match with_counts {
+        let is_needed = self.guard.is_needed();
+        let candidates = match is_needed {
             true => candidates(&self.links()?, &wifi),
             false => vec![],
         };
-        let counts = self.guard.counts(&candidates);
+        let counted = self.guard.counts(&candidates, !wifi.is_empty());
+        // If that has changed just now, there is another look.
+        let counted = counted.filter(|_| is_needed);
         let listed = Listed {
             links: self.links()?,
             addresses: self.addresses()?,
@@ -271,9 +320,11 @@ impl Reader {
             return Err(io::ErrorKind::Interrupted.into());
         }
         let mut networks = listed.networks(&wifi);
-        networks.with_counts = with_counts;
+        networks.with_counts = counted.is_some();
         for network in &mut networks.list {
-            network.count = counts.get(&network.interface).copied();
+            let counted = counted.as_ref();
+            network.count = counted.and_then(|counted| counted.count(network.interface));
+            network.awaits_count = awaits_count(counted, is_needed, network.interface);
         }
         if !networks.vpns.is_empty() {
             // A kernel without IPv6 can't even be asked.
@@ -356,6 +407,12 @@ impl<T> List<T> {
     }
 }
 
+/// Whether the kernel may still come to count on `interface`. Nothing counts yet while its programs are
+/// loaded for the first time. Where nobody needs them it never will, and that is no reason to wait.
+fn awaits_count(counted: Option<&Counted>, is_needed: bool, interface: InterfaceIndex) -> bool {
+    counted.map_or(is_needed, |counted| counted.is_awaited(interface))
+}
+
 /// Something changed while it was read. Looking again helps.
 fn is_change(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::Interrupted
@@ -363,8 +420,8 @@ fn is_change(error: &io::Error) -> bool {
 
 /// Hears from the kernel that something has changed. What it was is looked up.
 struct Changes {
-    routing: TokioSocket,
-    wifi: TokioSocket,
+    routing: Listener,
+    wifi: Listener,
     /// The group that `wifi` listens to.
     wifi_group: Option<u32>,
 }
@@ -382,13 +439,9 @@ impl Changes {
             | bit(libc::RTNLGRP_IPV6_IFADDR)
             | bit(libc::RTNLGRP_IPV6_ROUTE)
             | bit(libc::RTNLGRP_IPV6_RULE);
-        let mut routing = TokioSocket::new(NETLINK_ROUTE)?;
-        routing.socket_mut().bind(&SocketAddr::new(0, GROUPS))?;
-        let mut wifi = TokioSocket::new(NETLINK_GENERIC)?;
-        wifi.socket_mut().bind(&SocketAddr::new(0, 0))?;
         Ok(Changes {
-            routing,
-            wifi,
+            routing: Listener::new(NETLINK_ROUTE, GROUPS)?,
+            wifi: Listener::new(NETLINK_GENERIC, 0)?,
             wifi_group: None,
         })
     }
@@ -414,8 +467,78 @@ impl Changes {
     /// An error means that messages were dropped, and so that something has changed.
     async fn changed(&self) {
         tokio::select! {
-            _ = self.routing.recv_from_full() => (),
-            _ = self.wifi.recv_from_full() => (),
+            _ = self.routing.receive() => (),
+            _ = self.wifi.receive() => (),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_changes_that_follow_a_look_at_once_wait_and_share_the_next_one() {
+        let look = Instant::now();
+        let after = |milliseconds| look + Duration::from_millis(milliseconds);
+        assert_eq!(look_after_change(None, look), look);
+        for milliseconds in [0, 1, 49] {
+            let now = after(milliseconds);
+            assert_eq!(look_after_change(Some(look), now), look + PAUSE);
+        }
+        assert_eq!(look_after_change(Some(look), after(50)), after(50));
+        assert_eq!(look_after_change(Some(look), after(3000)), after(3000));
+    }
+
+    fn network(addresses: &[&str]) -> Network {
+        let addresses = addresses.iter().map(|one| one.parse().unwrap());
+        Network {
+            interface: InterfaceIndex(3),
+            transport: Transport::Cable,
+            addresses: addresses.collect(),
+            routes: vec![],
+            wifi: None,
+            dns_servers: vec![],
+            wifi_below: None,
+            carrier_losses: None,
+            count: None,
+            awaits_count: false,
+        }
+    }
+
+    #[test]
+    fn a_new_network_waits_for_its_address_but_not_for_ever() {
+        let (mut arrival, start) = (Arrival::default(), Instant::now());
+        let (ready, new) = (network(&["10.4.10.104/24"]), network(&["fe80::1/64"]));
+        let end = start + LONGEST_WITHOUT_ADDRESS;
+        assert_eq!(arrival.waits_until(None, start), None);
+        assert_eq!(arrival.waits_until(Some(&ready), start), None);
+        assert_eq!(arrival.waits_until(Some(&new), start), Some(end));
+        let later = start + Duration::from_millis(150);
+        assert_eq!(arrival.waits_until(Some(&new), later), Some(end));
+        assert_eq!(arrival.waits_until(Some(&ready), later), None);
+        // The next one has the whole time again.
+        let next = Some(later + LONGEST_WITHOUT_ADDRESS);
+        assert_eq!(arrival.waits_until(Some(&new), later), next);
+        // A link that borrows its address never gets one.
+        let after = later + LONGEST_WITHOUT_ADDRESS;
+        assert_eq!(arrival.waits_until(Some(&new), after), None);
+        assert_eq!(
+            arrival.waits_until(Some(&new), after + LONGEST_WITHOUT_ADDRESS),
+            None
+        );
+        // Another link has a time of its own.
+        let mut other = network(&[]);
+        other.interface = InterfaceIndex(4);
+        assert!(arrival.waits_until(Some(&other), after).is_some());
+    }
+
+    #[test]
+    fn a_network_waits_for_the_guard_only_where_that_is_needed() {
+        let interface = InterfaceIndex(3);
+        assert!(awaits_count(None, true, interface), "it is being loaded");
+        assert!(!awaits_count(None, false, interface));
+        // It is loaded, and has said all that it will about a cable.
+        assert!(!awaits_count(Some(&Counted::default()), true, interface));
     }
 }

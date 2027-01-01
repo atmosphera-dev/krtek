@@ -9,8 +9,6 @@ using namespace Qt::StringLiterals;
 namespace krtek::app {
 namespace {
 
-const QString privacyGuide = u"https://mullvad.net/help/first-steps-towards-online-privacy/"_s;
-
 const QString voucherArgument = u"voucher"_s;
 
 std::optional<account::Voucher> voucherOf(const PageEntry &entry) {
@@ -57,7 +55,7 @@ void AddTimeController::disconnectMullvad() {
     m_isDisconnecting = true;
     emit changed();
     m_session.connection.disconnectTunnel(tunnel::DisconnectSource::ExpiredAccount)
-        .then(this, [this] {
+        .then(this, [this](bool) {
             m_isDisconnecting = false;
             emit changed();
         });
@@ -174,10 +172,6 @@ void TimeAddedController::goOn() {
         m_session.navigation.push(Route::SetupFinished);
     else
         leaveSetup(m_session);
-}
-
-void SetupFinishedController::openPrivacyGuide() {
-    m_session.links.open(QUrl(privacyGuide));
 }
 
 void SetupFinishedController::start() {

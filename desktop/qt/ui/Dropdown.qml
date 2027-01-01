@@ -54,13 +54,15 @@ BaseButton {
 
         options: root.options
         value: root.value
+        window: root.Window.window
         onChosen: value => root.chosen(value)
-        onMoved: index => list.positionViewAtIndex(index, ListView.Contain)
+        onMoved: index => list.showHighlighted()
         onChanged: {
             if (open && !menu.opened) {
                 menu.findPlace();
                 menu.open();
-                list.positionViewAtIndex(highlighted, ListView.Contain);
+                // It may still be where it was scrolled to the last time.
+                list.showHighlighted();
             } else if (!open) {
                 menu.close();
             }
@@ -113,6 +115,14 @@ BaseButton {
             implicitHeight: contentHeight
             clip: contentHeight > height
             boundsBehavior: Flickable.StopAtBounds
+            // How high the options are, and how much of them can be seen, is only known once it is open.
+            onHeightChanged: Qt.callLater(showHighlighted)
+            onContentHeightChanged: Qt.callLater(showHighlighted)
+
+            function showHighlighted() {
+                positionViewAtIndex(choice.highlighted, ListView.Contain);
+            }
+
             // All options are there, so that the height is known before it opens.
             cacheBuffer: 10000
             model: root.options
@@ -159,7 +169,7 @@ BaseButton {
                 }
 
                 HoverHandler {
-                    onPointChanged: choice.highlight(option.index)
+                    onPointChanged: choice.pointAt(option.index)
                 }
 
                 TapHandler {

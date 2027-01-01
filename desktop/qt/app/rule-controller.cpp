@@ -29,8 +29,9 @@ RuleController::RuleController(Session &session, const PageEntry &entry)
 void RuleController::update() {
     auto &editor = m_form.editor();
     const auto condition = m_session.policySaver.condition();
-    const bool canSave = condition == networks::PolicyCondition::Ready;
+    const bool canSave = networks::canChangePolicy(condition);
     setFooter({.isDirty = editor.isDirty(),
+               .outlastsService = true,
                .isSaving = editor.isSaving(),
                .canSave = canSave && !editor.isSaving(),
                .errorText = networks::ruleErrorText(editor.draft(), editor.problem(), canSave,

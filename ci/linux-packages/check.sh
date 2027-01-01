@@ -6,18 +6,25 @@ set -euo pipefail
 
 distribution=$1
 package=(/package/*)
+# Only for the scenarios that need them. See run.sh.
+electron_package=(/electron-package/*)
 state=/var/tmp/state
+app_id=io.github.alexindigo.krtek
+tester_config=/home/tester/.config
 mkdir -p "$state"
+
 # AppArmor on the computer around the container may forbid them to read keys and to set `sysctl`, by
 # their paths.
 for tool in wg wg-quick; do
-    cp "$(command -v "$tool")" "/usr/local/bin/$tool-for-tests"
+    if command -v "$tool" > /dev/null; then cp "$(command -v "$tool")" "/usr/local/bin/$tool-for-tests"; fi
 done
 
 function fail {
     echo "FAIL $*" >&2
-    systemctl --no-pager status krtek-daemon krtek-early-boot-blocking mullvad-daemon >&2 || true
+    systemctl --no-pager status krtek-daemon krtek-early-boot-blocking krtek-network-manager mullvad-daemon >&2 \
+        || true
     journalctl --boot --no-pager --unit krtek-daemon --lines 30 >&2 || true
+    journalctl --boot --no-pager --unit krtek-network-manager --lines 30 >&2 || true
     exit 1
 }
 
@@ -25,42 +32,119 @@ function pass {
     echo "PASS $*"
 }
 
+# Runs a command, and keeps in `result` how that ended. Each failure in a function counts then. Bash
+# forgets `errexit` in a function after "if" and before "||" or "&&", and only its last command would
+# count. So this can't stand there, either.
+function try {
+    set +e
+    (set -e; "$@")
+    result=$?
+    set -e
+}
+
 # expect <what> <command...>
 function expect {
-    local what=$1
+    local what=$1 result
     shift
-    "$@" > "$state/output" 2>&1 || { cat "$state/output" >&2; fail "$what"; }
+    try "$@" > "$state/output" 2>&1
+    [[ $result == 0 ]] || { cat "$state/output" >&2; fail "$what"; }
     pass "$what"
 }
 
 function expect_not {
-    local what=$1
+    local what=$1 result
     shift
-    if "$@" > "$state/output" 2>&1; then
-        cat "$state/output" >&2
-        fail "$what"
-    fi
+    try "$@" > "$state/output" 2>&1
+    [[ $result != 0 ]] || { cat "$state/output" >&2; fail "$what"; }
     pass "$what"
 }
 
+# A fault of the service that was understood before. The checks go on to find others, but in the end they
+# have failed.
+function known_fault {
+    echo "KNOWN FAULT OF THE SERVICE $*" | tee -a "$state/known-faults" >&2
+}
+
+function no_known_faults {
+    [[ ! -e "$state/known-faults" ]] || { cat "$state/known-faults" >&2; return 1; }
+}
+
 function within {
-    local seconds=$1
+    local seconds=$1 result
     shift
     for _ in $(seq $((seconds * 2))); do
-        if "$@" > /dev/null 2>&1; then return 0; fi
+        try "$@" > /dev/null 2>&1
+        [[ $result != 0 ]] || return 0
         sleep 0.5
     done
     return 1
 }
 
+# Without the network: some tests have none.
+function install_file {
+    case $distribution in
+        debian) dpkg --install "$1" ;;
+        fedora) rpm --upgrade --replacepkgs --oldpackage --verbose "$1" ;;
+        arch) pacman --upgrade --noconfirm "$1" ;;
+    esac
+}
+
 # install_krtek [package]
 function install_krtek {
-    local file=${1:-${package[0]}}
+    install_file "${1:-${package[0]}}"
+}
+
+# What runs before the files of a package are installed.
+function script_before_installing {
     case $distribution in
-        debian) dpkg --install "$file" ;;
-        fedora) rpm --upgrade --replacepkgs --oldpackage --verbose "$file" ;;
-        arch) pacman --upgrade --noconfirm "$file" ;;
+        debian) dpkg-deb --ctrl-tarfile "$1" | tar --extract --to-stdout ./preinst ;;
+        fedora) rpm --query --package --scripts "$1" ;;
+        arch) bsdtar -xOf "$1" .INSTALL ;;
     esac
+}
+
+# The first builds had no limit of time for the answer of the service.
+function waits_for_ever {
+    script_before_installing "$1" > "$state/script"
+    grep --quiet 'krtek-setup prepare-restart' "$state/script" \
+        && ! grep --quiet 'timeout .*krtek-setup prepare-restart' "$state/script"
+}
+
+# From the distribution, what a package needs.
+function install_what_it_needs {
+    local needs
+    case $distribution in
+        debian)
+            needs=$(dpkg-deb --field "$1" Depends)
+            [[ -z $needs ]] || apt-get satisfy --yes --no-install-recommends "$needs"
+            ;;
+        fedora)
+            rpm --query --package --requires "$1" | grep -v '^rpmlib(' | sort --unique \
+                | xargs --delimiter '\n' dnf install --assumeyes --setopt install_weak_deps=False
+            ;;
+        arch)
+            bsdtar -xOf "$1" .PKGINFO | sed -n 's/^depend = //p' \
+                | xargs pacman --sync --noconfirm --needed
+            ;;
+    esac
+}
+
+function install_from_distribution {
+    case $distribution in
+        debian) apt-get install --yes --no-install-recommends "$@" ;;
+        fedora) dnf install --assumeyes --setopt install_weak_deps=False "$@" ;;
+        arch) pacman --sync --noconfirm --needed "$@" ;;
+    esac
+}
+
+function prepare {
+    expect "what the package needs is there" install_what_it_needs "${package[0]}"
+}
+
+function prepare_older {
+    local older
+    older=(/older/*)
+    expect "what the older package needs is there" install_what_it_needs "${older[0]}"
 }
 
 function remove_krtek {
@@ -128,6 +212,7 @@ function expect_same {
 function is_off {
     ! systemctl is-active --quiet krtek-daemon \
         && ! systemctl is-active --quiet krtek-early-boot-blocking \
+        && ! systemctl is-active --quiet krtek-network-manager \
         && ! systemctl is-enabled --quiet krtek-daemon \
         && ! systemctl is-enabled --quiet krtek-early-boot-blocking \
         && ! pgrep --exact krtek-daemon
@@ -155,7 +240,9 @@ function leaves_nothing {
     ! nft list tables | grep krtek \
         && ! ip rule | grep -vE 'lookup (local|main|default)' \
         && ! ip link show krtek-wg \
-        && ! find /etc/systemd /usr/lib/systemd/system -name '*krtek*' | grep . \
+        && ! find /etc/systemd /usr/lib/systemd /usr/lib/NetworkManager /usr/share/dbus-1 /run/NetworkManager \
+            -iname '*krtek*' | grep . \
+        && no_program \
         && ! command -v krtek-daemon
 }
 
@@ -257,7 +344,7 @@ function vpn_works {
 # another VPN, while a command runs and two programs keep sending. One of them has bound its socket to
 # the cable. Fails if the command does.
 function packets_outside {
-    local result=0 device devices=""
+    local result device devices=""
     for device in far vpn-server; do
         if ip -n home link show "$device" > /dev/null 2>&1; then devices+="\"$device\", "; fi
     done
@@ -276,7 +363,7 @@ END
     ping -i 0.1 192.168.50.20 > /dev/null 2>&1 &
     ping -i 0.1 -I cable 192.168.50.20 > /dev/null 2>&1 &
     sleep 1
-    "$@" >&2 || result=$?
+    try "$@" >&2
     sleep 2
     pkill ping || true
     ip netns exec home nft list counter netdev outside to-home | sed -n 's/.*packets \([0-9]*\) bytes.*/\1/p'
@@ -326,6 +413,7 @@ function alone {
     start_while_running
     off_with_lockdown_mode
     ordinary_ends
+    hangs
 
     systemctl kill --signal=SIGSTOP krtek-daemon
     packets=$(packets_outside install_krtek)
@@ -481,6 +569,8 @@ function do_what_it_says {
     grep '^ *sudo ' "$state/said" | sed 's/^ *sudo //' > "$state/commands"
     expect "it names two commands" test "$(wc -l < "$state/commands")" == 2
     while read -r command; do
+        # In the end, that of the last one.
+        date +%s.%6N > "$state/command-time"
         # Without quotes, because it is more than one word.
         # shellcheck disable=SC2086
         expect "$command" $command
@@ -489,6 +579,19 @@ function do_what_it_says {
 
 function says_that_it_fails {
     ! krtek status 2> "$state/said" && grep "can't be started" "$state/said"
+}
+
+function startup_block_has_ended {
+    [[ $(systemctl show --property ActiveState --value krtek-early-boot-blocking) != *activating ]]
+}
+
+# Known: each new start of the service also starts the block for the startup of the system. The first
+# command doesn't wait for that one, so it can block everything after the second command has opened it.
+function was_blocked_again {
+    within 20 startup_block_has_ended
+    journalctl --sync
+    ! has_no_tables > /dev/null && journalctl --quiet --unit krtek-early-boot-blocking \
+        --since "@$(cat "$state/command-time")" | grep 'Finished .*Krtek early boot' > /dev/null
 }
 
 # unstartable <how> <what the service does instead>
@@ -502,6 +605,10 @@ function unstartable {
     expect "$1: the command line says that it can't be started" within 60 says_that_it_fails
     expect_not "$1: the internet is blocked" is_online
     do_what_it_says
+    if was_blocked_again; then
+        known_fault "$1: the internet is blocked again after the commands"
+        expect "$1: the last command once more" /opt/Krtek/resources/krtek-setup reset-firewall
+    fi
     expect "$1: the internet works after that" within 10 is_online
     expect "$1: nothing is left of the firewall" has_no_tables
 }
@@ -513,6 +620,32 @@ function repaired {
     systemctl enable --now krtek-daemon > /dev/null 2>&1
     expect "$1: it runs once that is repaired" within 30 is_running
     krtek lockdown-mode set off > /dev/null
+}
+
+function is_another_one {
+    [[ "$(daemon_pid)" != 0 && "$(daemon_pid)" != "$1" ]] && is_running
+}
+
+# A service that hangs is noticed by systemd, and by the user before that.
+function hangs {
+    local pid result=0
+    allow_starts
+    krtek lockdown-mode set on > /dev/null
+    pid=$(daemon_pid)
+    systemctl kill --signal=SIGSTOP krtek-daemon
+    # `timeout` itself ends with 124.
+    timeout 40 krtek status > "$state/said" 2>&1 || result=$?
+    expect "hanging: the command line doesn't wait for ever" test "$result" == 1
+    expect "hanging: it says what to do" \
+        grep "sudo systemctl restart krtek-daemon" "$state/said"
+    expect_not "hanging: the internet is blocked" is_online
+    expect "hanging: it is started again by itself" within 90 is_another_one "$pid"
+    expect "hanging: because systemd has noticed it" sh -c \
+        "journalctl --boot --no-pager --unit krtek-daemon | grep 'Watchdog timeout'"
+    expect "hanging: it connects as before" within 30 is_connected
+    expect_not "hanging: the internet is still blocked" is_online
+    krtek lockdown-mode set off > /dev/null
+    expect "hanging: the internet works after that" within 10 is_online
 }
 
 function broken_service {
@@ -549,9 +682,26 @@ function back_to_the_newer {
     expect_not "Lockdown mode still blocks" is_online
 }
 
+# The one case where it can't take over: the newer one was killed and has not run again.
+function while_the_newer_hangs {
+    local table
+    systemctl kill --signal=SIGSTOP krtek-daemon
+    expect "the older version can be installed while the newer one hangs" install_krtek "$1"
+    expect "it runs" within 30 is_running
+    krtek lockdown-mode set off > /dev/null
+    if can_own; then
+        expect_not "it blocks instead of leaking" is_online
+        # As docs/architecture.md says.
+        for table in krtek krtek-private krtek-private-dns; do
+            nft delete table inet "$table" 2> /dev/null || true
+        done
+        expect "the tables can be deleted" test -z "$(nft list tables | grep -E 'krtek$')"
+    fi
+}
+
 # Only with an older package, which can't replace a table that belongs to somebody.
 function going_back {
-    local older table
+    local older
     older=(/older/*)
     start_home
     install_krtek "${older[0]}" > /dev/null 2>&1
@@ -572,19 +722,12 @@ function going_back {
     expect "the older version can be installed while the newer one runs" install_krtek "${older[0]}"
     unblocked_again "without a stop"
 
-    # The one case where it can't: the newer one was killed and has not run again.
     back_to_the_newer
-    systemctl kill --signal=SIGSTOP krtek-daemon
-    expect "the older version can be installed while the newer one hangs" install_krtek "${older[0]}"
-    expect "it runs" within 30 is_running
-    krtek lockdown-mode set off > /dev/null
-    if can_own; then
-        expect_not "it blocks instead of leaking" is_online
-        # As docs/architecture.md says.
-        for table in krtek krtek-private krtek-private-dns; do
-            nft delete table inet "$table" 2> /dev/null || true
-        done
-        expect "the tables can be deleted" test -z "$(nft list tables | grep -E 'krtek$')"
+    if waits_for_ever "${older[0]}"; then
+        echo "LEFT OUT: while the newer version hangs. The older package waits for its answer for ever."
+        krtek lockdown-mode set off > /dev/null
+    else
+        while_the_newer_hangs "${older[0]}"
     fi
     expect "the internet works after that" within 10 is_online
     expect "it can be removed" remove_krtek
@@ -647,7 +790,10 @@ function forget_krtek {
 
 function reconnect_vpn {
     for _ in 1 2 3; do
-        wg-quick-for-tests down vpn && sleep 1 && wg-quick-for-tests up vpn && sleep 2
+        wg-quick-for-tests down vpn
+        sleep 1
+        wg-quick-for-tests up vpn
+        sleep 2
     done
 }
 
@@ -746,7 +892,264 @@ function beside_mullvad_after_reboot {
     expect "Mullvad VPN still blocks the internet" is_offline
 }
 
+# The app, as a user with a session bus and folders of their own.
+function as_tester {
+    install --directory --owner tester --mode 700 /run/tester
+    runuser --user tester -- env --chdir /home/tester HOME=/home/tester XDG_RUNTIME_DIR=/run/tester LC_ALL=C.UTF-8 \
+        QT_FORCE_STDERR_LOGGING=1 "QT_MESSAGE_PATTERN=[%{category}] %{message}" \
+        dbus-run-session -- "$@"
+}
+
+function app_is_running {
+    pgrep --exact krtek-gui
+}
+
+function app_is_gone {
+    ! app_is_running
+}
+
+# From the start to the first picture, without a screen.
+function app_opens {
+    as_tester env QT_QPA_PLATFORM=offscreen timeout 60 "$@" --quit-after-load > "$state/app" 2>&1 \
+        || { cat "$state/app"; return 1; }
+    cat "$state/app"
+    # What Qt says about QML has a category of it, or names a line.
+    ! grep --extended-regexp '\[(qml|js|qt\.qml|qt\.quick)[].]|(file|qrc):[^ ]*:[0-9]+: |[Cc]ould not (find|load)|not installed' "$state/app"
+}
+
+function install_on_bare_system {
+    case $distribution in
+        debian) apt-get install --yes --no-install-recommends "${package[0]}" ;;
+        fedora) dnf install --assumeyes --setopt install_weak_deps=False "${package[0]}" ;;
+        arch) pacman --upgrade --noconfirm "${package[0]}" ;;
+    esac
+}
+
+function package_files {
+    case $distribution in
+        debian) dpkg --listfiles krtek ;;
+        fedora) rpm --query --list krtek ;;
+        arch) pacman --query --list --quiet krtek-bin ;;
+    esac
+}
+
+function has_packages_for_developers {
+    case $distribution in
+        debian) dpkg-query --show --showformat '${Package}\n' | grep -E '^(lib.*|qt6.*)-dev(-tools)?$|^(gcc|g\+\+|cmake)$' ;;
+        fedora) rpm --query --all --queryformat '%{NAME}\n' | grep -E -- '-devel$|^(gcc|gcc-c\+\+|cmake)$' ;;
+        # Arch has headers and libraries in one package.
+        arch) pacman --query --quiet | grep -E '^(gcc|cmake|ninja|base-devel)$' ;;
+    esac
+}
+
+# Of the package, and of what Qt loads by itself for the two kinds of desktops.
+function libraries_are_there {
+    local file plugins missing=0 plugin
+    plugins=$(find /usr/lib /usr/lib64 -path '*/platforms/libqxcb.so' -printf '%h\n' | sed -n 1p)
+    [[ -n $plugins ]] || { echo "No plugin for X11"; return 1; }
+    for plugin in "$plugins"/libqxcb.so "$plugins"/libqwayland*.so "$plugins"/../imageformats/libq{svg,webp,jpeg}.so; do
+        [[ -e $plugin ]] || { echo "Missing: $plugin"; missing=1; }
+    done
+    while read -r file; do
+        if ldd "$file" 2> /dev/null | grep 'not found'; then echo "in $file"; missing=1; fi
+    done < <(package_files | grep -E '^/(usr/bin|opt)/'; ls "$plugins"/libq{xcb,wayland*}.so "$plugins"/../imageformats/*.so)
+    return "$missing"
+}
+
+function files_are_in_order {
+    local file wrong=0
+    while read -r file; do
+        [[ $file != /usr/local/* ]] || { echo "In /usr/local: $file"; wrong=1; }
+        [[ $(stat --format %U:%G "$file") == root:root ]] || { echo "Of others: $file"; wrong=1; }
+        [[ -L $file || -z $(find "$file" -maxdepth 0 -perm /022) ]] || { echo "Others can write: $file"; wrong=1; }
+    done < <(package_files | sed 's|/$||' | grep .)
+    return "$wrong"
+}
+
+# What the app starts, reads or tells the user to run. named-by-app.py has found it in the app's code.
+function names_are_true {
+    local kind name wrong=0
+    package_files > "$state/files"
+    while read -r kind name; do
+        case $kind in
+            file) grep --quiet --line-regexp --fixed-strings "$name" "$state/files" ;;
+            krtek) grep --quiet --line-regexp --fixed-strings "/usr/bin/$name" "$state/files" ;;
+            unit) grep --quiet --line-regexp --fixed-strings "/usr/lib/systemd/system/$name" "$state/files" ;;
+            socket) [[ -S $name ]] ;;
+            system)
+                case $name in
+                    # The user has it, or runs the commands as root.
+                    sudo) ;;
+                    # Of the desktop. The app goes on without them.
+                    gsettings | xdg-open) ;;
+                    *) command -v "$name" ;;
+                esac
+                ;;
+            *) false ;;
+        esac || { echo "Missing: $kind $name"; wrong=1; }
+    done < /named-by-app
+    return "$wrong"
+}
+
+# Every page of the app in the scenes of a stand-in for the service, by the program that takes its
+# pictures. It has the same code as the app, and finds only what the package has brought to this system.
+function pages_open {
+    mkdir -p /var/tmp/pages/pictures
+    env TMPDIR=/var/tmp/pages QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+        LD_LIBRARY_PATH=/pages "$(cat /pages/repository)/desktop/qt/tests/test-env" \
+        /pages/krtek-pictures /var/tmp/pages/pictures
+}
+
+function bare {
+    [[ $distribution != debian ]] || apt-get update > /dev/null
+    expect "a bare system can install it" install_on_bare_system
+    expect_not "nothing for developers comes with it" has_packages_for_developers
+    expect "all libraries and plugins are there" libraries_are_there
+    expect "the app opens" app_opens krtek-gui
+    expect "the files are where they belong" files_are_in_order
+    [[ $distribution != arch ]] || systemctl enable --now krtek-daemon > /dev/null 2>&1
+    expect "the service runs" within 30 is_running
+    expect "all $(wc -l < /named-by-app) names in the app's code are there" names_are_true
+    if [[ -e /pages/krtek-pictures ]]; then
+        case $distribution in
+            debian) install_from_distribution libprotobuf-dev protobuf-compiler python3-grpcio python3-protobuf ;;
+            fedora) install_from_distribution protobuf-compiler protobuf-devel python3-grpcio python3-protobuf ;;
+            arch) install_from_distribution protobuf python-grpcio python-protobuf ;;
+        esac > /dev/null 2>&1
+        expect "all pages open" pages_open
+        find /var/tmp/pages/pictures -name '*.png' | wc -l
+    fi
+}
+
+function install_for_electron_app {
+    install_what_it_needs "${electron_package[0]}"
+    case $distribution in
+        # That package names nothing that it needs.
+        debian) install_from_distribution libasound2t64 libgbm1 libgtk-3-0t64 libnss3 libxss1 xvfb ;;
+        fedora) install_from_distribution alsa-lib gtk3 mesa-libgbm nss xorg-x11-server-Xvfb ;;
+        arch) install_from_distribution mesa xorg-server-xvfb ;;
+    esac
+}
+
+function electron_app_has_caches {
+    app_is_running && [[ -d $tester_config/Krtek/GPUCache && -d "$tester_config/Krtek/Local Storage" ]]
+}
+
+function start_electron_app {
+    Xvfb :7 -screen 0 1280x800x24 > /dev/null 2>&1 &
+    sleep 1
+    as_tester env DISPLAY=:7 "/opt/Krtek/$app_id" --no-sandbox --disable-gpu > "$state/electron" 2>&1 &
+    within 60 electron_app_has_caches || { cat "$state/electron" >&2; return 1; }
+    sleep 3
+    app_is_running
+}
+
+function start_app {
+    as_tester env QT_QPA_PLATFORM=offscreen krtek-gui > "$state/app" 2>&1 &
+    within 20 app_is_running
+    sleep 3
+    # It can have ended by itself meanwhile.
+    app_is_running
+}
+
+function services_state {
+    systemctl is-enabled krtek-daemon krtek-early-boot-blocking || true
+}
+
+function nothing_of_electron_is_left {
+    ! find /opt/Krtek -mindepth 1 -maxdepth 1 -not -name resources | grep . \
+        && ! find /opt/Krtek/resources -name '*asar*' -o -name '*apparmor*' | grep . \
+        && [[ ! -e /etc/apparmor.d/krtek ]]
+}
+
+# Everything that the user has chosen in the app.
+function chosen_in_app {
+    python3 -c '
+import json, sys
+settings = json.load(open(sys.argv[1]))
+settings.pop("changelogDisplayedForVersion", None)
+print(json.dumps(settings, sort_keys=True))' "$tester_config/Krtek/gui_settings.json"
+}
+
+function caches_are_gone {
+    ! find "$tester_config/Krtek" -mindepth 1 -type d -not -name logs | grep .
+}
+
+function purge_krtek {
+    case $distribution in
+        debian) dpkg --purge krtek ;;
+        *) remove_krtek ;;
+    esac
+}
+
+# What the system itself keeps about packages is not Krtek's.
+function finds_files {
+    find / -xdev \( -path /proc -o -path /sys -o -path /test -o -path /pages -o -path "$state" \
+        -o -path /package -o -path /electron-package -o -path /var/log/journal -o -path /run/tester \) -prune \
+        -o -iname '*krtek*' -print | grep .
+}
+
+function from_electron {
+    local packets link=$tester_config/autostart/$app_id.desktop
+    expect "what the old app needs is there" install_for_electron_app
+    # A system on which that package installs its profile.
+    mkdir -p /etc/apparmor.d/abi
+    touch /etc/apparmor.d/abi/4.0
+    expect "the package with the Electron app can be installed" install_file "${electron_package[0]}"
+    [[ $distribution == arch ]] || expect "it has installed its profile" test -e /etc/apparmor.d/krtek
+    [[ $distribution != arch ]] || systemctl enable --now krtek-daemon > /dev/null 2>&1
+    within 30 is_running
+    start_home
+    connect_home
+    expect "its tunnel connects" within 20 is_connected
+    install --directory --owner tester "$tester_config" "$tester_config/autostart" "$tester_config/Krtek"
+    runuser --user tester -- ln -s "/usr/share/applications/$app_id.desktop" "$link"
+    echo '{"preferredLocale": "de", "autoConnect": true, "enableSystemNotifications": false, "monochromaticIcon": true, "startMinimized": false, "unpinnedWindow": true, "browsedForSplitTunnelingApplications": ["/usr/bin/true"], "changelogDisplayedForVersion": "", "updateDismissedForVersion": "", "animateMap": false}' \
+        | runuser --user tester -- tee "$tester_config/Krtek/gui_settings.json" > /dev/null
+    expect "the Electron app runs" start_electron_app
+    ls "$tester_config/Krtek"
+
+    services_state > "$state/services"
+    cp /etc/krtek/settings.json "$state/settings.json"
+    chosen_in_app > "$state/chosen"
+    packets=$(packets_outside install_krtek)
+    [[ $packets == 0 ]] || fail "nothing gets out during the update, but $packets packets did"
+    pass "nothing gets out during the update"
+    expect "the old app has ended, and no new one was started" app_is_gone
+    expect "nothing of Electron is left" nothing_of_electron_is_left
+    expect "the services are as before" diff "$state/services" <(services_state)
+    expect "the daemon runs" within 30 is_running
+    expect "the settings of the service are the same" cmp /etc/krtek/settings.json "$state/settings.json"
+    expect "the tunnel connects again" within 20 is_connected
+    expect "the settings of the app are the same" diff "$state/chosen" <(chosen_in_app)
+
+    # As the desktop does it when the user logs in.
+    # shellcheck disable=SC2046 # The command can have arguments.
+    expect "the link for the start with the system opens the new app" app_opens $(sed -n 's/^Exec=//p' "$link")
+    expect "the caches of the Electron app are gone" caches_are_gone
+    expect "the app has kept its settings" diff "$state/chosen" <(chosen_in_app)
+
+    expect "the new app runs" start_app
+    expect "can be updated" install_krtek
+    expect "the app has ended, and was not started again" app_is_gone
+    expect "the daemon runs after that" within 30 is_running
+    expect "the app runs again" start_app
+    expect "can be removed" remove_krtek
+    expect "the app has ended with it" app_is_gone
+    expect "nothing is left of the service" leaves_nothing
+    if [[ $distribution != fedora ]]; then
+        expect "the settings of the service stay" test -e /etc/krtek/settings.json
+        expect "the settings of the app stay" diff "$state/chosen" <(chosen_in_app)
+    fi
+    [[ $distribution != debian ]] || expect "can be purged" purge_krtek
+    if [[ $distribution != arch ]]; then expect_not "no file is left" finds_files; fi
+}
+
 # shellcheck source=split-dns.sh
 source /test/split-dns.sh
+# shellcheck source=network-manager.sh
+source /test/network-manager.sh
+# shellcheck source=network-manager-entries.sh
+source /test/network-manager-entries.sh
 
 "$2"

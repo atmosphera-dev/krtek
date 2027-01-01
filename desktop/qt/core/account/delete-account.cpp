@@ -43,7 +43,7 @@ QString deletionProblemText(DeletionProblem problem, const Catalog &catalog) {
         return catalog.text(translatable("", "Account number must match"));
     case DeletionProblem::NumberUnknown:
         return catalog.text(
-            translatable("", "Unable to verify account number, please contact support"));
+            translatable("", "Unable to verify account number, please contact Mullvad's support"));
     case DeletionProblem::Unreachable:
         return catalog.text(translatable("", "Unable to reach API"));
     case DeletionProblem::MayBeDeleted:
@@ -52,24 +52,32 @@ QString deletionProblemText(DeletionProblem problem, const Catalog &catalog) {
     case DeletionProblem::Failed:
         break;
     }
-    return catalog.text(translatable("", "Failed to delete account, please contact support"));
+    return catalog.text(
+        translatable("", "Failed to delete account, please contact Mullvad's support"));
 }
 
 DeletionWarning deletionWarning(const Catalog &catalog) {
     const auto text = [&](const Message &message) { return withoutBold(catalog.text(message)); };
     return {
-        .title = text(translatable("", "<b>Warning:</b>")),
+        .title = text(translatable("", "<b>Warning:</b>")) + u' ' +
+                 text(translatable("", "<b>This action cannot be undone.</b>")),
         .consequences = {
-            text(translatable("", "<b>This action cannot be undone.</b>")),
             text(translatable("", "<b>You will lose access to this account on all devices.</b>")),
             text(translatable("", "<b>Account recovery will not be possible.</b>"))}};
+}
+
+QStringList deletionProblems(const Catalog &catalog) {
+    return {deletionProblemText(DeletionProblem::NumberUnknown, catalog),
+            deletionProblemText(DeletionProblem::Unreachable, catalog),
+            deletionProblemText(DeletionProblem::MayBeDeleted, catalog),
+            deletionProblemText(DeletionProblem::Failed, catalog)};
 }
 
 QString farewellText(const Catalog &catalog) {
     // The line break is written out in the translations.
     return catalog
-        .text(translatable("",
-                           "Thanks for being part of our community.\\nPrivacy is for the people!"))
+        .text(translatable(
+            "", "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"))
         .replace("\\n"_L1, "\n"_L1);
 }
 

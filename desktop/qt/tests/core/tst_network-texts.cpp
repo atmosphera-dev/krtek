@@ -26,11 +26,14 @@ const CurrentNetwork wifi{
 const CurrentNetwork ethernet{.transport = Transport::Ethernet,
                               .addresses = {u"192.168.1.40/24"_s}};
 const Tunnel tunnel = with(wireGuardTunnel(), [](auto &tunnel) {
-    tunnel.conditions = {.enabled = true, .wifiNames = {burrow}, .ranges = {u"10.20.0.0/24"_s}};
+    tunnel.conditions = {.enabled = true,
+                         .groups = {{.network = GroupNetwork::Wifi, .wifiName = burrow},
+                                    {.range = u"10.20.0.0/24"_s}}};
 });
 const Tunnel tunnelOff = with(tunnel, [](auto &tunnel) { tunnel.enabled = false; });
-const TunnelStatus paused{
-    .phase = TunnelPhase::Paused, .pauseReason = PauseReason::Wifi, .pauseMatch = burrow};
+const TunnelStatus paused{.phase = TunnelPhase::Paused,
+                          .pauseReason = PauseReason::Group,
+                          .pauseGroup = {.network = GroupNetwork::Wifi, .wifiName = burrow}};
 const TunnelStatus connected{.phase = TunnelPhase::Connected, .lastHandshake = 1};
 const LocalRule rule = localRule();
 
@@ -78,9 +81,40 @@ private slots:
         QCOMPARE(statusText(tunnelOff, paused), u"Off"_s);
         const TunnelStatus damaged{.phase = TunnelPhase::KeysUnavailable};
         for (const Tunnel &each : {tunnel, tunnelOff})
-            QCOMPARE(statusText(each, damaged),
-                     u"Tunnel keys are unavailable. Import the configuration again."_s);
-        QCOMPARE(statusText(tunnel, {}), u"WireGuard tunnel status is unavailable."_s);
+            QCOMPARE(
+                statusText(each, damaged),
+                u"The keys of this tunnel are gone or damaged. Import the configuration again."_s);
+        // It is asked for again.
+        QCOMPARE(statusText(tunnel, {}), u"Connecting..."_s);
+        QCOMPARE(statusText(tunnel, TunnelStatus()), u"Connecting..."_s);
+    }
+
+    void saysWhyTheTunnelDoesNotConnect() {
+        const auto text = [](TunnelPhase phase, TunnelProblem problem) {
+            return statusText(tunnel, TunnelStatus{.phase = phase, .problem = problem});
+        };
+        using enum TunnelProblem;
+        QCOMPARE(text(TunnelPhase::Connecting, None), u"Connecting..."_s);
+        QCOMPARE(text(TunnelPhase::Failed, None), u"Can’t start the tunnel. Krtek keeps trying."_s);
+        const QList<std::pair<TunnelProblem, QString>> texts{
+            {KeysUnreadable, u"The keys of this tunnel can’t be read now. Krtek keeps trying."_s},
+            {ServerNotFound, u"The server’s name was not found. Krtek keeps trying."_s},
+            {NoNetwork, u"There is no network. Krtek keeps trying."_s},
+            {NoAnswer, u"No answer from the server. Krtek keeps trying."_s},
+            {SystemRefused, u"The system refused the tunnel. Krtek keeps trying."_s},
+            {ConfigurationUnusable,
+             u"This configuration can’t be used here. Krtek keeps trying."_s},
+            {MullvadNotConnected, u"Waiting for Mullvad"_s}};
+        for (const auto &[problem, expected] : texts) {
+            QCOMPARE(text(TunnelPhase::Connecting, problem), expected);
+            QCOMPARE(text(TunnelPhase::Failed, problem), expected);
+            // It says nothing about a tunnel that is off, connected or gone for good.
+            QCOMPARE(statusText(tunnelOff,
+                                TunnelStatus{.phase = TunnelPhase::Failed, .problem = problem}),
+                     u"Off"_s);
+            QVERIFY(text(TunnelPhase::KeysUnavailable, problem)
+                        .startsWith(u"The keys of this tunnel are gone"_s));
+        }
     }
 
     void saysWhyItWaitsWhenTheServiceKnowsNoNetworks() {
@@ -93,8 +127,19 @@ private slots:
     void doesNotCallATunnelConnectedWhileItsRangesAreNotProtected() {
         QCOMPARE(statusText(tunnel, connected, {.isUnprotected = true}), u"Not protected"_s);
         QCOMPARE(statusText(tunnelOff, connected, {.isUnprotected = true}), u"Off"_s);
-        QVERIFY(tunnelScopeText(false, catalog).endsWith(u"its traffic is blocked."_s));
-        QVERIFY(tunnelScopeText(true, catalog).startsWith(u"Not protected"_s));
+    }
+
+    void saysWhereTheRangesGoWithoutTheTunnel() {
+        const auto text = [](const LocalStatus &status) {
+            return tunnelScopeText(status, catalog);
+        };
+        QVERIFY(tunnelScopeText({}, catalog).endsWith(u"its traffic is blocked."_s));
+        QVERIFY(text({}).endsWith(u"its traffic is blocked."_s));
+        QCOMPARE(text({.rangesDirect = true}), u"Traffic to these ranges goes directly over this "
+                                               "network, not through WireGuard."_s);
+        // Then nobody can tell where it goes.
+        QVERIFY(text({.unprotected = Unprotected::Interrupted, .rangesDirect = true})
+                    .startsWith(u"Not protected"_s));
     }
 
     void namesTheRangesThatAreOnlyBlocked() {
@@ -121,9 +166,16 @@ private slots:
         QCOMPARE(text(status), u"Paused on cellular"_s);
         status.network = wifi;
         QCOMPARE(text(status), u"Paused on Burrow"_s);
-        status.pauseReason = PauseReason::Range;
-        status.pauseMatch = u"10.20.0.0/24"_s;
+        status.pauseReason = PauseReason::Group;
+        status.pauseGroup = {.range = u"10.20.0.0/24"_s};
         QCOMPARE(text(status), u"Paused on 10.20.0.0/24"_s);
+        status.pauseGroup.network = GroupNetwork::Ethernet;
+        QCOMPARE(text(status), u"Paused on Ethernet, 10.20.0.0/24"_s);
+        status.pauseGroup.network = GroupNetwork::AnyWifi;
+        QCOMPARE(text(status), u"Paused on Wi-Fi, 10.20.0.0/24"_s);
+        status.pauseGroup = {
+            .network = GroupNetwork::Wifi, .wifiName = shed, .range = u"10.0.0.0/8"_s};
+        QCOMPARE(text(status), u"Paused on Shed, 10.0.0.0/8"_s);
         QCOMPARE(text(connected), QString());
         QCOMPARE(pausedText({}, catalog), QString());
     }
@@ -142,7 +194,7 @@ private slots:
         QVERIFY(!isPausedByConditions(tunnelOff, paused));
         const auto without = with(tunnel, [](auto &tunnel) { tunnel.conditions.enabled = false; });
         QCOMPARE(text(without, paused), u"Off"_s);
-        const auto one = with(tunnel, [](auto &tunnel) { tunnel.conditions.ranges.clear(); });
+        const auto one = with(tunnel, [](auto &tunnel) { tunnel.conditions.groups.removeLast(); });
         QCOMPARE(text(one, connecting), u"1 condition"_s);
     }
 
@@ -193,7 +245,11 @@ private slots:
         QCOMPARE(forwardingText(policy, {}, catalog), QString());
         QCOMPARE(forwardingText(policy, none, catalog), unavailable);
         QVERIFY(enableRulesText(none, catalog).contains(unavailable));
-        QVERIFY(enableRulesText({}, catalog).contains(unavailable));
+        // A status that is missing or can't be read says nothing about the version.
+        QCOMPARE(forwardingText(policy, localStatus(Forwarding::Unknown), catalog), QString());
+        for (const auto &status :
+             {std::optional<LocalStatus>(), std::optional(localStatus(Forwarding::Unknown))})
+            QVERIFY(!enableRulesText(status, catalog).contains(unavailable));
         const QString promise = enableRulesText(localStatus(Forwarding::Off), catalog);
         QVERIFY(promise.startsWith(u"Krtek delivers "_s));
         QVERIFY(promise.contains(u"\n\nWhile Mullvad is disconnected"_s));
@@ -216,7 +272,7 @@ private slots:
 
     void saysFirstThatRangesAreNotProtected() {
         using enum Forwarding;
-        for (const auto forwarding : {NotAvailable, Off, Active, Paused, Failed}) {
+        for (const auto forwarding : {NotAvailable, Off, Active, Paused, Failed, Unknown}) {
             LocalStatus status = localStatus(forwarding);
             status.unprotected = Unprotected::Interrupted;
             QCOMPARE(forwardingText(policyWith({rule}), status, catalog), unprotectedText(catalog));
@@ -233,20 +289,56 @@ private slots:
 
     void saysWhatKeepsSplitDnsFromBeingUsed() {
         using enum SplitDnsState;
-        QVERIFY(splitDnsStateText(PortInUse, catalog)
+        QVERIFY(splitDnsStateText({PortInUse}, catalog)
                     .endsWith(u"uses port 53, so system DNS is unchanged"_s));
-        QVERIFY(splitDnsStateText(SplitDnsState::Failed, catalog)
+        QVERIFY(splitDnsStateText({SplitDnsState::Failed}, catalog)
                     .startsWith(u"Failed, trying again"_s));
-        QCOMPARE(splitDnsStateText(Changing, catalog), u"Changing"_s);
+        QCOMPARE(splitDnsStateText({Changing}, catalog), u"Changing"_s);
         for (const auto state : {Off, Active, NotReported})
-            QCOMPARE(splitDnsStateText(state, catalog), QString());
+            QCOMPARE(splitDnsStateText({state}, catalog), QString());
         const auto row = [](PolicyCondition condition, bool on, SplitDnsState state) {
-            return splitDnsRowText(condition, on, state, catalog);
+            return splitDnsRowText(condition, on, {state}, catalog);
         };
         QCOMPARE(row(PolicyCondition::SplitDnsInvalid, true, NotReported), u"Needs attention"_s);
         QCOMPARE(row(PolicyCondition::Ready, true, SplitDnsState::Failed), u"Needs attention"_s);
         QCOMPARE(row(PolicyCondition::Ready, true, Active), u"On"_s);
         QCOMPARE(row(PolicyCondition::Ready, false, Off), u"Off"_s);
+    }
+
+    void saysWhoIsAskedForTheNames() {
+        const auto text = [](SplitDnsWay way, const QStringList &servers, bool isConnected) {
+            return splitDnsAskedText(SplitDnsAnswers{way, servers}, isConnected, catalog);
+        };
+        QCOMPARE(text(SplitDnsWay::ThisNetwork, {u"10.4.10.53"_s, u"10.4.10.54"_s}, false),
+                 u"Asked now: 10.4.10.53, 10.4.10.54, this network\u2019s DNS server"_s);
+        QCOMPARE(text(SplitDnsWay::WireGuard, {u"10.4.200.53"_s}, true),
+                 u"Asked now: 10.4.200.53, through WireGuard"_s);
+        // It can't answer before the tunnel is connected.
+        QCOMPARE(text(SplitDnsWay::WireGuard, {u"10.4.200.53"_s}, false), QString());
+        QCOMPARE(text(SplitDnsWay::LocalRule, {u"192.168.1.1"_s}, false),
+                 u"Asked now: 192.168.1.1, over the local rule"_s);
+        QCOMPARE(text(SplitDnsWay::LikeOtherNames, {}, false),
+                 u"Like other domains: no private DNS server here"_s);
+        QCOMPARE(text(SplitDnsWay::Nobody, {}, true), QString());
+        QCOMPARE(splitDnsAskedText({}, true, catalog), QString());
+    }
+
+    void saysWhyADnsServerIsBlocked() {
+        const QList<std::pair<BlockedDns, QString>> texts{
+            {{BlockedDnsReason::SameDomain, u"lab.home.arpa"_s},
+             u"On, but a DNS server is blocked: it is also set for lab.home.arpa"_s},
+            {{BlockedDnsReason::OneLabel, u"nas"_s},
+             u"On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would send it \"nas\""_s},
+            {{BlockedDnsReason::EarlierLookups, {}},
+             u"On, but a DNS server is blocked for two minutes: earlier lookups could still reach it"_s}};
+        for (const auto &[blocked, expected] : texts) {
+            QCOMPARE(splitDnsStateText({SplitDnsState::Active, {blocked}}, catalog), expected);
+            QCOMPARE(splitDnsStateText({SplitDnsState::Changing, {blocked}}, catalog),
+                     u"Changing"_s);
+            QCOMPARE(splitDnsRowText(PolicyCondition::Ready, true,
+                                     {SplitDnsState::Active, {blocked}}, catalog),
+                     u"Needs attention"_s);
+        }
     }
 
     void helpsWithTheFieldsOfSplitDns() {
@@ -257,27 +349,70 @@ private slots:
                  u"Use the local network at home and WireGuard when away."_s);
         QCOMPARE(splitDnsPathHelp(SplitDnsPath::Automatic, LocalRule(), catalog),
                  u"Use this rule wherever it applies, otherwise use WireGuard."_s);
+        QCOMPARE(splitDnsPathHelp(SplitDnsPath::Tunnel, {}, catalog),
+                 u"Use WireGuard for these domains, except where it is paused."_s);
         checkTexts<SplitDnsPath>([](auto path) { return splitDnsPathText(path, catalog); });
         QCOMPARE(localRuleNoteText(LocalRuleNote::None, catalog), QString());
         QCOMPARE(localRuleNoteText(LocalRuleNote::RuleOff, catalog), u"This local rule is off."_s);
     }
 
     void hasATextForEveryProblem() {
-        checkTexts<EditorProblem>([](auto problem) { return problemText(problem, catalog); });
+        // A range that is used twice is found by the app or by the service.
+        checkTexts<EditorProblem>([](auto problem) { return problemText(problem, catalog); }, 1);
         QCOMPARE(problemText(MaybeProblem(), catalog), QString());
         checkTexts<DeleteTunnelError>(
             [](auto error) { return deleteTunnelErrorText(error, catalog); });
-        // 16 reasons, 15 texts.
+        // Only the last two share one.
         checkTexts<ImportProblem>(
             [](auto problem) { return importErrorText({.problem = problem}, catalog); }, 1);
-        QCOMPARE(importErrorText({ImportProblem::InvalidSetting, u"MTU"_s}, catalog),
-                 u"Check MTU in your configuration."_s);
+        const auto mtu = [](SettingFault fault) {
+            return importErrorText({ImportProblem::InvalidSetting, u"MTU"_s, fault}, catalog);
+        };
+        QCOMPARE(mtu(SettingFault::Wrong), u"MTU has a wrong value."_s);
+        QCOMPARE(mtu(SettingFault::Missing), u"MTU is missing."_s);
+        QCOMPARE(mtu(SettingFault::Twice), u"MTU is there twice."_s);
         using enum PolicyCondition;
         QCOMPARE(policyConditionText(Loading, catalog), QString());
         QCOMPARE(policyConditionText(Ready, catalog), QString());
-        QVERIFY(policyConditionText(Unreadable, catalog).contains(u"could not be read"_s));
-        QVERIFY(
-            policyConditionText(SplitDnsInvalid, catalog).contains(u"Editing is unavailable"_s));
+        QCOMPARE(
+            policyConditionText(Unreadable, catalog),
+            u"This version of Krtek can’t read your saved WireGuard and local settings. They have "
+            "not been changed. Update Krtek."_s);
+        QCOMPARE(policyConditionText(SplitDnsInvalid, catalog), QString());
+    }
+
+    void saysWhatWasNotSavedAndWhy() {
+        const auto saving = [](EditorProblem problem) { return problemText(problem, catalog); };
+        const auto importing = [](ImportProblem problem) {
+            return importSaveErrorText({.problem = problem}, catalog);
+        };
+        const QString notSaved = u"Not saved. The settings from before still apply."_s;
+        const QString full =
+            u"Not saved: the disk is full. The settings from before still apply."_s;
+        const QString readOnly =
+            u"Not saved: the disk can’t be written to. The settings from before still apply."_s;
+        const QString twice = u"A routed range is already used by a local network rule."_s;
+        const QString away = u"Krtek’s service does not answer. This may not be saved."_s;
+        QCOMPARE(saving(EditorProblem::SaveFailed), notSaved);
+        QCOMPARE(saving(EditorProblem::DiskFull), full);
+        QCOMPARE(saving(EditorProblem::DiskNotWritable), readOnly);
+        QCOMPARE(saving(EditorProblem::RangeUsedTwice), twice);
+        QCOMPARE(saving(EditorProblem::ServiceAway), away);
+        QCOMPARE(importing(ImportProblem::Unexpected), notSaved);
+        QCOMPARE(importing(ImportProblem::InvalidInput), notSaved);
+        QCOMPARE(importing(ImportProblem::DiskFull), full);
+        QCOMPARE(importing(ImportProblem::DiskNotWritable), readOnly);
+        QCOMPARE(importing(ImportProblem::RangeUsedTwice), twice);
+        QCOMPARE(importing(ImportProblem::Unavailable), away);
+        const auto deleting = [](DeleteTunnelError error) {
+            return deleteTunnelErrorText(error, catalog);
+        };
+        QCOMPARE(deleting(DeleteTunnelError::Failed), u"The tunnel was not deleted."_s);
+        QCOMPARE(deleting(DeleteTunnelError::DiskFull), u"Not deleted: the disk is full."_s);
+        QCOMPARE(deleting(DeleteTunnelError::DiskNotWritable),
+                 u"Not deleted: the disk can’t be written to."_s);
+        QCOMPARE(deleting(DeleteTunnelError::ServiceAway),
+                 u"Krtek’s service does not answer. The tunnel may not be deleted."_s);
     }
 
     void doesNotAdviseToTryAgainWhenTheImportIsGone() {
@@ -287,8 +422,7 @@ private slots:
         const QString expired =
             u"This review expired. Cancel and import the configuration again."_s;
         QCOMPARE(text(ImportProblem::PreviewExpired), expired);
-        QCOMPARE(text(ImportProblem::PolicyChanged), expired);
-        QVERIFY(text(ImportProblem::Unexpected).endsWith(u"Review them and try again."_s));
+        QCOMPARE(text(ImportProblem::PolicyChanged), problemText(EditorProblem::Conflict, catalog));
         QCOMPARE(text(ImportProblem::Unsupported), u"This is not available in this version yet."_s);
     }
 

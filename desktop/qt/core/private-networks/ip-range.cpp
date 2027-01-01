@@ -192,17 +192,21 @@ RangeResult parseNetwork(QStringView text) {
     return network;
 }
 
-RangeResult parseLocalCidr(QStringView text) {
-    static const std::array scopes{
+const QList<Cidr> &localScopes() {
+    static const QList<Cidr> scopes{
         Cidr{*parseAddress(u"10.0.0.0"), 8},     Cidr{*parseAddress(u"172.16.0.0"), 12},
         Cidr{*parseAddress(u"192.168.0.0"), 16}, Cidr{*parseAddress(u"169.254.0.0"), 16},
         Cidr{*parseAddress(u"fc00::"), 7},       Cidr{*parseAddress(u"fe80::"), 10},
     };
+    return scopes;
+}
+
+RangeResult parseLocalCidr(QStringView text) {
     const RangeResult result = parseNetwork(text);
     const auto *cidr = std::get_if<Cidr>(&result);
     if (!cidr)
         return result;
-    const bool isLocal = std::ranges::any_of(scopes, [cidr](const Cidr &scope) {
+    const bool isLocal = std::ranges::any_of(localScopes(), [cidr](const Cidr &scope) {
         return cidr->prefix >= scope.prefix && cidrContains(scope, cidr->address);
     });
     return isLocal ? result : RangeProblem::OutsideLocalScope;

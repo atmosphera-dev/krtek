@@ -6,6 +6,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import net.mullvad.mullvadvpn.feature.lansharing.impl.LocalNetworkSharingSideEffect.RequestLocalAccess
 import net.mullvad.mullvadvpn.feature.lansharing.impl.LocalNetworkSharingSideEffect.RequestWifiNames
+import net.mullvad.mullvadvpn.lib.model.GroupNetwork
+import net.mullvad.mullvadvpn.lib.model.HomeConditionGroup
 import net.mullvad.mullvadvpn.lib.model.HomeConditionMode
 import net.mullvad.mullvadvpn.lib.model.HomeConditions
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
@@ -17,8 +19,16 @@ import org.junit.jupiter.api.Test
 
 class AccessNeedsTest {
     private val wifi = listOf(checkNotNull(SsidIdentity.fromUserText("Home")))
-    private val names = HomeConditions(enabled = true, ssids = wifi)
-    private val ranges = HomeConditions(enabled = true, cidrs = listOf("10.4.0.0/16"))
+    private val names =
+        HomeConditions(
+            enabled = true,
+            groups = listOf(HomeConditionGroup(GroupNetwork.Wifi(wifi.single()))),
+        )
+    private val ranges =
+        HomeConditions(
+            enabled = true,
+            groups = listOf(HomeConditionGroup(GroupNetwork.Any, "10.4.0.0/16")),
+        )
     private val plainRule =
         checkNotNull(LocalRuleDraft(UUID.randomUUID().toString(), addresses = "10.0.0.0/8").rule())
     private val wifiRule = plainRule.copy(id = UUID.randomUUID(), ssidIds = wifi)

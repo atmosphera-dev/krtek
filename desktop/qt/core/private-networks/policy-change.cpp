@@ -71,10 +71,23 @@ MaybeProblem PolicyChange::problem() const {
     case Step::Error:
         break;
     }
-    if (m_error == PolicyError::Invalid)
+    switch (m_error) {
+    case PolicyError::Conflict:
+        return EditorProblem::Conflict;
+    case PolicyError::Invalid:
         return EditorProblem::InvalidRule;
-    return m_error == PolicyError::Unsupported ? EditorProblem::Unsupported
-                                               : EditorProblem::SaveFailed;
+    case PolicyError::Unsupported:
+        return EditorProblem::Unsupported;
+    case PolicyError::Failed:
+        return m_isServiceAway ? EditorProblem::ServiceAway : EditorProblem::SaveFailed;
+    case PolicyError::DiskFull:
+        return EditorProblem::DiskFull;
+    case PolicyError::DiskNotWritable:
+        return EditorProblem::DiskNotWritable;
+    case PolicyError::RangeUsedTwice:
+        return EditorProblem::RangeUsedTwice;
+    }
+    Q_UNREACHABLE_RETURN(EditorProblem::SaveFailed);
 }
 
 void PolicyChange::fail(PolicyError error, bool isServiceAway) {

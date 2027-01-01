@@ -1,6 +1,6 @@
 use crate::{
     CarrierOpening, Confirmed, InterfaceIndex, LocalOpening, LocalOpenings, Openings, Outlet,
-    names::{DIRECT_CARRIER_MARK, DNS_TUNNEL_MARK, NESTED_CARRIER_MARK},
+    names::{DIRECT_CARRIER_MARK, DNS_LISTED_MARK, DNS_TUNNEL_MARK, NESTED_CARRIER_MARK},
 };
 use ipnetwork::IpNetwork;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -53,6 +53,10 @@ pub struct DnsRedirect {
     /// The one that the forwarder asks for listed names, only inside the tunnel of the plan. For
     /// everybody else its address is like any other, private only if it is in a private range.
     pub tunnel_server: Option<IpAddr>,
+    /// Those that the forwarder asks for listed names in the network that is home, for as long as that
+    /// connection lasts. Nothing but these questions gets there because of this, and they go nowhere
+    /// else, whatever the ranges of the plan say about the address.
+    pub home_servers: Vec<HomeServer>,
     /// Nothing about DNS is known yet, and an earlier process has left its refusals. They stay as they
     /// are until then, and nothing else of this counts.
     pub is_left: bool,
@@ -66,6 +70,27 @@ pub struct DnsRedirect {
     /// A question may be for a server that nobody knows of yet. Those that leave any other way go to
     /// the forwarder, too.
     pub only_over: Option<Vec<Outlet>>,
+}
+
+impl DnsRedirect {
+    /// Apps ask their servers again, and nothing is refused. What was redirected before still gets its
+    /// answers: the kernel would forget where they belong together with the redirection, and who has asked
+    /// would wait for many seconds.
+    pub fn with_last_answers_only(self) -> Self {
+        DnsRedirect {
+            advertised: vec![],
+            resolved: None,
+            only_over: None,
+            ..self
+        }
+    }
+}
+
+/// A DNS server, and the way to it in the network that is home.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct HomeServer {
+    pub address: IpAddr,
+    pub local: LocalPath,
 }
 
 /// Where systemd-resolved may ask by itself. It is not enough to know who has a claim to the listed
@@ -83,10 +108,18 @@ pub struct ResolvedGate {
     /// The sender hears at once that it can't ask. Otherwise it goes on trying, and may get through
     /// once something is open.
     pub refuses: bool,
+    /// The same only for connections: one that was held back ends with its next attempt.
+    pub resets: bool,
     /// Those that have no claim to a listed name.
     pub open_to: Vec<SocketAddr>,
     /// Those with one, or that have just had one. It hears at once that it can't ask them.
     pub closed_to: Vec<SocketAddr>,
+    /// Names are listed. Then the forwarder gets every question that it can look into, also where
+    /// systemd-resolved may ask: what was looked up before Krtek had its claims is asked again there.
+    pub is_split: bool,
+    /// Servers with a port of their own that are only asked without encryption. The forwarder can look into
+    /// these questions over TCP, too.
+    pub plain: Vec<SocketAddr>,
 }
 
 /// A directory of the second version of control groups.
@@ -103,8 +136,11 @@ impl std::fmt::Debug for ResolvedGate {
         f.debug_struct("ResolvedGate")
             .field("run", &self.run)
             .field("refuses", &self.refuses)
+            .field("resets", &self.resets)
             .field("open_to_count", &self.open_to.len())
             .field("closed_to_count", &self.closed_to.len())
+            .field("is_split", &self.is_split)
+            .field("plain_count", &self.plain.len())
             .finish_non_exhaustive()
     }
 }
@@ -120,11 +156,21 @@ pub enum Path {
     Local(LocalPath),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct LocalPath {
     pub connection: Confirmed,
     /// The device that passes packets on. `None`: the range is directly on the network.
     pub gateway: Option<IpAddr>,
+}
+
+/// Addresses stay out of logs.
+impl std::fmt::Debug for LocalPath {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LocalPath")
+            .field("connection", &self.connection)
+            .field("has_gateway", &self.gateway.is_some())
+            .finish()
+    }
 }
 
 /// The home WireGuard tunnel. Whoever runs it creates the interface, gives it `addresses` and
@@ -251,6 +297,9 @@ impl SystemPlan {
                 self.check_local(*range, local)?;
             }
         }
+        for (server, local) in self.home_servers() {
+            self.check_local(server, &local)?;
+        }
         let mullvad = match &self.mullvad {
             MullvadState::Connected { interface } => Some(interface),
             MullvadState::Off | MullvadState::Blocked => None,
@@ -279,7 +328,7 @@ impl SystemPlan {
             return Err(PlanError::Gateway(range));
         }
         let interface = local.connection.interface;
-        let mut others = self.local_paths().map(|(_, other)| other.connection);
+        let mut others = self.local_ways().map(|(_, other)| other.connection);
         match others.any(|other| other.interface == interface && other != local.connection) {
             true => Err(PlanError::Connections(interface)),
             false => Ok(()),
@@ -292,6 +341,17 @@ impl SystemPlan {
             Path::Local(local) => Some((*range, *local)),
             Path::Blocked | Path::WireGuard => None,
         })
+    }
+
+    /// The DNS servers that are asked for listed names in the network that is home.
+    pub(crate) fn home_servers(&self) -> impl Iterator<Item = (IpNetwork, LocalPath)> + '_ {
+        let servers = self.dns.iter().flat_map(|dns| &dns.home_servers);
+        servers.map(|server| (server.address.into(), server.local))
+    }
+
+    /// Everything that goes directly into a network, for every packet or only for some.
+    pub(crate) fn local_ways(&self) -> impl Iterator<Item = (IpNetwork, LocalPath)> + '_ {
+        self.local_paths().chain(self.home_servers())
     }
 
     /// What can be carried out of the plan, and what is wrong with it. Of a wrong one that is
@@ -320,7 +380,10 @@ impl SystemPlan {
             tunnel: None,
             mullvad: self.mullvad.clone(),
             // Without it, listed names would leave.
-            dns: self.dns.clone(),
+            dns: self.dns.clone().map(|dns| DnsRedirect {
+                home_servers: vec![],
+                ..dns
+            }),
             excluded_apps: self.excluded_apps,
         }
     }
@@ -338,26 +401,35 @@ impl SystemPlan {
             }),
             Some(Carrier::ThroughMullvad { .. }) | None => None,
         };
-        let local = self.local_paths().map(|(range, local)| LocalOpening {
+        let opening = |(range, local): (IpNetwork, LocalPath)| LocalOpening {
             interface: local.connection.interface.0,
             range,
-        });
+        };
+        let ranges = self.local_paths().map(opening).collect();
+        let servers = self.home_servers().map(opening).collect();
         Openings {
             tunnel_interface: self.tunnel.as_ref().map(|tunnel| tunnel.interface.clone()),
             carrier,
-            local: local_openings(local.collect()),
+            local: local_openings(ranges, servers),
         }
     }
 }
 
-/// Only the DNS forwarder may ask a server in these ranges past Mullvad's rules for DNS.
-pub(crate) fn local_openings(ranges: Vec<LocalOpening>) -> LocalOpenings {
-    if ranges.is_empty() {
-        return LocalOpenings::default();
-    }
+/// Only the DNS forwarder may ask a server in these ranges past Mullvad's rules for DNS, and of
+/// `servers` it may ask nothing but listed names.
+pub(crate) fn local_openings(
+    ranges: Vec<LocalOpening>,
+    servers: Vec<LocalOpening>,
+) -> LocalOpenings {
+    let mark = |openings: &[LocalOpening], mark| match openings.is_empty() {
+        true => 0,
+        false => mark,
+    };
     LocalOpenings {
+        dns_fwmark: mark(&ranges, DNS_TUNNEL_MARK),
+        dns_servers_fwmark: mark(&servers, DNS_LISTED_MARK),
         ranges,
-        dns_fwmark: DNS_TUNNEL_MARK,
+        dns_servers: servers,
     }
 }
 
@@ -372,6 +444,7 @@ impl std::fmt::Debug for DnsRedirect {
             .field("resolved", &self.resolved)
             .field("direct_count", &self.direct.len())
             .field("has_tunnel_server", &self.tunnel_server.is_some())
+            .field("home_server_count", &self.home_servers.len())
             .field("networks", &self.networks)
             .field("only_over", &self.only_over)
             .finish()
@@ -652,6 +725,7 @@ mod tests {
             resolved: None,
             direct: vec!["192.168.7.1".parse().unwrap()],
             tunnel_server: Some("192.168.7.1".parse().unwrap()),
+            home_servers: vec![],
             networks: vec![InterfaceIndex(3)],
             only_over: None,
         };

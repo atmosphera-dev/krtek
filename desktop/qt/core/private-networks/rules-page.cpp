@@ -13,20 +13,27 @@ QList<RuleRow> ruleRows(const Policy &policy, const std::optional<LocalStatus> &
                         const Catalog &catalog) {
     const QList<RuleStatus> states = status ? status->rules : QList<RuleStatus>();
     QList<RuleRow> rows;
-    for (const LocalRule &rule : policy.rules) {
+    const auto &rules = policy.rules;
+    for (qsizetype i = 0; i < rules.size(); ++i) {
+        const LocalRule &rule = rules[i];
         const auto state = std::ranges::find(states, rule.id, &RuleStatus::id);
-        rows << RuleRow{.key = rule.id,
+        const bool canEdit = !canOnlyBeDeleted(rules, i);
+        rows << RuleRow{.key = ruleKey(rules, i),
                         .name = ruleName(rule, catalog),
                         .ranges = rule.ranges.join(u", "_s),
                         .network = ruleNetworkText(rule, catalog),
-                        .state = ruleStateText(
-                            state == states.end() ? std::nullopt : std::optional(*state), catalog)};
+                        .status = ruleFault(rules, i)
+                                      ? damagedRuleText(!canEdit, catalog)
+                                      : ruleStateText(state == states.end() ? std::nullopt
+                                                                            : std::optional(*state),
+                                                      catalog),
+                        .canEdit = canEdit};
     }
     return rows;
 }
 
 RulesPage rulesPage(const RulesInput &input, const Catalog &catalog) {
-    const bool canChange = input.condition == PolicyCondition::Ready;
+    const bool canChange = canChangePolicy(input.condition);
     const LocalGuard guard = input.status ? input.status->localGuard : LocalGuard::NotReported;
     RulesPage page{
         .canChange = canChange,

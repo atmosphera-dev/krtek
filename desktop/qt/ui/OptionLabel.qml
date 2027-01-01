@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
-import QtQuick.Layouts
 
 // The name of an option. The chosen one makes room for a check mark.
 Item {
@@ -9,6 +8,14 @@ Item {
     required property string text
     property string subtitle: ""
     property bool selected: false
+    property bool wraps: true
+    property TextStyle subtitleLook: Theme.text
+    // Only the name is off, and not what is said about it.
+    property bool dimmed: false
+
+    property real markRoom: selected ? 32 : 0
+
+    Behavior on markRoom { NumberAnimation { duration: Theme.quick; easing.type: Easing.OutQuad } }
 
     implicitWidth: texts.implicitWidth + 32
     implicitHeight: texts.implicitHeight
@@ -30,12 +37,11 @@ Item {
 
         anchors.verticalCenter: parent.verticalCenter
         anchors.right: parent.right
-        width: root.width - (root.selected ? 32 : 0)
+        width: root.width - root.markRoom
         title: root.text
-        titleColor: root.selected && root.enabled ? Theme.hatYellow : Theme.ink
+        titleColor: root.dimmed ? Theme.faint : root.selected && root.enabled ? Theme.hatYellow : Theme.ink
+        subtitleLook: root.subtitleLook
         subtitle: root.subtitle
-        wraps: true
-
-        Behavior on width { NumberAnimation { duration: Theme.quick; easing.type: Easing.OutQuad } }
+        wraps: root.wraps
     }
 }

@@ -7,17 +7,21 @@
 #![cfg(target_os = "linux")]
 
 use krtek_native_paths::{
-    Confirmed, LocalGuard, LocalPath, MullvadState, NativePaths, Networks, Openings, Path, Status,
-    SystemPlan, watch_networks,
+    Confirmed, DnsRedirect, HomeServer, LocalGuard, LocalPath, MullvadState, NativePaths, Networks,
+    Openings, Path, Status, SystemPlan, names::DNS_LISTED_MARK, watch_networks,
 };
+use nix::sys::socket::{setsockopt, sockopt};
 use std::{
+    ffi::OsString,
     net::UdpSocket,
+    os::fd::AsRawFd,
     process::Command,
     sync::{
-        Mutex,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
+    thread::JoinHandle,
+    time::{Duration, Instant},
 };
 use tokio::sync::watch::Receiver;
 
@@ -140,10 +144,27 @@ fn with_native_paths<F: Future<Output = ()>>(
     });
 }
 
-/// The cable's connection that is not `last` any more.
+/// The cable's connection that is not `last` any more, once the kernel can count. Nothing is opened
+/// before that.
 async fn confirmed(
     networks: &mut Receiver<Option<Networks>>,
     last: Option<Confirmed>,
+) -> Confirmed {
+    wait_for_connection(networks, last, true).await
+}
+
+/// The same while nobody needs the guard.
+async fn confirmed_without_guard(
+    networks: &mut Receiver<Option<Networks>>,
+    last: Option<Confirmed>,
+) -> Confirmed {
+    wait_for_connection(networks, last, false).await
+}
+
+async fn wait_for_connection(
+    networks: &mut Receiver<Option<Networks>>,
+    last: Option<Confirmed>,
+    with_counts: bool,
 ) -> Confirmed {
     let connection = |networks: &Option<Networks>| {
         let network = networks.as_ref()?.list.first()?;
@@ -153,7 +174,8 @@ async fn confirmed(
     };
     let is_new = |networks: &Option<Networks>| {
         let connection = connection(networks);
-        connection.is_some() && connection != last
+        let is_ready = networks.as_ref().is_some_and(|all| all.with_counts) == with_counts;
+        is_ready && connection.is_some() && connection != last
     };
     let found = networks.wait_for(is_new);
     let found = tokio::time::timeout(Duration::from_secs(5), found).await;
@@ -219,6 +241,66 @@ fn the_kernel_closes_a_network_that_was_changed_in_a_moment() {
     });
 }
 
+/// The ranges stay blocked, as if this was no home.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn only_questions_for_listed_names_reach_a_server_at_home_and_only_until_the_network_changes() {
+    in_namespace(async |lan, paths| {
+        lan.sh("nft flush chain netdev wire in");
+        for device in DEVICES {
+            let family = if device.contains(':') { "ip6" } else { "ip" };
+            lan.sh(&format!(
+                "nft add rule netdev wire in {family} daddr {device} udp dport '{{ 7, 53 }}' counter"
+            ));
+        }
+        let arriving = |mark: u32, port: u16| {
+            let before = lan.received();
+            for _ in 0..3 {
+                for (device, any) in DEVICES.into_iter().zip(["0.0.0.0:0", "[::]:0"]) {
+                    let socket = UdpSocket::bind(any).unwrap();
+                    setsockopt(&socket, sockopt::Mark, &mark).unwrap();
+                    // As the forwarder does.
+                    setsockopt(&socket, sockopt::BindToDevice, &OsString::from("lan")).unwrap();
+                    let _ = socket.send_to(b"test", (device, port));
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let after = lan.received();
+            [after[0] - before[0], after[1] - before[1]]
+        };
+        let mut networks = watch_networks(&paths.guard()).unwrap();
+        let connection = confirmed(&mut networks, None).await;
+        let server = |device: &str| HomeServer {
+            address: device.parse().unwrap(),
+            local: LocalPath {
+                connection,
+                gateway: None,
+            },
+        };
+        let mut at_home = plan(1, None);
+        at_home.dns = Some(DnsRedirect {
+            home_servers: DEVICES.map(server).into(),
+            ..DnsRedirect::default()
+        });
+        paths.apply(at_home).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(1, LocalGuard::Kernel));
+        assert_eq!(arriving(DNS_LISTED_MARK, 53), [3, 3]);
+        assert_eq!(arriving(DNS_LISTED_MARK, 7), [0, 0]);
+        assert_eq!(arriving(0, 53), [0, 0]);
+
+        lan.unplug_for_a_moment();
+        assert_eq!(arriving(DNS_LISTED_MARK, 53), [0, 0]);
+        // Nobody else has closed it yet.
+        assert!(paths.guard().dropped(connection.interface).unwrap() > 0);
+
+        let mut status = paths.status();
+        let ended = applied(1, LocalGuard::Ended);
+        status.wait_for(|status| *status == ended).await.unwrap();
+        paths.apply(plan(2, None)).await.unwrap();
+        assert_eq!(arriving(DNS_LISTED_MARK, 53), [0, 0]);
+    });
+}
+
 /// Between looking at the network and opening it, or later.
 #[test]
 #[ignore = "needs root in a disposable machine"]
@@ -232,6 +314,25 @@ fn an_outdated_look_opens_nothing() {
         assert_eq!(arriving(&lan), [0, 0]);
         // Not even for a moment.
         assert_eq!(paths.guard().dropped(first.interface), Some(0));
+    });
+}
+
+/// The kernel then has the address and does not ask for it for some seconds, in which the device
+/// would be blocked.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_device_that_asks_first_is_known_at_once() {
+    in_namespace(async |lan, paths| {
+        let mut networks = watch_networks(&paths.guard()).unwrap();
+        let connection = confirmed(&mut networks, None).await;
+        paths.apply(plan(1, Some(connection))).await.unwrap();
+        assert!(!sh("ip neigh show dev lan").contains("192.168.7.20"));
+        lan.sh("sh -c 'ip neigh flush dev lan; ping -c 1 -W 1 192.168.7.100 || true'");
+        let known = sh("ip neigh show 192.168.7.20 dev lan");
+        let has_asked = known.contains("REACHABLE");
+        assert!(known.contains("lladdr") && !has_asked, "{known}");
+        assert_eq!(arriving(&lan)[0], 3);
+        assert_eq!(paths.guard().dropped(connection.interface), Some(0));
     });
 }
 
@@ -318,7 +419,7 @@ fn what_is_not_private_any_more_is_free_again() {
         paths.guard().set_needed(false);
         assert_eq!(paths.guard().dropped(connection.interface), None);
         assert_eq!(arriving(&lan), [3, 3]);
-        let uncounted = confirmed(&mut networks, Some(connection)).await;
+        let uncounted = confirmed_without_guard(&mut networks, Some(connection)).await;
         assert_eq!(uncounted.count, None);
     });
 }
@@ -330,14 +431,14 @@ fn without_the_guard_a_quick_change_is_a_leak() {
     in_namespace(async |lan, paths| {
         paths.guard().set_needed(false);
         let mut networks = watch_networks(&paths.guard()).unwrap();
-        let connection = confirmed(&mut networks, None).await;
+        let connection = confirmed_without_guard(&mut networks, None).await;
         assert_eq!(connection.count, None);
         paths.apply(plan(1, Some(connection))).await.unwrap();
         assert_eq!(*paths.status().borrow(), applied(1, LocalGuard::BestEffort));
         lan.unplug_for_a_moment();
         assert_eq!(arriving(&lan), [3, 3]);
         // But it is another connection for whoever makes the next plan.
-        let next = confirmed(&mut networks, Some(connection)).await;
+        let next = confirmed_without_guard(&mut networks, Some(connection)).await;
         paths.restrict(&plan(2, Some(next))).unwrap();
         assert_eq!(arriving(&lan), [0, 0]);
     });
@@ -350,7 +451,7 @@ fn a_look_says_whether_the_kernel_was_asked_for_its_counts() {
     in_namespace(async |_lan, paths| {
         paths.guard().set_needed(false);
         let mut networks = watch_networks(&paths.guard()).unwrap();
-        let _ = confirmed(&mut networks, None).await;
+        let _ = confirmed_without_guard(&mut networks, None).await;
         assert!(!networks.borrow().as_ref().unwrap().with_counts);
         paths.guard().set_needed(true);
         let is_counted = |networks: &Option<Networks>| {
@@ -443,6 +544,115 @@ fn uncounted_networks_on_one_cable_stay_open_beside_each_other() {
     });
 }
 
+/// A thread that has much to do inside the kernel. While it lasts, kernels before 7.0 can take no
+/// program off one of their functions, and those before 6.10 can't attach one either. Later ones
+/// don't wait for it on every kind of machine. Needs a kernel that can interrupt itself, as most are.
+struct BusyInKernel {
+    is_to_end: Arc<AtomicBool>,
+    /// `None` once it was waited for.
+    thread: Option<JoinHandle<()>>,
+}
+
+impl BusyInKernel {
+    /// Ends by itself at some time, so that whoever waits for it fails and does not hang.
+    fn start() -> Self {
+        let is_to_end = Arc::<AtomicBool>::default();
+        let (has_begun, begun) = std::sync::mpsc::channel();
+        let ends = is_to_end.clone();
+        let thread = std::thread::spawn(move || {
+            let random = std::fs::File::open("/dev/urandom").unwrap();
+            let mut memory = vec![1u8; 2 << 20];
+            let end = Instant::now() + Duration::from_secs(40);
+            has_begun.send(()).unwrap();
+            while Instant::now() < end && !ends.load(Ordering::Relaxed) {
+                read_for_seconds(&random, &mut memory);
+            }
+        });
+        begun.recv().unwrap();
+        // So that it is in there.
+        std::thread::sleep(Duration::from_millis(100));
+        BusyInKernel {
+            is_to_end,
+            thread: Some(thread),
+        }
+    }
+
+    fn lasts(&self) -> bool {
+        let thread = self.thread.as_ref();
+        thread.is_some_and(|thread| !thread.is_finished())
+    }
+}
+
+/// Waits for it. Otherwise whatever comes next would still have to wait for the kernel.
+impl Drop for BusyInKernel {
+    fn drop(&mut self) {
+        self.is_to_end.store(true, Ordering::Relaxed);
+        let _ = self.thread.take().map(JoinHandle::join);
+    }
+}
+
+/// In one call, because a thread can also pause when it leaves the kernel. Nothing in it waits for
+/// anything, and it keeps nobody else from working.
+fn read_for_seconds(random: &std::fs::File, memory: &mut [u8]) {
+    let part = libc::iovec {
+        iov_base: memory.as_mut_ptr().cast(),
+        iov_len: memory.len(),
+    };
+    // As much as the kernel reads at once: two gigabytes, again and again into the same memory.
+    let parts = [part; 1024];
+    // SAFETY: The kernel writes only into `memory`, which nobody else uses during the call.
+    let read = unsafe { libc::readv(random.as_raw_fd(), parts.as_ptr(), parts.len() as i32) };
+    assert!(read > 0, "{}", std::io::Error::last_os_error());
+}
+
+/// The kernel can need minutes to attach programs or to take them off. Nobody waits for that, and what
+/// it does not guard yet stays closed.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn nobody_waits_for_a_kernel_that_is_busy() {
+    in_namespace(async |lan, paths| {
+        let patience = Duration::from_secs(60);
+        let is_busy = BusyInKernel::start();
+        let mut networks = watch_networks(&paths.guard()).unwrap();
+        let has_network = |networks: &Option<Networks>| {
+            let networks = networks.as_ref();
+            networks.is_some_and(|networks| !networks.list.is_empty())
+        };
+        let seen = tokio::time::timeout(patience, networks.wait_for(has_network)).await;
+        let with_counts = seen.expect("a look").unwrap().as_ref().unwrap().with_counts;
+        assert!(is_busy.lasts(), "the look at the networks has waited");
+        paths.apply(plan(1, None)).await.unwrap();
+        assert!(is_busy.lasts(), "the plan has waited");
+        println!("the kernel could attach programs meanwhile: {with_counts}");
+        assert_eq!(arriving(&lan), [0, 0]);
+        drop(is_busy);
+
+        let connection = confirmed(&mut networks, None).await;
+        assert!(connection.count.is_some());
+        paths.apply(plan(2, Some(connection))).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(2, LocalGuard::Kernel));
+        assert_eq!(arriving(&lan), [3, 3]);
+
+        let is_busy = BusyInKernel::start();
+        paths.apply(plan(3, None)).await.unwrap();
+        paths.guard().set_needed(false);
+        assert!(
+            is_busy.lasts(),
+            "whoever does not need it any more has waited"
+        );
+        paths.guard().set_needed(true);
+        let again = confirmed(&mut networks, Some(connection)).await;
+        assert!(again.count.is_some());
+        paths.apply(plan(4, Some(again))).await.unwrap();
+        assert_eq!(arriving(&lan), [3, 3]);
+        lan.unplug_for_a_moment();
+        assert_eq!(arriving(&lan), [0, 0]);
+        paths.clear().await.unwrap();
+        drop((networks, paths));
+        assert!(is_busy.lasts(), "the end has waited");
+    });
+}
+
 const IS_TO_BE_KILLED: &str = "KRTEK_TEST_IS_TO_BE_KILLED";
 
 /// The other process of the next test. Does nothing on its own. It is told which file to create when
@@ -475,23 +685,45 @@ fn opens_a_network_until_it_is_killed() {
     });
 }
 
+/// Otherwise the service could neither be stopped nor killed while the kernel is busy.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_killed_process_is_gone_even_if_the_kernel_is_busy() {
+    in_namespace(async |lan, _| {
+        let mut killed = other_process_with_an_open_network();
+        let _ = arriving(&lan);
+        assert_eq!(arriving(&lan), [3, 3]);
+        let is_busy = BusyInKernel::start();
+        killed.kill().unwrap();
+        killed.wait().unwrap();
+        assert!(is_busy.lasts(), "its end has waited");
+        assert!(!sh("nft list tables").contains("krtek-private-local"));
+        assert_eq!(arriving(&lan), [0, 0]);
+    });
+}
+
+fn other_process_with_an_open_network() -> std::process::Child {
+    let is_ready = std::env::temp_dir().join(format!("krtek-{}", std::process::id()));
+    let mut process = Command::new(std::env::current_exe().unwrap())
+        .args(["opens_a_network_until_it_is_killed", "--exact", "--ignored"])
+        .env(IS_TO_BE_KILLED, &is_ready)
+        .spawn()
+        .unwrap();
+    while !is_ready.exists() {
+        assert!(process.try_wait().unwrap().is_none(), "it ended early");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    std::fs::remove_file(&is_ready).unwrap();
+    process
+}
+
 /// The kernel takes away the guard and the permission one after the other. In between, nothing may
 /// get into another network.
 #[test]
 #[ignore = "needs root in a disposable machine"]
 fn a_killed_process_leaves_no_network_open_without_its_guard() {
     in_namespace(async |lan, _| {
-        let is_ready = std::env::temp_dir().join(format!("krtek-{}", std::process::id()));
-        let mut killed = Command::new(std::env::current_exe().unwrap())
-            .args(["opens_a_network_until_it_is_killed", "--exact", "--ignored"])
-            .env(IS_TO_BE_KILLED, &is_ready)
-            .spawn()
-            .unwrap();
-        while !is_ready.exists() {
-            assert!(killed.try_wait().unwrap().is_none(), "it ended early");
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        std::fs::remove_file(&is_ready).unwrap();
+        let mut killed = other_process_with_an_open_network();
         let _ = arriving(&lan);
         assert_eq!(arriving(&lan), [3, 3]);
         // Otherwise this machine asks for them only once a second, which would hide a short gap.

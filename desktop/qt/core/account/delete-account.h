@@ -23,7 +23,10 @@ std::optional<DeletionProblem> numberProblem(const QString &typed, const QString
 DeletionProblem deletionProblem(DeletionError error);
 QString deletionProblemText(DeletionProblem problem, const Catalog &catalog);
 
-// What the user has to know before it. The texts have marks for a bold font, and everything here is bold.
+// All footer messages. A mismatch uses the field label instead.
+QStringList deletionProblems(const Catalog &catalog);
+
+// The lead and list are plain text, even when the translation contains bold marks.
 struct DeletionWarning {
     Q_GADGET
     Q_PROPERTY(QString title MEMBER title)

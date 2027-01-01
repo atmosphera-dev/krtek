@@ -5,9 +5,11 @@ namespace krtek::app {
 
 LaunchController::LaunchController(Session &session) : m_session(session) {
     connect(&session.serviceSwitch, &ServiceSwitch::changed, this, &LaunchController::changed);
+    connect(&session.client, &service::DaemonClient::silentChanged, this,
+            &LaunchController::changed);
 }
 
-void LaunchController::sendProblemReport() {
+void LaunchController::reportProblem() {
     m_session.navigation.push(Route::ProblemReport, {}, PageTransition::Show);
 }
 

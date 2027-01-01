@@ -30,6 +30,8 @@ const NM_IP4_CONFIG: &str = "org.freedesktop.NetworkManager.IP4Config";
 const NM_IP6_CONFIG: &str = "org.freedesktop.NetworkManager.IP6Config";
 const DEVICE_READY_TIMEOUT: Duration = Duration::from_secs(15);
 const RC_MANAGEMENT_MODE_KEY: &str = "RcManager";
+const DEVICE_GONE_TIMEOUT: Duration = Duration::from_secs(5);
+const DEVICE_GONE_PAUSE: Duration = Duration::from_millis(50);
 const DNS_MODE_KEY: &str = "Mode";
 const DNS_FIRST_PRIORITY: i32 = -2147483647;
 
@@ -43,8 +45,24 @@ const NM_SETTINGS_PATH: &str = "/org/freedesktop/NetworkManager/Settings";
 const NM_CONNECTION_ACTIVE: &str = "org.freedesktop.NetworkManager.Connection.Active";
 
 const NM_ADD_CONNECTION_VOLATILE: u32 = 0x2;
+/// Krtek's addition: as the one above, it stays in /run.
+const NM_UPDATE_CONNECTION_IN_MEMORY: u32 = 0x2;
 
 const RPC_TIMEOUT: std::time::Duration = Duration::from_secs(3);
+
+/// Krtek's addition: the one connection that Krtek adds, for DNS. Only this tells it from all others. After a
+/// restart of NetworkManager its D-Bus path can be the one of somebody else's connection, and Mullvad's own
+/// app gives the same name to its own.
+pub const DNS_CONNECTION_UUID: &str = "0f202743-485e-41e4-9fb0-c7c1cde710ac";
+
+/// What NetworkManager says when nobody has a UUID.
+const NM_NO_SUCH_CONNECTION: &str = "org.freedesktop.NetworkManager.Settings.InvalidConnection";
+
+const DBUS: &str = "org.freedesktop.DBus";
+const DBUS_PATH: &str = "/org/freedesktop/DBus";
+const DBUS_NO_OWNER: &str = "org.freedesktop.DBus.Error.NameHasNoOwner";
+/// The socket of the bus is not there.
+const DBUS_NOT_RUNNING: &str = "org.freedesktop.DBus.Error.FileNotFound";
 
 const DBUS_UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
 
@@ -105,6 +123,16 @@ pub type VariantMap = HashMap<String, VariantRefArg>;
 // settings are a{sa{sv}}
 pub type DeviceConfig = HashMap<String, VariantMap>;
 
+/// Krtek's addition: remove what [`NetworkManager::create_dns_device`] of another process has left. Where
+/// there is no system bus, there is no NetworkManager either, and nothing is left.
+pub fn remove_left_dns_device() -> Result<()> {
+    match NetworkManager::new() {
+        Ok(network_manager) => network_manager.remove_dns_device().map(drop),
+        Err(Error::Dbus(error)) if error.name() == Some(DBUS_NOT_RUNNING) => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
 /// Implements functionality to control NetworkManager over DBus.
 pub struct NetworkManager {
     connection: Arc<SyncConnection>,
@@ -124,10 +152,18 @@ impl NetworkManager {
         })
     }
 
-    pub fn create_network_device(&self, config: &DeviceConfig) -> Result<NMDevice> {
-        let device = self.create_network_device_inner(config)?;
+    /// Krtek's change: add and activate the connection with [`DNS_CONNECTION_UUID`], for the link `interface`.
+    /// There is one at a time: what an earlier process has left is removed.
+    pub fn create_dns_device(&self, interface: &str, mut config: DeviceConfig) -> Result<NMDevice> {
+        if self.remove_dns_device()? {
+            self.wait_until_device_is_gone(interface);
+        }
+        let uuid = Variant(Box::new(DNS_CONNECTION_UUID.to_owned()) as Box<dyn RefArg>);
+        let connection = config.entry("connection".to_owned()).or_default();
+        connection.insert("uuid".to_owned(), uuid);
+        let device = self.create_network_device_inner(&config)?;
         if let Err(err) = self.wait_until_device_is_ready(&device.device_path) {
-            if let Err(removal_error) = self.remove_network_device(device) {
+            if let Err(removal_error) = self.remove_dns_device() {
                 log::error!(
                     "Failed to remove network device after it not becoming ready fast enough: {}",
                     removal_error
@@ -189,11 +225,7 @@ impl NetworkManager {
             .map_err(Error::Dbus)?;
         let device_path = device_paths.into_iter().next().ok_or(Error::NoDevice)?;
 
-        Ok(NMDevice {
-            config_path,
-            connection_path,
-            device_path,
-        })
+        Ok(NMDevice { device_path })
     }
 
     pub fn version_string(&self) -> Result<String> {
@@ -278,23 +310,87 @@ impl NetworkManager {
         Ok(())
     }
 
-    pub fn remove_network_device(&self, device: NMDevice) -> Result<()> {
-        let deactivation_result: Result<()> = self
-            .nm_manager()
-            .method_call(
-                NM_MANAGER,
-                "DeactivateConnection",
-                (&device.connection_path,),
-            )
-            .map_err(Error::Dbus);
+    /// Krtek's change: remove the connection with [`DNS_CONNECTION_UUID`], whoever has added it and however
+    /// often NetworkManager was restarted since. Its device goes with it, a moment later. Returns whether
+    /// there was one.
+    pub fn remove_dns_device(&self) -> Result<bool> {
+        let Some(connection) = self.dns_connection()? else {
+            return Ok(false);
+        };
+        let (): () = connection.method_call(NM_SETTINGS_CONNECTION_INTERFACE, "Delete", ())?;
+        Ok(true)
+    }
 
-        let config_result: Result<()> = device
-            .config_proxy(&self.connection)
-            .method_call(NM_SETTINGS_CONNECTION_INTERFACE, "Delete", ())
-            .map_err(Error::Dbus);
-        deactivation_result?;
-        config_result?;
+    /// Krtek's addition: what [`Self::set_dns`] does ends with this run of NetworkManager. Its next one reads
+    /// the connection, so the servers have to be there too. Without `servers` they are removed from it.
+    ///
+    /// Only of the connection with [`DNS_CONNECTION_UUID`], if that one is for the link `interface`.
+    pub fn keep_dns(&self, interface: &str, servers: &[IpAddr]) -> Result<()> {
+        let Some(connection) = self.dns_connection()? else {
+            return Ok(());
+        };
+        let (mut settings,): (NetworkSettings<'_>,) =
+            connection.method_call(NM_SETTINGS_CONNECTION_INTERFACE, "GetSettings", ())?;
+        if !is_for_link(&settings, interface) {
+            return Ok(());
+        }
+        Self::forget_dns_config(&mut settings);
+        Self::add_dns_config(&mut settings, servers);
+        let arguments = VariantMap::new();
+        let (_result,): (VariantMap,) = connection.method_call(
+            NM_SETTINGS_CONNECTION_INTERFACE,
+            "Update2",
+            (settings, NM_UPDATE_CONNECTION_IN_MEMORY, arguments),
+        )?;
         Ok(())
+    }
+
+    /// Krtek's addition: the connection with [`DNS_CONNECTION_UUID`]. All calls to it go to the run of
+    /// NetworkManager that runs now. For the next one the path means something else.
+    fn dns_connection(&self) -> Result<Option<Proxy<'static, &SyncConnection>>> {
+        let Some(manager) = self.running_manager()? else {
+            return Ok(None);
+        };
+        let settings = Proxy::new(&manager, NM_SETTINGS_PATH, RPC_TIMEOUT, &*self.connection);
+        let found: std::result::Result<(dbus::Path<'static>,), _> = settings.method_call(
+            NM_SETTINGS_INTERFACE,
+            "GetConnectionByUuid",
+            (DNS_CONNECTION_UUID,),
+        );
+        match found {
+            Ok((path,)) => Ok(Some(Proxy::new(
+                manager,
+                path,
+                RPC_TIMEOUT,
+                &*self.connection,
+            ))),
+            Err(error) if error.name() == Some(NM_NO_SUCH_CONNECTION) => Ok(None),
+            Err(error) => Err(Error::Dbus(error)),
+        }
+    }
+
+    /// Krtek's addition: NetworkManager refuses a new connection for a link that it is still taking down.
+    fn wait_until_device_is_gone(&self, interface: &str) {
+        let deadline = Instant::now() + DEVICE_GONE_TIMEOUT;
+        // Any other error can come from a device that has gone while it was asked.
+        while !matches!(self.fetch_device(interface), Err(Error::DeviceNotFound)) {
+            if Instant::now() >= deadline {
+                log::warn!("NetworkManager has not removed the earlier link {interface}");
+                return;
+            }
+            std::thread::sleep(DEVICE_GONE_PAUSE);
+        }
+    }
+
+    /// Krtek's addition: the D-Bus address that only the NetworkManager has which runs now. It is not
+    /// started for this.
+    fn running_manager(&self) -> Result<Option<String>> {
+        let bus = Proxy::new(DBUS, DBUS_PATH, RPC_TIMEOUT, &*self.connection);
+        match bus.method_call(DBUS, "GetNameOwner", (NM_BUS,)) {
+            Ok((owner,)) => Ok(Some(owner)),
+            Err(error) if error.name() == Some(DBUS_NO_OWNER) => Ok(None),
+            Err(error) => Err(Error::Dbus(error)),
+        }
     }
 
     /// Ensures NetworkManager's connectivity check is disabled and returns the connectivity check
@@ -413,6 +509,12 @@ impl NetworkManager {
         let (mut settings, version_id): (NetworkSettings<'_>, u64) =
             device.method_call(NM_DEVICE, "GetAppliedConnection", (0u32,))?;
 
+        // Krtek's addition: those are only there if NetworkManager has restarted since [`Self::keep_dns`]. They
+        // are Krtek's own, so nothing may put them back.
+        if is_krteks(&settings) {
+            Self::forget_dns_config(&mut settings);
+        }
+
         // Keep changed routes.
         // These routes were modified outside NM, likely by RouteManager.
         if let Some(ipv4_settings) = settings.get_mut("ipv4") {
@@ -489,31 +591,7 @@ impl NetworkManager {
             settings_backup.insert(top_key.clone(), inner_dict);
         }
 
-        // Update the DNS config
-        let v4_dns: Vec<u32> = servers
-            .iter()
-            .filter_map(|server| {
-                match server {
-                    // Network-byte order
-                    IpAddr::V4(server) => Some(u32::to_be((*server).into())),
-                    IpAddr::V6(_) => None,
-                }
-            })
-            .collect();
-        if !v4_dns.is_empty() {
-            Self::update_dns_config(&mut settings, "ipv4", v4_dns);
-        }
-
-        let v6_dns: Vec<Vec<u8>> = servers
-            .iter()
-            .filter_map(|server| match server {
-                IpAddr::V4(_) => None,
-                IpAddr::V6(server) => Some(server.octets().to_vec()),
-            })
-            .collect();
-        if !v6_dns.is_empty() {
-            Self::update_dns_config(&mut settings, "ipv6", v6_dns);
-        }
+        Self::add_dns_config(&mut settings, servers);
 
         self.reapply_settings(&device_path, settings, version_id)?;
         Ok(settings_backup)
@@ -565,6 +643,46 @@ impl NetworkManager {
             (settings, version_id, 0u32),
         )?;
         Ok(())
+    }
+
+    /// For each kind of address that `servers` has.
+    fn add_dns_config(settings: &mut NetworkSettings<'_>, servers: &[IpAddr]) {
+        let v4_dns: Vec<u32> = servers
+            .iter()
+            .filter_map(|server| {
+                match server {
+                    // Network-byte order
+                    IpAddr::V4(server) => Some(u32::to_be((*server).into())),
+                    IpAddr::V6(_) => None,
+                }
+            })
+            .collect();
+        if !v4_dns.is_empty() {
+            Self::update_dns_config(settings, "ipv4", v4_dns);
+        }
+
+        let v6_dns: Vec<Vec<u8>> = servers
+            .iter()
+            .filter_map(|server| match server {
+                IpAddr::V4(_) => None,
+                IpAddr::V6(server) => Some(server.octets().to_vec()),
+            })
+            .collect();
+        if !v6_dns.is_empty() {
+            Self::update_dns_config(settings, "ipv6", v6_dns);
+        }
+    }
+
+    /// Krtek's addition: what [`Self::add_dns_config`] has set.
+    fn forget_dns_config(settings: &mut NetworkSettings<'_>) {
+        for protocol in ["ipv4", "ipv6"] {
+            if let Some(settings) = settings.get_mut(protocol) {
+                // NetworkManager tells the servers in both ways, and believes the second one.
+                for key in ["dns", "dns-data", "dns-priority", "dns-search"] {
+                    settings.remove(key);
+                }
+            }
+        }
     }
 
     fn update_dns_config<'a, T>(
@@ -665,8 +783,6 @@ impl dbus::message::SignalArgs for DeviceStateChange {
 
 #[derive(Debug)]
 pub struct NMDevice {
-    config_path: dbus::Path<'static>,
-    connection_path: dbus::Path<'static>,
     device_path: dbus::Path<'static>,
 }
 
@@ -674,10 +790,20 @@ impl NMDevice {
     fn device_proxy<'a>(&'a self, connection: &'a SyncConnection) -> Proxy<'a, &'a SyncConnection> {
         Proxy::new(NM_BUS, &self.device_path, RPC_TIMEOUT, connection)
     }
+}
 
-    fn config_proxy<'a>(&'a self, connection: &'a SyncConnection) -> Proxy<'a, &'a SyncConnection> {
-        Proxy::new(NM_BUS, &self.config_path, RPC_TIMEOUT, connection)
-    }
+/// Krtek's addition: whether a connection is for the link with this name.
+fn is_for_link(settings: &NetworkSettings<'_>, interface: &str) -> bool {
+    connection_setting(settings, "interface-name") == Some(interface)
+}
+
+/// Krtek's addition: whether it is the connection with [`DNS_CONNECTION_UUID`].
+fn is_krteks(settings: &NetworkSettings<'_>) -> bool {
+    connection_setting(settings, "uuid") == Some(DNS_CONNECTION_UUID)
+}
+
+fn connection_setting<'a>(settings: &'a NetworkSettings<'_>, key: &str) -> Option<&'a str> {
+    settings.get("connection")?.get(key)?.0.as_str()
 }
 
 /// Any state above `NM_DEVICE_STATE_IP_CONFIG` is considered to be an OK state to change the
@@ -707,4 +833,73 @@ fn verify_etc_resolv_conf_contents() -> bool {
     };
 
     actual_resolv_conf == expected_resolv_conf
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text(value: &str) -> VariantRefArg {
+        Variant(Box::new(value.to_owned()))
+    }
+
+    /// As NetworkManager tells them.
+    fn settings() -> DeviceConfig {
+        let connection = VariantMap::from([("interface-name".to_owned(), text("mullvad-dns"))]);
+        let manual = || VariantMap::from([("method".to_owned(), text("manual"))]);
+        DeviceConfig::from([
+            ("connection".to_owned(), connection),
+            ("ipv4".to_owned(), manual()),
+            ("ipv6".to_owned(), manual()),
+        ])
+    }
+
+    fn keys(settings: &DeviceConfig, protocol: &str) -> Vec<String> {
+        let mut keys: Vec<_> = settings[protocol].keys().cloned().collect();
+        keys.sort_unstable();
+        keys
+    }
+
+    #[test]
+    fn only_the_link_of_a_connection_gets_its_servers() {
+        assert!(is_for_link(&settings(), "mullvad-dns"));
+        assert!(!is_for_link(&settings(), "krtek-names"));
+        assert!(!is_for_link(&DeviceConfig::new(), "mullvad-dns"));
+    }
+
+    #[test]
+    fn only_one_connection_is_krteks() {
+        let mut settings = settings();
+        assert!(!is_krteks(&settings));
+        for (uuid, expected) in [
+            (DNS_CONNECTION_UUID, true),
+            ("7dc7c99e-e2cb-4bc8-af66-fe55be6318c3", false),
+        ] {
+            let connection = settings.get_mut("connection").unwrap();
+            connection.insert("uuid".to_owned(), text(uuid));
+            assert_eq!(is_krteks(&settings), expected);
+        }
+    }
+
+    #[test]
+    fn servers_replace_those_from_before_and_go_without_a_trace() {
+        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        let mut settings = settings();
+        NetworkManager::add_dns_config(&mut settings, &[ip("10.64.0.1"), ip("fd00::1")]);
+        // NetworkManager adds this one.
+        let ipv4 = settings.get_mut("ipv4").unwrap();
+        ipv4.insert("dns-data".to_owned(), text("10.64.0.1"));
+        let set = ["dns", "dns-priority", "dns-search", "method"];
+        assert_eq!(keys(&settings, "ipv6"), set);
+
+        NetworkManager::forget_dns_config(&mut settings);
+        NetworkManager::add_dns_config(&mut settings, &[ip("192.0.2.53")]);
+        assert_eq!(keys(&settings, "ipv4"), set);
+        let servers = settings["ipv4"]["dns"].0.as_any().downcast_ref();
+        assert_eq!(servers, Some(&vec![u32::from_ne_bytes([192, 0, 2, 53])]));
+        assert_eq!(keys(&settings, "ipv6"), ["method"]);
+
+        NetworkManager::forget_dns_config(&mut settings);
+        assert_eq!(keys(&settings, "ipv4"), ["method"]);
+    }
 }

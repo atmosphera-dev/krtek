@@ -2,8 +2,8 @@
 
 use super::observation::Observed;
 use krtek_private_paths::{
-    Cause, ImplementationStatus, IntentChange, OtherDns, PathInputs, Plan, TunnelPhase,
-    WireGuardIntent, other_dns,
+    Cause, ImplementationStatus, IntentChange, OtherDns, PathInputs, Plan, RangesAtHome,
+    TunnelPhase, WireGuardIntent, other_dns,
 };
 use mullvad_types::{
     settings::local_network_access::{
@@ -43,7 +43,8 @@ impl State {
 
 impl Policy {
     pub fn new(policy: &LocalNetworkAccess) -> Self {
-        let inputs = PathInputs::new(policy);
+        // The guard in the kernel closes the network before another one gets a packet.
+        let inputs = PathInputs::new(policy).with_ranges_at_home(RangesAtHome::Direct);
         let mut intent = WireGuardIntent::default();
         // Nobody has seen a status yet, and no tunnel runs.
         let _ = intent.commit(policy);
@@ -100,12 +101,18 @@ impl Policy {
             mut observation,
             is_known,
             is_complete,
+            awaits_address,
         }: Observed,
         restrict: impl FnOnce(&Arc<Plan>),
     ) -> IntentChange {
         let mut state = self.lock();
         state.samples += 1;
         observation.sequence = state.samples;
+        // Otherwise home is taken for another network until its address is there, and a tunnel is started
+        // that has to go at once. One that runs goes on.
+        if awaits_address && state.plan.wireguard.spec().is_none() {
+            observation.selected_home = None;
+        }
         let known = is_known.then(|| observation.clone());
         state.inputs.observe(known, is_complete);
         let change = state.intent.observe_both(observation, is_complete);
@@ -163,11 +170,13 @@ pub fn cause(external: bool) -> Cause {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::native_paths::fixtures::home_policy;
-    use krtek_private_paths::{Applied, WireGuard};
-    use mullvad_types::settings::local_network_access::home_tunnel::{
-        HomeConditions, HomeTunnelState,
+    use crate::native_paths::{
+        fixtures::{condition, home_policy, network, networks},
+        observation::observed,
     };
+    use krtek_native_paths::Transport;
+    use krtek_private_paths::{Applied, WireGuard};
+    use mullvad_types::settings::local_network_access::home_tunnel::HomeTunnelState;
 
     fn state(policy: &Policy, status: &ImplementationStatus) -> HomeTunnelState {
         policy.sample_status(false, status).0.state
@@ -194,6 +203,29 @@ mod tests {
         );
         assert_eq!(seen.wireguard.spec().unwrap().generation, 2);
         assert_eq!(policy.plan().revision, 2);
+    }
+
+    /// NetworkManager sets the route of a network before its address.
+    #[test]
+    fn no_tunnel_starts_for_a_network_that_has_no_address_yet() {
+        let mut saved = home_policy(&["192.168.50.0/24"]);
+        saved.home_tunnels[0].conditions = condition("192.168.7.0/24");
+        let policy = Policy::new(&saved);
+        let see = |address: Option<&str>, awaits_address| {
+            let address = address.map(|address| address.parse().unwrap());
+            let mut seen = networks(&[network(3, Transport::Cable, "192.168.7.100/24", None)]);
+            seen.list[0].addresses = address.into_iter().collect();
+            seen.awaits_address = awaits_address;
+            let _ = policy.observe_networks(observed(Some(&seen)), |_| ());
+            policy.plan().wireguard.spec().is_some()
+        };
+        assert!(!see(None, true), "nobody knows yet that this is home");
+        assert!(!see(Some("192.168.7.100/24"), false), "it is home");
+        assert!(!see(None, true));
+        assert!(see(Some("10.1.1.5/24"), false), "it is another network");
+        assert!(see(None, true), "the tunnel goes on in the meantime");
+        assert!(!see(Some("192.168.7.100/24"), false));
+        assert!(see(None, false), "a link that never gets an address");
     }
 
     #[test]
@@ -258,11 +290,7 @@ mod tests {
         assert_eq!(state(&policy, &status), HomeTunnelState::CarrierFailed);
 
         // No network was seen yet.
-        saved.home_tunnels[0].conditions = HomeConditions {
-            enabled: true,
-            cidrs: vec!["192.168.8.0/24".parse().unwrap()],
-            ..Default::default()
-        };
+        saved.home_tunnels[0].conditions = condition("192.168.8.0/24");
         assert!(policy.commit(&saved, |_| ()));
         assert_eq!(state(&policy, &status), HomeTunnelState::WaitingForNetwork);
         assert!(policy.plan().wireguard.spec().is_none());

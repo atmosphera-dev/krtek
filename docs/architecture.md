@@ -114,6 +114,55 @@ a name, an address or a key. The engine's words are in `home_native::Problem`; "
 the search counts the server as silent. The state stays what it is, so an app that doesn't know the
 field shows the same as before.
 
+#### Home
+
+The conditions of the WireGuard tunnel are groups. All parts of a group have to match (a kind of network
+or a Wi-Fi name, and a range), and one group is enough. Older versions and clients get the closest old
+form of the groups, a list of names and a list of ranges, which pauses the tunnel at least where the
+groups do. Only "Ethernet" and "any Wi-Fi" without a range are missed on a network that gives this
+machine no IPv4 address, because the old form can't say them: an older version connects the tunnel there.
+
+A client that sends no groups keeps the saved ones as long as it leaves the old form alone
+(`keep_condition_groups`). In the policy that it expects to be saved, missing groups are not filled in:
+they could have changed since the client has looked, with the same old form. Then its change is refused.
+An app that doesn't show groups, but can meet them, has to return the policy as it has read it.
+
+One look at the conditions and the network (`HomeConditions::look`) says two things: what the tunnel
+does (`HomeConditionDecision`), and where this machine is (`HomePresence`). Whether the tunnel is on
+makes no difference to the second.
+
+| Where | Ranges of the tunnel |
+|---|---|
+| A group of "pause on these networks" matches: this is home | Directly into the network that matched, also while the tunnel is off |
+| No group matches, or nobody can tell | Into the tunnel, or blocked |
+| "Connect only on these networks" | Into the tunnel, or blocked. Not being on one of them doesn't say that this is home |
+
+At home, a range is a `Path::Local` like that of a Local rule, with everything that belongs to it:
+past Mullvad's firewall, only on that one connection, and closed by the kernel when the network changes.
+"Local network sharing" makes no difference to it. As with a Local rule, that is only for private
+addresses. Public ones in the ranges stay blocked, because the router would send them to the internet,
+past Mullvad. `LocalNetworkStatus.ranges_direct` says that it is so.
+
+At home, the listed names of the tunnel are looked up as without Krtek: by the DNS servers that this
+network hands out, in their order, and what one says counts. The server in the settings belongs to the
+tunnel and is only asked there.
+
+| The network hands out | Listed names |
+|---|---|
+| A private server, in a range or not | That one, also while Mullvad is on |
+| Only public ones, or none | `Listed::LikeOthers`: nothing special. Mullvad answers them while it is on, else the system's server |
+| Nothing private so far, and not known for certain | They wait for an answer, for about a second after a change |
+| Not read since the last change, so what is known is of the network before | The same |
+
+These questions have a way of their own (`Way::Home`), only for their mark: a route in the table of the
+mark, rules in both firewall tables, and the gate that closes with the network. So a Local rule that sends
+the server's address into another network at the same time makes no difference to them, and nothing else
+gets to the server because of them. A server that a VPN has brought along and this machine itself don't
+count as servers of the network. `LocalNetworkStatus.split_dns_answers` says who is asked.
+
+Android decides with the same crate and keeps its ranges blocked (`RangesAtHome::Blocked`): its data path
+has no gate that closes with the network.
+
 #### The system layer on Linux
 
 The `krtek-native-paths` crate brings the system to one `SystemPlan`: every
@@ -136,7 +185,8 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
   go only to the server, directly or through Mullvad, as the plan says.
 - **`restrict` before `apply`.** `restrict` only takes away and is done when it
   returns, also with packets that had passed the firewall and still waited for a
-  hardware address. `apply` blocks first, then adds rules, openings and routes. An older
+  hardware address. `apply` blocks first, then adds rules, routes and openings. What
+  leaves before its route is there would lose its answer (`rp_filter`). An older
   plan can't open what a newer one has closed. After an error the ranges stay
   blocked and it is tried again.
 - **The main table belongs to Mullvad's code.** What has to be open there is
@@ -167,6 +217,12 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
   Meanwhile `Status` is `NotApplied` without a reason, and the log has a warning. The app and
   the command line don't call this "not protected": they do so once writing it has failed.
   Then it is tried again every second.
+- **Asking the kernel and hearing about changes are two connections** (`krtek-netlink`, also used
+  by the route manager in `talpid-routing`). The kernel drops what doesn't fit into a connection's
+  buffer. An answer among the changes would be lost, and whoever waits for it would wait for ever.
+  A request without an answer for ten seconds is an error, and it is tried again like any other.
+  When changes were dropped, those from before are thrown away and the receiver gets `Missed`: then
+  the crate compares everything with the plan, and the route manager reads the interfaces again.
 - **"Not protected"** is what the status says when the system refuses the firewall table, so that
   ranges are not blocked (`ranges_held` in `Status`, `unprotected` in `LocalNetworkStatus`). The
   routes don't count. A change that fails leaves the old table in place. So the ranges in it
@@ -187,9 +243,23 @@ carrier, and the kernel's own count of such changes.
 - **No compiler and no loader library.** The programs are written as instructions
   in `program.rs`. `bpf.rs` loads them, and `btf.rs` finds functions and fields in
   the running kernel. `aya` can't attach to a module, and `libbpf` needs a C
-  compiler for BPF. They are only loaded while `Guard::set_needed` says so.
+  compiler for BPF. They are loaded once `Guard::set_needed` says so, and stay until
+  the service ends. While nobody needs them, they have no interface to look at.
+- **Nobody waits for the kernel to attach them or to take them off.** To take a program
+  off a function, the kernel waits until every thread of the whole machine has paused or
+  left the kernel (`synchronize_rcu_tasks`), and holds its locks for such programs. That
+  takes a tenth of a second for each, or minutes if one thread has much to do there, and
+  nobody can interrupt it, not even by killing the service. Until it is over, no other
+  program can be loaded or attached there. Up to Linux 6.9 attaching waits by itself too.
+  On x86-64 none of this waits since Linux 7.0.
+  So taking them off is left to a thread of the kernel (`Links` in `bpf.rs`), and a thread
+  of its own loads and attaches them. Before that is done, the network is not confirmed
+  (`with_counts`, `awaits_count`), so its ranges stay closed. Those for Wi-Fi stay as long
+  as there is a Wi-Fi interface, connected or not. What is left: a service that ends
+  while its thread waits there is only gone when the kernel is done.
 - **Only known devices.** The gate remembers which hardware addresses were told
-  since the last change, and lets packets through to those.
+  since the last change, and lets packets through to those. A device also tells its own when it
+  asks for that of this machine, for which the kernel has a function of its own (`neigh_event_ns`).
 - **"Best effort"** is what `LocalGuard` says when the kernel can't count: before
   Linux 6.6 (no gate either), without type information, with other names in its
   Wi-Fi code, or for a bond or a bridge with several cables. The status and
@@ -205,6 +275,9 @@ carrier, and the kernel's own count of such changes.
   together with the networks that it was made from, under the lock of the policy. So a
   range is only opened for the connection whose name and routes were looked at, and only
   from a look that asked the kernel for its counts (`Networks::with_counts`).
+- **No tunnel starts for a network without an address** (`Networks::awaits_address`). NetworkManager
+  sets the route up to 0.2 s before the address, and until then home looks like any other network. A
+  link that borrows its address never gets one, so nobody waits for more than two seconds.
 - **The state of a rule** follows from the decision for its own addresses
   (`Ranges::local_rules`), since a computer is often on several networks. It is in use
   only while something is open.
@@ -237,10 +310,23 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   (`dns/origin.rs`). Only listed names go elsewhere. The forwarder sends it the way of any app.
 - **systemd-resolved may only ask where no listed name can go** (`resolved_gate.rs`). It asks
   everybody who has the closest claim to a name. On port 53 the forwarder gets all of its
-  questions, whatever the server. Nobody can look into the others, so there the firewall
+  questions, whatever the server, and while names are listed also those to other ports that are
+  never encrypted. Nobody can look into the others, so there the firewall
   refuses each server with the same or a closer claim than Krtek's. The claims can change at
   any time, so nothing is open by default: only servers that are known, and only for the run
-  of systemd-resolved (its control group) that was seen with Krtek's claims. A lookup stays
+  of systemd-resolved (its control group) that was seen with Krtek's claims to every listed name.
+  Krtek changes its claims itself, too. From before it does until systemd-resolved has accepted
+  that, what was seen earlier does not count (`Placing`). So nothing is open while the service
+  starts, or while split DNS is turned off and on again, however long systemd-resolved takes.
+  When the service starts and nobody has left claims, connections of systemd-resolved are held
+  back until they are there. Refusing them would make it repeat each lookup at once, up to 24 times,
+  and with many lookups it has no time for the claims. Then they are reset until each one has
+  tried again, or a lookup from before would go on. Only after that servers are open (`Start`).
+  The same goes for names that Krtek takes back and that are wanted again before split DNS is
+  off: systemd-resolved may read a question from before only when nobody has a claim to it.
+  Where the listed names are nothing special, Krtek claims none while Mullvad is off. Then
+  systemd-resolved chooses for them by the user's settings, such as an encrypted server for the system.
+  A lookup stays
   with the server that it began with, for up to two minutes. So a server stays closed that
   long after its claim has ended, or until systemd-resolved runs anew. Other programs may
   use the same servers. `docs/split-dns.md` says what the user sees of this.
@@ -267,25 +353,58 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   server of the user's own on this machine: its questions to other servers are left alone, or
   they would come back to it. Then an app that asks a network's server by itself is not
   redirected either.
-- **On the way through WireGuard, queries for listed names stay in the tunnel by their
-  mark.** It has a route of its own to their server through the tunnel, and the firewall lets
-  nothing with it go anywhere else. The server's address is not private: other programs reach
+- **On the way through WireGuard, and into the network that is home, queries for listed names stay
+  there by their mark.** It has routes of its own to their servers, and the firewall lets
+  nothing with it go anywhere else. A server's address is not private: other programs reach
   it as usual, unless it is in a private range. Over a Local rule they go into its
   network like everything else for the rule's range, and end with its permission.
 - **A DNS server that the user runs on this machine** goes on answering other names. Apps
   that ask it get the forwarder, except for excluded ones that ask it by themselves.
-- **On a network whose DNS server is in a private range** the forwarder also runs without
+- **A network's DNS server in a private range** is asked the direct way where the range goes into
+  that network. Elsewhere the forwarder may ask it past the range, but only once the servers of this
+  network have been read, about a second after a change. Until then it can be the one of the network
+  before, and its address belongs to home or to somebody else here. Only a change of the network itself
+  counts (`Networks::just_changed`). That somebody has written a DNS file does not: Krtek causes that
+  too, whenever the system is to ask it or no longer.
+- **What fails during a change is not answered yet.** systemd-resolved would remember the failure for
+  ten seconds, and other programs show it. So while the system is brought to a plan, a network has just
+  changed, or Mullvad connects or disconnects (`DnsPlan::is_changing`), the forwarder keeps such a
+  question and asks again with each new plan and at the end, where the name belongs by then. It waits
+  no longer than for a silent server. Listed names have two seconds in all, and others five as soon as
+  they are asked again. Without an end, questions to a server that never answers would live on from one
+  change to the next, until they take up all places and nobody else gets an answer.
+- **On a network whose DNS server is out of reach that way** the forwarder also runs without
   split DNS. That needs one of the user's own ranges, blocked, sent through WireGuard, or
   sent into another network by a Local rule: home and a cafe can have the same range. Apps
   can't reach the cafe's router then, and get no opening for it. The forwarder asks it for
-  them, with no listed names. A server with any other private address is asked as always.
+  them, with no listed names. A server with any other private address is asked as always. It comes for
+  what lasts, and only goes once apps reach their server without it (`apps_need_forwarder`).
+- **The forwarder ends in order.** First the ways are opened that apps take without it. Then nothing new
+  is redirected, and nothing refused, in one step: a question in between would be lost. The table of the
+  redirection stays until the forwarder has answered those that it has, because the kernel knows by it
+  where the answers belong (`DnsRedirect::with_last_answers_only`). At last it closes its connections
+  before it gives up their address. Otherwise systemd-resolved would wait five or ten seconds for an
+  answer that does not come, and send other questions into the same dead connection.
+- **No DNS connection stays open without a way.** The forwarder closes those that wait for a question
+  when a change begins, because the client can have the address of a tunnel that is about to go. One that
+  an app has opened past the forwarder can't be redirected later. The firewall ends it with a reset
+  (`older_dns_connections`): an open TCP connection ignores every other refusal and waits. Other
+  connections into a range that closes are refused as before, and hang until their program gives up.
 - **After a crash**, and while an update replaces the service, `krtek-names` and its claims stay
   with systemd-resolved: listed names have no answer, and it goes on with all others. While Mullvad
   is on, the link claims every name, so none has an answer then. The link
   is a dummy one, because a tunnel's link loses its carrier and its claims with the process.
   Apps that ask a network's DNS server directly are refused until the service is back, since
   nobody can tell what they ask for. Where something else manages DNS, the service runs
-  `krtek-daemon --restore-dns`, which gives the system its own servers back.
+  `krtek-daemon --restore-dns`, which gives the system its own servers back. Where that is
+  NetworkManager, it has a connection `mullvad-dns` while Mullvad is on, with Mullvad's servers. Krtek
+  finds its own by a fixed UUID (`DNS_CONNECTION_UUID` in `talpid-dbus`): a restart of NetworkManager gives
+  each connection another D-Bus path, and Mullvad's own app uses the same name.
+- **What a DNS manager was told has to outlive its restart.** systemd-resolved and resolvconf keep it in
+  /run. NetworkManager only keeps what is in a connection, and not what was applied to a running device.
+  So Mullvad's servers are in `mullvad-dns` too (`keep_dns`). `krtek-names` is no connection of
+  Krtek's: NetworkManager forgets the forwarder there, `resolv.conf` names the network's server, and
+  questions to that one are redirected.
 
 Listed names over Local need the rule that split DNS names, and the same way in the system.
 With "local at home, WireGuard when away", only a rule that does not permit it here moves on
@@ -415,6 +534,29 @@ In the disconnected state, the state machine says that Lockdown mode blocks beca
 also if the system has refused the firewall. On Linux the daemon therefore asks the one who writes
 the table (`SharedOpenings::status`) and only says "locked down" if the table is there. While the
 system refuses it, the daemon (`lockdown`) tries again after the same pauses.
+
+#### When the service hangs
+
+On Linux the daemon tells systemd every ten seconds that it still answers (`watchdog`). For that, a
+question goes to its main loop, and from there to the state machine as `AllowLan` with the value that
+it has already. That changes nothing in any state and is only confirmed. So systemd is told only while
+both of them work off what comes in. After a minute without that, systemd kills the service and starts
+it again (`WatchdogSec=` in the unit). It is like a crash: what is blocked stays blocked. The log says
+after half a minute who doesn't answer.
+
+Work may take long, but not a minute: with 2,048 local ranges it is a few seconds. The lookup of the
+hostname of a custom relay is given up after 35 seconds, like one that fails. In a light sleep of
+the computer the clock can go on. So systemd-logind waits before each sleep until the daemon has turned
+the watchdog off, and after it the minute starts again. An ordinary end takes about one second, and up to
+seven with that many ranges. So systemd waits 15 seconds for it (`TimeoutStopSec=`).
+
+`krtek` asks for the state of the tunnel once beside a command that takes longer than three seconds.
+Without an answer within twelve more, it says that the service doesn't answer, and names the command
+that restarts it.
+
+If the service hangs again after every start, systemd goes on starting it: that takes a minute each time,
+and its limit is for five starts within 20 seconds. The block stays all the time. From the third time on,
+`krtek` names the two commands that bring the user back online without Krtek.
 
 #### State machine inputs
 
@@ -570,6 +712,12 @@ when a tunnel is connected, the address would always be routable as it'd be rout
 tunnel interface. As such, the offline monitor is somewhat coupled to routing and split tunnelling
 on Linux.
 
+NetworkManager sets a new network's route up to 0.2 s before its address. What is sent in between gets
+the address of any other link, so nothing comes back, and a handshake is only repeated seconds later.
+So in Krtek a new network only counts once the kernel would send from an address of the route's own
+interface, or after two seconds: links such as modems can borrow an address for good. The WireGuard
+tunnel waits in the same way before its first handshake (`source_towards` in `talpid-routing`).
+
 #### macOS
 
 On macOS, the offline monitor detects whether the host is offline by using `SCDynamicStore` to check
@@ -612,7 +760,7 @@ files:
 | App ID, desktop entry, icon, window | `io.github.alexindigo.krtek` |
 | App | `/opt/Krtek` |
 | Commands | `krtek`, `krtek-daemon`, `krtek-exclude`, `krtek-problem-report` |
-| Services | `krtek-daemon.service`, `krtek-early-boot-blocking.service` |
+| Services | `krtek-daemon.service`, `krtek-early-boot-blocking.service`, `krtek-network-manager.service` |
 | Settings, cache, logs | `/etc/krtek`, `/var/cache/krtek`, `/var/log/krtek`, `~/.config/Krtek` |
 | Management socket | `/var/run/krtek` |
 | Backup of a static `resolv.conf` | `/etc/resolv.conf.krtekbackup` |
@@ -644,6 +792,16 @@ removal of the package, only removes those. Traffic has to be allowed by the tab
 app can leave its rules in place when it stops, for example in Lockdown mode, and then the other one
 stays offline too. Nothing leaks, and only the app that they belong to can remove them. For Krtek's
 that is its Lockdown mode, or `sudo /opt/Krtek/resources/krtek-setup reset-firewall`.
+
+NetworkManager would list the tunnels as connections of the user, and "Disconnect" in a desktop's network
+menu would take away their addresses and routes, which the service doesn't notice. So the packages bring
+`/usr/lib/NetworkManager/conf.d/krtek.conf`, which makes it ignore `krtek-mullvad` and `krtek-wg*`, and
+have it read its settings again. `/usr/lib/systemd/network/00-krtek.network` does the same for
+systemd-networkd, where a file of the user for every name would have that effect.
+
+What network menus show instead are VPN entries without an interface, one for each of Krtek's connections.
+`krtek-network-manager.service` makes them. [Krtek in the menus of NetworkManager](network-manager.md)
+says what they mean and how it works.
 
 On macOS, Krtek's rules are in their own `pf` anchor, `krtek`, and removing Krtek leaves the rules in
 Mullvad's anchor `mullvad` alone. Apart from that, running next to Mullvad is **unfinished and

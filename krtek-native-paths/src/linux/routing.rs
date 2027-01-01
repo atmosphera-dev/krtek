@@ -10,6 +10,7 @@ use crate::{
 };
 use futures::TryStreamExt;
 use ipnetwork::IpNetwork;
+use krtek_netlink::answer;
 use netlink_packet_core::ErrorMessage;
 use netlink_packet_route::{
     AddressFamily, RouteNetlinkMessage,
@@ -244,6 +245,12 @@ enum Way {
         gateway: Option<IpAddr>,
         source: Option<IpAddr>,
     },
+    /// Into the network that is home, but only for queries for listed names.
+    ListedLocal {
+        interface: u32,
+        gateway: Option<IpAddr>,
+        source: Option<IpAddr>,
+    },
 }
 
 /// The tunnel's interface, up, with those of the plan's addresses that it has.
@@ -300,6 +307,25 @@ fn local_routes(plan: &SystemPlan, interfaces: &[LocalInterface], ipv6: bool) ->
                 interface: interface.index.0,
                 gateway: local.gateway,
                 source: interface.source_for(range, &local),
+            },
+        })
+    });
+    routes.collect()
+}
+
+/// The ways to the servers for listed names in the network that is home, while that is connected.
+fn listed_local_routes(plan: &SystemPlan, interfaces: &[LocalInterface], ipv6: bool) -> Vec<Route> {
+    let servers = plan.home_servers();
+    let servers = servers.filter(|(server, _)| ipv6 || server.is_ipv4());
+    let routes = servers.filter_map(|(server, local)| {
+        let mut interfaces = interfaces.iter();
+        let interface = interfaces.find(|one| one.index == local.connection.interface)?;
+        Some(Route {
+            range: server,
+            way: Way::ListedLocal {
+                interface: interface.index.0,
+                gateway: local.gateway,
+                source: interface.source_for(server, &local),
             },
         })
     });
@@ -382,12 +408,21 @@ fn listed_route(plan: &SystemPlan, interface: Option<&Interface>, ipv6: bool) ->
 impl Route {
     fn table(&self) -> u32 {
         match self.way {
-            Way::Listed { .. } => DNS_ROUTING_TABLE,
+            Way::Listed { .. } | Way::ListedLocal { .. } => DNS_ROUTING_TABLE,
             Way::Nowhere | Way::Tunnel { .. } | Way::Local { .. } => ROUTING_TABLE,
         }
     }
 
+    fn priority(&self) -> u32 {
+        match self.way {
+            Way::Nowhere => BLOCK_PRIORITY,
+            Way::Tunnel { .. } | Way::Listed { .. } => TUNNEL_PRIORITY,
+            Way::Local { .. } | Way::ListedLocal { .. } => LOCAL_PRIORITY,
+        }
+    }
+
     fn message(&self) -> RouteMessage {
+        let priority = RouteAttribute::Priority(self.priority());
         let mut message = match self.range {
             IpNetwork::V4(range) => RouteMessageBuilder::<Ipv4Addr>::new()
                 .destination_prefix(range.network(), range.prefix())
@@ -401,13 +436,11 @@ impl Route {
         match self.way {
             Way::Nowhere => {
                 message.header.kind = RouteType::Unreachable;
-                message
-                    .attributes
-                    .push(RouteAttribute::Priority(BLOCK_PRIORITY));
+                message.attributes.push(priority);
             }
             Way::Tunnel { interface, source } | Way::Listed { interface, source } => {
                 message.attributes.extend([
-                    RouteAttribute::Priority(TUNNEL_PRIORITY),
+                    priority,
                     RouteAttribute::Oif(interface),
                     RouteAttribute::PrefSource(source.into()),
                 ]);
@@ -416,11 +449,15 @@ impl Route {
                 interface,
                 gateway,
                 source,
+            }
+            | Way::ListedLocal {
+                interface,
+                gateway,
+                source,
             } => {
-                message.attributes.extend([
-                    RouteAttribute::Priority(LOCAL_PRIORITY),
-                    RouteAttribute::Oif(interface),
-                ]);
+                message
+                    .attributes
+                    .extend([priority, RouteAttribute::Oif(interface)]);
                 let source = source.map(|source| RouteAttribute::PrefSource(source.into()));
                 message.attributes.extend(source);
                 if let Some(gateway) = gateway {
@@ -460,6 +497,11 @@ impl Route {
             (RouteType::Unicast, Some(TUNNEL_PRIORITY), None) if is_listed => Way::Listed {
                 interface: interface?,
                 source: source?,
+            },
+            (RouteType::Unicast, Some(LOCAL_PRIORITY), gateway) if is_listed => Way::ListedLocal {
+                interface: interface?,
+                gateway,
+                source,
             },
             _ if is_listed => return None,
             (RouteType::Unreachable, Some(BLOCK_PRIORITY), None) => Way::Nowhere,
@@ -507,7 +549,7 @@ fn is_in_own_table(message: &RouteMessage) -> bool {
 pub fn concerns_us(message: &RouteNetlinkMessage, plan: &SystemPlan) -> bool {
     let tunnel = plan.tunnel.as_ref();
     let is_local = |index: u32| {
-        let mut local = plan.local_paths();
+        let mut local = plan.local_ways();
         local.any(|(_, local)| local.connection.interface.0 == index)
     };
     match message {
@@ -557,7 +599,7 @@ impl Routing {
     /// Whether the rules are there and come before all others.
     pub async fn has_rules(&self) -> Result<bool, Error> {
         for (version, family) in Self::versions() {
-            let listed: Vec<_> = self.0.rule().get(version).execute().try_collect().await?;
+            let listed: Vec<_> = answer(self.0.rule().get(version).execute().try_collect()).await?;
             if !in_order(&listed, &rules_of(family)) {
                 return Ok(false);
             }
@@ -568,7 +610,7 @@ impl Routing {
     /// Put the rules before all others.
     pub async fn ensure_rules(&self) -> Result<(), Error> {
         for (version, family) in Self::versions() {
-            let listed: Vec<_> = self.0.rule().get(version).execute().try_collect().await?;
+            let listed: Vec<_> = answer(self.0.rule().get(version).execute().try_collect()).await?;
             let wanted = rules_of(family);
             if in_order(&listed, &wanted) {
                 continue;
@@ -600,7 +642,7 @@ impl Routing {
     async fn add_rule(&self, rule: &RuleMessage, priority: u32) -> Result<(), Error> {
         let mut request = self.0.rule().add();
         *request.message_mut() = rule.clone();
-        match request.priority(priority).execute().await {
+        match answer(request.priority(priority).execute()).await {
             Err(Error::NetlinkError(error)) if has_code(&error, &[libc::EEXIST]) => Ok(()),
             other => other,
         }
@@ -608,7 +650,7 @@ impl Routing {
 
     pub async fn delete_rules(&self) -> Result<(), Error> {
         for (version, family) in Self::versions() {
-            let listed: Vec<_> = self.0.rule().get(version).execute().try_collect().await?;
+            let listed: Vec<_> = answer(self.0.rule().get(version).execute().try_collect()).await?;
             let own = rules_of(family);
             for rule in listed.into_iter().filter(|rule| is_own(rule, &own)) {
                 self.delete_rule(rule).await?;
@@ -618,7 +660,7 @@ impl Routing {
     }
 
     async fn delete_rule(&self, rule: RuleMessage) -> Result<(), Error> {
-        ignore_missing(self.0.rule().del(rule).execute().await)
+        ignore_missing(answer(self.0.rule().del(rule).execute()).await)
     }
 
     async fn listed_routes(&self) -> Result<Vec<RouteMessage>, Error> {
@@ -627,7 +669,7 @@ impl Routing {
             let mut request = RouteMessage::default();
             request.header.address_family = family;
             let mut found = self.0.route().get(request).execute();
-            while let Some(route) = found.try_next().await? {
+            while let Some(route) = answer(found.try_next()).await? {
                 if is_in_own_table(&route) {
                     routes.push(route);
                 }
@@ -651,7 +693,7 @@ impl Routing {
         }
         for message in listed {
             if !may_stay(Route::parse(&message), plan) {
-                let deleted = self.0.route().del(message).execute().await;
+                let deleted = answer(self.0.route().del(message).execute()).await;
                 result = result.and(ignore_missing(deleted));
             }
         }
@@ -680,6 +722,7 @@ impl Routing {
         // Last, because it is for servers that have no other way.
         wanted.extend(routes_to_forwarder(plan, &wanted, forwarder, ipv6));
         wanted.extend(listed_route(plan, interface, has_ipv6()));
+        wanted.extend(listed_local_routes(plan, local, has_ipv6()));
         Ok(differences(self.listed_routes().await?, wanted))
     }
 
@@ -688,30 +731,25 @@ impl Routing {
             let added = self.add_route(route).await;
             match route.way {
                 // Its interface has just lost the network. That is followed like any other change.
-                Way::Local { .. } => ignore_unusable(added)?,
+                Way::Local { .. } | Way::ListedLocal { .. } => ignore_unusable(added)?,
                 Way::Nowhere | Way::Tunnel { .. } | Way::Listed { .. } => added?,
             }
         }
         for route in differences.unwanted {
-            ignore_missing(self.0.route().del(route).execute().await)?;
+            ignore_missing(answer(self.0.route().del(route).execute()).await)?;
         }
         Ok(())
     }
 
     pub async fn delete_routes(&self) -> Result<(), Error> {
         for route in self.listed_routes().await? {
-            ignore_missing(self.0.route().del(route).execute().await)?;
+            ignore_missing(answer(self.0.route().del(route).execute()).await)?;
         }
         Ok(())
     }
 
     async fn add_route(&self, route: &Route) -> Result<(), Error> {
-        self.0
-            .route()
-            .add(route.message())
-            .replace()
-            .execute()
-            .await
+        answer(self.0.route().add(route.message()).replace().execute()).await
     }
 
     /// The tunnel's interface, once whoever runs the tunnel has brought it up. Creating it and
@@ -732,7 +770,7 @@ impl Routing {
         let index = link.header.index;
         if link_needs_change(&link, tunnel.mtu) {
             let link = without_multicast(index, tunnel.mtu);
-            self.0.link().set(link).execute().await?;
+            answer(self.0.link().set(link).execute()).await?;
         }
         let mut listed = self
             .0
@@ -741,22 +779,23 @@ impl Routing {
             .set_link_index_filter(index)
             .execute();
         let mut addresses = vec![];
-        while let Some(message) = listed.try_next().await? {
+        while let Some(message) = answer(listed.try_next()).await? {
             addresses.extend(address_of(&message).filter(|found| tunnel.addresses.contains(found)));
         }
         Ok(Some(Interface { index, addresses }))
     }
 
-    /// The interfaces of the plan's local networks that are connected right now.
+    /// The interfaces of the plan's local networks that are connected right now, also of those where
+    /// only a DNS server is asked.
     pub async fn local_interfaces(&self, plan: &SystemPlan) -> Result<Vec<LocalInterface>, Error> {
         let mut interfaces: Vec<LocalInterface> = vec![];
-        for (_, local) in plan.local_paths() {
+        for (_, local) in plan.local_ways() {
             let index = local.connection.interface;
             if interfaces.iter().any(|known| known.index == index) {
                 continue;
             }
             let mut found = self.0.link().get().match_index(index.0).execute();
-            let link = match found.try_next().await {
+            let link = match answer(found.try_next()).await {
                 Err(Error::NetlinkError(error)) if is_missing(&error) => None,
                 link => link?,
             };
@@ -767,7 +806,7 @@ impl Routing {
             let addresses = self.0.address().get().set_link_index_filter(index.0);
             let mut listed = addresses.execute();
             let mut addresses = vec![];
-            while let Some(message) = listed.try_next().await? {
+            while let Some(message) = answer(listed.try_next()).await? {
                 let own = address_of(&message);
                 let own = own.map(|own| IpNetwork::new(own, message.header.prefix_len));
                 addresses.extend(own.and_then(Result::ok));
@@ -780,12 +819,13 @@ impl Routing {
     /// Whether this machine has it, on any link.
     async fn has_address(&self, address: IpAddr) -> Result<bool, Error> {
         let found = self.0.address().get().set_address_filter(address);
-        Ok(found.execute().try_next().await?.is_some())
+        let mut found = found.execute();
+        Ok(answer(found.try_next()).await?.is_some())
     }
 
     async fn find_link(&self, name: &str) -> Result<Option<LinkMessage>, Error> {
         let mut found = self.0.link().get().match_name(name).execute();
-        match found.try_next().await {
+        match answer(found.try_next()).await {
             Err(Error::NetlinkError(error)) if is_missing(&error) => Ok(None),
             other => other,
         }
@@ -851,25 +891,35 @@ fn may_stay(route: Option<Route>, plan: &SystemPlan) -> bool {
             way: Way::Local {
                 interface, gateway, ..
             },
-        }) => plan.local_paths().any(|(wanted, local)| {
-            let to = (local.connection.interface.0, local.gateway);
-            wanted == range && to == (interface, gateway)
-        }),
+        }) => leads_to(plan.local_paths(), range, interface, gateway),
+        Some(Route {
+            range,
+            way: Way::ListedLocal {
+                interface, gateway, ..
+            },
+        }) => leads_to(plan.home_servers(), range, interface, gateway),
         None => false,
     }
 }
 
-/// Whether `new` is `old`, or has replaced it in the kernel: one range has one route of each
-/// priority.
+/// Whether one of `ways` is this one.
+fn leads_to(
+    mut ways: impl Iterator<Item = (IpNetwork, LocalPath)>,
+    range: IpNetwork,
+    interface: u32,
+    gateway: Option<IpAddr>,
+) -> bool {
+    ways.any(|(wanted, local)| {
+        let to = (local.connection.interface.0, local.gateway);
+        wanted == range && to == (interface, gateway)
+    })
+}
+
+/// Whether `new` is `old`, or has replaced it in the kernel: in one table, one range has one route of
+/// each priority.
 fn takes_place_of(new: &Route, old: &Route) -> bool {
-    new.range == old.range
-        && matches!(
-            (new.way, old.way),
-            (Way::Nowhere, Way::Nowhere)
-                | (Way::Tunnel { .. }, Way::Tunnel { .. })
-                | (Way::Listed { .. }, Way::Listed { .. })
-                | (Way::Local { .. }, Way::Local { .. })
-        )
+    let place = |route: &Route| (route.range, route.table(), route.priority());
+    place(new) == place(old)
 }
 
 fn link_needs_change(link: &LinkMessage, mtu: u16) -> bool {
@@ -942,7 +992,7 @@ fn has_code(error: &ErrorMessage, codes: &[i32]) -> bool {
 mod tests {
     use super::*;
     use crate::{
-        Carrier, Confirmed, Connection, MullvadState,
+        Carrier, Confirmed, Connection, HomeServer, MullvadState,
         names::{DIRECT_CARRIER_MARK, DNS_DIRECT_MARK, DNS_TUNNEL_MARK, EXCLUDED_MARK},
     };
 
@@ -1337,6 +1387,54 @@ mod tests {
             local_routes(&local_plan(), &[local_interface()], false).len(),
             2
         );
+    }
+
+    /// Whatever the ranges of the plan are, and behind a router too.
+    #[test]
+    fn a_server_for_listed_names_at_home_has_a_way_of_its_own() {
+        for (address, gateway) in [("192.168.1.53", None), ("10.99.0.53", Some("192.168.1.1"))] {
+            let mut plan = plan().blocked();
+            let connection = Confirmed {
+                interface: InterfaceIndex(7),
+                count: None,
+                connection: Connection::default(),
+            };
+            plan.dns = Some(DnsRedirect {
+                home_servers: vec![HomeServer {
+                    address: address.parse().unwrap(),
+                    local: LocalPath {
+                        connection,
+                        gateway: gateway.map(|gateway| gateway.parse().unwrap()),
+                    },
+                }],
+                ..DnsRedirect::default()
+            });
+            assert!(
+                listed_local_routes(&plan, &[], true).is_empty(),
+                "not connected"
+            );
+            let routes = listed_local_routes(&plan, &[local_interface()], true);
+            let [route] = routes[..] else {
+                panic!("one server has one route");
+            };
+            let message = route.message();
+            assert_eq!(table_of_route(&message), DNS_ROUTING_TABLE);
+            assert_eq!(Route::parse(&message), Some(route));
+            let source = Some("192.168.1.100".parse().unwrap());
+            assert!(matches!(route.way, Way::ListedLocal { source: from, .. } if from == source));
+            assert!(may_stay(Some(route), &plan));
+            assert!(!may_stay(Some(route), &plan.blocked()));
+            // Once it is there, it is left alone, also beside another one for the same range.
+            let beside = Route {
+                way: Way::Nowhere,
+                ..route
+            };
+            let wanted = vec![route, beside];
+            let listed = wanted.iter().map(Route::message).collect();
+            assert!(differences(listed, wanted).is_empty());
+            // Nobody else sees it.
+            assert!(local_routes(&plan, &[local_interface()], true).is_empty());
+        }
     }
 
     /// It has a way there already, so what goes to it is the firewall's business alone.

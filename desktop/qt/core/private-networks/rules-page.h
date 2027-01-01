@@ -13,14 +13,16 @@ struct RuleRow {
     Q_PROPERTY(QString name MEMBER name)
     Q_PROPERTY(QString ranges MEMBER ranges)
     Q_PROPERTY(QString network MEMBER network)
-    Q_PROPERTY(QString state MEMBER state)
+    Q_PROPERTY(QString status MEMBER status)
+    Q_PROPERTY(bool canEdit MEMBER canEdit)
 
 public:
-    QString key{}; // the id of the rule
+    QString key{}; // see ruleKey()
     QString name{};
     QString ranges{};
     QString network{};
-    QString state{};
+    QString status{};
+    bool canEdit = true;
 
     bool operator==(const RuleRow &) const = default;
 };
@@ -63,6 +65,19 @@ struct RulesInput {
 };
 RulesPage rulesPage(const RulesInput &input, const Catalog &catalog);
 QString deleteRuleText(const LocalRule &rule, const Catalog &catalog);
+
+// A Wi-Fi name of a rule. It keeps its key while it is typed.
+struct TextRow {
+    Q_GADGET
+    Q_PROPERTY(QString key MEMBER key)
+    Q_PROPERTY(QString text MEMBER text)
+
+public:
+    QString key{};
+    QString text{};
+
+    bool operator==(const TextRow &) const = default;
+};
 
 struct RulePage {
     Q_GADGET

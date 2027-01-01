@@ -13,6 +13,8 @@ ColumnLayout {
     spacing: Theme.sectionGap
     Accessible.role: Accessible.Grouping
     Accessible.name: title
+    // Without a title it would only be read as "panel".
+    Accessible.ignored: title === ""
 
     Heading {
         visible: text !== ""

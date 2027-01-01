@@ -1,9 +1,9 @@
-//! When the system wakes up, as systemd-logind tells it.
+//! When the system goes to sleep and wakes up, as systemd-logind tells it.
 
-use dbus::{blocking::Connection, message::MatchRule};
+use dbus::{arg::OwnedFd, blocking::Connection, message::MatchRule};
 use std::{
     convert::Infallible,
-    sync::{LazyLock, mpsc},
+    sync::{LazyLock, Mutex, mpsc},
     thread,
     time::Duration,
 };
@@ -36,10 +36,32 @@ pub fn wakes() -> watch::Receiver<u64> {
     WAKES.subscribe()
 }
 
+type Hook = Box<dyn Fn(bool) + Send>;
+
+static AROUND_SLEEP: Mutex<Vec<Hook>> = Mutex::new(vec![]);
+
+/// `hook` gets `true` before the system sleeps, which waits for that, and `false` after it. Nothing
+/// without systemd-logind.
+pub fn around_sleep(hook: impl Fn(bool) + Send + 'static) {
+    AROUND_SLEEP.lock().unwrap().push(Box::new(hook));
+    LazyLock::force(&WAKES);
+}
+
+fn tell_hooks(is_before: bool) {
+    for hook in AROUND_SLEEP.lock().unwrap().iter() {
+        hook(is_before);
+    }
+}
+
 fn listen_for_ever() {
     let mut is_told = false;
     loop {
-        let Err(error) = listen();
+        let mut is_asleep = false;
+        let Err(error) = listen(&mut is_asleep);
+        if is_asleep {
+            // Nobody will tell that this sleep is over.
+            tell_hooks(false);
+        }
         if !std::mem::replace(&mut is_told, true) {
             log::info!("systemd-logind can't tell when the system wakes up: {error}");
         }
@@ -48,26 +70,43 @@ fn listen_for_ever() {
 }
 
 /// Over a connection of its own, since it waits all the time.
-fn listen() -> Result<Infallible, dbus::Error> {
+fn listen(is_asleep: &mut bool) -> Result<Infallible, dbus::Error> {
     let connection = Connection::new_system()?;
     let rule = MatchRule::new_signal(MANAGER_INTERFACE, PREPARE_FOR_SLEEP).with_path(MANAGER_PATH);
-    let (wake, senders) = mpsc::channel();
+    let (told, signals) = mpsc::channel();
     connection.add_match(rule, move |(is_before,): (bool,), _, message| {
-        if is_wake(is_before) {
-            let sender = message.sender().map(|sender| sender.to_string());
-            let _ = wake.send(sender);
-        }
+        let sender = message.sender().map(|sender| sender.to_string());
+        let _ = told.send((is_before, sender));
         true
     })?;
+    let mut awake = stay_awake(&connection);
     loop {
         connection.process(LISTEN)?;
-        for sender in senders.try_iter() {
+        for (is_before, sender) in signals.try_iter() {
             // Without an owner it can't be from there.
-            if sender.is_some() && sender == owner_of(&connection, LOGIND_BUS).ok() {
+            if sender.is_none() || sender != owner_of(&connection, LOGIND_BUS).ok() {
+                continue;
+            }
+            tell_hooks(is_before);
+            *is_asleep = is_before;
+            if is_before {
+                drop(awake.take());
+            } else {
                 WAKES.send_modify(|wakes| *wakes += 1);
+                awake = stay_awake(&connection);
             }
         }
     }
+}
+
+/// The system doesn't sleep until this is dropped, or until logind has waited for five seconds.
+fn stay_awake(connection: &Connection) -> Option<OwnedFd> {
+    let manager = connection.with_proxy(LOGIND_BUS, MANAGER_PATH, RPC_TIMEOUT);
+    let what = ("sleep", "Krtek", "Prepares for the sleep", "delay");
+    let lock = manager.method_call(MANAGER_INTERFACE, "Inhibit", what);
+    lock.map(|(lock,): (OwnedFd,)| lock)
+        .inspect_err(|error| log::debug!("The system will not wait before it sleeps: {error}"))
+        .ok()
 }
 
 /// Every program can send a signal with this name, also straight to this connection. So the match
@@ -77,9 +116,4 @@ fn owner_of(connection: &Connection, name: &str) -> Result<String, dbus::Error> 
     let bus = connection.with_proxy(BUS, "/org/freedesktop/DBus", RPC_TIMEOUT);
     let (owner,) = bus.method_call(BUS, "GetNameOwner", (name,))?;
     Ok(owner)
-}
-
-/// The signal comes before the sleep and after it.
-fn is_wake(is_before: bool) -> bool {
-    !is_before
 }

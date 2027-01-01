@@ -3,6 +3,7 @@
 
 #include "app-info.h"
 #include "fonts.h"
+#include "keep-language.h"
 
 #include <QTemporaryDir>
 
@@ -21,15 +22,35 @@ void listen(QAccessibleEvent *event) {
         announcements << static_cast<QAccessibleAnnouncementEvent *>(event)->message();
 }
 
+service::ClientOptions clientOptions(const FakeService &service, bool isImpatient) {
+    using namespace std::chrono_literals;
+    auto options = optionsFor(service);
+    if (isImpatient) {
+        options.answerWithin = 2s;
+        options.hangsAfter = 2s;
+        options.askEvery = 100ms;
+    }
+    return options;
+}
+
 app::SessionOptions sessionOptions(const FakeService &service, const AppForTests::Options &options,
-                                   QList<QUrl> &openedLinks) {
-    return {.client = optionsFor(service),
+                                   QList<QUrl> &openedLinks, int &timesEnded) {
+    return {.client = clientOptions(service, options.isImpatient),
             .serviceCommand = options.serviceCommand,
             .openLink = [&openedLinks](const QUrl &url) { openedLinks << url; },
+            .endApp = [&timesEnded] { ++timesEnded; },
+            .pingProgram = options.pingProgram,
+            .apps = options.apps,
             .clock = options.now.isValid() ? [now = options.now] { return now; } : options.clock,
             .resetDelay = options.resetDelay,
             .loginResultTime = options.loginResultTime,
             .leastVoucherTime = std::chrono::milliseconds(0),
+            .importResultTime = options.importResultTime,
+            .leastApiTestTime = std::chrono::milliseconds(0),
+            .apiResultTime = options.apiResultTime,
+            .apiReachableTime = options.apiReachableTime,
+            .version = options.version,
+            .changes = options.changes,
             .isDevelopment = false};
 }
 
@@ -68,28 +89,35 @@ FoldersForTests::FoldersForTests() {
 
 // Everything that has to be there before the session starts.
 AppForTests::Prepared::Prepared(const Options &options, FakeService &service,
-                                Preferences &preferences) {
+                                Preferences &preferences, Catalog &catalog) {
     ui::installFonts();
     QAccessible::setActive(true);
     if (options.startService)
         service.start(options.scene, options.now);
+    if (options.prepareService)
+        options.prepareService(service);
     // Tests in the same program have the same file.
     preferences.change([&](auto &values) {
         values = {};
+        if (!options.language.isEmpty())
+            values.preferredLocale = options.language;
         if (options.changesSeen)
-            values.changelogDisplayedForVersion = versions::shownVersion(productVersion());
+            values.changelogDisplayedForVersion = versions::shownVersion(options.version);
         if (options.preferences)
             options.preferences(values);
     });
+    app::keepChosenLanguage(catalog, preferences);
 }
 
 AppForTests::AppForTests(const Options &options)
-    : prepared(options, service, preferences),
-      session(catalog, preferences, sessionOptions(service, options, openedLinks)),
+    : prepared(options, service, preferences, catalog),
+      session(catalog, preferences, sessionOptions(service, options, openedLinks, timesEnded)),
       mainWindow(session), window(*mainWindow.window()) {
     QAccessible::installUpdateHandler(listen);
     announcements.clear();
     mainWindow.setReducedMotion(true);
+    if (!options.showWindow)
+        return;
     window.show();
     window.requestActivate();
     if (!QTest::qWaitForWindowActive(&window, patience))
@@ -195,8 +223,8 @@ bool AppForTests::isChecked(const QString &name) {
     return state.checked;
 }
 
-QString AppForTests::description(const QString &name) {
-    auto *interface = QAccessible::queryAccessibleInterface(control(name));
+QString AppForTests::description(const QString &name, QAccessible::Role role) {
+    auto *interface = QAccessible::queryAccessibleInterface(control(name, role));
     return interface->text(QAccessible::Description);
 }
 
@@ -227,7 +255,12 @@ void AppForTests::click(const QString &name, QAccessible::Role role) {
 
 void AppForTests::click(QQuickItem *item) {
     const QPointF middle(item->width() / 2, item->height() / 2);
-    QTest::mouseClick(&window, Qt::LeftButton, {}, item->mapToScene(middle).toPoint());
+    // As a mouse does it. Without the way there an item would never hear that the mouse has left. Qt hears no
+    // move to where the mouse has been before, which can be in the window of an earlier test.
+    const QPoint place = item->mapToScene(middle).toPoint();
+    QTest::mouseMove(&window, place - QPoint(1, 1));
+    QTest::mouseMove(&window, place);
+    QTest::mouseClick(&window, Qt::LeftButton, {}, place);
 }
 
 void AppForTests::type(const QString &text) {

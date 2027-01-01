@@ -15,6 +15,8 @@ struct WifiRow {
 };
 WifiRow wifiRow(const WifiName &name);
 WifiRow typedWifiRow(const QString &text);
+// Nothing if what was typed can't be a name.
+std::optional<WifiName> wifiNameOf(const WifiRow &row);
 
 struct RuleDraft {
     QString id{};

@@ -14,6 +14,7 @@ function get_home_dirs {
   fi
 }
 
+# Electron only: begin
 function clear_gpu_cache {
   local home_dirs
   home_dirs=$(get_home_dirs)
@@ -27,6 +28,7 @@ function clear_gpu_cache {
       fi
   done
 }
+# Electron only: end
 
 function remove_config {
   rm -r --interactive=never /etc/krtek || \
@@ -71,6 +73,7 @@ case $@ in
     ;;
 esac
 
+# Electron only: begin
 # Different electron versions can have incompatible GPU caches. Clearing it on upgrades makes sure
 # the same cache is not used across versions.
 clear_gpu_cache
@@ -80,3 +83,4 @@ if apparmor_parser -R /etc/apparmor.d/krtek &>/dev/null; then
     echo "Removing apparmor profile"
     rm -f /etc/apparmor.d/krtek || echo "Failed to delete apparmor profile"
 fi
+# Electron only: end

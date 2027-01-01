@@ -1,0 +1,12 @@
+Package: krtek
+Version: @VERSION@
+Architecture: @ARCHITECTURE@
+Maintainer: Krtek <https://github.com/atmosphera-dev/krtek>
+Installed-Size: @SIZE@
+Depends: @LIBRARIES@, iputils-ping, procps, qml6-module-qtquick, qml6-module-qtquick-dialogs, qml6-module-qtquick-layouts, qml6-module-qtquick-templates, qml6-module-qtquick-window, qt6-image-formats-plugins, qt6-svg-plugins, qt6-wayland
+Recommends: xdg-desktop-portal
+Section: net
+Priority: optional
+Homepage: https://github.com/atmosphera-dev/krtek
+Description: VPN client for Mullvad and your own WireGuard tunnel
+ Krtek has a service, the command krtek and a desktop app.

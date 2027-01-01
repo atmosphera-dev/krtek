@@ -26,6 +26,11 @@ FocusScope {
         return text !== "";
     }
 
+    // What is left of a text that was typed, for example only its digits.
+    function cleaned(text: string): string {
+        return text;
+    }
+
     function focusInput() {
         field.forceActiveFocus(Qt.TabFocusReason);
     }
@@ -33,6 +38,21 @@ FocusScope {
     function choose() {
         if (valid)
             chosen(draft);
+    }
+
+    // Enter ends the typing. The row keeps the focus, so that the keys go on from here.
+    function submit() {
+        if (!valid)
+            return;
+        choose();
+        field.focus = false;
+    }
+
+    // With the mouse or by a screen reader.
+    function press() {
+        focusInput();
+        if (!selected)
+            choose();
     }
 
     Layout.fillWidth: true
@@ -43,6 +63,7 @@ FocusScope {
     Accessible.name: text
     Accessible.selectable: true
     Accessible.selected: selected
+    Accessible.onPressAction: press()
     onValueChanged: {
         draft = value;
         lastValid = value;
@@ -50,6 +71,8 @@ FocusScope {
     onActiveFocusChanged: {
         if (activeFocus)
             return;
+        // For the next time that the keyboard comes here.
+        field.focus = true;
         if (valid)
             lastValid = draft;
         else
@@ -71,11 +94,7 @@ FocusScope {
     TapHandler {
         id: tap
 
-        onTapped: {
-            root.focusInput();
-            if (!root.selected)
-                root.choose();
-        }
+        onTapped: root.press()
     }
 
     RowLayout {
@@ -106,8 +125,8 @@ FocusScope {
             placeholderText: root.placeholder
             maximumLength: root.maximumLength
             invalid: !root.valid && root.draft !== root.value
-            onEdited: text => root.draft = text
-            onAccepted: root.choose()
+            onEdited: text => root.draft = root.cleaned(text)
+            onAccepted: root.submit()
         }
     }
 }

@@ -8,6 +8,8 @@ below it is what `control <socket> scenes` prints.
 import datetime
 
 import clock
+import conditions
+import relays
 from messages import new, update
 
 ACCOUNT = "1234123412341234"
@@ -291,6 +293,27 @@ def custom_lists(service):
 
 
 @scene
+def recents_and_lists(service):
+    """Places that were chosen before for both hops, and the custom lists"""
+    custom_lists(service)
+    nordic = service.settings.custom_lists.custom_lists[0].id
+    update(service.settings, {"recents": {
+        "exits": [{"location": {"location": {"country": "de", "city": "ber"}}},
+                  {"location": {"custom_list": nordic}},
+                  {"location": {"location": {"country": "no"}}}],
+        "entries": [{"location": {"location": {"country": "jp"}}}]}})
+
+
+@scene
+def many_servers(service):
+    """750 servers in 50 countries, one of them chosen, without recent places"""
+    service.relays = relays.relay_list(relays.many_places())
+    service.settings.ClearField("recents")
+    update(service.settings.relay_settings.normal, {"location": {"location": {
+        "country": "c30", "city": "t2", "hostname": "c30-t2-wg-003"}}})
+
+
+@scene
 def api_methods(service):
     """Three ways of the user's own to reach the API"""
     def method(number, name, proxy):
@@ -325,13 +348,20 @@ def tunnel_connected(service):
     service.settings.local_network_access.home_tunnels[0].enabled = True
 
 
+def set_conditions(service, **form):
+    """In the form with groups or in the old one, which the service turns into groups."""
+    stored = service.settings.local_network_access.home_tunnels[0].conditions
+    stored.Clear()
+    update(stored, {"enabled": True, **form})
+    conditions.complete(stored)
+
+
 @scene
 def tunnel_paused(service):
     """The WireGuard tunnel waits, because the computer is in the Wi-Fi of the conditions"""
     tunnel_connected(service)
     service.wifi = WIFI
-    update(service.settings.local_network_access.home_tunnels[0].conditions,
-           {"enabled": True, "ssid_hex": [WIFI.hex()]})
+    set_conditions(service, groups=[{"network": "WIFI", "ssid_hex": WIFI.hex()}])
 
 
 def tunnel_in_phase(service, **phase):
@@ -349,6 +379,21 @@ def tunnel_connecting(service):
 def tunnel_failed(service):
     """The WireGuard tunnel is on and can't connect"""
     tunnel_in_phase(service, error="CARRIER_FAILED")
+
+
+def tunnel_with_problem(problem):
+    def show(service):
+        """The WireGuard tunnel can't connect, and the service says why"""
+        # Without an answer it still waits for the first one.
+        phase = {"connecting": {}} if problem == "NO_ANSWER" else {"error": "CARRIER_FAILED"}
+        tunnel_in_phase(service, problem=problem, **phase)
+    show.__name__ = f"tunnel_problem_{problem.lower()}"
+    return show
+
+
+for each in ("KEYS_UNREADABLE", "SERVER_NOT_FOUND", "NO_NETWORK", "NO_ANSWER", "SYSTEM_REFUSED",
+             "CONFIGURATION_UNUSABLE", "MULLVAD_NOT_CONNECTED"):
+    scene(tunnel_with_problem(each))
 
 
 @scene
@@ -374,8 +419,25 @@ def tunnel_waits_for_mullvad(service):
 def tunnel_with_conditions(service):
     """The WireGuard tunnel is connected, and has conditions that don't apply here"""
     tunnel_connected(service)
-    update(service.settings.local_network_access.home_tunnels[0].conditions,
-           {"enabled": True, "ssid_hex": [WIFI.hex()], "cidrs": ["172.16.0.0/16"]})
+    set_conditions(service, ssid_hex=[WIFI.hex()], cidrs=["172.16.0.0/16"])
+
+
+@scene
+def tunnel_paused_on_ethernet(service):
+    """The WireGuard tunnel waits at home, where its ranges are reached directly"""
+    tunnel_connected(service)
+    tunnel = service.settings.local_network_access.home_tunnels[0]
+    tunnel.routed_prefixes[:], tunnel.peer_allowed_ips[:] = ["192.168.0.0/16"], ["192.168.0.0/16"]
+    set_conditions(service, groups=[{"network": "WIFI", "ssid_hex": WIFI.hex(), "cidr": "192.168.0.0/16"},
+                                    {"network": "ETHERNET", "cidr": "192.168.0.0/16"}])
+
+
+@scene
+def tunnel_with_many_groups(service):
+    """As many groups as there can be"""
+    tunnel_connected(service)
+    set_conditions(service, groups=[{"network": "ETHERNET", "cidr": f"10.4.{number}.0/24"}
+                                    for number in range(conditions.MOST_GROUPS)])
 
 
 @scene
@@ -404,6 +466,20 @@ def both_connected(service):
 def blocked_with_tunnel(service):
     """Mullvad blocks the internet, and the WireGuard tunnel is connected"""
     tunnel_connected(service)
+    blocked(service)
+
+
+@scene
+def connected_with_failed_tunnel(service):
+    """Mullvad is connected, and the WireGuard tunnel can't connect"""
+    tunnel_failed(service)
+    service.tunnel = service.connected_state()
+
+
+@scene
+def blocked_with_failed_tunnel(service):
+    """Mullvad blocks the internet, and the WireGuard tunnel can't connect"""
+    tunnel_failed(service)
     blocked(service)
 
 
@@ -479,7 +555,7 @@ def long_names(service):
     policy = service.settings.local_network_access
     service.wifi = b"An unusually long Wi-Fi name 32b"
     tunnel = policy.home_tunnels[0]
-    tunnel.conditions.ssid_hex[:] = [service.wifi.hex()]
+    set_conditions(service, groups=[{"network": "WIFI", "ssid_hex": service.wifi.hex()}])
     tunnel.endpoint_host = "a-very-long-name-of-a-server.somewhere.in.the.meadow.example.net"
     tunnel.routed_prefixes[:] = ["10.8.0.0/24", "192.168.0.0/16", "172.16.0.0/12", "fd00:1234::/32"]
     policy.rules[0].name = "The rule for the printer in the workshop behind the old barn x64"
@@ -502,13 +578,44 @@ def rules(service):
          "ssid_ids": ["U2hlZA=="]}]})
 
 
+def split_dns_through_tunnel(service, server):
+    update(service.settings.local_network_access, {"split_dns": {
+        "enabled": True, "suffixes": ["home.arpa"], "home_resolver": server,
+        "home_tunnel": {"profile_id": TUNNEL}, "path_mode": "SPLIT_DNS_PATH_MODE_TUNNEL"}})
+
+
 @scene
 def split_dns(service):
     """Split DNS asks a server at home through the tunnel"""
     tunnel_connected(service)
-    update(service.settings.local_network_access, {"split_dns": {
-        "enabled": True, "suffixes": ["home.arpa"], "home_resolver": "10.8.0.1",
-        "home_tunnel": {"profile_id": TUNNEL}, "path_mode": "SPLIT_DNS_PATH_MODE_TUNNEL"}})
+    split_dns_through_tunnel(service, "10.8.0.1")
+
+
+@scene
+def split_dns_at_home(service):
+    """WireGuard is paused, and the DNS server of this network is asked"""
+    tunnel_paused_on_ethernet(service)
+    split_dns_through_tunnel(service, "192.168.200.53")
+
+
+@scene
+def split_dns_at_home_public_dns(service):
+    """WireGuard is paused, and this network hands out no private DNS server"""
+    split_dns_at_home(service)
+    service.network_dns = []
+
+
+def split_dns_blocked_by(reason, domain=""):
+    def show(service):
+        """Split DNS is on, but a DNS server of this computer is blocked"""
+        split_dns(service)
+        service.blocked_dns = [{"address": "192.0.2.53:53", "reason": reason, "domain": domain}]
+    show.__name__ = f"split_dns_blocked_{reason.lower()}"
+    return show
+
+
+for each in (("SAME_DOMAIN", "lab.home.arpa"), ("ONE_LABEL", "nas"), ("EARLIER_LOOKUPS",)):
+    scene(split_dns_blocked_by(*each))
 
 
 @scene
@@ -530,6 +637,39 @@ def invalid_policy(service):
     """A stored rule that is on and has no range"""
     rules(service)
     del service.settings.local_network_access.rules[0].cidrs[:]
+
+
+@scene
+def rule_twice(service):
+    """Two rules with one id, as after an edit of the settings file by hand"""
+    rules(service)
+    policy = service.settings.local_network_access
+    policy.rules.add().CopyFrom(policy.rules[0])
+    policy.rules[2].name = "Copy"
+
+
+@scene
+def damaged_tunnel(service):
+    """The tunnel is on, but one of its ranges is that of a rule"""
+    rules(service)
+    tunnel_connected(service)
+    policy = service.settings.local_network_access
+    policy.home_tunnels[0].routed_prefixes.append(policy.rules[0].cidrs[0])
+    service.tunnel_phase = {"inactive": {}}
+
+
+@scene
+def blocked_without_firewall(service):
+    """Mullvad says that it blocks, but the system has refused the firewall"""
+    blocked(service)
+    service.mullvad_table = 0
+
+
+@scene
+def connected_without_firewall(service):
+    """Mullvad is connected, but another program holds the firewall table"""
+    connected(service)
+    service.mullvad_table = 1
 
 
 @scene

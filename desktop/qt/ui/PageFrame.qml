@@ -7,9 +7,13 @@ Page {
     id: root
 
     // At the right end of the title.
-    property alias actions: actions.data
+    property alias actions: bar.actions
     default property alias body: column.data
     property alias footer: footer.data
+    // For a page with steps that have no footer.
+    property bool hasFooter: true
+    // Stays between the title and the body.
+    property alias header: header.data
     property alias contentY: scroll.contentY
     // What the body can have without scrolling, to put something in the middle of it.
     readonly property real bodyHeight: scroll.height - 20
@@ -18,14 +22,14 @@ Page {
 
     // For screen readers and the keyboard, when the page opens.
     function focusTitle() {
-        name.forceActiveFocus(Qt.OtherFocusReason);
+        bar.titleItem.forceActiveFocus(Qt.OtherFocusReason);
     }
 
     function show(item: Item) {
         scroll.show(item);
     }
 
-    titleItem: name
+    titleItem: bar.titleItem
     scrollArea: area
     onLockedChanged: {
         if (locked && scroll.activeFocus)
@@ -36,33 +40,23 @@ Page {
         anchors.fill: parent
         spacing: 0
 
-        RowLayout {
+        TitleBar {
+            id: bar
+
+            title: root.title
+        }
+
+        ColumnLayout {
+            id: header
+
             Layout.fillWidth: true
-            Layout.leftMargin: Theme.pageLeft + 4
+            // A layout in a layout takes all of the height that it can get.
+            Layout.fillHeight: false
+            Layout.topMargin: 4
+            Layout.bottomMargin: 12
+            Layout.leftMargin: Theme.pageLeft
             Layout.rightMargin: Theme.pageRight
-            Layout.minimumHeight: Theme.titleBarHeight
-            Layout.maximumHeight: Theme.titleBarHeight
-            spacing: 16
-
-            LineText {
-                id: name
-
-                Layout.fillWidth: true
-                look: Theme.pageTitle
-                text: root.title
-                // Tab goes on from here into the page. Without this it would start over in the window.
-                activeFocusOnTab: activeFocus
-                Accessible.role: Accessible.Heading
-                Accessible.name: text
-                Accessible.focusable: true
-            }
-
-            RowLayout {
-                id: actions
-
-                spacing: 24
-                visible: children.length > 0
-            }
+            visible: children.length > 0
         }
 
         FocusScope {
@@ -109,9 +103,10 @@ Page {
             id: footer
 
             Layout.fillWidth: true
+            Layout.fillHeight: false
             Layout.leftMargin: Theme.pageLeft
             Layout.rightMargin: Theme.pageRight
-            visible: children.length > 0
+            visible: root.hasFooter && children.length > 0
         }
     }
 }

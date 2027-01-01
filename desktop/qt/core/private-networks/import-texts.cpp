@@ -1,21 +1,35 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "private-networks/import-texts.h"
 
+#include "private-networks/editor-texts.h"
+
 using namespace Qt::StringLiterals;
 
 namespace krtek::networks {
 namespace {
 
+Message faultMessage(SettingFault fault) {
+    switch (fault) {
+    case SettingFault::Wrong:
+        return translatable("wireguard-tunnel-feature", "%(setting)s has a wrong value.");
+    case SettingFault::Missing:
+        return translatable("wireguard-tunnel-feature", "%(setting)s is missing.");
+    case SettingFault::Twice:
+        return translatable("wireguard-tunnel-feature", "%(setting)s is there twice.");
+    }
+    Q_UNREACHABLE_RETURN(faultMessage(SettingFault::Wrong));
+}
+
 Message importMessage(ImportProblem problem) {
     switch (problem) {
     case ImportProblem::InvalidInput:
         return translatable("wireguard-tunnel-feature",
-                            "Check your WireGuard configuration and try again.");
+                            "This is not a WireGuard or AmneziaWG configuration.");
     case ImportProblem::InputTooLarge:
         return translatable("wireguard-tunnel-feature", "This configuration is too large.");
     case ImportProblem::LinkDamaged:
         return translatable("wireguard-tunnel-feature",
-                            "This link is damaged or incomplete. Try again.");
+                            "This link is cut off or changed. Copy the whole link again.");
     case ImportProblem::LinkTooNew:
         return translatable("wireguard-tunnel-feature",
                             "This link was made by a newer Amnezia version.");
@@ -34,19 +48,24 @@ Message importMessage(ImportProblem problem) {
     case ImportProblem::NoClientConfiguration:
         return translatable("wireguard-tunnel-feature", "This link has no connection to import.");
     case ImportProblem::InvalidSetting:
-        return translatable("wireguard-tunnel-feature", "Check %(setting)s in your configuration.");
+        return faultMessage(SettingFault::Wrong);
     case ImportProblem::FileUnreadable:
-        return translatable("wireguard-tunnel-feature",
-                            "Couldn’t read the file. Choose a .conf or .vpn file.");
+        return translatable("wireguard-tunnel-feature", "This file can’t be opened.");
+    case ImportProblem::NoQrCode:
+        return translatable("wireguard-tunnel-feature", "There is no QR code in this picture.");
+    case ImportProblem::PictureTooLarge:
+        return translatable("wireguard-tunnel-feature", "This picture is too large.");
     case ImportProblem::PreviewExpired:
         return translatable("wireguard-tunnel-feature",
                             "This review expired. Cancel and import the configuration again.");
-    case ImportProblem::PolicyChanged:
-        return translatable("local-network-rules-feature",
-                            "This list changed. Review and save again.");
     case ImportProblem::Unsupported:
         return translatable("wireguard-tunnel-feature",
                             "This is not available in this version yet.");
+    // These have the texts of the other pages that save.
+    case ImportProblem::DiskFull:
+    case ImportProblem::DiskNotWritable:
+    case ImportProblem::RangeUsedTwice:
+    case ImportProblem::PolicyChanged:
     case ImportProblem::Unavailable:
     case ImportProblem::Unexpected:
         return translatable("wireguard-tunnel-feature",
@@ -58,23 +77,37 @@ Message importMessage(ImportProblem problem) {
 } // namespace
 
 QString importErrorText(const ImportError &error, const Catalog &catalog) {
-    if (error.problem == ImportProblem::InvalidSetting)
-        return catalog.text(importMessage(error.problem), {{u"setting"_s, error.setting}});
-    return catalog.text(importMessage(error.problem));
+    switch (error.problem) {
+    case ImportProblem::InvalidSetting:
+        return catalog.text(faultMessage(error.fault), {{u"setting"_s, error.setting}});
+    // The service saves it if that is asked for again.
+    case ImportProblem::PolicyChanged:
+        return problemText(EditorProblem::Conflict, catalog);
+    case ImportProblem::DiskFull:
+        return problemText(EditorProblem::DiskFull, catalog);
+    case ImportProblem::DiskNotWritable:
+        return problemText(EditorProblem::DiskNotWritable, catalog);
+    case ImportProblem::RangeUsedTwice:
+        return problemText(EditorProblem::RangeUsedTwice, catalog);
+    default:
+        return catalog.text(importMessage(error.problem));
+    }
 }
 
 bool isDraftGone(const ImportError &error) {
-    return error.problem == ImportProblem::PreviewExpired ||
-           error.problem == ImportProblem::PolicyChanged;
+    return error.problem == ImportProblem::PreviewExpired;
 }
 
 QString importSaveErrorText(const ImportError &error, const Catalog &catalog) {
-    if (isDraftGone(error))
-        return catalog.text(importMessage(ImportProblem::PreviewExpired));
-    if (error.problem == ImportProblem::Unsupported)
-        return catalog.text(importMessage(ImportProblem::Unsupported));
-    return catalog.text(translatable("wireguard-tunnel-feature",
-                                     "Couldn’t save your settings. Review them and try again."));
+    switch (error.problem) {
+    case ImportProblem::Unavailable:
+        return problemText(EditorProblem::ServiceAway, catalog);
+    case ImportProblem::InvalidInput:
+    case ImportProblem::Unexpected:
+        return problemText(EditorProblem::SaveFailed, catalog);
+    default:
+        return importErrorText(error, catalog);
+    }
 }
 
 QString endpointText(const QString &host, uint port) {

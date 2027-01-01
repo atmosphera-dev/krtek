@@ -4,7 +4,7 @@ pub use crate::{Gateway, imp::imp::DefaultRoute};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use super::RequiredRoute;
 #[cfg(target_os = "linux")]
-use super::Route;
+use super::{Route, Source};
 
 use futures::channel::{
     mpsc::{self, UnboundedSender},
@@ -109,6 +109,12 @@ pub(crate) enum RouteManagerCommand {
         Option<Fwmark>,
         oneshot::Sender<Result<Option<Route>, PlatformError>>,
     ),
+    /// Krtek's addition: the address that something sent to the given destination would have.
+    GetSource(
+        IpAddr,
+        Option<Fwmark>,
+        oneshot::Sender<Result<Option<Source>, PlatformError>>,
+    ),
 }
 
 /// Commands for the underlying route manager object.
@@ -167,6 +173,9 @@ pub enum DefaultRouteEvent {
 pub enum CallbackMessage {
     NewRoute(Route),
     DelRoute(Route),
+    /// Krtek's change: there were more changes than could be told. Whatever was asked before can be
+    /// different now.
+    Missed,
 }
 
 /// Route manager applies a set of routes to the route table.
@@ -395,6 +404,28 @@ impl RouteManagerHandle {
         let (response_tx, response_rx) = oneshot::channel();
         self.tx
             .unbounded_send(RouteManagerCommand::GetDestinationRoute(
+                destination,
+                mark,
+                response_tx,
+            ))
+            .map_err(|_| Error::RouteManagerDown)?;
+        response_rx
+            .await
+            .map_err(|_| Error::ManagerChannelDown)?
+            .map_err(Error::PlatformError)
+    }
+
+    /// Krtek's addition: whose address something sent to `destination` would have now. `None` if there is no
+    /// route.
+    #[cfg(target_os = "linux")]
+    pub async fn get_source(
+        &self,
+        destination: IpAddr,
+        mark: Option<Fwmark>,
+    ) -> Result<Option<Source>, Error> {
+        let (response_tx, response_rx) = oneshot::channel();
+        self.tx
+            .unbounded_send(RouteManagerCommand::GetSource(
                 destination,
                 mark,
                 response_tx,

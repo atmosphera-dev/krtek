@@ -4,12 +4,31 @@ _marker=/run/krtek-daemon-was-running
 
 _has_systemd() { [ -d /run/systemd/system ]; }
 
+_stop_app() {
+  pkill -2 -x krtek-gui || return 0
+  sleep 0.5
+  pkill -9 -x krtek-gui || true
+}
+
+# So that they leave Krtek's interfaces alone from now on, without a restart. They have no say in whether the
+# installation works.
+_reload_network_managers() {
+  if _has_systemd && systemctl --quiet is-active NetworkManager.service; then
+    timeout 10 nmcli general reload conf || echo "Failed to reload the settings of NetworkManager"
+  fi
+  if _has_systemd && systemctl --quiet is-active systemd-networkd.service; then
+    timeout 10 networkctl reload || echo "Failed to reload the settings of systemd-networkd"
+  fi
+}
+
 post_install() {
+  _reload_network_managers
   echo "Krtek's service is off. To turn it on:"
   echo "  sudo systemctl enable --now krtek-daemon"
 }
 
 pre_upgrade() {
+  _stop_app
   if _has_systemd && systemctl is-active --quiet krtek-daemon.service; then
     # So that what is blocked stays blocked during the update. A daemon that can't be asked is killed,
     # because then it doesn't open anything either.
@@ -17,23 +36,30 @@ pre_upgrade() {
       || systemctl kill --signal=SIGKILL krtek-daemon.service || true
     touch "$_marker"
     systemctl stop krtek-daemon.service
+    # It ends by itself then, but the files have to wait for that. An older package has none.
+    systemctl stop krtek-network-manager.service 2> /dev/null || true
     cp /var/log/krtek/daemon.log /var/log/krtek/old-install-daemon.log || true
   fi
   rm -f /var/cache/krtek/relays.json /var/cache/krtek/api-ip-address.txt
 }
 
 post_upgrade() {
+  _reload_network_managers
   if [ -e "$_marker" ]; then
     rm -f "$_marker"
     systemctl daemon-reload
+    # pacman does this only after the service has started.
+    busctl call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig > /dev/null 2>&1 || true
     systemctl start krtek-daemon.service || echo "Failed to start krtek-daemon.service"
   fi
 }
 
 pre_remove() {
-  pkill -2 -x krtek-gui || true
+  _stop_app
   if _has_systemd; then
     systemctl disable --quiet --now krtek-daemon.service krtek-early-boot-blocking.service || true
+    # It ends by itself then, but deletes its entries in NetworkManager first.
+    systemctl stop krtek-network-manager.service || true
   fi
   # The daemon creates these when it runs for the first time. Without any of them there is nothing to
   # take back.

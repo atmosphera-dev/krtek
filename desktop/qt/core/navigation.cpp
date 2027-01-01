@@ -30,11 +30,13 @@ void Navigation::popAll() {
 }
 
 void Navigation::popOrMain() {
+    m_leaveGuard.leave([this] { popOrMainNow(); });
+}
+
+void Navigation::goBack() {
     m_leaveGuard.leave([this] {
-        if (m_entries.size() > 1)
-            popNow(1);
-        else
-            reset(Route::Main, PageTransition::Pop);
+        if (!m_backSteps.goBack(current().id))
+            popOrMainNow();
     });
 }
 
@@ -54,6 +56,12 @@ void Navigation::resetAbove(Route below, Route route, const QVariantMap &argumen
     changeShown(PageTransition::Push);
 }
 
+void Navigation::renew() {
+    auto &entry = m_entries.last();
+    entry = newEntry(entry.route, entry.arguments, entry.transition);
+    changeShown(PageTransition::None);
+}
+
 void Navigation::forget(const std::function<bool(Route)> &isForgotten) {
     const quint64 currentId = current().id;
     m_entries.removeIf(
@@ -63,6 +71,11 @@ void Navigation::forget(const std::function<bool(Route)> &isForgotten) {
 void Navigation::rememberScrollPosition(quint64 id, qreal position) {
     if (auto *entry = find(id))
         entry->scrollPosition = position;
+}
+
+QString Navigation::takePlace(quint64 id) {
+    auto *entry = find(id);
+    return entry ? entry->arguments.take(QStringLiteral("row")).toString() : QString();
 }
 
 void Navigation::rememberSection(quint64 id, const QString &section, bool open) {
@@ -106,6 +119,13 @@ void Navigation::popNow(qsizetype count) {
     const auto transition = oppositeTransition(m_entries.at(m_entries.size() - count).transition);
     m_entries.resize(m_entries.size() - count);
     changeShown(transition);
+}
+
+void Navigation::popOrMainNow() {
+    if (m_entries.size() > 1)
+        popNow(1);
+    else
+        reset(Route::Main, PageTransition::Pop);
 }
 
 void Navigation::changeShown(PageTransition transition) {

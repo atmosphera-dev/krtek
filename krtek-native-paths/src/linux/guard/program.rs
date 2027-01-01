@@ -246,11 +246,24 @@ pub struct Counts {
     pub counts: i32,
 }
 
+/// The key that is there while programs count.
+pub const IS_ON: u32 = 1;
+
 /// Runs at the start of a function that gets an interface as its argument `argument`, and counts.
-/// Interfaces that nobody asks about are not in `counts`.
-pub fn counter(argument: u32, offsets: Offsets, own: Namespace, counts: i32) -> Vec<Instruction> {
+/// Interfaces that nobody asks about are not in `counts`. With `is_on`, only while [`IS_ON`] is in there.
+pub fn counter(
+    argument: u32,
+    offsets: Offsets,
+    own: Namespace,
+    counts: i32,
+    is_on: Option<i32>,
+) -> Vec<Instruction> {
     let mut program = Assembler::default();
     program.load(Size::Eight, R6, R1, 8 * argument as i16);
+    if let Some(is_on) = is_on {
+        program.store_value(Size::Four, -8, IS_ON as i32);
+        program.find(is_on, -8, Label::End);
+    }
     program.number_of(R6, offsets, own, -4);
     program.find(counts, -4, Label::End);
     program.count(R0);
@@ -271,10 +284,17 @@ pub struct DeviceKey {
 // SAFETY: Numbers and bytes, without gaps.
 unsafe impl Plain for DeviceKey {}
 
+/// Which argument of a function of the kernel says over which interface something has arrived.
+#[derive(Clone, Copy)]
+pub enum Interface {
+    OfNeighbour(u32),
+    OfDevice(u32),
+}
+
 /// Runs when a device has told its hardware address, before anything is sent there. Remembers it
 /// with the count of that moment, so that it is worth nothing for the next connection.
 pub fn learner(
-    neighbour: u32,
+    interface: Interface,
     address: u32,
     offsets: Offsets,
     own: Namespace,
@@ -289,11 +309,19 @@ pub fn learner(
     const ADDRESS_LENGTH: i32 = 6;
 
     let mut program = Assembler::default();
-    program.load(Size::Eight, R6, R1, 8 * neighbour as i16);
+    let argument = match interface {
+        Interface::OfNeighbour(argument) | Interface::OfDevice(argument) => argument,
+    };
+    program.load(Size::Eight, R6, R1, 8 * argument as i16);
     program.load(Size::Eight, R7, R1, 8 * address as i16);
     // It has not told one.
     program.if_value(R7, 0, Label::End);
-    program.load(Size::Eight, R8, R6, offsets.neighbour_interface);
+    match interface {
+        Interface::OfNeighbour(_) => {
+            program.load(Size::Eight, R8, R6, offsets.neighbour_interface);
+        }
+        Interface::OfDevice(_) => program.copy(R8, R6),
+    }
     program.store_value(Size::Eight, KEY, 0);
     program.store_value(Size::Eight, KEY + 8, 0);
     program.number_of(R8, offsets, own, KEY);
@@ -462,11 +490,13 @@ mod tests {
         dropped: 7,
     };
 
-    fn programs() -> [Vec<Instruction>; 3] {
+    fn programs() -> [Vec<Instruction>; 5] {
         let own = Namespace(7 << 40);
         [
-            counter(1, OFFSETS, own, 3),
-            learner(0, 1, OFFSETS, own, COUNTS, 6),
+            counter(1, OFFSETS, own, 3, None),
+            counter(1, OFFSETS, own, 3, Some(8)),
+            learner(Interface::OfNeighbour(0), 1, OFFSETS, own, COUNTS, 6),
+            learner(Interface::OfDevice(3), 1, OFFSETS, own, COUNTS, 6),
             gate(TABLES, [0x306a, 0x3069, 0x306b]),
         ]
     }

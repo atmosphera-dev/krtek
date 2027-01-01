@@ -9,6 +9,7 @@ from pathlib import Path
 import grpc
 
 import clock
+import conditions
 import relays
 import scenes
 import wireguard
@@ -16,6 +17,7 @@ from messages import new, update
 
 Code = grpc.StatusCode
 VERSION_FILE = Path(__file__).resolve().parents[4] / "dist-assets/desktop-product-version.txt"
+SPLIT_DNS_LOCAL, SPLIT_DNS_TUNNEL, SPLIT_DNS_AUTOMATIC = range(3)
 LOCAL_RANGES = [ipaddress.ip_network(text) for text in (
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10")]
 
@@ -28,20 +30,46 @@ class Refusal(Exception):
         self.code, self.message, self.details = code, message, details
 
 
-def policy_problem(policy):
-    if len(policy.rules) > 64 or len(policy.home_tunnels) > 1:
-        return "too many Local or Home records"
-    for rule in policy.rules:
-        if rule.enabled and not rule.cidrs:
-            return "a rule needs a range"
-        if len(rule.name) > 64 or len(rule.cidrs) > 32 or len(rule.ssid_ids) > 16:
-            return "a rule is too long"
+def rule_fault(rules, index):
+    rule = rules[index]
+    if index >= 64:
+        return "too many local rules"
+    if any(other.id == rule.id for other in rules[:index]):
+        return "duplicate local rule identifier"
+    if len(rule.name) > 64 or len(rule.cidrs) > 32 or len(rule.ssid_ids) > 16:
+        return "a rule is too long"
+    if rule.enabled and not rule.cidrs:
+        return "a rule needs a range"
+    return None
+
+
+def policy_problem(policy, saved):
+    """What is damaged already can stay as it is or be turned off, but only that."""
+    if len(policy.home_tunnels) > max(1, len(saved.home_tunnels)):
+        return "too many Home records"
+    damaged = [rule for index, rule in enumerate(saved.rules) if rule_fault(saved.rules, index)]
+    for index, rule in enumerate(policy.rules):
+        fault = rule_fault(policy.rules, index)
+        old = next((old for old in damaged if rule in (old, _turned_off(old))), None)
+        if fault and old is None:
+            return fault
+        if fault:
+            damaged.remove(old)
+        if rule in saved.rules:
+            continue
         for cidr in rule.cidrs:
             network = ipaddress.ip_network(cidr)
             if not any(network.version == scope.version and network.subnet_of(scope)
                        for scope in LOCAL_RANGES):
                 return "a range is not local"
     return None
+
+
+def _turned_off(rule):
+    copy = type(rule)()
+    copy.CopyFrom(rule)
+    copy.enabled = False
+    return copy
 
 
 def comparable(policy):
@@ -82,7 +110,14 @@ class Service:
         self.version_info = new("AppVersionInfo", {"supported": True})
         self.is_performing_post_upgrade = False
         self.unknown_calls = set()
+        self._knows_groups = True
         self.wifi, self.unprotected = None, False
+        # Why Mullvad's firewall table isn't there, although it should be.
+        self.mullvad_table = None
+        # Servers that systemd-resolved may not ask, while split DNS is on.
+        self.blocked_dns = []
+        # The private DNS servers that this network hands out.
+        self.network_dns = ["192.168.1.1"]
         # What the tunnel does, if it isn't what follows from the settings.
         self.tunnel_phase = None
         # Why rules aren't used, by their id, if that isn't what follows either.
@@ -93,6 +128,18 @@ class Service:
         self.tunnel = self.disconnected_state()
         scenes.apply(name, self)
         self.revision += 1
+
+    @property
+    def knows_groups(self):
+        """Without them it is a service from before there were groups of conditions."""
+        return self._knows_groups
+
+    @knows_groups.setter
+    def knows_groups(self, value):
+        self._knows_groups = value
+        if not value:
+            for tunnel in self.policy.home_tunnels:
+                tunnel.conditions.ClearField("groups")
 
     def everything(self):
         """The events that tell a client all of it."""
@@ -576,14 +623,11 @@ class Service:
             return {"inactive": {}}
         if self.tunnel_phase is not None:
             return self.tunnel_phase
-        conditions = tunnel.conditions
-        if conditions.enabled:
-            own = self.wifi.hex() if self.wifi is not None else None
-            matches = own in conditions.ssid_hex
-            if matches and conditions.mode == 0:
-                return {"paused_by_condition": {"matching_ssid_hex": own}}
-            if not matches and conditions.mode == 1:
-                return {"paused_by_condition": {"no_match": {}}}
+        group = conditions.matching(tunnel.conditions, self._network())
+        if group is not None and tunnel.conditions.mode == 0:
+            return {"paused_by_condition": conditions.pause(group)}
+        if group is None and tunnel.conditions.enabled and tunnel.conditions.mode == 1:
+            return {"paused_by_condition": {"no_match": {}}}
         if tunnel.route_through_mullvad and not self.tunnel.HasField("connected"):
             return {"error": "WAITING_FOR_MULLVAD"}
         return {"last_handshake_unix_seconds": int(clock.now().timestamp())}
@@ -591,6 +635,31 @@ class Service:
     def GetHomeTunnelStatus(self, _request):
         return new("HomeTunnelStatus", {"revision": self.revision, "network": self._network(),
                                         **self._tunnel_phase()})
+
+    def _ranges_are_direct(self):
+        """At home, whether the tunnel is on or off."""
+        return any(tunnel.conditions.mode == 0 and
+                   conditions.matching(tunnel.conditions, self._network()) is not None
+                   for tunnel in self.policy.home_tunnels)
+
+    def _split_dns_answers(self):
+        """Who is asked for the names of split DNS: the way and the servers, or nothing if it is off."""
+        split_dns = self.policy.split_dns
+        if not split_dns.enabled:
+            return None
+        mode = split_dns.path_mode
+        rule = next((rule for rule in self.policy.rules if rule.id == split_dns.local_rule_id), None)
+        uses_rule = mode in (SPLIT_DNS_AUTOMATIC, SPLIT_DNS_LOCAL) and rule is not None
+        if uses_rule and self._rule_status(rule)["state"] == "FORWARDING":
+            return {"way": "LOCAL_RULE", "servers": [split_dns.home_resolver]}
+        if mode not in (SPLIT_DNS_AUTOMATIC, SPLIT_DNS_TUNNEL):
+            return {"way": "NOBODY"}
+        if self._ranges_are_direct():
+            return {"way": "THIS_NETWORK", "servers": self.network_dns} if self.network_dns \
+                else {"way": "LIKE_OTHER_NAMES"}
+        if not any(tunnel.enabled for tunnel in self.policy.home_tunnels):
+            return {"way": "NOBODY"}
+        return {"way": "WIREGUARD", "servers": [split_dns.home_resolver]}
 
     def _rule_status(self, rule):
         reason = None
@@ -615,13 +684,19 @@ class Service:
             "forwarding": "ACTIVE" if is_open else "OFF", "rules": rules,
             "current_wifi": {}, "local_guard": "LOCAL_GUARD_SYSTEM" if is_open
                                                else "LOCAL_GUARD_CLOSED",
+            "blocked_dns": self.blocked_dns, "ranges_direct": self._ranges_are_direct(),
             "split_dns": "SPLIT_DNS_ACTIVE" if self.policy.split_dns.enabled else "SPLIT_DNS_OFF"})
+        answers = self._split_dns_answers()
+        if answers is not None:
+            update(status, {"split_dns_answers": answers})
         if self.wifi is None:
             status.current_wifi.unknown = 2
         else:
             status.current_wifi.ssid = self.wifi
         if self.unprotected:
             status.unprotected = 0
+        if self.mullvad_table is not None:
+            status.mullvad_table = self.mullvad_table
         return status
 
     def _save_policy(self, policy):
@@ -637,12 +712,23 @@ class Service:
     def SetLocalNetworkAccess(self, request):
         if not request.HasField("policy"):
             raise Refusal(Code.INVALID_ARGUMENT, "missing local network policy")
-        problem = policy_problem(request.policy)
+        problem = policy_problem(request.policy, self.policy)
         if problem:
             raise Refusal(Code.INVALID_ARGUMENT, problem)
         if request.HasField("expected"):
             self._check_expected(request)
-        self._save_policy(request.policy)
+        policy = type(self.policy)()
+        policy.CopyFrom(request.policy)
+        saved = {tunnel.id: tunnel.conditions for tunnel in self.policy.home_tunnels}
+        for tunnel in policy.home_tunnels:
+            if self.knows_groups:
+                conditions.complete(tunnel.conditions, saved.get(tunnel.id))
+                problem = conditions.fault(tunnel.conditions)
+            else:
+                problem = conditions.forget_groups(tunnel.conditions)
+            if problem:
+                raise Refusal(Code.INVALID_ARGUMENT, problem)
+        self._save_policy(policy)
 
     def DeleteHomeTunnel(self, request):
         if not request.HasField("expected"):
@@ -655,6 +741,13 @@ class Service:
         policy.ClearField("home_tunnels")
         self._save_policy(policy)
 
+    def _replaced_by_import(self):
+        """The tunnels, whether they are on or off, and split DNS."""
+        policy = comparable(self.policy)
+        for tunnel in policy.home_tunnels:
+            tunnel.enabled = False
+        return list(policy.home_tunnels), policy.split_dns
+
     def PreviewHomeImport(self, request):
         source = request.WhichOneof("source")
         if source is None:
@@ -665,9 +758,10 @@ class Service:
                 else wireguard.parse_manual(request.manual)
         except wireguard.Refused as refused:
             return new("HomeImportResult",
-                       {"refusal": {"reason": refused.reason, "field": refused.field}})
+                       {"refusal": {"reason": refused.reason, "field": refused.field,
+                                    "fault": refused.fault}})
         draft_id = str(uuid.uuid4())
-        self.draft = draft_id, comparable(self.policy), tunnel
+        self.draft = draft_id, self._replaced_by_import(), tunnel
         shown = {key: value for key, value in tunnel.items()
                  if key not in ("peer_public_key", "conditions")}
         return new("HomeImportResult", {"draft": {
@@ -685,9 +779,13 @@ class Service:
         if any(ipaddress.ip_interface(each).network.prefixlen == 0
                for each in request.routes.prefixes):
             raise Refusal(Code.INVALID_ARGUMENT, "Invalid route")
+        # Only what the import replaces counts, and the second try replaces it.
+        sets_split_dns = request.HasField("split_dns")
+        now = self._replaced_by_import()
+        if expected[0] != now[0] or sets_split_dns and expected[1] != now[1]:
+            self.draft = draft_id, now, values
+            raise Refusal(Code.ABORTED, "The tunnel was changed meanwhile")
         self.draft = None
-        if expected != comparable(self.policy):
-            raise Refusal(Code.ABORTED, "Local or Home policy changed; preview again")
         policy = type(self.policy)()
         policy.CopyFrom(self.policy)
         # The tunnel keeps its id, and its keys get another name.
@@ -714,11 +812,18 @@ class Service:
             return next((text for text in prefixes
                          if address in ipaddress.ip_interface(text).network), None)
         for tunnel in self.policy.home_tunnels:
-            prefix = is_inside(tunnel.routed_prefixes) if tunnel.enabled else None
-            if prefix and self.GetHomeTunnelStatus(None).HasField("paused_by_condition"):
+            prefix = is_inside(tunnel.routed_prefixes)
+            if prefix is None:
+                continue
+            # Never a public address, which the router would send past Mullvad.
+            if self._ranges_are_direct() and any(address in scope for scope in LOCAL_RANGES):
+                return {"kind": "LOCAL_WIFI_DIRECT", "interface_name": "eth0", "range": prefix}
+            # Otherwise it is WireGuard or nothing, also while that is off.
+            if not tunnel.enabled:
+                return {"kind": "BLOCKED", "block_reason": "WIREGUARD_OFF"}
+            if self.GetHomeTunnelStatus(None).HasField("paused_by_condition"):
                 return {"kind": "BLOCKED", "block_reason": "WIREGUARD_UNAVAILABLE"}
-            if prefix:
-                return {"kind": "WIREGUARD_TUNNEL", "range": prefix, "interface_name": "wg-krtek"}
+            return {"kind": "WIREGUARD_TUNNEL", "range": prefix, "interface_name": "wg-krtek"}
         for rule in self.policy.rules:
             prefix = is_inside(rule.cidrs)
             if prefix and self._rule_status(rule)["state"] == "FORWARDING":

@@ -1,0 +1,1768 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The texts of the native app that ../../../packages/mullvad-vpn/locales has no translation for.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Language: fi\n"
+
+msgid "Copied"
+msgstr "Kopioitu"
+
+msgid "Cut"
+msgstr "Leikkaa"
+
+msgid "Failed to delete account, please contact Mullvad's support"
+msgstr "Tilin poistaminen epäonnistui. Ota yhteyttä Mullvadin tukeen."
+
+msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
+msgstr "Jos et ole yhteydessä Mullvadin VPN-verkkoon, salattu DNS-välityspalvelin käyttää yhdistämiseen omaa osoitettasi, joka ei ole VPN-pohjainen. DoH-palvelimia isännöi joko Quad9 tai Cloudflare."
+
+msgid "Paste"
+msgstr "Liitä"
+
+msgid "Select All"
+msgstr "Valitse kaikki"
+
+msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
+msgstr "Kiitos, kun olit osa Mullvadin yhteisöä.\\nYksityisyys on ihmisiä varten!"
+
+msgid "The API did not answer, so the account may already be deleted"
+msgstr "Ohjelmointirajapinta ei vastannut, joten tili on ehkä jo poistettu"
+
+msgid "Unable to verify account number, please contact Mullvad's support"
+msgstr "Tilin numeron vahvistaminen ei onnistu. Ota yhteyttä Mullvadin tukeen."
+
+msgid "Unknown"
+msgstr "Tuntematon"
+
+msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
+msgstr "Sovellus kommunikoi Mullvad API:n kanssa välityspalvelinosoitteen kautta \"Salattu DNS-välityspalvelin\" -menetelmällä, joka toimii niin, että sovellus hakee osoitteen DNS over HTTPS (DoH) -palvelimelta ja käyttää sitä Mullvadin API-palvelimille pääsemiseen."
+
+msgctxt "account-view"
+msgid "You will lose your remaining time."
+msgstr "Menetät jäljellä olevan käyttöaikasi."
+
+msgctxt "api-access-methods-view"
+msgid "Failed to open method"
+msgstr "Tavan avaaminen epäonnistui"
+
+msgctxt "api-access-methods-view"
+msgid "The CDN used is Datapacket’s CDN77. The CDN can only observe the proxied TLS traffic, not the contents."
+msgstr "Käytetty CDN on Datapacketin CDN77. CDN näkee vain välitetyn TLS-liikenteen, ei sen sisältöä."
+
+msgctxt "api-access-methods-view"
+msgid "The app communicates with a Mullvad API server via %(domainFronting)s."
+msgstr "Sovellus on yhteydessä Mullvadin API-palvelimeen menetelmällä %(domainFronting)s."
+
+msgctxt "api-access-methods-view"
+msgid "This can be useful when direct access and other methods are blocked by censorship."
+msgstr "Tästä voi olla hyötyä, kun sensuuri estää suoran yhteyden ja muut tavat."
+
+msgctxt "api-access-methods-view"
+msgid "With the %(domainFronting)s access method, the app reaches the Mullvad API via a CDN, mixing the traffic with a lot of other internet traffic, making it more difficult to censor."
+msgstr "Käyttötavalla %(domainFronting)s sovellus tavoittaa Mullvadin ohjelmointirajapinnan CDN:n kautta, jolloin liikenne sekoittuu suureen määrään muuta internetliikennettä ja sitä on vaikeampi sensuroida."
+
+msgctxt "auth-failure"
+msgid "Unable to authenticate account. You can report this on GitHub."
+msgstr "Tilin todentaminen ei onnistu. Voit ilmoittaa tästä GitHubissa."
+
+msgctxt "connect-view"
+msgid "Either buy credit on Mullvad's website or redeem a voucher."
+msgstr "Osta käyttöaikaa Mullvadin verkkosivustolta tai lunasta kuponki."
+
+msgctxt "connection-info"
+msgid "Out %(ipVersion)s"
+msgstr "Lähtevä %(ipVersion)s"
+
+msgctxt "home-view"
+msgid "%(wireguard)s settings"
+msgstr "%(wireguard)s-asetukset"
+
+msgctxt "home-view"
+msgid "Add %(wireguard)s tunnel"
+msgstr "Lisää %(wireguard)s-tunneli"
+
+msgctxt "home-view"
+msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
+msgstr "Toinen ohjelma on ottanut Krtekin palomuuritaulun haltuunsa, joten mitään ei ole estetty. Krtek estää taas, kun kyseinen ohjelma vapauttaa sen."
+
+msgctxt "home-view"
+msgid "Blocked"
+msgstr "Estetty"
+
+msgctxt "home-view"
+msgid "Internet blocked while connecting"
+msgstr "Internet on estetty yhdistämisen aikana"
+
+msgctxt "home-view"
+msgid "Internet traffic waits until Mullvad is up."
+msgstr "Internetliikenne odottaa, kunnes Mullvad on yhteydessä."
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may not have reconnected."
+msgstr "Krtekin palvelu ei vastaa. Mullvad ei ehkä ole yhdistänyt uudelleen."
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be off."
+msgstr "Krtekin palvelu ei vastaa. Mullvad saattaa yhä olla pois päältä."
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be on."
+msgstr "Krtekin palvelu ei vastaa. Mullvad saattaa yhä olla päällä."
+
+msgctxt "home-view"
+msgid "Location"
+msgstr "Sijainti"
+
+msgctxt "home-view"
+msgid "Not protected"
+msgstr "Ei suojattu"
+
+msgctxt "home-view"
+msgid "Other traffic goes out directly."
+msgstr "Muu liikenne kulkee suoraan ulos."
+
+msgctxt "home-view"
+msgid "Other traffic is blocked: Lockdown mode is on."
+msgstr "Muu liikenne on estetty: Lukitustila on päällä."
+
+msgctxt "home-view"
+msgid "Paused"
+msgstr "Keskeytetty"
+
+msgctxt "home-view"
+msgid "Private ranges are not protected"
+msgstr "Yksityisiä alueita ei ole suojattu"
+
+msgctxt "home-view"
+msgid "Routed ranges"
+msgstr "Reititetyt alueet"
+
+msgctxt "home-view"
+msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
+msgstr "Järjestelmä hylkäsi palomuurin, joten mitään ei ole estetty. Krtek yrittää yhä uudelleen."
+
+msgctxt "home-view"
+msgid "Waiting for Mullvad"
+msgstr "Odotetaan Mullvadia"
+
+msgctxt "home-view"
+msgid "Waiting for network"
+msgstr "Odotetaan verkkoa"
+
+msgctxt "in-app-notifications"
+msgid "The selected %(wireGuard)s port is not supported, please <a>change it under Mullvad settings.</a>"
+msgstr "Valittua %(wireGuard)s-porttia ei tueta. <a>Vaihda se Mullvad-asetuksissa.</a>"
+
+msgctxt "in-app-notifications"
+msgid "Turn off <a>%(lockdownModeSettingName)s</a>, or log in and turn on Mullvad, to unblock the internet."
+msgstr "Poista internetin esto ottamalla <a>%(lockdownModeSettingName)s</a> pois käytöstä tai kirjautumalla sisään ja ottamalla Mullvad käyttöön."
+
+msgctxt "in-app-notifications"
+msgid "Turn on Mullvad, or turn off <a>%(lockdownModeSettingName)s</a>, to unblock the internet."
+msgstr "Poista internetin esto ottamalla Mullvad käyttöön tai ottamalla <a>%(lockdownModeSettingName)s</a> pois käytöstä."
+
+msgctxt "launch-view"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "Jos ongelma ei ratkea näillä ohjeilla, voit ilmoittaa siitä GitHubissa."
+
+msgctxt "launch-view"
+msgid "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:"
+msgstr "Krtekin järjestelmäpalvelua ei voi käynnistää. Verkko voi pysyä estettynä, kunnes palvelu toimii taas. Näin näet, miksi se ei käynnisty:"
+
+msgctxt "launch-view"
+msgid "Krtek’s system service is off. To turn it on:"
+msgstr "Krtekin järjestelmäpalvelu ei ole käynnissä. Näin käynnistät sen:"
+
+msgctxt "launch-view"
+msgid "To get back online without Krtek:"
+msgstr "Näin pääset takaisin verkkoon ilman Krtekiä:"
+
+msgctxt "launch-view"
+msgid "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem."
+msgstr "Krtek-järjestelmäpalveluun ei saada yhteyttä. Yhteytesi ei välttämättä ole turvallinen. Valitse \"Lisätietoja\", jos haluat suorittaa vianetsinnän tai ilmoittaa ongelmasta."
+
+msgctxt "local-network-rules-feature"
+msgid "<b>It can reduce your anonymity</b> by making your device visible to others. Avoid it on public or untrusted networks."
+msgstr "<b>Tämä voi heikentää anonymiteettiäsi</b>, koska laitteesi näkyy muille. Vältä sitä julkisissa tai epäluotettavissa verkoissa."
+
+msgctxt "local-network-rules-feature"
+msgid "Add Wi-Fi name"
+msgstr "Lisää Wi-Fi-nimi"
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to choose local addresses."
+msgstr "Valitse paikalliset osoitteet lisäämällä sääntö."
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to start local delivery."
+msgstr "Aloita paikallinen toimitus lisäämällä sääntö."
+
+msgctxt "local-network-rules-feature"
+msgid "Add rule"
+msgstr "Lisää sääntö"
+
+msgctxt "local-network-rules-feature"
+msgid "Any Wi-Fi or wired network"
+msgstr "Mikä tahansa Wi-Fi tai langallinen verkko"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: this system can’t tell at once when it is on another network"
+msgstr "Ilman takuuta: tämä järjestelmä ei huomaa heti, kun se on toisessa verkossa"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: with several cables, one that is moved is not noticed"
+msgstr "Ilman takuuta: jos kaapeleita on useita, yhden siirtämistä ei huomata"
+
+msgctxt "local-network-rules-feature"
+msgid "Bypass while connected"
+msgstr "Ohitus yhdistettynä"
+
+msgctxt "local-network-rules-feature"
+msgid "Check the name, local addresses and Wi-Fi names."
+msgstr "Tarkista nimi, paikalliset osoitteet ja Wi-Fi-nimet."
+
+msgctxt "local-network-rules-feature"
+msgid "Conditions met"
+msgstr "Ehdot täyttyvät"
+
+msgctxt "local-network-rules-feature"
+msgid "Connected to a different Wi-Fi"
+msgstr "Yhdistetty toiseen Wi-Fiin"
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Delete it."
+msgstr "Vaurioitunut, joten se on pois päältä. Poista se."
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Edit or delete it."
+msgstr "Vaurioitunut, joten se on pois päältä. Muokkaa sitä tai poista se."
+
+msgctxt "local-network-rules-feature"
+msgid "Delete"
+msgstr "Poista"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete rule?"
+msgstr "Poistetaanko sääntö?"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete “%(name)s”?"
+msgstr "Poistetaanko \"%(name)s\"?"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard"
+msgstr "Hylkää"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard changes?"
+msgstr "Hylätäänkö muokkaukset?"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit"
+msgstr "Muokkaa"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit rule"
+msgstr "Muokkaa sääntöä"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable a rule to start local delivery."
+msgstr "Aloita paikallinen toimitus ottamalla sääntö käyttöön."
+
+msgctxt "local-network-rules-feature"
+msgid "Enable local network rules?"
+msgstr "Otetaanko paikallisen verkon säännöt käyttöön?"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable rule"
+msgstr "Ota sääntö käyttöön"
+
+msgctxt "local-network-rules-feature"
+msgid "Excluded apps skip local rules"
+msgstr "Poissuljetut sovellukset ohittavat paikalliset säännöt"
+
+msgctxt "local-network-rules-feature"
+msgid "Forwarding"
+msgstr "Välitetään"
+
+msgctxt "local-network-rules-feature"
+msgid "How it works"
+msgstr "Näin se toimii"
+
+msgctxt "local-network-rules-feature"
+msgid "Keep editing"
+msgstr "Jatka muokkausta"
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect."
+msgstr "Krtek toimittaa aktivoitujen sääntöjen osoitteet, kun niiden ehdot täyttyvät ja paikallinen verkko on käytettävissä. Paikallinen toimitus jatkuu, kun Mullvad yhdistää, yhdistää uudelleen tai ei saa yhteyttä."
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek’s service does not answer. This may not be saved."
+msgstr "Krtekin palvelu ei vastaa. Tätä ei ehkä ole tallennettu."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off."
+msgstr "Paikallinen toimitus on pois päältä."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off. Turn on local network rules to use enabled rules."
+msgstr "Paikallinen toimitus on pois päältä. Ota paikallisen verkon säännöt käyttöön, jotta voit käyttää aktivoituja sääntöjä."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is paused. Connect or disconnect Mullvad to resume."
+msgstr "Paikallinen toimitus on keskeytetty. Jatka yhdistämällä Mullvad tai katkaisemalla sen yhteys."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is unavailable. Change a rule or reconnect Mullvad to try again."
+msgstr "Paikallinen toimitus ei ole käytettävissä. Yritä uudelleen muuttamalla sääntöä tai yhdistämällä Mullvad uudelleen."
+
+msgctxt "local-network-rules-feature"
+msgid "Local forwarding is not available in this version yet."
+msgstr "Paikallinen välitys ei ole vielä käytettävissä tässä versiossa."
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules"
+msgstr "Paikallisen verkon säännöt"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules are off"
+msgstr "Paikallisen verkon säännöt ovat pois päältä"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network status is unavailable"
+msgstr "Paikallisen verkon tila ei ole saatavilla"
+
+msgctxt "local-network-rules-feature"
+msgid "Local range"
+msgstr "Paikallinen alue"
+
+msgctxt "local-network-rules-feature"
+msgid "Local rules are ready, even while Mullvad connects or cannot connect. Traffic is delivered only when a rule’s conditions are met and the local network is available."
+msgstr "Paikalliset säännöt ovat valmiina, vaikka Mullvad vasta yhdistää tai ei saa yhteyttä. Liikenne toimitetaan vain, kun säännön ehdot täyttyvät ja paikallinen verkko on käytettävissä."
+
+msgctxt "local-network-rules-feature"
+msgid "Match names exactly, including spaces. Leave empty for any network."
+msgstr "Nimien on täsmättävä tarkasti, myös välilyöntien. Jätä tyhjäksi, jos mikä tahansa verkko käy."
+
+msgctxt "local-network-rules-feature"
+msgid "More than one Wi-Fi is connected"
+msgstr "Useampi kuin yksi Wi-Fi on yhdistetty"
+
+msgctxt "local-network-rules-feature"
+msgid "More than one network matches"
+msgstr "Useampi kuin yksi verkko täsmää"
+
+msgctxt "local-network-rules-feature"
+msgid "Name"
+msgstr "Nimi"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs local network access"
+msgstr "Tarvitsee pääsyn paikalliseen verkkoon"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs location access all the time"
+msgstr "Tarvitsee sijainnin käyttöoikeuden koko ajan"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs precise location access"
+msgstr "Tarvitsee tarkan sijainnin käyttöoikeuden"
+
+msgctxt "local-network-rules-feature"
+msgid "No matching local network"
+msgstr "Ei täsmäävää paikallista verkkoa"
+
+msgctxt "local-network-rules-feature"
+msgid "Not connected to Wi-Fi"
+msgstr "Ei yhteyttä Wi-Fiin"
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved. The settings from before still apply."
+msgstr "Ei tallennettu. Aiemmat asetukset ovat yhä voimassa."
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk can’t be written to. The settings from before still apply."
+msgstr "Ei tallennettu: levylle ei voi kirjoittaa. Aiemmat asetukset ovat yhä voimassa."
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk is full. The settings from before still apply."
+msgstr "Ei tallennettu: levy on täynnä. Aiemmat asetukset ovat yhä voimassa."
+
+msgctxt "local-network-rules-feature"
+msgid "On: Excluded apps skip local rules and the WireGuard tunnel. Off: They can use both while Mullvad is disconnected. Changing this setting or the Mullvad connection can close open connections."
+msgstr "Päällä: Poissuljetut sovellukset ohittavat paikalliset säännöt ja WireGuard-tunnelin. Pois: Ne voivat käyttää molempia, kun Mullvad ei ole yhteydessä. Tämän asetuksen tai Mullvad-yhteyden muuttaminen voi katkaista avoimia yhteyksiä."
+
+msgctxt "local-network-rules-feature"
+msgid "Private IP ranges"
+msgstr "Yksityiset IP-alueet"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove Wi-Fi name"
+msgstr "Poista Wi-Fi-nimi"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove a Wi-Fi name before adding another."
+msgstr "Poista Wi-Fi-nimi ennen kuin lisäät uuden."
+
+msgctxt "local-network-rules-feature"
+msgid "Rule is off"
+msgstr "Sääntö on pois päältä"
+
+msgctxt "local-network-rules-feature"
+msgid "Save local addresses, optionally for a specific Wi-Fi."
+msgstr "Tallenna paikallisia osoitteita, halutessasi tietylle Wi-Fille."
+
+msgctxt "local-network-rules-feature"
+msgid "Save rule"
+msgstr "Tallenna sääntö"
+
+msgctxt "local-network-rules-feature"
+msgid "Sharing while connected"
+msgstr "Jakaminen yhdistettynä"
+
+msgctxt "local-network-rules-feature"
+msgid "The Wi-Fi name is not available yet. You can type it in."
+msgstr "Wi-Fi-nimi ei ole vielä saatavilla. Voit kirjoittaa sen itse."
+
+msgctxt "local-network-rules-feature"
+msgid "The connected bypass allows local multicast and broadcast traffic, and traffic to and from private IP ranges, to bypass the Mullvad tunnel."
+msgstr "Yhdistettynä käytettävä ohitus päästää paikallisen multicast- ja broadcast-liikenteen sekä liikenteen yksityisille IP-alueille ja niiltä Mullvad-tunnelin ohi."
+
+msgctxt "local-network-rules-feature"
+msgid "The system refused Krtek’s firewall rules. Until they are in place, traffic to your WireGuard and local ranges can go out directly."
+msgstr "Järjestelmä hylkäsi Krtekin palomuurisäännöt. Kunnes ne ovat voimassa, liikenne WireGuard-alueillesi ja paikallisille alueillesi voi kulkea suoraan ulos."
+
+msgctxt "local-network-rules-feature"
+msgid "This version of Krtek can’t read your saved WireGuard and local settings. They have not been changed. Update Krtek."
+msgstr "Tämä Krtekin versio ei voi lukea tallennettuja WireGuard- ja paikallisia asetuksiasi. Niitä ei ole muutettu. Päivitä Krtek."
+
+msgctxt "local-network-rules-feature"
+msgid "This was also changed somewhere else. Your changes are still here. Save replaces the other change."
+msgstr "Tätä muutettiin myös muualla. Muutoksesi ovat yhä tässä. Tallennus korvaa toisen muutoksen."
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location"
+msgstr "Ota sijainti käyttöön"
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location to read the Wi-Fi name."
+msgstr "Ota sijainti käyttöön, jotta Wi-Fi-nimi voidaan lukea."
+
+msgctxt "local-network-rules-feature"
+msgid "Unnamed rule"
+msgstr "Nimetön sääntö"
+
+msgctxt "local-network-rules-feature"
+msgid "Use %(range)s instead."
+msgstr "Käytä sen sijaan aluetta %(range)s."
+
+msgctxt "local-network-rules-feature"
+msgid "Use connected Wi-Fi"
+msgstr "Käytä yhdistettyä Wi-Fiä"
+
+msgctxt "local-network-rules-feature"
+msgid "Use local file sharing, printing, media streaming and device discovery while connected to Mullvad."
+msgstr "Käytä paikallista tiedostonjakoa, tulostusta, median suoratoistoa ja laitteiden etsintää, kun olet yhteydessä Mullvadiin."
+
+msgctxt "local-network-rules-feature"
+msgid "Use local ranges such as 192.168.1.0/24. Separate ranges with commas."
+msgstr "Käytä paikallisia alueita, kuten 192.168.1.0/24. Erota alueet pilkuilla."
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for network details"
+msgstr "Odotetaan verkon tietoja"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for rule status"
+msgstr "Odotetaan säännön tilaa"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for the Wi-Fi name"
+msgstr "Odotetaan Wi-Fi-nimeä"
+
+msgctxt "local-network-rules-feature"
+msgid "While Mullvad is disconnected, other connections are blocked with Lockdown mode on, and sent normally with it off."
+msgstr "Kun Mullvad ei ole yhteydessä, muut yhteydet estetään, jos Lukitustila on päällä, ja lähetetään normaalisti, jos se on pois päältä."
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name"
+msgstr "Wi-Fi-nimi"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name is unavailable"
+msgstr "Wi-Fi-nimi ei ole saatavilla"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi names (optional)"
+msgstr "Wi-Fi-nimet (valinnainen)"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi: %(names)s"
+msgstr "Wi-Fi: %(names)s"
+
+msgctxt "local-network-rules-feature"
+msgid "You can add rules now. Local forwarding is not available in this version yet."
+msgstr "Voit lisätä sääntöjä nyt. Paikallinen välitys ei ole vielä käytettävissä tässä versiossa."
+
+msgctxt "notifications"
+msgid "Private ranges are not protected. The system refused Krtek’s firewall rules."
+msgstr "Yksityisiä alueita ei ole suojattu. Järjestelmä hylkäsi Krtekin palomuurisäännöt."
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
+msgstr "Kaiken verkkoliikenteen estäminen ei onnistu. Käytä vianetsintää tai ilmoita tästä GitHubissa."
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try updating your kernel or report this on GitHub."
+msgstr "Kaiken verkkoliikenteen estäminen ei onnistu. Kokeile ytimesi päivittämistä tai ilmoita tästä GitHubissa."
+
+msgctxt "notifications"
+msgid "Unable to set system DNS server. You can report this on GitHub."
+msgstr "Järjestelmän DNS-palvelimen asettaminen ei onnistu. Voit ilmoittaa tästä GitHubissa."
+
+msgctxt "notifications"
+msgid "Unable to start tunnel connection. You can report this on GitHub."
+msgstr "Tunneliyhteyden muodostaminen ei onnistu. Voit ilmoittaa tästä GitHubissa."
+
+msgctxt "privacy-policy-view"
+msgid "Krtek does not track how you use the app and does not automatically upload crash reports or logs. It keeps your settings and diagnostic logs on your computer."
+msgstr "Krtek ei seuraa sovelluksen käyttöäsi eikä lähetä kaatumisraportteja tai lokeja automaattisesti. Asetuksesi ja diagnostiikkalokisi pysyvät tietokoneellasi."
+
+msgctxt "privacy-policy-view"
+msgid "Krtek is open source. Its code is on GitHub."
+msgstr "Krtek on avointa lähdekoodia. Koodi on GitHubissa."
+
+msgctxt "privacy-policy-view"
+msgid "Krtek on GitHub"
+msgstr "Krtek GitHubissa"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek saves your Mullvad account number on this computer and sends it to Mullvad to sign in and renew access. Krtek also contacts Mullvad to register this device, fetch the server list, and look up your public IP and approximate location. The IP lookup can run while Mullvad is disconnected."
+msgstr "Krtek tallentaa Mullvad-tilisi numeron tälle tietokoneelle ja lähettää sen Mullvadille kirjautumista ja käyttöoikeuden uusimista varten. Krtek ottaa Mullvadiin yhteyttä myös rekisteröidäkseen tämän laitteen, hakeakseen palvelinluettelon sekä selvittääkseen julkisen IP-osoitteesi ja likimääräisen sijaintisi. IP-haku voidaan tehdä, vaikka Mullvad ei ole yhteydessä."
+
+msgctxt "privacy-policy-view"
+msgid "Mullvad’s privacy policy"
+msgstr "Mullvadin tietosuojakäytäntö"
+
+msgctxt "privacy-policy-view"
+msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
+msgstr "Ilmoita ongelmasta -sivun GitHub-linkki avaa Krtekin julkiset ilmoitukset selaimessasi. Krtek ei täytä raporttia eikä lataa lokejasi verkkoon."
+
+msgctxt "privacy-policy-view"
+msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached. On networks that pause WireGuard, they can go to the network’s own private DNS server instead, or to your usual DNS if there is none. Other names use your usual DNS."
+msgstr "Ilman asetusta \"Reititä Mullvadin kautta\" WireGuard-tunneli yhdistää suoraan asettamaasi palvelimeen, ja isäntänimi selvitetään nykyisen verkkosi DNS:llä. Asetuksen kanssa sekä yhteys että haku kulkevat Mullvadin tunnelin kautta ja käyttävät tunnelin DNS:ää. Kun Split DNS on päällä, täsmäävät nimet lähetetään vain valitsemallesi Split DNS -palvelimelle, ja ne epäonnistuvat, jos siihen ei saada yhteyttä. Verkoissa, joissa WireGuard keskeytetään, ne voivat mennä sen sijaan verkon omalle yksityiselle DNS-palvelimelle tai, jos sellaista ei ole, tavalliseen DNS:ääsi. Muut nimet käyttävät tavallista DNS:ääsi."
+
+msgctxt "select-location-view"
+msgid "Click “...“ on a location to add it to a list"
+msgstr "Lisää sijainti luetteloon napsauttamalla sen kohdalla \"...\""
+
+msgctxt "settings-import"
+msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
+msgstr "Jos sinulla on ongelmia yhteyden muodostamisessa VPN-palvelimiin, ota yhteyttä Mullvadin tukeen."
+
+msgctxt "settings-import"
+msgid "On some networks, where various types of censorship are being used, Mullvad's server IP addresses are sometimes blocked."
+msgstr "Mullvadin palvelimien IP-osoitteet estetään toisinaan joissakin verkoissa, joissa käytetään erityyppisiä sensurointimenetelmiä."
+
+msgctxt "settings-import"
+msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
+msgstr "Voit kiertää estot tuomalla Mullvadin tukitiimin toimittaman tiedoston tai tekstin, josta löytyy uusia, palvelimien oletusosoitteet sijainnin valintanäkymässä ohittavia IP-osoitteita."
+
+msgctxt "settings-view"
+msgid "Application"
+msgstr "Sovellus"
+
+msgctxt "settings-view"
+msgid "Mullvad settings"
+msgstr "Mullvad-asetukset"
+
+msgctxt "settings-view"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "settings-view"
+msgid "Tools"
+msgstr "Työkalut"
+
+msgctxt "settings-view"
+msgid "VPN"
+msgstr "VPN"
+
+msgctxt "settings-view"
+msgid "WireGuard settings"
+msgstr "WireGuard-asetukset"
+
+msgctxt "split-dns-feature"
+msgid "Add at least one domain."
+msgstr "Lisää vähintään yksi verkkotunnus."
+
+msgctxt "split-dns-feature"
+msgid "Add domain"
+msgstr "Lisää verkkotunnus"
+
+msgctxt "split-dns-feature"
+msgid "Add local network rule"
+msgstr "Lisää paikallisen verkon sääntö"
+
+msgctxt "split-dns-feature"
+msgid "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn it off to use it."
+msgstr "Sovellukset, joilla on oma suojattu DNS (esimerkiksi Chrome), ohittavat Split DNS:n. Poista se käytöstä, jotta voit käyttää Split DNS:ää."
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, over the local rule"
+msgstr "Nyt kysytään: %(servers)s, paikallisen säännön kautta"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, this network’s DNS server"
+msgstr "Nyt kysytään: %(servers)s, tämän verkon DNS-palvelin"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, through WireGuard"
+msgstr "Nyt kysytään: %(servers)s, WireGuardin kautta"
+
+msgctxt "split-dns-feature"
+msgid "Automatic"
+msgstr "Automaattinen"
+
+msgctxt "split-dns-feature"
+msgid "Away from home, Krtek won’t ask any other DNS server."
+msgstr "Muualla kuin kotona Krtek ei kysy miltään muulta DNS-palvelimelta."
+
+msgctxt "split-dns-feature"
+msgid "Changing"
+msgstr "Muutetaan"
+
+msgctxt "split-dns-feature"
+msgid "Check the domains, DNS server IP and network."
+msgstr "Tarkista verkkotunnukset, DNS-palvelimen IP ja verkko."
+
+msgctxt "split-dns-feature"
+msgid "Choose a WireGuard tunnel."
+msgstr "Valitse WireGuard-tunneli."
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network"
+msgstr "Valitse paikallinen verkko"
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network."
+msgstr "Valitse paikallinen verkko."
+
+msgctxt "split-dns-feature"
+msgid "Choose one DNS path."
+msgstr "Valitse yksi DNS-reitti."
+
+msgctxt "split-dns-feature"
+msgid "Connection"
+msgstr "Yhteys"
+
+msgctxt "split-dns-feature"
+msgid "DNS answers do not add local network rules. Use full names, like nas.lan; bare names are not expanded."
+msgstr "DNS-vastaukset eivät lisää paikallisen verkon sääntöjä. Käytä täydellisiä nimiä, kuten nas.lan; lyhyitä nimiä ei täydennetä."
+
+msgctxt "split-dns-feature"
+msgid "DNS server"
+msgstr "DNS-palvelin"
+
+msgctxt "split-dns-feature"
+msgid "DNS server IP"
+msgstr "DNS-palvelimen IP"
+
+msgctxt "split-dns-feature"
+msgid "Domain"
+msgstr "Verkkotunnus"
+
+msgctxt "split-dns-feature"
+msgid "Domains"
+msgstr "Verkkotunnukset"
+
+msgctxt "split-dns-feature"
+msgid "Edit Split DNS"
+msgstr "Muokkaa Split DNS:ää"
+
+msgctxt "split-dns-feature"
+msgid "Edit local rules"
+msgstr "Muokkaa paikallisia sääntöjä"
+
+msgctxt "split-dns-feature"
+msgid "Enter a DNS server IP, like 192.168.1.1."
+msgstr "Anna DNS-palvelimen IP, esimerkiksi 192.168.1.1."
+
+msgctxt "split-dns-feature"
+msgid "Enter a domain, like home.arpa."
+msgstr "Anna verkkotunnus, esimerkiksi home.arpa."
+
+msgctxt "split-dns-feature"
+msgid "Enter the DNS server IP to find a local rule."
+msgstr "Etsi paikallinen sääntö antamalla DNS-palvelimen IP."
+
+msgctxt "split-dns-feature"
+msgid "Enter the IP address of your router or DNS server."
+msgstr "Anna reitittimesi tai DNS-palvelimesi IP-osoite."
+
+msgctxt "split-dns-feature"
+msgid "Failed, trying again. The log says why"
+msgstr "Epäonnistui, yritetään uudelleen. Syy näkyy lokissa"
+
+msgctxt "split-dns-feature"
+msgid "From your WireGuard profile."
+msgstr "WireGuard-profiilistasi."
+
+msgctxt "split-dns-feature"
+msgid "Import WireGuard tunnel"
+msgstr "Tuo WireGuard-tunneli"
+
+msgctxt "split-dns-feature"
+msgid "Includes subdomains, like nas.%(domain)s."
+msgstr "Sisältää aliverkkotunnukset, kuten nas.%(domain)s."
+
+msgctxt "split-dns-feature"
+msgid "Like other domains: no private DNS server here"
+msgstr "Kuten muut verkkotunnukset: ei yksityistä DNS-palvelinta"
+
+msgctxt "split-dns-feature"
+msgid "Local network"
+msgstr "Paikallinen verkko"
+
+msgctxt "split-dns-feature"
+msgid "Local network directly"
+msgstr "Paikallinen verkko suoraan"
+
+msgctxt "split-dns-feature"
+msgid "Needs attention"
+msgstr "Vaatii huomiota"
+
+msgctxt "split-dns-feature"
+msgid "No local rule includes this IP."
+msgstr "Mikään paikallinen sääntö ei sisällä tätä IP:tä."
+
+msgctxt "split-dns-feature"
+msgid "Off"
+msgstr "Pois"
+
+msgctxt "split-dns-feature"
+msgid "On"
+msgstr "Päällä"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked for two minutes: earlier lookups could still reach it"
+msgstr "Päällä, mutta DNS-palvelin on estetty kahden minuutin ajan: aiemmat haut voisivat yhä tavoittaa sen"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would send it \"%(name)s\""
+msgstr "Päällä, mutta DNS-palvelin on estetty: ResolveUnicastSingleLabel=yes lähettäisi sille nimen \"%(name)s\""
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: it is also set for %(domain)s"
+msgstr "Päällä, mutta DNS-palvelin on estetty: se on asetettu myös verkkotunnukselle %(domain)s"
+
+msgctxt "split-dns-feature"
+msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
+msgstr "Päällä, mutta toinen tämän tietokoneen DNS-palvelin käyttää porttia 53, joten järjestelmän DNS ei muutu"
+
+msgctxt "split-dns-feature"
+msgid "Only asked through WireGuard."
+msgstr "Kysytään vain WireGuardin kautta."
+
+msgctxt "split-dns-feature"
+msgid "Remove domain %(position)d"
+msgstr "Poista verkkotunnus %(position)d"
+
+msgctxt "split-dns-feature"
+msgid "Save"
+msgstr "Tallenna"
+
+msgctxt "split-dns-feature"
+msgid "Save turns on Split DNS."
+msgstr "Tallennus ottaa Split DNS:n käyttöön."
+
+msgctxt "split-dns-feature"
+msgid "Saving adds the local network rule and updates Split DNS together."
+msgstr "Tallennus lisää paikallisen verkon säännön ja päivittää samalla Split DNS:n."
+
+msgctxt "split-dns-feature"
+msgid "Set up a connection"
+msgstr "Määritä yhteys"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS needs a WireGuard tunnel or a local network rule first."
+msgstr "Split DNS tarvitsee ensin WireGuard-tunnelin tai paikallisen verkon säännön."
+
+msgctxt "split-dns-feature"
+msgid "The saved split DNS settings are invalid. Edit them to fix this."
+msgstr "Tallennetut Split DNS -asetukset ovat virheellisiä. Korjaa ne muokkaamalla."
+
+msgctxt "split-dns-feature"
+msgid "The selected local rule doesn’t include this IP."
+msgstr "Valittu paikallinen sääntö ei sisällä tätä IP:tä."
+
+msgctxt "split-dns-feature"
+msgid "This domain is already listed."
+msgstr "Tämä verkkotunnus on jo luettelossa."
+
+msgctxt "split-dns-feature"
+msgid "This local rule is off."
+msgstr "Tämä paikallinen sääntö on pois päältä."
+
+msgctxt "split-dns-feature"
+msgid "This tunnel can’t reach that DNS server. Check the IP or AllowedIPs."
+msgstr "Tämä tunneli ei saa yhteyttä kyseiseen DNS-palvelimeen. Tarkista IP tai AllowedIPs."
+
+msgctxt "split-dns-feature"
+msgid "Use Split DNS"
+msgstr "Käytä Split DNS:ää"
+
+msgctxt "split-dns-feature"
+msgid "Use WireGuard for these domains, except where it is paused."
+msgstr "Käytä näille verkkotunnuksille WireGuardia, paitsi missä se on keskeytetty."
+
+msgctxt "split-dns-feature"
+msgid "Use the local network at home and WireGuard when away."
+msgstr "Käytä kotona paikallista verkkoa ja muualla WireGuardia."
+
+msgctxt "split-dns-feature"
+msgid "Use this rule wherever it applies, otherwise use WireGuard."
+msgstr "Käytä tätä sääntöä siellä, missä se pätee, ja muuten WireGuardia."
+
+msgctxt "split-dns-feature"
+msgid "Use your local network only when this rule applies."
+msgstr "Käytä paikallista verkkoa vain, kun tämä sääntö pätee."
+
+msgctxt "split-dns-feature"
+msgid "Used on %(network)s"
+msgstr "Käytössä verkossa %(network)s"
+
+msgctxt "split-dns-feature"
+msgid "Used on any Wi-Fi or wired network"
+msgstr "Käytössä missä tahansa Wi-Fi- tai langallisessa verkossa"
+
+msgctxt "split-dns-feature"
+msgid "WireGuard is off. Away from home, these domains have no answer."
+msgstr "WireGuard on pois päältä. Muualla kuin kotona nämä verkkotunnukset eivät saa vastausta."
+
+msgctxt "split-dns-feature"
+msgid "WireGuard tunnel"
+msgstr "WireGuard-tunneli"
+
+msgctxt "split-dns-feature"
+msgid "Your saved Split DNS settings need a connection."
+msgstr "Tallennetut Split DNS -asetuksesi tarvitsevat yhteyden."
+
+msgctxt "split-tunneling-view"
+msgid "Try again or report this on GitHub."
+msgstr "Yritä uudelleen tai ilmoita tästä GitHubissa."
+
+msgctxt "split-tunneling-view"
+msgid "You can report this on GitHub."
+msgstr "Voit ilmoittaa tästä GitHubissa."
+
+msgctxt "support-view"
+msgid "Don't post logs. They can contain server names and addresses."
+msgstr "Älä julkaise lokeja. Niissä voi olla palvelimien nimiä ja osoitteita."
+
+msgctxt "support-view"
+msgid "GitHub issues are public."
+msgstr "GitHub-ilmoitukset ovat julkisia."
+
+msgctxt "support-view"
+msgid "Krtek couldn't collect the logs."
+msgstr "Krtek ei voinut kerätä lokeja."
+
+msgctxt "support-view"
+msgid "Never include your account number."
+msgstr "Älä koskaan ilmoita tilisi numeroa."
+
+msgctxt "support-view"
+msgid "Open Krtek's issues on GitHub"
+msgstr "Avaa Krtekin ilmoitukset GitHubissa"
+
+msgctxt "support-view"
+msgid "You are using an old version of the app. Try updating first to see if that fixes the problem."
+msgstr "Käytät sovelluksen vanhaa versiota. Päivitä se ensin ja katso, korjaako se ongelman."
+
+msgctxt "tools-feature"
+msgid "%(count)d more sent while the network changed, not counted"
+msgid_plural "%(count)d more sent while the network changed, not counted"
+msgstr[0] "Lisäksi %(count)d lähetetty verkon vaihtuessa, ei laskettu mukaan"
+msgstr[1] "Lisäksi %(count)d lähetetty verkon vaihtuessa, ei laskettu mukaan"
+
+msgctxt "tools-feature"
+msgid "%(number)s ms"
+msgstr "%(number)s ms"
+
+msgctxt "tools-feature"
+msgid "%(sent)d sent / %(received)d received / %(loss)d%% loss"
+msgstr "%(sent)d lähetetty / %(received)d vastaanotettu / %(loss)d%% hävikki"
+
+msgctxt "tools-feature"
+msgid "0 sent"
+msgstr "0 lähetetty"
+
+msgctxt "tools-feature"
+msgid "A (IPv4)"
+msgstr "A (IPv4)"
+
+msgctxt "tools-feature"
+msgid "AAAA (IPv6)"
+msgstr "AAAA (IPv6)"
+
+msgctxt "tools-feature"
+msgid "Answers"
+msgstr "Vastaukset"
+
+msgctxt "tools-feature"
+msgid "Blocked"
+msgstr "Estetty"
+
+msgctxt "tools-feature"
+msgid "Cellular: %(network)s"
+msgstr "Mobiiliverkko: %(network)s"
+
+msgctxt "tools-feature"
+msgid "Check"
+msgstr "Tarkista"
+
+msgctxt "tools-feature"
+msgid "Could not resolve the hostname."
+msgstr "Isäntänimen selvittäminen ei onnistunut."
+
+msgctxt "tools-feature"
+msgid "DNS check"
+msgstr "DNS-tarkistus"
+
+msgctxt "tools-feature"
+msgid "DNS check unavailable."
+msgstr "DNS-tarkistus ei ole käytettävissä."
+
+msgctxt "tools-feature"
+msgid "DNS response code %(code)d"
+msgstr "DNS-vastauskoodi %(code)d"
+
+msgctxt "tools-feature"
+msgid "DNS server used"
+msgstr "Käytetty DNS-palvelin"
+
+msgctxt "tools-feature"
+msgid "Direct (no VPN)"
+msgstr "Suora (ei VPN:ää)"
+
+msgctxt "tools-feature"
+msgid "Domain name"
+msgstr "Verkkotunnus"
+
+msgctxt "tools-feature"
+msgid "Domain not found."
+msgstr "Verkkotunnusta ei löytynyt."
+
+msgctxt "tools-feature"
+msgid "Enter a domain name."
+msgstr "Anna verkkotunnus."
+
+msgctxt "tools-feature"
+msgid "Enter an IP address or hostname."
+msgstr "Anna IP-osoite tai isäntänimi."
+
+msgctxt "tools-feature"
+msgid "Ethernet: %(network)s"
+msgstr "Ethernet: %(network)s"
+
+msgctxt "tools-feature"
+msgid "Finding route..."
+msgstr "Etsitään reittiä..."
+
+msgctxt "tools-feature"
+msgid "IP address or hostname"
+msgstr "IP-osoite tai isäntänimi"
+
+msgctxt "tools-feature"
+msgid "Interface unavailable"
+msgstr "Liitäntä ei ole käytettävissä"
+
+msgctxt "tools-feature"
+msgid "Latency"
+msgstr "Viive"
+
+msgctxt "tools-feature"
+msgid "Local network (direct)"
+msgstr "Paikallinen verkko (suora)"
+
+msgctxt "tools-feature"
+msgid "Local network sharing forwards TCP and UDP only (ICMP ping is not supported over local rules)."
+msgstr "Paikallisen verkon jakaminen välittää vain TCP:tä ja UDP:tä (ICMP-pingiä ei tueta paikallisissa säännöissä)."
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN"
+msgstr "Mullvad VPN"
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN DNS"
+msgstr "Mullvad VPN:n DNS"
+
+msgctxt "tools-feature"
+msgid "No ping sent"
+msgstr "Pingiä ei ole lähetetty"
+
+msgctxt "tools-feature"
+msgid "No probe yet"
+msgstr "Ei vielä mittausta"
+
+msgctxt "tools-feature"
+msgid "No records"
+msgstr "Ei tietueita"
+
+msgctxt "tools-feature"
+msgid "No replies"
+msgstr "Ei vastauksia"
+
+msgctxt "tools-feature"
+msgid "No reply from the server."
+msgstr "Ei vastausta palvelimelta."
+
+msgctxt "tools-feature"
+msgid "No route to the split DNS server."
+msgstr "Ei reittiä Split DNS -palvelimeen."
+
+msgctxt "tools-feature"
+msgid "None - no query sent"
+msgstr "Ei mitään - kyselyä ei lähetetty"
+
+msgctxt "tools-feature"
+msgid "Not reported"
+msgstr "Ei ilmoitettu"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Kill switch is on."
+msgstr "Mitään ei lähetetty. Tappokytkin on päällä."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is blocked."
+msgstr "Mitään ei lähetetty. Mullvad on estetty."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is connecting."
+msgstr "Mitään ei lähetetty. Mullvad yhdistää."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Not in the Allowed IPs of the tunnel."
+msgstr "Mitään ei lähetetty. Ei tunnelin sallituissa IP:issä."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Waiting for Mullvad."
+msgstr "Mitään ei lähetetty. Odotetaan Mullvadia."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is off."
+msgstr "Mitään ei lähetetty. WireGuard on pois päältä."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is unavailable."
+msgstr "Mitään ei lähetetty. WireGuard ei ole käytettävissä."
+
+msgctxt "tools-feature"
+msgid "Ping"
+msgstr "Ping"
+
+msgctxt "tools-feature"
+msgid "Relay: %(relay)s"
+msgstr "Välitys: %(relay)s"
+
+msgctxt "tools-feature"
+msgid "Resolved IP"
+msgstr "Selvitetty IP"
+
+msgctxt "tools-feature"
+msgid "Results"
+msgstr "Tulokset"
+
+msgctxt "tools-feature"
+msgid "Route out of device"
+msgstr "Reitti ulos laitteesta"
+
+msgctxt "tools-feature"
+msgid "Route unknown"
+msgstr "Reitti tuntematon"
+
+msgctxt "tools-feature"
+msgid "Routed range: %(range)s"
+msgstr "Reititetty alue: %(range)s"
+
+msgctxt "tools-feature"
+msgid "Rule: %(rule)s"
+msgstr "Sääntö: %(rule)s"
+
+msgctxt "tools-feature"
+msgid "Split DNS matched %(domain)s. Neither the local network nor WireGuard is active."
+msgstr "Split DNS täsmäsi verkkotunnukseen %(domain)s. Paikallinen verkko ja WireGuard eivät kumpikaan ole käytössä."
+
+msgctxt "tools-feature"
+msgid "Split DNS: %(domain)s"
+msgstr "Split DNS: %(domain)s"
+
+msgctxt "tools-feature"
+msgid "Stop"
+msgstr "Pysäytä"
+
+msgctxt "tools-feature"
+msgid "System DNS (direct)"
+msgstr "Järjestelmän DNS (suora)"
+
+msgctxt "tools-feature"
+msgid "The DNS server did not answer."
+msgstr "DNS-palvelin ei vastannut."
+
+msgctxt "tools-feature"
+msgid "The DNS server doesn’t know this name."
+msgstr "DNS-palvelin ei tunne tätä nimeä."
+
+msgctxt "tools-feature"
+msgid "The device did not report the route."
+msgstr "Laite ei ilmoittanut reittiä."
+
+msgctxt "tools-feature"
+msgid "The network changed: %(route)s"
+msgstr "Verkko vaihtui: %(route)s"
+
+msgctxt "tools-feature"
+msgid "The network changes all the time."
+msgstr "Verkko vaihtuu jatkuvasti."
+
+msgctxt "tools-feature"
+msgid "The program “ping” can’t be started: %(reason)s"
+msgstr "Ohjelmaa \"ping\" ei voi käynnistää: %(reason)s"
+
+msgctxt "tools-feature"
+msgid "The program “ping” is not installed."
+msgstr "Ohjelmaa \"ping\" ei ole asennettu."
+
+msgctxt "tools-feature"
+msgid "The server could not answer."
+msgstr "Palvelin ei voinut vastata."
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS."
+msgstr "Järjestelmä vaatii salatun DNS:n."
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS. Enter an IP address to ping."
+msgstr "Järjestelmä vaatii salatun DNS:n. Anna pingiä varten IP-osoite."
+
+msgctxt "tools-feature"
+msgid "This is not available in this version yet."
+msgstr "Tämä ei ole vielä käytettävissä tässä versiossa."
+
+msgctxt "tools-feature"
+msgid "This name has no address."
+msgstr "Tällä nimellä ei ole osoitetta."
+
+msgctxt "tools-feature"
+msgid "Timeout"
+msgstr "Aikakatkaisu"
+
+msgctxt "tools-feature"
+msgid "Unreachable"
+msgstr "Ei tavoitettavissa"
+
+msgctxt "tools-feature"
+msgid "Via Mullvad: %(relay)s"
+msgstr "Mullvadin kautta: %(relay)s"
+
+msgctxt "tools-feature"
+msgid "Wi-Fi: %(network)s"
+msgstr "Wi-Fi: %(network)s"
+
+msgctxt "tools-feature"
+msgid "WireGuard tunnel"
+msgstr "WireGuard-tunneli"
+
+msgctxt "tools-feature"
+msgid "avg %(time)s"
+msgstr "ka. %(time)s"
+
+msgctxt "tools-feature"
+msgid "seq=%(number)d"
+msgstr "seq=%(number)d"
+
+msgctxt "troubleshoot"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "Jos ongelma ei ratkea näillä ohjeilla, voit ilmoittaa siitä GitHubissa."
+
+msgctxt "wireguard-settings-view"
+msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server."
+msgstr "Kaikissa Mullvadin palvelimissa ei ole %(daita)s-tukea. Siksi käytämme multihopia automaattisesti mahdollistaaksemme %(daita)s:n millä tahansa palvelimella."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(count)d condition"
+msgid_plural "%(count)d conditions"
+msgstr[0] "%(count)d ehto"
+msgstr[1] "%(count)d ehtoa"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s has a wrong value."
+msgstr "Kohdassa %(setting)s on väärä arvo."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is missing."
+msgstr "%(setting)s puuttuu."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is there twice."
+msgstr "%(setting)s on annettu kahdesti."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A damaged setting keeps this tunnel off. Check its ranges and conditions."
+msgstr "Vaurioitunut asetus pitää tämän tunnelin pois päältä. Tarkista sen alueet ja ehdot."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A routed range is already used by a local network rule."
+msgstr "Paikallisen verkon sääntö käyttää jo reititettyä aluetta."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Active / %(conditions)s"
+msgstr "Käytössä / %(conditions)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add a group."
+msgstr "Lisää ryhmä."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi"
+msgstr "Lisää nykyinen Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi (%(network)s)"
+msgstr "Lisää nykyinen Wi-Fi (%(network)s)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet"
+msgstr "Lisää nykyinen aliverkko"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet (%(range)s)"
+msgstr "Lisää nykyinen aliverkko (%(range)s)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add group"
+msgstr "Lisää ryhmä"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add range"
+msgstr "Lisää alue"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: Waiting for Mullvad"
+msgstr "Tallennuksen jälkeen: odotetaan Mullvadia"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard can connect through Mullvad"
+msgstr "Tallennuksen jälkeen: WireGuard voi yhdistää Mullvadin kautta"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will connect"
+msgstr "Tallennuksen jälkeen: WireGuard yhdistää"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will pause"
+msgstr "Tallennuksen jälkeen: WireGuard keskeytetään"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Allowed IPs"
+msgstr "Sallitut IP:t"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Already added"
+msgstr "Jo lisätty"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Amnezia Premium and Free keys aren’t supported."
+msgstr "Amnezia Premium- ja Free-avaimia ei tueta."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any Wi-Fi"
+msgstr "Jokin Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any network"
+msgstr "Kaikki verkot"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch WireGuard"
+msgstr "WireGuard automaattisesti"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch conditions"
+msgstr "Vaihdon ehdot"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Can’t start the tunnel. Krtek keeps trying."
+msgstr "Tunnelia ei voi käynnistää. Krtek yrittää yhä uudelleen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose .conf or .vpn file"
+msgstr "Valitse .conf- tai .vpn-tiedosto"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose a network or enter an IP range for each group."
+msgstr "Valitse verkko tai anna IP-alue jokaiselle ryhmälle."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose another file"
+msgstr "Valitse toinen tiedosto"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Configuration or Amnezia link"
+msgstr "Määritys tai Amnezia-linkki"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connect only on matching networks"
+msgstr "Yhdistä vain ehtoja vastaavissa verkoissa"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(hours)d h ago"
+msgstr "Yhdistetty. Kättely %(hours)d t sitten"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(minutes)d min ago"
+msgstr "Yhdistetty. Kättely %(minutes)d min sitten"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(seconds)d s ago"
+msgstr "Yhdistetty. Kättely %(seconds)d s sitten"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connecting..."
+msgstr "Yhdistetään..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Could not check this network"
+msgstr "Tätä verkkoa ei voitu tarkistaa"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Could not save changes. Try again."
+msgstr "Muutosten tallentaminen ei onnistunut. Yritä uudelleen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Couldn’t import the WireGuard tunnel. Try again."
+msgstr "WireGuard-tunnelin tuominen ei onnistunut. Yritä uudelleen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s"
+msgstr "Nykyinen verkko: %(network)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s (%(address)s)"
+msgstr "Nykyinen verkko: %(network)s (%(address)s)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "DNS (optional)"
+msgstr "DNS (valinnainen)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Default routes can’t be selected. Choose specific ranges."
+msgstr "Oletusreittejä ei voi valita. Valitse tietyt alueet."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete"
+msgstr "Poista"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete WireGuard tunnel?"
+msgstr "Poistetaanko WireGuard-tunneli?"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit"
+msgstr "Muokkaa"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit routed ranges"
+msgstr "Muokkaa reititettyjä alueita"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enable conditional switching"
+msgstr "Ota ehdollinen vaihto käyttöön"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a Wi-Fi name of 1 to 32 bytes."
+msgstr "Anna 1-32 tavun pituinen Wi-Fi-nimi."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a network and prefix length, like 192.168.1.0/24."
+msgstr "Anna verkko ja etuliitteen pituus, esimerkiksi 192.168.1.0/24."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter an IP range like 192.168.1.0/24."
+msgstr "Anna IP-alue, esimerkiksi 192.168.1.0/24."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter manually"
+msgstr "Syötä käsin"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Ethernet"
+msgstr "Ethernet"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "From the profile. Default routes can’t be selected."
+msgstr "Profiilista. Oletusreittejä ei voi valita."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Group %(number)d"
+msgstr "Ryhmä %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "IP range"
+msgstr "IP-alue"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "If the WireGuard tunnel is off or unavailable, its traffic is blocked."
+msgstr "Jos WireGuard-tunneli on pois päältä tai ei ole käytettävissä, sen liikenne estetään."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Import WireGuard"
+msgstr "Tuo WireGuard"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Imported DNS"
+msgstr "Tuotu DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Keys are hidden."
+msgstr "Avaimet on piilotettu."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Krtek’s service does not answer. The tunnel may not be deleted."
+msgstr "Krtekin palvelu ei vastaa. Tunnelia ei ehkä ole poistettu."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "MTU (optional)"
+msgstr "MTU (valinnainen)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matches now"
+msgstr "Täsmää nyt"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matching conditions"
+msgstr "Ehdot"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Network"
+msgstr "Verkko"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No WireGuard tunnel yet. Add one from a configuration file, an Amnezia link, a QR code, or by hand."
+msgstr "Ei vielä WireGuard-tunnelia. Lisää sellainen määritystiedostosta, Amnezia-linkistä, QR-koodista tai käsin."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No answer from the server. Krtek keeps trying."
+msgstr "Palvelin ei vastaa. Krtek yrittää yhä uudelleen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No match"
+msgstr "Ei täsmää"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "None"
+msgstr "Ei mitään"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk can’t be written to."
+msgstr "Ei poistettu: levylle ei voi kirjoittaa."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk is full."
+msgstr "Ei poistettu: levy on täynnä."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s"
+msgstr "Ei tunnelin sallituissa IP:issä, joten vain estetty: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected"
+msgstr "Ei suojattu"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected: traffic to these ranges can go out directly."
+msgstr "Ei suojattu: liikenne näille alueille voi kulkea suoraan ulos."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Off"
+msgstr "Pois"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "One group is enough, but everything in it has to match."
+msgstr "Yksi ryhmä riittää, mutta kaiken siinä on täsmättävä."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Or a picture of a QR code"
+msgstr "Tai kuva QR-koodista"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paste configuration or link"
+msgstr "Liitä määritys tai linkki"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause WireGuard here and connect everywhere else."
+msgstr "Keskeytä WireGuard täällä ja yhdistä kaikkialla muualla."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause on matching networks"
+msgstr "Keskeytä ehtoja vastaavissa verkoissa"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paused on %(network)s"
+msgstr "Keskeytetty: %(network)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer endpoint"
+msgstr "Vertaislaitteen päätepiste"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer public key"
+msgstr "Vertaislaitteen julkinen avain"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Persistent keepalive (optional)"
+msgstr "Pysyvä keepalive (valinnainen)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Preshared key (optional)"
+msgstr "Esijaettu avain (valinnainen)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Private key"
+msgstr "Yksityinen avain"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Protocol"
+msgstr "Protokolla"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Public addresses stay blocked: %(ranges)s"
+msgstr "Julkiset osoitteet pysyvät estettyinä: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Reading configuration..."
+msgstr "Luetaan määritystä..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove %(name)s"
+msgstr "Poista %(name)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove range %(position)d"
+msgstr "Poista alue %(position)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove the duplicate routed range."
+msgstr "Poista kahdesti annettu reititetty alue."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Review configuration"
+msgstr "Tarkista määritys"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Route through Mullvad"
+msgstr "Reititä Mullvadin kautta"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed range"
+msgstr "Reititetty alue"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed ranges"
+msgstr "Reititetyt alueet"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Run WireGuard only on a matching network."
+msgstr "Käytä WireGuardia vain ehtoja vastaavassa verkossa."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Save ranges"
+msgstr "Tallenna alueet"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Saving will update your Split DNS settings."
+msgstr "Tallennus päivittää Split DNS -asetuksesi."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Send WireGuard traffic inside Mullvad. Pauses while Mullvad is off."
+msgstr "Lähetä WireGuard-liikenne Mullvadin sisällä. Keskeytyy, kun Mullvad on pois päältä."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS uses the WireGuard tunnel. Change the split DNS path or turn off split DNS before deleting the tunnel."
+msgstr "Split DNS käyttää WireGuard-tunnelia. Vaihda Split DNS:n reittiä tai ota Split DNS pois käytöstä ennen tunnelin poistamista."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Suggested from your tunnel address"
+msgstr "Ehdotus tunnelisi osoitteen perusteella"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The WireGuard tunnel or local settings changed. Review your settings and try again."
+msgstr "WireGuard-tunneli tai paikalliset asetukset ovat muuttuneet. Tarkista asetuksesi ja yritä uudelleen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel are gone or damaged. Import the configuration again."
+msgstr "Tämän tunnelin avaimet puuttuvat tai ovat vaurioituneet. Tuo määritys uudelleen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel can’t be read now. Krtek keeps trying."
+msgstr "Tämän tunnelin avaimia ei voi lukea juuri nyt. Krtek yrittää yhä uudelleen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The server’s name was not found. Krtek keeps trying."
+msgstr "Palvelimen nimeä ei löytynyt. Krtek yrittää yhä uudelleen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The system refused the tunnel. Krtek keeps trying."
+msgstr "Järjestelmä hylkäsi tunnelin. Krtek yrittää yhä uudelleen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The tunnel was not deleted."
+msgstr "Tunnelia ei poistettu."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no QR code in this picture."
+msgstr "Tässä kuvassa ei ole QR-koodia."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no network. Krtek keeps trying."
+msgstr "Verkkoa ei ole. Krtek yrittää yhä uudelleen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "These settings are ignored."
+msgstr "Näitä asetuksia ei huomioida."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration can’t be used here. Krtek keeps trying."
+msgstr "Tätä määritystä ei voi käyttää täällä. Krtek yrittää yhä uudelleen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration is too large."
+msgstr "Tämä määritys on liian suuri."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This file can’t be opened."
+msgstr "Tätä tiedostoa ei voi avata."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not a WireGuard or AmneziaWG configuration."
+msgstr "Tämä ei ole WireGuard- tai AmneziaWG-määritys."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not available in this version yet."
+msgstr "Tämä ei ole vielä käytettävissä tässä versiossa."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link gives full access to a server. Share a connection instead."
+msgstr "Tämä linkki antaa täydet oikeudet palvelimeen. Jaa sen sijaan yhteys."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has no connection to import."
+msgstr "Tässä linkissä ei ole tuotavaa yhteyttä."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has several connections. Share just one."
+msgstr "Tässä linkissä on useita yhteyksiä. Jaa vain yksi."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link is cut off or changed. Copy the whole link again."
+msgstr "Tämä linkki on katkennut tai muuttunut. Kopioi koko linkki uudelleen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link uses a protocol Krtek doesn’t support."
+msgstr "Tämä linkki käyttää protokollaa, jota Krtek ei tue."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link was made by a newer Amnezia version."
+msgstr "Tämä linkki on tehty Amnezian uudemmalla versiolla."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This picture is too large."
+msgstr "Tämä kuva on liian suuri."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This removes the WireGuard tunnel configuration and its keys."
+msgstr "Tämä poistaa WireGuard-tunnelin määrityksen ja sen avaimet."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This review expired. Cancel and import the configuration again."
+msgstr "Tämä tarkistus on vanhentunut. Peruuta ja tuo määritys uudelleen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
+msgstr "Liikenne näille alueille kulkee suoraan tämän verkon kautta, ei WireGuardin kautta."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Tunnel addresses"
+msgstr "Tunnelin osoitteet"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Unsupported settings"
+msgstr "Ei-tuetut asetukset"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use WireGuard tunnel"
+msgstr "Käytä WireGuard-tunnelia"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use for Split DNS"
+msgstr "Käytä Split DNS:ään"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for Mullvad"
+msgstr "Odotetaan Mullvadia"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for network"
+msgstr "Odotetaan verkkoa"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting. Conditions are not available yet."
+msgstr "Odotetaan. Ehdot eivät ole vielä saatavilla."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi name"
+msgstr "Wi-Fi-nimi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard active"
+msgstr "WireGuard käytössä"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard off"
+msgstr "WireGuard pois"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard paused"
+msgstr "WireGuard keskeytetty"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard stays off until you turn it on."
+msgstr "WireGuard pysyy pois päältä, kunnes otat sen käyttöön."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "cellular"
+msgstr "mobiiliverkko"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "or"
+msgstr "tai"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "this network"
+msgstr "tämä verkko"

@@ -1,0 +1,1766 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The texts of the native app that ../../../packages/mullvad-vpn/locales has no translation for.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"Language: th\n"
+
+msgid "Copied"
+msgstr "คัดลอกแล้ว"
+
+msgid "Cut"
+msgstr "ตัด"
+
+msgid "Failed to delete account, please contact Mullvad's support"
+msgstr "ลบบัญชีไม่สำเร็จ โปรดติดต่อฝ่ายสนับสนุนของ Mullvad"
+
+msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
+msgstr "หากคุณไม่ได้เชื่อมต่อกับ Mullvad VPN พร็อกซี DNS ที่เข้ารหัสจะใช้ IP ที่ไม่ใช่ VPN ของคุณในขณะที่เชื่อมต่อ เซิร์ฟเวอร์ DoH ได้รับการโฮสต์โดยผู้ให้บริการรายใดรายหนึ่งต่อไปนี้: Quad9 หรือ Cloudflare"
+
+msgid "Paste"
+msgstr "วาง"
+
+msgid "Select All"
+msgstr "เลือกทั้งหมด"
+
+msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
+msgstr "ขอบคุณที่เป็นส่วนหนึ่งของชุมชน Mullvad\\nความเป็นส่วนตัวคือสิทธิของทุกคน!"
+
+msgid "The API did not answer, so the account may already be deleted"
+msgstr "API ไม่ตอบสนอง บัญชีจึงอาจถูกลบไปแล้ว"
+
+msgid "Unable to verify account number, please contact Mullvad's support"
+msgstr "ไม่สามารถยืนยันหมายเลขบัญชีได้ โปรดติดต่อฝ่ายสนับสนุนของ Mullvad"
+
+msgid "Unknown"
+msgstr "ไม่ทราบ"
+
+msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
+msgstr "การใช้วิธี \"พร็อกซี DNS ที่เข้ารหัส\" จะช่วยให้แอปสื่อสารกับ Mullvad API ผ่านที่อยู่พร็อกซี ซึ่งทำได้โดยดึงที่อยู่จากเซิร์ฟเวอร์ DNS ผ่าน HTTPS (DoH) แล้วจึงใช้ที่อยู่ดังกล่าวเพื่อเข้าถึงเซิร์ฟเวอร์ API ของ Mullvad"
+
+msgctxt "account-view"
+msgid "You will lose your remaining time."
+msgstr "คุณจะสูญเสียเวลาที่เหลืออยู่"
+
+msgctxt "api-access-methods-view"
+msgid "Failed to open method"
+msgstr "เปิดวิธีการไม่สำเร็จ"
+
+msgctxt "api-access-methods-view"
+msgid "The CDN used is Datapacket’s CDN77. The CDN can only observe the proxied TLS traffic, not the contents."
+msgstr "CDN ที่ใช้คือ CDN77 ของ Datapacket โดย CDN มองเห็นได้เฉพาะการรับส่งข้อมูล TLS ที่ผ่านพร็อกซี แต่ไม่เห็นเนื้อหา"
+
+msgctxt "api-access-methods-view"
+msgid "The app communicates with a Mullvad API server via %(domainFronting)s."
+msgstr "แอปสื่อสารกับเซิร์ฟเวอร์ API ของ Mullvad ผ่าน %(domainFronting)s"
+
+msgctxt "api-access-methods-view"
+msgid "This can be useful when direct access and other methods are blocked by censorship."
+msgstr "วิธีนี้อาจมีประโยชน์เมื่อการเข้าถึงโดยตรงและวิธีอื่นถูกบล็อกด้วยการเซ็นเซอร์"
+
+msgctxt "api-access-methods-view"
+msgid "With the %(domainFronting)s access method, the app reaches the Mullvad API via a CDN, mixing the traffic with a lot of other internet traffic, making it more difficult to censor."
+msgstr "เมื่อใช้วิธีการเข้าถึง %(domainFronting)s แอปจะเข้าถึง API ของ Mullvad ผ่าน CDN โดยผสมการรับส่งข้อมูลเข้ากับการรับส่งข้อมูลอินเทอร์เน็ตอื่นจำนวนมาก ทำให้เซ็นเซอร์ได้ยากขึ้น"
+
+msgctxt "auth-failure"
+msgid "Unable to authenticate account. You can report this on GitHub."
+msgstr "ไม่สามารถตรวจสอบความถูกต้องของบัญชีได้ คุณสามารถรายงานเรื่องนี้ได้บน GitHub"
+
+msgctxt "connect-view"
+msgid "Either buy credit on Mullvad's website or redeem a voucher."
+msgstr "ซื้อเครดิตบนเว็บไซต์ของ Mullvad หรือแลกรับบัตรกำนัล"
+
+msgctxt "connection-info"
+msgid "Out %(ipVersion)s"
+msgstr "ออก %(ipVersion)s"
+
+msgctxt "home-view"
+msgid "%(wireguard)s settings"
+msgstr "การตั้งค่า %(wireguard)s"
+
+msgctxt "home-view"
+msgid "Add %(wireguard)s tunnel"
+msgstr "เพิ่มอุโมงค์ %(wireguard)s"
+
+msgctxt "home-view"
+msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
+msgstr "โปรแกรมอื่นเข้าควบคุมตารางไฟร์วอลล์ของ Krtek จึงไม่มีสิ่งใดถูกบล็อก Krtek จะบล็อกอีกครั้งเมื่อโปรแกรมนั้นปล่อยตาราง"
+
+msgctxt "home-view"
+msgid "Blocked"
+msgstr "ถูกบล็อก"
+
+msgctxt "home-view"
+msgid "Internet blocked while connecting"
+msgstr "อินเทอร์เน็ตถูกบล็อกขณะเชื่อมต่อ"
+
+msgctxt "home-view"
+msgid "Internet traffic waits until Mullvad is up."
+msgstr "การรับส่งข้อมูลอินเทอร์เน็ตจะรอจนกว่า Mullvad จะเชื่อมต่อ"
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may not have reconnected."
+msgstr "บริการของ Krtek ไม่ตอบสนอง Mullvad อาจยังไม่ได้เชื่อมต่อใหม่"
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be off."
+msgstr "บริการของ Krtek ไม่ตอบสนอง Mullvad อาจยังปิดอยู่"
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be on."
+msgstr "บริการของ Krtek ไม่ตอบสนอง Mullvad อาจยังเปิดอยู่"
+
+msgctxt "home-view"
+msgid "Location"
+msgstr "ตำแหน่งที่ตั้ง"
+
+msgctxt "home-view"
+msgid "Not protected"
+msgstr "ไม่ได้รับการป้องกัน"
+
+msgctxt "home-view"
+msgid "Other traffic goes out directly."
+msgstr "การรับส่งข้อมูลอื่นออกไปโดยตรง"
+
+msgctxt "home-view"
+msgid "Other traffic is blocked: Lockdown mode is on."
+msgstr "การรับส่งข้อมูลอื่นถูกบล็อก: โหมดล็อกดาวน์เปิดอยู่"
+
+msgctxt "home-view"
+msgid "Paused"
+msgstr "หยุดชั่วคราว"
+
+msgctxt "home-view"
+msgid "Private ranges are not protected"
+msgstr "ช่วงส่วนตัวไม่ได้รับการป้องกัน"
+
+msgctxt "home-view"
+msgid "Routed ranges"
+msgstr "ช่วงที่กำหนดเส้นทาง"
+
+msgctxt "home-view"
+msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
+msgstr "ระบบปฏิเสธไฟร์วอลล์ จึงไม่มีสิ่งใดถูกบล็อก Krtek จะพยายามต่อไป"
+
+msgctxt "home-view"
+msgid "Waiting for Mullvad"
+msgstr "กำลังรอ Mullvad"
+
+msgctxt "home-view"
+msgid "Waiting for network"
+msgstr "กำลังรอเครือข่าย"
+
+msgctxt "in-app-notifications"
+msgid "The selected %(wireGuard)s port is not supported, please <a>change it under Mullvad settings.</a>"
+msgstr "ไม่รองรับพอร์ต %(wireGuard)s ที่เลือก โปรด<a>เปลี่ยนในการตั้งค่า Mullvad</a>"
+
+msgctxt "in-app-notifications"
+msgid "Turn off <a>%(lockdownModeSettingName)s</a>, or log in and turn on Mullvad, to unblock the internet."
+msgstr "ปิด <a>%(lockdownModeSettingName)s</a> หรือเข้าสู่ระบบแล้วเปิด Mullvad เพื่อปลดบล็อกอินเทอร์เน็ต"
+
+msgctxt "in-app-notifications"
+msgid "Turn on Mullvad, or turn off <a>%(lockdownModeSettingName)s</a>, to unblock the internet."
+msgstr "เปิด Mullvad หรือปิด <a>%(lockdownModeSettingName)s</a> เพื่อปลดบล็อกอินเทอร์เน็ต"
+
+msgctxt "launch-view"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "หากขั้นตอนเหล่านี้ใช้ไม่ได้ผล คุณสามารถรายงานปัญหาได้บน GitHub"
+
+msgctxt "launch-view"
+msgid "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:"
+msgstr "ไม่สามารถเริ่มบริการระบบของ Krtek ได้ เครือข่ายอาจยังคงถูกบล็อกจนกว่าบริการจะทำงานอีกครั้ง หากต้องการดูสาเหตุ:"
+
+msgctxt "launch-view"
+msgid "Krtek’s system service is off. To turn it on:"
+msgstr "บริการระบบของ Krtek ปิดอยู่ หากต้องการเปิด:"
+
+msgctxt "launch-view"
+msgid "To get back online without Krtek:"
+msgstr "หากต้องการกลับมาออนไลน์โดยไม่ใช้ Krtek:"
+
+msgctxt "launch-view"
+msgid "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem."
+msgstr "ไม่สามารถติดต่อบริการระบบ Krtek ได้ การเชื่อมต่อของคุณอาจไม่ปลอดภัย เลือก \"เรียนรู้เพิ่มเติม\" เพื่อแก้ไขหรือรายงานปัญหา"
+
+msgctxt "local-network-rules-feature"
+msgid "<b>It can reduce your anonymity</b> by making your device visible to others. Avoid it on public or untrusted networks."
+msgstr "<b>อาจลดการไม่ระบุตัวตนของคุณ</b> เพราะทำให้ผู้อื่นมองเห็นอุปกรณ์ของคุณ หลีกเลี่ยงการใช้บนเครือข่ายสาธารณะหรือไม่น่าเชื่อถือ"
+
+msgctxt "local-network-rules-feature"
+msgid "Add Wi-Fi name"
+msgstr "เพิ่มชื่อ Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to choose local addresses."
+msgstr "เพิ่มกฎเพื่อเลือกที่อยู่ในท้องถิ่น"
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to start local delivery."
+msgstr "เพิ่มกฎเพื่อเริ่มการส่งในท้องถิ่น"
+
+msgctxt "local-network-rules-feature"
+msgid "Add rule"
+msgstr "เพิ่มกฎ"
+
+msgctxt "local-network-rules-feature"
+msgid "Any Wi-Fi or wired network"
+msgstr "เครือข่าย Wi-Fi หรือแบบใช้สายใดก็ได้"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: this system can’t tell at once when it is on another network"
+msgstr "ไม่รับประกัน: ระบบนี้ไม่สามารถทราบได้ทันทีเมื่ออยู่บนเครือข่ายอื่น"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: with several cables, one that is moved is not noticed"
+msgstr "ไม่รับประกัน: หากมีสายหลายเส้น ระบบจะไม่สังเกตเมื่อมีการย้ายสายเส้นหนึ่ง"
+
+msgctxt "local-network-rules-feature"
+msgid "Bypass while connected"
+msgstr "บายพาสขณะเชื่อมต่อ"
+
+msgctxt "local-network-rules-feature"
+msgid "Check the name, local addresses and Wi-Fi names."
+msgstr "ตรวจสอบชื่อ ที่อยู่ในท้องถิ่น และชื่อ Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Conditions met"
+msgstr "ตรงตามเงื่อนไข"
+
+msgctxt "local-network-rules-feature"
+msgid "Connected to a different Wi-Fi"
+msgstr "เชื่อมต่อกับ Wi-Fi อื่นอยู่"
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Delete it."
+msgstr "เสียหาย จึงปิดอยู่ โปรดลบ"
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Edit or delete it."
+msgstr "เสียหาย จึงปิดอยู่ โปรดแก้ไขหรือลบ"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete"
+msgstr "ลบ"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete rule?"
+msgstr "ลบกฎหรือไม่"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete “%(name)s”?"
+msgstr "ลบ \"%(name)s\" หรือไม่"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard"
+msgstr "ละทิ้ง"
+
+msgctxt "local-network-rules-feature"
+msgid "Discard changes?"
+msgstr "ละทิ้งการเปลี่ยนแปลงหรือไม่"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit"
+msgstr "แก้ไข"
+
+msgctxt "local-network-rules-feature"
+msgid "Edit rule"
+msgstr "แก้ไขกฎ"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable a rule to start local delivery."
+msgstr "เปิดใช้งานกฎเพื่อเริ่มการส่งในท้องถิ่น"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable local network rules?"
+msgstr "เปิดใช้งานกฎเครือข่ายท้องถิ่นหรือไม่"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable rule"
+msgstr "เปิดใช้งานกฎ"
+
+msgctxt "local-network-rules-feature"
+msgid "Excluded apps skip local rules"
+msgstr "แอปที่ยกเว้นจะข้ามกฎท้องถิ่น"
+
+msgctxt "local-network-rules-feature"
+msgid "Forwarding"
+msgstr "กำลังส่งต่อ"
+
+msgctxt "local-network-rules-feature"
+msgid "How it works"
+msgstr "วิธีการทำงาน"
+
+msgctxt "local-network-rules-feature"
+msgid "Keep editing"
+msgstr "แก้ไขต่อ"
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect."
+msgstr "Krtek จะส่งข้อมูลไปยังที่อยู่ในกฎที่เปิดใช้งาน เมื่อตรงตามเงื่อนไขและเครือข่ายท้องถิ่นพร้อมใช้งาน การส่งในท้องถิ่นจะดำเนินต่อไปขณะที่ Mullvad เชื่อมต่อ เชื่อมต่อใหม่ หรือเชื่อมต่อไม่ได้"
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek’s service does not answer. This may not be saved."
+msgstr "บริการของ Krtek ไม่ตอบสนอง สิ่งนี้อาจไม่ได้ถูกบันทึก"
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off."
+msgstr "การส่งในท้องถิ่นปิดอยู่"
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off. Turn on local network rules to use enabled rules."
+msgstr "การส่งในท้องถิ่นปิดอยู่ เปิดกฎเครือข่ายท้องถิ่นเพื่อใช้กฎที่เปิดใช้งานไว้"
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is paused. Connect or disconnect Mullvad to resume."
+msgstr "การส่งในท้องถิ่นหยุดชั่วคราว เชื่อมต่อหรือตัดการเชื่อมต่อ Mullvad เพื่อดำเนินการต่อ"
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is unavailable. Change a rule or reconnect Mullvad to try again."
+msgstr "การส่งในท้องถิ่นไม่พร้อมใช้งาน เปลี่ยนกฎหรือเชื่อมต่อ Mullvad ใหม่เพื่อลองอีกครั้ง"
+
+msgctxt "local-network-rules-feature"
+msgid "Local forwarding is not available in this version yet."
+msgstr "การส่งต่อในท้องถิ่นยังใช้งานไม่ได้ในเวอร์ชันนี้"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules"
+msgstr "กฎเครือข่ายท้องถิ่น"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules are off"
+msgstr "กฎเครือข่ายท้องถิ่นปิดอยู่"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network status is unavailable"
+msgstr "สถานะเครือข่ายท้องถิ่นไม่พร้อมใช้งาน"
+
+msgctxt "local-network-rules-feature"
+msgid "Local range"
+msgstr "ช่วงในท้องถิ่น"
+
+msgctxt "local-network-rules-feature"
+msgid "Local rules are ready, even while Mullvad connects or cannot connect. Traffic is delivered only when a rule’s conditions are met and the local network is available."
+msgstr "กฎท้องถิ่นพร้อมใช้งาน แม้ขณะที่ Mullvad กำลังเชื่อมต่อหรือเชื่อมต่อไม่ได้ การรับส่งข้อมูลจะถูกส่งเมื่อตรงตามเงื่อนไขของกฎและเครือข่ายท้องถิ่นพร้อมใช้งานเท่านั้น"
+
+msgctxt "local-network-rules-feature"
+msgid "Match names exactly, including spaces. Leave empty for any network."
+msgstr "ชื่อต้องตรงกันทุกตัวอักษร รวมถึงช่องว่าง เว้นว่างไว้สำหรับเครือข่ายใดก็ได้"
+
+msgctxt "local-network-rules-feature"
+msgid "More than one Wi-Fi is connected"
+msgstr "เชื่อมต่อ Wi-Fi มากกว่าหนึ่งรายการ"
+
+msgctxt "local-network-rules-feature"
+msgid "More than one network matches"
+msgstr "มีมากกว่าหนึ่งเครือข่ายที่ตรงกัน"
+
+msgctxt "local-network-rules-feature"
+msgid "Name"
+msgstr "ชื่อ"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs local network access"
+msgstr "ต้องมีสิทธิ์เข้าถึงเครือข่ายท้องถิ่น"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs location access all the time"
+msgstr "ต้องมีสิทธิ์เข้าถึงตำแหน่งตลอดเวลา"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs precise location access"
+msgstr "ต้องมีสิทธิ์เข้าถึงตำแหน่งที่แม่นยำ"
+
+msgctxt "local-network-rules-feature"
+msgid "No matching local network"
+msgstr "ไม่มีเครือข่ายท้องถิ่นที่ตรงกัน"
+
+msgctxt "local-network-rules-feature"
+msgid "Not connected to Wi-Fi"
+msgstr "ไม่ได้เชื่อมต่อกับ Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved. The settings from before still apply."
+msgstr "ไม่ได้บันทึก การตั้งค่าเดิมยังคงมีผล"
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk can’t be written to. The settings from before still apply."
+msgstr "ไม่ได้บันทึก: เขียนลงดิสก์ไม่ได้ การตั้งค่าเดิมยังคงมีผล"
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk is full. The settings from before still apply."
+msgstr "ไม่ได้บันทึก: ดิสก์เต็ม การตั้งค่าเดิมยังคงมีผล"
+
+msgctxt "local-network-rules-feature"
+msgid "On: Excluded apps skip local rules and the WireGuard tunnel. Off: They can use both while Mullvad is disconnected. Changing this setting or the Mullvad connection can close open connections."
+msgstr "เปิด: แอปที่ยกเว้นจะข้ามกฎท้องถิ่นและอุโมงค์ WireGuard ปิด: แอปใช้ได้ทั้งสองอย่างขณะที่ Mullvad ตัดการเชื่อมต่ออยู่ การเปลี่ยนการตั้งค่านี้หรือการเชื่อมต่อ Mullvad อาจปิดการเชื่อมต่อที่เปิดอยู่"
+
+msgctxt "local-network-rules-feature"
+msgid "Private IP ranges"
+msgstr "ช่วง IP ส่วนตัว"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove Wi-Fi name"
+msgstr "ลบชื่อ Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove a Wi-Fi name before adding another."
+msgstr "ลบชื่อ Wi-Fi ก่อนเพิ่มชื่ออื่น"
+
+msgctxt "local-network-rules-feature"
+msgid "Rule is off"
+msgstr "กฎปิดอยู่"
+
+msgctxt "local-network-rules-feature"
+msgid "Save local addresses, optionally for a specific Wi-Fi."
+msgstr "บันทึกที่อยู่ในท้องถิ่น โดยเลือกให้ใช้กับ Wi-Fi ที่ระบุได้"
+
+msgctxt "local-network-rules-feature"
+msgid "Save rule"
+msgstr "บันทึกกฎ"
+
+msgctxt "local-network-rules-feature"
+msgid "Sharing while connected"
+msgstr "การแชร์ขณะเชื่อมต่อ"
+
+msgctxt "local-network-rules-feature"
+msgid "The Wi-Fi name is not available yet. You can type it in."
+msgstr "ชื่อ Wi-Fi ยังไม่พร้อมใช้งาน คุณสามารถพิมพ์เองได้"
+
+msgctxt "local-network-rules-feature"
+msgid "The connected bypass allows local multicast and broadcast traffic, and traffic to and from private IP ranges, to bypass the Mullvad tunnel."
+msgstr "การบายพาสขณะเชื่อมต่ออนุญาตให้การรับส่งข้อมูลมัลติคาสต์และบรอดคาสต์ในท้องถิ่น รวมถึงการรับส่งข้อมูลเข้าและออกจากช่วง IP ส่วนตัว บายพาสอุโมงค์ Mullvad ได้"
+
+msgctxt "local-network-rules-feature"
+msgid "The system refused Krtek’s firewall rules. Until they are in place, traffic to your WireGuard and local ranges can go out directly."
+msgstr "ระบบปฏิเสธกฎไฟร์วอลล์ของ Krtek จนกว่ากฎจะมีผล การรับส่งข้อมูลไปยังช่วง WireGuard และช่วงในท้องถิ่นของคุณอาจออกไปโดยตรง"
+
+msgctxt "local-network-rules-feature"
+msgid "This version of Krtek can’t read your saved WireGuard and local settings. They have not been changed. Update Krtek."
+msgstr "Krtek เวอร์ชันนี้อ่านการตั้งค่า WireGuard และการตั้งค่าท้องถิ่นที่บันทึกไว้ไม่ได้ การตั้งค่าไม่ได้ถูกเปลี่ยนแปลง โปรดอัปเดต Krtek"
+
+msgctxt "local-network-rules-feature"
+msgid "This was also changed somewhere else. Your changes are still here. Save replaces the other change."
+msgstr "มีการเปลี่ยนแปลงสิ่งนี้จากที่อื่นด้วย การเปลี่ยนแปลงของคุณยังอยู่ที่นี่ การบันทึกจะแทนที่การเปลี่ยนแปลงอื่น"
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location"
+msgstr "เปิดตำแหน่ง"
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location to read the Wi-Fi name."
+msgstr "เปิดตำแหน่งเพื่ออ่านชื่อ Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Unnamed rule"
+msgstr "กฎไม่มีชื่อ"
+
+msgctxt "local-network-rules-feature"
+msgid "Use %(range)s instead."
+msgstr "ใช้ %(range)s แทน"
+
+msgctxt "local-network-rules-feature"
+msgid "Use connected Wi-Fi"
+msgstr "ใช้ Wi-Fi ที่เชื่อมต่ออยู่"
+
+msgctxt "local-network-rules-feature"
+msgid "Use local file sharing, printing, media streaming and device discovery while connected to Mullvad."
+msgstr "ใช้การแชร์ไฟล์ในท้องถิ่น การพิมพ์ การสตรีมสื่อ และการค้นหาอุปกรณ์ ขณะเชื่อมต่อกับ Mullvad"
+
+msgctxt "local-network-rules-feature"
+msgid "Use local ranges such as 192.168.1.0/24. Separate ranges with commas."
+msgstr "ใช้ช่วงในท้องถิ่น เช่น 192.168.1.0/24 คั่นแต่ละช่วงด้วยเครื่องหมายจุลภาค"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for network details"
+msgstr "กำลังรอรายละเอียดเครือข่าย"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for rule status"
+msgstr "กำลังรอสถานะของกฎ"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for the Wi-Fi name"
+msgstr "กำลังรอชื่อ Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "While Mullvad is disconnected, other connections are blocked with Lockdown mode on, and sent normally with it off."
+msgstr "ขณะที่ Mullvad ตัดการเชื่อมต่ออยู่ การเชื่อมต่ออื่นจะถูกบล็อกหากโหมดล็อกดาวน์เปิดอยู่ และจะส่งตามปกติหากปิดอยู่"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name"
+msgstr "ชื่อ Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name is unavailable"
+msgstr "ชื่อ Wi-Fi ไม่พร้อมใช้งาน"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi names (optional)"
+msgstr "ชื่อ Wi-Fi (ไม่บังคับ)"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi: %(names)s"
+msgstr "Wi-Fi: %(names)s"
+
+msgctxt "local-network-rules-feature"
+msgid "You can add rules now. Local forwarding is not available in this version yet."
+msgstr "คุณสามารถเพิ่มกฎได้แล้ว การส่งต่อในท้องถิ่นยังใช้งานไม่ได้ในเวอร์ชันนี้"
+
+msgctxt "notifications"
+msgid "Private ranges are not protected. The system refused Krtek’s firewall rules."
+msgstr "ช่วงส่วนตัวไม่ได้รับการป้องกัน ระบบปฏิเสธกฎไฟร์วอลล์ของ Krtek"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
+msgstr "ไม่สามารถบล็อกการรับส่งข้อมูลทางเครือข่ายทั้งหมดได้ โปรดแก้ไขปัญหาหรือรายงานเรื่องนี้บน GitHub"
+
+msgctxt "notifications"
+msgid "Unable to block all network traffic. Try updating your kernel or report this on GitHub."
+msgstr "ไม่สามารถบล็อกการรับส่งข้อมูลทางเครือข่ายทั้งหมดได้ โปรดลองอัปเดตเคอร์เนลของคุณ หรือรายงานเรื่องนี้บน GitHub"
+
+msgctxt "notifications"
+msgid "Unable to set system DNS server. You can report this on GitHub."
+msgstr "ไม่สามารถตั้งค่าเซิร์ฟเวอร์ DNS ของระบบได้ คุณสามารถรายงานเรื่องนี้ได้บน GitHub"
+
+msgctxt "notifications"
+msgid "Unable to start tunnel connection. You can report this on GitHub."
+msgstr "ไม่สามารถเริ่มการเชื่อมต่ออุโมงค์ได้ คุณสามารถรายงานเรื่องนี้ได้บน GitHub"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek does not track how you use the app and does not automatically upload crash reports or logs. It keeps your settings and diagnostic logs on your computer."
+msgstr "Krtek ไม่ติดตามวิธีที่คุณใช้แอป และไม่อัปโหลดรายงานข้อขัดข้องหรือบันทึกโดยอัตโนมัติ การตั้งค่าและบันทึกการวินิจฉัยของคุณจะเก็บไว้ในคอมพิวเตอร์ของคุณ"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek is open source. Its code is on GitHub."
+msgstr "Krtek เป็นโอเพนซอร์ส โค้ดอยู่บน GitHub"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek on GitHub"
+msgstr "Krtek บน GitHub"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek saves your Mullvad account number on this computer and sends it to Mullvad to sign in and renew access. Krtek also contacts Mullvad to register this device, fetch the server list, and look up your public IP and approximate location. The IP lookup can run while Mullvad is disconnected."
+msgstr "Krtek บันทึกหมายเลขบัญชี Mullvad ของคุณไว้ในคอมพิวเตอร์เครื่องนี้ และส่งไปยัง Mullvad เพื่อเข้าสู่ระบบและต่ออายุการเข้าถึง Krtek ยังติดต่อ Mullvad เพื่อลงทะเบียนอุปกรณ์นี้ ดึงรายการเซิร์ฟเวอร์ และค้นหา IP สาธารณะและตำแหน่งที่ตั้งโดยประมาณของคุณ การค้นหา IP อาจทำงานขณะที่ Mullvad ตัดการเชื่อมต่ออยู่"
+
+msgctxt "privacy-policy-view"
+msgid "Mullvad’s privacy policy"
+msgstr "นโยบายความเป็นส่วนตัวของ Mullvad"
+
+msgctxt "privacy-policy-view"
+msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
+msgstr "ลิงก์ GitHub บนหน้า \"รายงานปัญหา\" จะเปิดรายการปัญหาสาธารณะของ Krtek ในเบราว์เซอร์ของคุณ Krtek จะไม่กรอกรายงานหรืออัปโหลดบันทึกของคุณ"
+
+msgctxt "privacy-policy-view"
+msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached. On networks that pause WireGuard, they can go to the network’s own private DNS server instead, or to your usual DNS if there is none. Other names use your usual DNS."
+msgstr "หากไม่ใช้ \"กำหนดเส้นทางผ่าน Mullvad\" อุโมงค์ WireGuard จะเชื่อมต่อโดยตรงกับเซิร์ฟเวอร์ที่คุณตั้งค่าไว้ และชื่อโฮสต์จะถูกค้นหาด้วย DNS ของเครือข่ายปัจจุบันของคุณ หากใช้ ทั้งการเชื่อมต่อและการค้นหาจะผ่านอุโมงค์ของ Mullvad และใช้ DNS ของอุโมงค์นั้น เมื่อเปิด Split DNS ชื่อที่ตรงกันจะถูกส่งไปยังเซิร์ฟเวอร์ Split DNS ที่คุณเลือกเท่านั้น และจะล้มเหลวหากเข้าถึงเซิร์ฟเวอร์ไม่ได้ ในเครือข่ายที่หยุด WireGuard ชั่วคราว ชื่อเหล่านี้อาจถูกส่งไปยังเซิร์ฟเวอร์ DNS ส่วนตัวของเครือข่ายนั้นแทน หรือไปยัง DNS ตามปกติของคุณหากไม่มี ส่วนชื่ออื่นจะใช้ DNS ตามปกติของคุณ"
+
+msgctxt "select-location-view"
+msgid "Click “...“ on a location to add it to a list"
+msgstr "คลิก \"...\" ที่ตำแหน่งที่ตั้งเพื่อเพิ่มลงในรายการ"
+
+msgctxt "settings-import"
+msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
+msgstr "หากคุณประสบปัญหาในการเชื่อมต่อกับเซิร์ฟเวอร์ VPN โปรดติดต่อฝ่ายสนับสนุนของ Mullvad"
+
+msgctxt "settings-import"
+msgid "On some networks, where various types of censorship are being used, Mullvad's server IP addresses are sometimes blocked."
+msgstr "บางครั้งที่อยู่ IP เซิร์ฟเวอร์ของ Mullvad อาจถูกบล็อก ในบางเครือข่ายที่มีการใช้งานเซ็นเซอร์หลายประเภท"
+
+msgctxt "settings-import"
+msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
+msgstr "ในการหลีกเลี่ยงปัญหานี้ คุณสามารถนำเข้าไฟล์หรือข้อความที่ได้รับจากทีมสนับสนุนของ Mullvad พร้อมด้วยที่อยู่ IP ใหม่ที่โอเวอร์ไรด์ที่อยู่เริ่มต้นของเซิร์ฟเวอร์ในมุมมองเลือกตำแหน่งที่ตั้ง"
+
+msgctxt "settings-view"
+msgid "Application"
+msgstr "แอปพลิเคชัน"
+
+msgctxt "settings-view"
+msgid "Mullvad settings"
+msgstr "การตั้งค่า Mullvad"
+
+msgctxt "settings-view"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "settings-view"
+msgid "Tools"
+msgstr "เครื่องมือ"
+
+msgctxt "settings-view"
+msgid "VPN"
+msgstr "VPN"
+
+msgctxt "settings-view"
+msgid "WireGuard settings"
+msgstr "การตั้งค่า WireGuard"
+
+msgctxt "split-dns-feature"
+msgid "Add at least one domain."
+msgstr "เพิ่มอย่างน้อยหนึ่งโดเมน"
+
+msgctxt "split-dns-feature"
+msgid "Add domain"
+msgstr "เพิ่มโดเมน"
+
+msgctxt "split-dns-feature"
+msgid "Add local network rule"
+msgstr "เพิ่มกฎเครือข่ายท้องถิ่น"
+
+msgctxt "split-dns-feature"
+msgid "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn it off to use it."
+msgstr "แอปที่มี DNS ปลอดภัยของตัวเอง (เช่น Chrome) จะข้าม Split DNS ปิด DNS ปลอดภัยในแอปเพื่อใช้ Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, over the local rule"
+msgstr "กำลังถาม: %(servers)s ผ่านกฎท้องถิ่น"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, this network’s DNS server"
+msgstr "กำลังถาม: %(servers)s เซิร์ฟเวอร์ DNS ของเครือข่ายนี้"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, through WireGuard"
+msgstr "กำลังถาม: %(servers)s ผ่าน WireGuard"
+
+msgctxt "split-dns-feature"
+msgid "Automatic"
+msgstr "อัตโนมัติ"
+
+msgctxt "split-dns-feature"
+msgid "Away from home, Krtek won’t ask any other DNS server."
+msgstr "เมื่ออยู่นอกบ้าน Krtek จะไม่ถามเซิร์ฟเวอร์ DNS อื่น"
+
+msgctxt "split-dns-feature"
+msgid "Changing"
+msgstr "กำลังเปลี่ยน"
+
+msgctxt "split-dns-feature"
+msgid "Check the domains, DNS server IP and network."
+msgstr "ตรวจสอบโดเมน IP เซิร์ฟเวอร์ DNS และเครือข่าย"
+
+msgctxt "split-dns-feature"
+msgid "Choose a WireGuard tunnel."
+msgstr "เลือกอุโมงค์ WireGuard"
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network"
+msgstr "เลือกเครือข่ายท้องถิ่น"
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network."
+msgstr "เลือกเครือข่ายท้องถิ่น"
+
+msgctxt "split-dns-feature"
+msgid "Choose one DNS path."
+msgstr "เลือกเส้นทาง DNS หนึ่งเส้นทาง"
+
+msgctxt "split-dns-feature"
+msgid "Connection"
+msgstr "การเชื่อมต่อ"
+
+msgctxt "split-dns-feature"
+msgid "DNS answers do not add local network rules. Use full names, like nas.lan; bare names are not expanded."
+msgstr "คำตอบ DNS จะไม่เพิ่มกฎเครือข่ายท้องถิ่น ใช้ชื่อเต็ม เช่น nas.lan ชื่อสั้นจะไม่ถูกเติมให้เต็ม"
+
+msgctxt "split-dns-feature"
+msgid "DNS server"
+msgstr "เซิร์ฟเวอร์ DNS"
+
+msgctxt "split-dns-feature"
+msgid "DNS server IP"
+msgstr "IP เซิร์ฟเวอร์ DNS"
+
+msgctxt "split-dns-feature"
+msgid "Domain"
+msgstr "โดเมน"
+
+msgctxt "split-dns-feature"
+msgid "Domains"
+msgstr "โดเมน"
+
+msgctxt "split-dns-feature"
+msgid "Edit Split DNS"
+msgstr "แก้ไข Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Edit local rules"
+msgstr "แก้ไขกฎท้องถิ่น"
+
+msgctxt "split-dns-feature"
+msgid "Enter a DNS server IP, like 192.168.1.1."
+msgstr "ป้อน IP เซิร์ฟเวอร์ DNS เช่น 192.168.1.1"
+
+msgctxt "split-dns-feature"
+msgid "Enter a domain, like home.arpa."
+msgstr "ป้อนโดเมน เช่น home.arpa"
+
+msgctxt "split-dns-feature"
+msgid "Enter the DNS server IP to find a local rule."
+msgstr "ป้อน IP เซิร์ฟเวอร์ DNS เพื่อค้นหากฎท้องถิ่น"
+
+msgctxt "split-dns-feature"
+msgid "Enter the IP address of your router or DNS server."
+msgstr "ป้อนที่อยู่ IP ของเราเตอร์หรือเซิร์ฟเวอร์ DNS ของคุณ"
+
+msgctxt "split-dns-feature"
+msgid "Failed, trying again. The log says why"
+msgstr "ล้มเหลว กำลังลองอีกครั้ง ดูสาเหตุได้ในบันทึก"
+
+msgctxt "split-dns-feature"
+msgid "From your WireGuard profile."
+msgstr "จากโปรไฟล์ WireGuard ของคุณ"
+
+msgctxt "split-dns-feature"
+msgid "Import WireGuard tunnel"
+msgstr "นำเข้าอุโมงค์ WireGuard"
+
+msgctxt "split-dns-feature"
+msgid "Includes subdomains, like nas.%(domain)s."
+msgstr "รวมถึงโดเมนย่อย เช่น nas.%(domain)s"
+
+msgctxt "split-dns-feature"
+msgid "Like other domains: no private DNS server here"
+msgstr "ถามเหมือนโดเมนอื่น: ที่นี่ไม่มีเซิร์ฟเวอร์ DNS ส่วนตัว"
+
+msgctxt "split-dns-feature"
+msgid "Local network"
+msgstr "เครือข่ายท้องถิ่น"
+
+msgctxt "split-dns-feature"
+msgid "Local network directly"
+msgstr "เครือข่ายท้องถิ่นโดยตรง"
+
+msgctxt "split-dns-feature"
+msgid "Needs attention"
+msgstr "ต้องตรวจสอบ"
+
+msgctxt "split-dns-feature"
+msgid "No local rule includes this IP."
+msgstr "ไม่มีกฎท้องถิ่นใดที่มี IP นี้"
+
+msgctxt "split-dns-feature"
+msgid "Off"
+msgstr "ปิด"
+
+msgctxt "split-dns-feature"
+msgid "On"
+msgstr "เปิด"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked for two minutes: earlier lookups could still reach it"
+msgstr "เปิดอยู่ แต่เซิร์ฟเวอร์ DNS ถูกบล็อกเป็นเวลาสองนาที: การค้นหาก่อนหน้านี้อาจยังไปถึงได้"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would send it \"%(name)s\""
+msgstr "เปิดอยู่ แต่เซิร์ฟเวอร์ DNS ถูกบล็อก: ResolveUnicastSingleLabel=yes จะส่ง \"%(name)s\" ไปให้"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: it is also set for %(domain)s"
+msgstr "เปิดอยู่ แต่เซิร์ฟเวอร์ DNS ถูกบล็อก: มีการตั้งค่าไว้สำหรับ %(domain)s ด้วย"
+
+msgctxt "split-dns-feature"
+msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
+msgstr "เปิดอยู่ แต่เซิร์ฟเวอร์ DNS อื่นในคอมพิวเตอร์เครื่องนี้ใช้พอร์ต 53 ดังนั้น DNS ของระบบจึงไม่เปลี่ยนแปลง"
+
+msgctxt "split-dns-feature"
+msgid "Only asked through WireGuard."
+msgstr "ถามผ่าน WireGuard เท่านั้น"
+
+msgctxt "split-dns-feature"
+msgid "Remove domain %(position)d"
+msgstr "ลบโดเมนที่ %(position)d"
+
+msgctxt "split-dns-feature"
+msgid "Save"
+msgstr "บันทึก"
+
+msgctxt "split-dns-feature"
+msgid "Save turns on Split DNS."
+msgstr "การบันทึกจะเปิด Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Saving adds the local network rule and updates Split DNS together."
+msgstr "การบันทึกจะเพิ่มกฎเครือข่ายท้องถิ่นและอัปเดต Split DNS พร้อมกัน"
+
+msgctxt "split-dns-feature"
+msgid "Set up a connection"
+msgstr "ตั้งค่าการเชื่อมต่อ"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS needs a WireGuard tunnel or a local network rule first."
+msgstr "Split DNS ต้องมีอุโมงค์ WireGuard หรือกฎเครือข่ายท้องถิ่นก่อน"
+
+msgctxt "split-dns-feature"
+msgid "The saved split DNS settings are invalid. Edit them to fix this."
+msgstr "การตั้งค่า Split DNS ที่บันทึกไว้ไม่ถูกต้อง แก้ไขเพื่อให้ใช้งานได้"
+
+msgctxt "split-dns-feature"
+msgid "The selected local rule doesn’t include this IP."
+msgstr "กฎท้องถิ่นที่เลือกไม่มี IP นี้"
+
+msgctxt "split-dns-feature"
+msgid "This domain is already listed."
+msgstr "โดเมนนี้อยู่ในรายการแล้ว"
+
+msgctxt "split-dns-feature"
+msgid "This local rule is off."
+msgstr "กฎท้องถิ่นนี้ปิดอยู่"
+
+msgctxt "split-dns-feature"
+msgid "This tunnel can’t reach that DNS server. Check the IP or AllowedIPs."
+msgstr "อุโมงค์นี้เข้าถึงเซิร์ฟเวอร์ DNS นั้นไม่ได้ ตรวจสอบ IP หรือ AllowedIPs"
+
+msgctxt "split-dns-feature"
+msgid "Use Split DNS"
+msgstr "ใช้ Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Use WireGuard for these domains, except where it is paused."
+msgstr "ใช้ WireGuard สำหรับโดเมนเหล่านี้ ยกเว้นในที่ที่หยุดชั่วคราว"
+
+msgctxt "split-dns-feature"
+msgid "Use the local network at home and WireGuard when away."
+msgstr "ใช้เครือข่ายท้องถิ่นเมื่ออยู่บ้าน และใช้ WireGuard เมื่ออยู่นอกบ้าน"
+
+msgctxt "split-dns-feature"
+msgid "Use this rule wherever it applies, otherwise use WireGuard."
+msgstr "ใช้กฎนี้ในที่ที่กฎมีผล มิฉะนั้นให้ใช้ WireGuard"
+
+msgctxt "split-dns-feature"
+msgid "Use your local network only when this rule applies."
+msgstr "ใช้เครือข่ายท้องถิ่นเฉพาะเมื่อกฎนี้มีผลเท่านั้น"
+
+msgctxt "split-dns-feature"
+msgid "Used on %(network)s"
+msgstr "ใช้บน %(network)s"
+
+msgctxt "split-dns-feature"
+msgid "Used on any Wi-Fi or wired network"
+msgstr "ใช้บนเครือข่าย Wi-Fi หรือแบบใช้สายใดก็ได้"
+
+msgctxt "split-dns-feature"
+msgid "WireGuard is off. Away from home, these domains have no answer."
+msgstr "WireGuard ปิดอยู่ เมื่ออยู่นอกบ้าน โดเมนเหล่านี้จะไม่ได้รับคำตอบ"
+
+msgctxt "split-dns-feature"
+msgid "WireGuard tunnel"
+msgstr "อุโมงค์ WireGuard"
+
+msgctxt "split-dns-feature"
+msgid "Your saved Split DNS settings need a connection."
+msgstr "การตั้งค่า Split DNS ที่บันทึกไว้ต้องมีการเชื่อมต่อ"
+
+msgctxt "split-tunneling-view"
+msgid "Try again or report this on GitHub."
+msgstr "ลองอีกครั้งหรือรายงานเรื่องนี้บน GitHub"
+
+msgctxt "split-tunneling-view"
+msgid "You can report this on GitHub."
+msgstr "คุณสามารถรายงานเรื่องนี้ได้บน GitHub"
+
+msgctxt "support-view"
+msgid "Don't post logs. They can contain server names and addresses."
+msgstr "อย่าโพสต์บันทึก เนื่องจากอาจมีชื่อเซิร์ฟเวอร์และที่อยู่"
+
+msgctxt "support-view"
+msgid "GitHub issues are public."
+msgstr "รายการปัญหาบน GitHub เป็นสาธารณะ"
+
+msgctxt "support-view"
+msgid "Krtek couldn't collect the logs."
+msgstr "Krtek ไม่สามารถรวบรวมบันทึกได้"
+
+msgctxt "support-view"
+msgid "Never include your account number."
+msgstr "อย่าใส่หมายเลขบัญชีของคุณเด็ดขาด"
+
+msgctxt "support-view"
+msgid "Open Krtek's issues on GitHub"
+msgstr "เปิดรายการปัญหาของ Krtek บน GitHub"
+
+msgctxt "support-view"
+msgid "You are using an old version of the app. Try updating first to see if that fixes the problem."
+msgstr "คุณกำลังใช้งานแอปเวอร์ชันเก่า โปรดลองอัปเดตก่อน เพื่อดูว่าช่วยแก้ปัญหาได้หรือไม่"
+
+msgctxt "tools-feature"
+msgid "%(count)d more sent while the network changed, not counted"
+msgid_plural "%(count)d more sent while the network changed, not counted"
+msgstr[0] "ส่งเพิ่มอีก %(count)d รายการระหว่างที่เครือข่ายเปลี่ยน โดยไม่นับรวม"
+
+msgctxt "tools-feature"
+msgid "%(number)s ms"
+msgstr "%(number)s มิลลิวินาที"
+
+msgctxt "tools-feature"
+msgid "%(sent)d sent / %(received)d received / %(loss)d%% loss"
+msgstr "ส่ง %(sent)d / ได้รับ %(received)d / สูญหาย %(loss)d%%"
+
+msgctxt "tools-feature"
+msgid "0 sent"
+msgstr "ส่งแล้ว 0"
+
+msgctxt "tools-feature"
+msgid "A (IPv4)"
+msgstr "A (IPv4)"
+
+msgctxt "tools-feature"
+msgid "AAAA (IPv6)"
+msgstr "AAAA (IPv6)"
+
+msgctxt "tools-feature"
+msgid "Answers"
+msgstr "คำตอบ"
+
+msgctxt "tools-feature"
+msgid "Blocked"
+msgstr "ถูกบล็อก"
+
+msgctxt "tools-feature"
+msgid "Cellular: %(network)s"
+msgstr "เครือข่ายมือถือ: %(network)s"
+
+msgctxt "tools-feature"
+msgid "Check"
+msgstr "ตรวจสอบ"
+
+msgctxt "tools-feature"
+msgid "Could not resolve the hostname."
+msgstr "ไม่สามารถค้นหาที่อยู่ของชื่อโฮสต์ได้"
+
+msgctxt "tools-feature"
+msgid "DNS check"
+msgstr "การตรวจสอบ DNS"
+
+msgctxt "tools-feature"
+msgid "DNS check unavailable."
+msgstr "การตรวจสอบ DNS ไม่พร้อมใช้งาน"
+
+msgctxt "tools-feature"
+msgid "DNS response code %(code)d"
+msgstr "รหัสการตอบกลับ DNS %(code)d"
+
+msgctxt "tools-feature"
+msgid "DNS server used"
+msgstr "เซิร์ฟเวอร์ DNS ที่ใช้"
+
+msgctxt "tools-feature"
+msgid "Direct (no VPN)"
+msgstr "โดยตรง (ไม่มี VPN)"
+
+msgctxt "tools-feature"
+msgid "Domain name"
+msgstr "ชื่อโดเมน"
+
+msgctxt "tools-feature"
+msgid "Domain not found."
+msgstr "ไม่พบโดเมน"
+
+msgctxt "tools-feature"
+msgid "Enter a domain name."
+msgstr "ป้อนชื่อโดเมน"
+
+msgctxt "tools-feature"
+msgid "Enter an IP address or hostname."
+msgstr "ป้อนที่อยู่ IP หรือชื่อโฮสต์"
+
+msgctxt "tools-feature"
+msgid "Ethernet: %(network)s"
+msgstr "อีเทอร์เน็ต: %(network)s"
+
+msgctxt "tools-feature"
+msgid "Finding route..."
+msgstr "กำลังค้นหาเส้นทาง..."
+
+msgctxt "tools-feature"
+msgid "IP address or hostname"
+msgstr "ที่อยู่ IP หรือชื่อโฮสต์"
+
+msgctxt "tools-feature"
+msgid "Interface unavailable"
+msgstr "อินเทอร์เฟซไม่พร้อมใช้งาน"
+
+msgctxt "tools-feature"
+msgid "Latency"
+msgstr "เวลาแฝง"
+
+msgctxt "tools-feature"
+msgid "Local network (direct)"
+msgstr "เครือข่ายท้องถิ่น (โดยตรง)"
+
+msgctxt "tools-feature"
+msgid "Local network sharing forwards TCP and UDP only (ICMP ping is not supported over local rules)."
+msgstr "การแชร์ในเครือข่ายท้องถิ่นส่งต่อเฉพาะ TCP และ UDP (กฎท้องถิ่นไม่รองรับ ping แบบ ICMP)"
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN"
+msgstr "Mullvad VPN"
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN DNS"
+msgstr "DNS ของ Mullvad VPN"
+
+msgctxt "tools-feature"
+msgid "No ping sent"
+msgstr "ไม่ได้ส่ง ping"
+
+msgctxt "tools-feature"
+msgid "No probe yet"
+msgstr "ยังไม่มีการวัด"
+
+msgctxt "tools-feature"
+msgid "No records"
+msgstr "ไม่มีระเบียน"
+
+msgctxt "tools-feature"
+msgid "No replies"
+msgstr "ไม่มีการตอบกลับ"
+
+msgctxt "tools-feature"
+msgid "No reply from the server."
+msgstr "ไม่มีการตอบกลับจากเซิร์ฟเวอร์"
+
+msgctxt "tools-feature"
+msgid "No route to the split DNS server."
+msgstr "ไม่มีเส้นทางไปยังเซิร์ฟเวอร์ Split DNS"
+
+msgctxt "tools-feature"
+msgid "None - no query sent"
+msgstr "ไม่มี - ไม่ได้ส่งคำค้นหา"
+
+msgctxt "tools-feature"
+msgid "Not reported"
+msgstr "ไม่ได้รายงาน"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Kill switch is on."
+msgstr "ไม่ได้ส่งข้อมูลใด คิลสวิตช์เปิดอยู่"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is blocked."
+msgstr "ไม่ได้ส่งข้อมูลใด Mullvad ถูกบล็อก"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is connecting."
+msgstr "ไม่ได้ส่งข้อมูลใด Mullvad กำลังเชื่อมต่อ"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Not in the Allowed IPs of the tunnel."
+msgstr "ไม่ได้ส่งข้อมูลใด ไม่อยู่ใน IP ที่อนุญาตของอุโมงค์"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Waiting for Mullvad."
+msgstr "ไม่ได้ส่งข้อมูลใด กำลังรอ Mullvad"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is off."
+msgstr "ไม่ได้ส่งข้อมูลใด WireGuard ปิดอยู่"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is unavailable."
+msgstr "ไม่ได้ส่งข้อมูลใด WireGuard ไม่พร้อมใช้งาน"
+
+msgctxt "tools-feature"
+msgid "Ping"
+msgstr "Ping"
+
+msgctxt "tools-feature"
+msgid "Relay: %(relay)s"
+msgstr "รีเลย์: %(relay)s"
+
+msgctxt "tools-feature"
+msgid "Resolved IP"
+msgstr "IP ที่พบ"
+
+msgctxt "tools-feature"
+msgid "Results"
+msgstr "ผลลัพธ์"
+
+msgctxt "tools-feature"
+msgid "Route out of device"
+msgstr "เส้นทางออกจากอุปกรณ์"
+
+msgctxt "tools-feature"
+msgid "Route unknown"
+msgstr "ไม่ทราบเส้นทาง"
+
+msgctxt "tools-feature"
+msgid "Routed range: %(range)s"
+msgstr "ช่วงที่กำหนดเส้นทาง: %(range)s"
+
+msgctxt "tools-feature"
+msgid "Rule: %(rule)s"
+msgstr "กฎ: %(rule)s"
+
+msgctxt "tools-feature"
+msgid "Split DNS matched %(domain)s. Neither the local network nor WireGuard is active."
+msgstr "Split DNS ตรงกับ %(domain)s ทั้งเครือข่ายท้องถิ่นและ WireGuard ไม่ได้ทำงานอยู่"
+
+msgctxt "tools-feature"
+msgid "Split DNS: %(domain)s"
+msgstr "Split DNS: %(domain)s"
+
+msgctxt "tools-feature"
+msgid "Stop"
+msgstr "หยุด"
+
+msgctxt "tools-feature"
+msgid "System DNS (direct)"
+msgstr "DNS ของระบบ (โดยตรง)"
+
+msgctxt "tools-feature"
+msgid "The DNS server did not answer."
+msgstr "เซิร์ฟเวอร์ DNS ไม่ตอบสนอง"
+
+msgctxt "tools-feature"
+msgid "The DNS server doesn’t know this name."
+msgstr "เซิร์ฟเวอร์ DNS ไม่รู้จักชื่อนี้"
+
+msgctxt "tools-feature"
+msgid "The device did not report the route."
+msgstr "อุปกรณ์ไม่ได้รายงานเส้นทาง"
+
+msgctxt "tools-feature"
+msgid "The network changed: %(route)s"
+msgstr "เครือข่ายเปลี่ยนแล้ว: %(route)s"
+
+msgctxt "tools-feature"
+msgid "The network changes all the time."
+msgstr "เครือข่ายเปลี่ยนแปลงตลอดเวลา"
+
+msgctxt "tools-feature"
+msgid "The program “ping” can’t be started: %(reason)s"
+msgstr "ไม่สามารถเริ่มโปรแกรม \"ping\" ได้: %(reason)s"
+
+msgctxt "tools-feature"
+msgid "The program “ping” is not installed."
+msgstr "ไม่ได้ติดตั้งโปรแกรม \"ping\""
+
+msgctxt "tools-feature"
+msgid "The server could not answer."
+msgstr "เซิร์ฟเวอร์ไม่สามารถตอบได้"
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS."
+msgstr "ระบบกำหนดให้ใช้ DNS ที่เข้ารหัส"
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS. Enter an IP address to ping."
+msgstr "ระบบกำหนดให้ใช้ DNS ที่เข้ารหัส ป้อนที่อยู่ IP เพื่อ ping"
+
+msgctxt "tools-feature"
+msgid "This is not available in this version yet."
+msgstr "ยังใช้งานไม่ได้ในเวอร์ชันนี้"
+
+msgctxt "tools-feature"
+msgid "This name has no address."
+msgstr "ชื่อนี้ไม่มีที่อยู่"
+
+msgctxt "tools-feature"
+msgid "Timeout"
+msgstr "หมดเวลารอ"
+
+msgctxt "tools-feature"
+msgid "Unreachable"
+msgstr "เข้าถึงไม่ได้"
+
+msgctxt "tools-feature"
+msgid "Via Mullvad: %(relay)s"
+msgstr "ผ่าน Mullvad: %(relay)s"
+
+msgctxt "tools-feature"
+msgid "Wi-Fi: %(network)s"
+msgstr "Wi-Fi: %(network)s"
+
+msgctxt "tools-feature"
+msgid "WireGuard tunnel"
+msgstr "อุโมงค์ WireGuard"
+
+msgctxt "tools-feature"
+msgid "avg %(time)s"
+msgstr "เฉลี่ย %(time)s"
+
+msgctxt "tools-feature"
+msgid "seq=%(number)d"
+msgstr "seq=%(number)d"
+
+msgctxt "troubleshoot"
+msgid "If these steps don't work, you can report the problem on GitHub."
+msgstr "หากขั้นตอนเหล่านี้ใช้ไม่ได้ผล คุณสามารถรายงานปัญหาได้บน GitHub"
+
+msgctxt "wireguard-settings-view"
+msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use multihop automatically to enable %(daita)s with any server."
+msgstr "ไม่ใช่ทุกเซิร์ฟเวอร์ของ Mullvad ที่เปิดใช้งาน %(daita)s ด้วยเหตุนี้เอง เราจึงใช้การมัลติฮอปอัตโนมัติ เพื่อเปิดใช้งาน %(daita)s กับทุกเซิร์ฟเวอร์"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(count)d condition"
+msgid_plural "%(count)d conditions"
+msgstr[0] "%(count)d เงื่อนไข"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s has a wrong value."
+msgstr "ค่าของ %(setting)s ไม่ถูกต้อง"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is missing."
+msgstr "ไม่มี %(setting)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is there twice."
+msgstr "มี %(setting)s ซ้ำสองครั้ง"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A damaged setting keeps this tunnel off. Check its ranges and conditions."
+msgstr "การตั้งค่าที่เสียหายทำให้อุโมงค์นี้ปิดอยู่ ตรวจสอบช่วงและเงื่อนไข"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A routed range is already used by a local network rule."
+msgstr "มีกฎเครือข่ายท้องถิ่นใช้ช่วงที่กำหนดเส้นทางอยู่แล้ว"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Active / %(conditions)s"
+msgstr "ทำงานอยู่ / %(conditions)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add a group."
+msgstr "เพิ่มกลุ่ม"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi"
+msgstr "เพิ่ม Wi-Fi ปัจจุบัน"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi (%(network)s)"
+msgstr "เพิ่ม Wi-Fi ปัจจุบัน (%(network)s)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet"
+msgstr "เพิ่มซับเน็ตปัจจุบัน"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet (%(range)s)"
+msgstr "เพิ่มซับเน็ตปัจจุบัน (%(range)s)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add group"
+msgstr "เพิ่มกลุ่ม"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add range"
+msgstr "เพิ่มช่วง"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: Waiting for Mullvad"
+msgstr "หลังบันทึก: รอ Mullvad"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard can connect through Mullvad"
+msgstr "หลังบันทึก: WireGuard เชื่อมต่อผ่าน Mullvad ได้"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will connect"
+msgstr "หลังบันทึก: WireGuard จะเชื่อมต่อ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will pause"
+msgstr "หลังบันทึก: WireGuard จะหยุดชั่วคราว"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Allowed IPs"
+msgstr "IP ที่อนุญาต"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Already added"
+msgstr "เพิ่มแล้ว"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Amnezia Premium and Free keys aren’t supported."
+msgstr "ไม่รองรับคีย์ Amnezia Premium และ Free"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any Wi-Fi"
+msgstr "Wi-Fi ใดก็ได้"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any network"
+msgstr "เครือข่ายใดก็ได้"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch WireGuard"
+msgstr "สลับ WireGuard อัตโนมัติ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch conditions"
+msgstr "เงื่อนไข"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Can’t start the tunnel. Krtek keeps trying."
+msgstr "ไม่สามารถเริ่มอุโมงค์ได้ Krtek จะพยายามต่อไป"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose .conf or .vpn file"
+msgstr "เลือกไฟล์ .conf หรือ .vpn"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose a network or enter an IP range for each group."
+msgstr "เลือกเครือข่ายหรือป้อนช่วง IP สำหรับแต่ละกลุ่ม"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose another file"
+msgstr "เลือกไฟล์อื่น"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Configuration or Amnezia link"
+msgstr "การกำหนดค่าหรือลิงก์ Amnezia"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connect only on matching networks"
+msgstr "เชื่อมต่อเฉพาะบนเครือข่ายที่ตรงกัน"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(hours)d h ago"
+msgstr "เชื่อมต่อแล้ว แฮนด์เชค %(hours)d ชม. ที่แล้ว"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(minutes)d min ago"
+msgstr "เชื่อมต่อแล้ว แฮนด์เชค %(minutes)d นาทีที่แล้ว"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(seconds)d s ago"
+msgstr "เชื่อมต่อแล้ว แฮนด์เชค %(seconds)d วินาทีที่แล้ว"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connecting..."
+msgstr "กำลังเชื่อมต่อ..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Could not check this network"
+msgstr "ไม่สามารถตรวจสอบเครือข่ายนี้ได้"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Could not save changes. Try again."
+msgstr "ไม่สามารถบันทึกการเปลี่ยนแปลงได้ ลองอีกครั้ง"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Couldn’t import the WireGuard tunnel. Try again."
+msgstr "ไม่สามารถนำเข้าอุโมงค์ WireGuard ได้ ลองอีกครั้ง"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s"
+msgstr "ขณะนี้อยู่บน %(network)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s (%(address)s)"
+msgstr "ขณะนี้อยู่บน %(network)s (%(address)s)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "DNS (optional)"
+msgstr "DNS (ไม่บังคับ)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Default routes can’t be selected. Choose specific ranges."
+msgstr "ไม่สามารถเลือกเส้นทางเริ่มต้นได้ เลือกช่วงที่เจาะจง"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete"
+msgstr "ลบ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete WireGuard tunnel?"
+msgstr "ลบอุโมงค์ WireGuard หรือไม่"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit"
+msgstr "แก้ไข"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit routed ranges"
+msgstr "แก้ไขช่วงที่กำหนดเส้นทาง"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enable conditional switching"
+msgstr "เปิดใช้งานการสลับตามเงื่อนไข"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a Wi-Fi name of 1 to 32 bytes."
+msgstr "ป้อนชื่อ Wi-Fi ความยาว 1 ถึง 32 ไบต์"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a network and prefix length, like 192.168.1.0/24."
+msgstr "ป้อนเครือข่ายและความยาวพรีฟิกซ์ เช่น 192.168.1.0/24"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter an IP range like 192.168.1.0/24."
+msgstr "ป้อนช่วง IP เช่น 192.168.1.0/24"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter manually"
+msgstr "ป้อนด้วยตนเอง"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Ethernet"
+msgstr "อีเทอร์เน็ต"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "From the profile. Default routes can’t be selected."
+msgstr "จากโปรไฟล์ ไม่สามารถเลือกเส้นทางเริ่มต้นได้"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Group %(number)d"
+msgstr "กลุ่ม %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "IP range"
+msgstr "ช่วง IP"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "If the WireGuard tunnel is off or unavailable, its traffic is blocked."
+msgstr "หากอุโมงค์ WireGuard ปิดอยู่หรือไม่พร้อมใช้งาน การรับส่งข้อมูลของอุโมงค์จะถูกบล็อก"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Import WireGuard"
+msgstr "นำเข้า WireGuard"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Imported DNS"
+msgstr "DNS ที่นำเข้า"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Keys are hidden."
+msgstr "คีย์ถูกซ่อนไว้"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Krtek’s service does not answer. The tunnel may not be deleted."
+msgstr "บริการของ Krtek ไม่ตอบสนอง อุโมงค์อาจไม่ได้ถูกลบ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "MTU (optional)"
+msgstr "MTU (ไม่บังคับ)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matches now"
+msgstr "ตรงกันในขณะนี้"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matching conditions"
+msgstr "เงื่อนไข"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Network"
+msgstr "เครือข่าย"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No WireGuard tunnel yet. Add one from a configuration file, an Amnezia link, a QR code, or by hand."
+msgstr "ยังไม่มีอุโมงค์ WireGuard เพิ่มได้จากไฟล์การกำหนดค่า ลิงก์ Amnezia คิวอาร์โค้ด หรือด้วยตนเอง"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No answer from the server. Krtek keeps trying."
+msgstr "ไม่มีการตอบสนองจากเซิร์ฟเวอร์ Krtek จะพยายามต่อไป"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No match"
+msgstr "ไม่ตรงกัน"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "None"
+msgstr "ไม่มี"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk can’t be written to."
+msgstr "ไม่ได้ลบ: เขียนลงดิสก์ไม่ได้"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk is full."
+msgstr "ไม่ได้ลบ: ดิสก์เต็ม"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s"
+msgstr "ไม่อยู่ใน IP ที่อนุญาตของอุโมงค์ จึงถูกบล็อกเท่านั้น: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected"
+msgstr "ไม่ได้รับการป้องกัน"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected: traffic to these ranges can go out directly."
+msgstr "ไม่ได้รับการป้องกัน: การรับส่งข้อมูลไปยังช่วงเหล่านี้อาจออกไปโดยตรง"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Off"
+msgstr "ปิด"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "One group is enough, but everything in it has to match."
+msgstr "ตรงกันเพียงกลุ่มเดียวก็พอ แต่ทุกอย่างในกลุ่มนั้นต้องตรงกัน"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Or a picture of a QR code"
+msgstr "หรือรูปภาพของคิวอาร์โค้ด"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paste configuration or link"
+msgstr "วางการกำหนดค่าหรือลิงก์"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause WireGuard here and connect everywhere else."
+msgstr "หยุด WireGuard ชั่วคราวที่นี่ และเชื่อมต่อในที่อื่นทั้งหมด"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause on matching networks"
+msgstr "หยุดชั่วคราวบนเครือข่ายที่ตรงกัน"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paused on %(network)s"
+msgstr "หยุดชั่วคราวบน %(network)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer endpoint"
+msgstr "ปลายทางของเพียร์"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer public key"
+msgstr "คีย์สาธารณะของเพียร์"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Persistent keepalive (optional)"
+msgstr "Keepalive แบบต่อเนื่อง (ไม่บังคับ)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Preshared key (optional)"
+msgstr "คีย์ที่แชร์ล่วงหน้า (ไม่บังคับ)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Private key"
+msgstr "คีย์ส่วนตัว"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Protocol"
+msgstr "โปรโตคอล"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Public addresses stay blocked: %(ranges)s"
+msgstr "ที่อยู่สาธารณะยังคงถูกบล็อก: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Reading configuration..."
+msgstr "กำลังอ่านการกำหนดค่า..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove %(name)s"
+msgstr "ลบ %(name)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove range %(position)d"
+msgstr "ลบช่วงที่ %(position)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove the duplicate routed range."
+msgstr "ลบช่วงที่กำหนดเส้นทางที่ซ้ำกัน"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Review configuration"
+msgstr "ตรวจทานการกำหนดค่า"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Route through Mullvad"
+msgstr "กำหนดเส้นทางผ่าน Mullvad"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed range"
+msgstr "ช่วงที่กำหนดเส้นทาง"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed ranges"
+msgstr "ช่วงที่กำหนดเส้นทาง"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Run WireGuard only on a matching network."
+msgstr "ใช้ WireGuard เฉพาะบนเครือข่ายที่ตรงกันเท่านั้น"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Save ranges"
+msgstr "บันทึกช่วง"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Saving will update your Split DNS settings."
+msgstr "การบันทึกจะอัปเดตการตั้งค่า Split DNS ของคุณ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Send WireGuard traffic inside Mullvad. Pauses while Mullvad is off."
+msgstr "ส่งการรับส่งข้อมูล WireGuard ภายใน Mullvad จะหยุดชั่วคราวขณะที่ Mullvad ปิดอยู่"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS uses the WireGuard tunnel. Change the split DNS path or turn off split DNS before deleting the tunnel."
+msgstr "Split DNS ใช้อุโมงค์ WireGuard อยู่ เปลี่ยนเส้นทาง Split DNS หรือปิด Split DNS ก่อนลบอุโมงค์"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Suggested from your tunnel address"
+msgstr "แนะนำจากที่อยู่อุโมงค์ของคุณ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The WireGuard tunnel or local settings changed. Review your settings and try again."
+msgstr "อุโมงค์ WireGuard หรือการตั้งค่าท้องถิ่นมีการเปลี่ยนแปลง ตรวจทานการตั้งค่าของคุณแล้วลองอีกครั้ง"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel are gone or damaged. Import the configuration again."
+msgstr "คีย์ของอุโมงค์นี้หายไปหรือเสียหาย นำเข้าการกำหนดค่าอีกครั้ง"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel can’t be read now. Krtek keeps trying."
+msgstr "ขณะนี้อ่านคีย์ของอุโมงค์นี้ไม่ได้ Krtek จะพยายามต่อไป"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The server’s name was not found. Krtek keeps trying."
+msgstr "ไม่พบชื่อเซิร์ฟเวอร์ Krtek จะพยายามต่อไป"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The system refused the tunnel. Krtek keeps trying."
+msgstr "ระบบปฏิเสธอุโมงค์ Krtek จะพยายามต่อไป"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The tunnel was not deleted."
+msgstr "อุโมงค์ไม่ได้ถูกลบ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no QR code in this picture."
+msgstr "ไม่มีคิวอาร์โค้ดในรูปภาพนี้"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no network. Krtek keeps trying."
+msgstr "ไม่มีเครือข่าย Krtek จะพยายามต่อไป"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "These settings are ignored."
+msgstr "การตั้งค่าเหล่านี้จะถูกละเว้น"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration can’t be used here. Krtek keeps trying."
+msgstr "ใช้การกำหนดค่านี้ที่นี่ไม่ได้ Krtek จะพยายามต่อไป"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration is too large."
+msgstr "การกำหนดค่านี้ใหญ่เกินไป"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This file can’t be opened."
+msgstr "เปิดไฟล์นี้ไม่ได้"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not a WireGuard or AmneziaWG configuration."
+msgstr "นี่ไม่ใช่การกำหนดค่า WireGuard หรือ AmneziaWG"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not available in this version yet."
+msgstr "ยังใช้งานไม่ได้ในเวอร์ชันนี้"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link gives full access to a server. Share a connection instead."
+msgstr "ลิงก์นี้ให้สิทธิ์เข้าถึงเซิร์ฟเวอร์อย่างเต็มที่ โปรดแชร์การเชื่อมต่อแทน"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has no connection to import."
+msgstr "ลิงก์นี้ไม่มีการเชื่อมต่อให้นำเข้า"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has several connections. Share just one."
+msgstr "ลิงก์นี้มีหลายการเชื่อมต่อ โปรดแชร์เพียงรายการเดียว"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link is cut off or changed. Copy the whole link again."
+msgstr "ลิงก์นี้ขาดหายหรือถูกเปลี่ยนแปลง คัดลอกลิงก์ทั้งหมดอีกครั้ง"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link uses a protocol Krtek doesn’t support."
+msgstr "ลิงก์นี้ใช้โปรโตคอลที่ Krtek ไม่รองรับ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link was made by a newer Amnezia version."
+msgstr "ลิงก์นี้สร้างโดย Amnezia เวอร์ชันใหม่กว่า"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This picture is too large."
+msgstr "รูปภาพนี้ใหญ่เกินไป"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This removes the WireGuard tunnel configuration and its keys."
+msgstr "การดำเนินการนี้จะลบการกำหนดค่าอุโมงค์ WireGuard และคีย์ของอุโมงค์"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This review expired. Cancel and import the configuration again."
+msgstr "การตรวจทานนี้หมดอายุแล้ว โปรดยกเลิกและนำเข้าการกำหนดค่าอีกครั้ง"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
+msgstr "การรับส่งข้อมูลไปยังช่วงเหล่านี้จะผ่านเครือข่ายนี้โดยตรง ไม่ผ่าน WireGuard"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Tunnel addresses"
+msgstr "ที่อยู่อุโมงค์"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Unsupported settings"
+msgstr "การตั้งค่าที่ไม่รองรับ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use WireGuard tunnel"
+msgstr "ใช้อุโมงค์ WireGuard"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use for Split DNS"
+msgstr "ใช้สำหรับ Split DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for Mullvad"
+msgstr "กำลังรอ Mullvad"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for network"
+msgstr "กำลังรอเครือข่าย"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting. Conditions are not available yet."
+msgstr "กำลังรอ เงื่อนไขยังไม่พร้อมใช้งาน"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi name"
+msgstr "ชื่อ Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard active"
+msgstr "WireGuard ทำงานอยู่"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard off"
+msgstr "WireGuard ปิดอยู่"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard paused"
+msgstr "WireGuard หยุดชั่วคราว"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard stays off until you turn it on."
+msgstr "WireGuard จะปิดอยู่จนกว่าคุณจะเปิด"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "cellular"
+msgstr "เครือข่ายมือถือ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "or"
+msgstr "หรือ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "this network"
+msgstr "เครือข่ายนี้"

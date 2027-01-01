@@ -22,12 +22,28 @@ const QString burrow = u"427572726f77"_s;
 const QString binaryName = u"ff00fe"_s; // bytes that are no text
 const QByteArray publicKey(32, 9);
 
+rpc::HomeConditionGroup groupOf(rpc::HomeConditionGroup::Network network, const QString &name,
+                                const QString &range) {
+    rpc::HomeConditionGroup group;
+    group.setNetwork(network);
+    if (!name.isNull())
+        group.setSsidHex(name);
+    if (!range.isNull())
+        group.setCidr(range);
+    return group;
+}
+
 rpc::HomeTunnel storedTunnel() {
+    using Network = rpc::HomeConditionGroup::Network;
     rpc::HomeConditions conditions;
     conditions.setEnabled(true);
     conditions.setMode(rpc::HomeConditions::Mode::CONNECT_ONLY_ON_MATCH);
+    // For older clients. What counts are the groups.
     conditions.setSsidHex({binaryName});
-    conditions.setCidrs({u"192.168.1.0/24"_s});
+    conditions.setCidrs({u"0.0.0.0/0"_s});
+    conditions.setGroups({groupOf(Network::WIFI, binaryName, u"192.168.1.0/24"_s),
+                          groupOf(Network::ETHERNET, {}, {}), groupOf(Network::ANY_WIFI, {}, {}),
+                          groupOf(Network::ANY, {}, u"10.0.0.0/8"_s)});
     rpc::HomeTunnel tunnel;
     tunnel.setId_proto(tunnelId);
     tunnel.setSecretRef(secretRef);
@@ -135,8 +151,12 @@ private slots:
                          .routedRanges = {u"10.3.0.0/16"_s, u"10.3.0.0/16"_s},
                          .conditions = {.enabled = true,
                                         .mode = ConditionMode::ConnectOnlyOnMatch,
-                                        .wifiNames = {binaryName},
-                                        .ranges = {u"192.168.1.0/24"_s}},
+                                        .groups = {{.network = GroupNetwork::Wifi,
+                                                    .wifiName = binaryName,
+                                                    .range = u"192.168.1.0/24"_s},
+                                                   {.network = GroupNetwork::Ethernet},
+                                                   {.network = GroupNetwork::AnyWifi},
+                                                   {.range = u"10.0.0.0/8"_s}}},
                          .allowedIps = {u"0.0.0.0/0"_s},
                          .addresses = {u"10.0.0.2/24"_s},
                          .endpointHost = u"home.example"_s,
@@ -219,8 +239,13 @@ private slots:
         tunnel("port", [](auto &t) { t.setEndpointPort(65536); });
         tunnel("MTU", [](auto &t) { t.setMtu(65536); });
         tunnel("reference to the keys", [](auto &t) { t.setSecretRef(QString()); });
-        conditions("Wi-Fi name", [](auto &c) { c.setSsidHex({u"xyz"_s}); });
-        conditions("range of IPv6", [](auto &c) { c.setCidrs({u"fd00::/8"_s}); });
+        using Network = rpc::HomeConditionGroup::Network;
+        const auto group = [&conditions](const char *name, const rpc::HomeConditionGroup &group) {
+            conditions(name, [group](auto &c) { c.setGroups({group}); });
+        };
+        group("Wi-Fi name", groupOf(Network::WIFI, u"xyz"_s, {}));
+        group("range of IPv6", groupOf(Network::ANY, {}, u"fd00::/8"_s));
+        group("network of a group", groupOf(Network(9), {}, u"10.0.0.0/8"_s));
         conditions("mode", [](auto &c) { c.setMode(rpc::HomeConditions::Mode(9)); });
     }
 
@@ -267,12 +292,16 @@ private slots:
         auto splitDns = extended(storedSplitDns());
         splitDns.setHomeTunnel(association);
         auto tunnel = extended(storedTunnel());
-        tunnel.setConditions(extended(storedTunnel().conditions()));
+        auto conditions = storedTunnel().conditions();
+        auto groups = conditions.groups();
+        groups[0] = extended(groups[0]);
+        conditions.setGroups(groups);
+        tunnel.setConditions(extended(conditions));
         auto stored = extended(storedPolicy());
         stored.setRules({extended(storedRule())});
         stored.setSplitDns(splitDns);
         stored.setHomeTunnels({tunnel});
-        QCOMPARE(write(stored).count(unknown), 6);
+        QCOMPARE(write(stored).count(unknown), 7);
 
         Policy policy = read(stored);
         policy.enabled = false;
@@ -281,14 +310,81 @@ private slots:
         policy.splitDns.path = SplitDnsPath::Local;
         policy.tunnels[0].conditions.enabled = false;
         const auto saved = writePolicy(stored, policy).value();
-        QCOMPARE(write(saved).count(unknown), 6);
+        QCOMPARE(write(saved).count(unknown), 7);
         QCOMPARE(saved.rules()[0].name(), u"Other"_s);
         QCOMPARE(saved.rules()[1].id_proto(), tunnelId);
 
         // What the user deletes is gone with all of it.
         policy.rules.clear();
         policy.splitDns.tunnel.reset();
-        QCOMPARE(write(writePolicy(stored, policy).value()).count(unknown), 4);
+        QCOMPARE(write(writePolicy(stored, policy).value()).count(unknown), 5);
+    }
+
+    // Without groups, what is there for older clients would bring them back.
+    void removesTheLastGroupForOlderClientsToo() {
+        Policy policy = read(storedPolicy());
+        const auto save = [&policy] {
+            return writePolicy(storedPolicy(), policy).value().homeTunnels().first().conditions();
+        };
+        policy.tunnels[0].conditions.groups.resize(1);
+        QCOMPARE(save().groups().size(), 1);
+        QCOMPARE(save().ssidHex(), QStringList{binaryName});
+        policy.tunnels[0].conditions = {};
+        QVERIFY(save().groups().isEmpty() && save().ssidHex().isEmpty());
+        QVERIFY(save().cidrs().isEmpty());
+    }
+
+    // It only sends names and ranges, and only reads those.
+    void keepsTheConditionsOfAServiceWithoutGroups() {
+        rpc::HomeConditions old;
+        old.setEnabled(true);
+        old.setSsidHex({burrow, binaryName});
+        old.setCidrs({u"10.0.0.0/8"_s});
+        const auto policyWith = [](const rpc::HomeConditions &conditions) {
+            return with(storedPolicy(), [&](auto &policy) {
+                policy.setHomeTunnels(
+                    {with(storedTunnel(), [&](auto &t) { t.setConditions(conditions); })});
+            });
+        };
+        const auto stored = policyWith(old);
+        const Policy policy = read(stored);
+        const ConditionGroup first{.network = GroupNetwork::Wifi, .wifiName = burrow};
+        const ConditionGroup second{.network = GroupNetwork::Wifi, .wifiName = binaryName};
+        const ConditionGroup range{.range = u"10.0.0.0/8"_s};
+        const ConditionGroup wired{.network = GroupNetwork::Ethernet};
+        QCOMPARE(policy.tunnels[0].conditions.groups, (QList{first, second, range}));
+
+        const auto save = [](const rpc::LocalNetworkAccess &stored, Policy policy,
+                             const QList<ConditionGroup> &groups) {
+            policy.tunnels[0].conditions.groups = groups;
+            return writePolicy(stored, policy);
+        };
+        const auto seenByIt = [](const auto &saved) {
+            const auto conditions = saved.value().homeTunnels().first().conditions();
+            return std::pair(conditions.ssidHex(), conditions.cidrs());
+        };
+        using Seen = std::pair<QStringList, QStringList>;
+        // Something else is saved.
+        Policy other = policy;
+        other.enabled = !other.enabled;
+        QCOMPARE(seenByIt(writePolicy(stored, other)), Seen(old.ssidHex(), old.cidrs()));
+        QCOMPARE(seenByIt(save(stored, policy, {second})), Seen({binaryName}, {}));
+        QCOMPARE(seenByIt(save(stored, policy, {})), Seen());
+        // It would lose these, and nobody would notice.
+        for (const ConditionGroup &group :
+             {wired, ConditionGroup{.network = GroupNetwork::AnyWifi},
+              ConditionGroup{
+                  .network = GroupNetwork::Wifi, .wifiName = burrow, .range = range.range}})
+            QCOMPARE(save(stored, policy, {first, group}).error(), PolicyError::Unsupported);
+
+        // Without conditions it looks like any other service.
+        const auto empty = policyWith({});
+        const auto added = save(empty, read(empty), {first, range});
+        QCOMPARE(seenByIt(added), Seen({burrow}, {range.range}));
+        QCOMPARE(added.value().homeTunnels().first().conditions().groups().size(), 2);
+        const auto notForIt = save(empty, read(empty), {first, wired});
+        QCOMPARE(seenByIt(notForIt), Seen());
+        QCOMPARE(notForIt.value().homeTunnels().first().conditions().groups().size(), 2);
     }
 
     void turnsOffWhatIsNoLongerSet() {
@@ -301,7 +397,7 @@ private slots:
     void refusesATunnelThatIsNotStored() {
         Policy policy = read(storedPolicy());
         policy.tunnels[0].id = ruleId;
-        QVERIFY(!writePolicy(storedPolicy(), policy));
+        QCOMPARE(writePolicy(storedPolicy(), policy).error(), PolicyError::Conflict);
     }
 
     void keepsAmneziaWithoutShowingIt() {
@@ -338,6 +434,97 @@ private slots:
         QCOMPARE(connected->lastHandshake, 123);
     }
 
+    void readsWhatKeepsTheTunnelFromConnecting() {
+        const auto problem = [](int number) {
+            return readTunnelStatus(with(statusOf(1),
+                                         [number](auto &s) {
+                                             s.setConnecting({});
+                                             s.setProblem(rpc::HomeTunnelStatus::Problem(number));
+                                         }))
+                .value()
+                .problem;
+        };
+        for (int number = 0; number <= int(TunnelProblem::MullvadNotConnected); ++number)
+            QCOMPARE(problem(number), TunnelProblem(number));
+        // One that only a newer service knows is none.
+        QCOMPARE(problem(99), TunnelProblem::None);
+    }
+
+    void readsWhyDnsServersAreBlocked() {
+        using Reason = rpc::BlockedDnsServer::Reason;
+        rpc::ConnectedWifi wifi;
+        wifi.setUnknown(rpc::ConnectedWifi::UnknownReason::NOT_ON_WIFI);
+        rpc::LocalNetworkStatus status;
+        status.setRevision(3);
+        status.setCurrentWifi(wifi);
+        const auto server = [](Reason reason, const QString &domain) {
+            rpc::BlockedDnsServer server;
+            server.setAddress(u"192.0.2.53:53"_s);
+            server.setReason(reason);
+            server.setDomain(domain);
+            return server;
+        };
+        status.setBlockedDns({server(Reason::SAME_DOMAIN, u"lab.home"_s),
+                              server(Reason::ONE_LABEL, u"nas"_s),
+                              server(Reason::EARLIER_LOOKUPS, {})});
+        QCOMPARE(readLocalStatus(status).blockedDns,
+                 (QList<BlockedDns>{{BlockedDnsReason::SameDomain, u"lab.home"_s},
+                                    {BlockedDnsReason::OneLabel, u"nas"_s},
+                                    {BlockedDnsReason::EarlierLookups, {}}}));
+        status.setBlockedDns({server(Reason(99), {})});
+        QCOMPARE(readLocalStatus(status), LocalStatus{.revision = 3});
+    }
+
+    void readsWhoIsAskedForTheNamesOfSplitDns() {
+        using Way = rpc::SplitDnsAnswers::Way;
+        rpc::ConnectedWifi wifi;
+        wifi.setUnknown(rpc::ConnectedWifi::UnknownReason::NOT_ON_WIFI);
+        rpc::LocalNetworkStatus status;
+        status.setRevision(3);
+        status.setCurrentWifi(wifi);
+        QVERIFY(!readLocalStatus(status).splitDnsAnswers);
+        const auto read = [&status](Way way) {
+            rpc::SplitDnsAnswers answers;
+            answers.setWay(way);
+            answers.setServers({u"10.4.10.53"_s, u"10.4.10.54"_s});
+            status.setSplitDnsAnswers(answers);
+            return readLocalStatus(status).splitDnsAnswers;
+        };
+        for (const auto &[way, expected] : QList<std::pair<Way, SplitDnsWay>>{
+                 {Way::NOBODY, SplitDnsWay::Nobody},
+                 {Way::WIREGUARD, SplitDnsWay::WireGuard},
+                 {Way::THIS_NETWORK, SplitDnsWay::ThisNetwork},
+                 {Way::LOCAL_RULE, SplitDnsWay::LocalRule},
+                 {Way::LIKE_OTHER_NAMES, SplitDnsWay::LikeOtherNames}})
+            QCOMPARE(read(way), (SplitDnsAnswers{expected, {u"10.4.10.53"_s, u"10.4.10.54"_s}}));
+        // The rest still counts.
+        QVERIFY(!read(Way(99)));
+        QCOMPARE(readLocalStatus(status).revision, 3);
+        QCOMPARE(readLocalStatus(status).connectedWifi, ConnectedWifi(WifiUnknown::NotOnWifi));
+    }
+
+    void readsThatNothingIsBlocked() {
+        using Problem = rpc::LocalNetworkStatus::MullvadTableProblem;
+        rpc::ConnectedWifi wifi;
+        wifi.setUnknown(rpc::ConnectedWifi::UnknownReason::NOT_ON_WIFI);
+        rpc::LocalNetworkStatus status;
+        status.setRevision(3);
+        status.setCurrentWifi(wifi);
+        QVERIFY(!readLocalStatus(status).mullvadTable);
+        QVERIFY(!readLocalStatus(status).rangesDirect);
+        status.setRangesDirect(true);
+        QVERIFY(readLocalStatus(status).rangesDirect);
+        status.setMullvadTable(Problem::MULLVAD_TABLE_PROBLEM_REFUSED);
+        QCOMPARE(readLocalStatus(status).mullvadTable, MullvadTableProblem::Refused);
+        status.setMullvadTable(Problem::MULLVAD_TABLE_PROBLEM_OWNED_BY_ANOTHER);
+        QCOMPARE(readLocalStatus(status).mullvadTable, MullvadTableProblem::OwnedByAnother);
+        // Another reason is no less serious, and it counts even if the rest can't be read.
+        status.setMullvadTable(Problem(99));
+        status.setForwarding(rpc::LocalNetworkStatus::ForwardingAvailability(99));
+        QCOMPARE(readLocalStatus(status),
+                 (LocalStatus{.revision = 3, .mullvadTable = MullvadTableProblem::Refused}));
+    }
+
     void readsWhyTheTunnelIsPausedAndWhere() {
         const auto paused = [](auto change) {
             rpc::HomeConditionPause pause;
@@ -347,11 +534,17 @@ private slots:
         };
         const auto byRange = paused([](auto &p) { p.setMatchingCidr(u"10.4.200.0/26"_s); });
         QCOMPARE(byRange->phase, TunnelPhase::Paused);
-        QCOMPARE(byRange->pauseReason, PauseReason::Range);
-        QCOMPARE(byRange->pauseMatch, u"10.4.200.0/26"_s);
+        QCOMPARE(byRange->pauseReason, PauseReason::Group);
+        QCOMPARE(byRange->pauseGroup, ConditionGroup{.range = u"10.4.200.0/26"_s});
         const auto byWifi = paused([](auto &p) { p.setMatchingSsidHex(burrow); });
-        QCOMPARE(byWifi->pauseReason, PauseReason::Wifi);
-        QCOMPARE(byWifi->pauseMatch, burrow);
+        QCOMPARE(byWifi->pauseReason, PauseReason::Group);
+        const ConditionGroup named{.network = GroupNetwork::Wifi, .wifiName = burrow};
+        QCOMPARE(byWifi->pauseGroup, named);
+        const auto wired = groupOf(rpc::HomeConditionGroup::Network::ETHERNET, {}, u"10.0.0.0/8"_s);
+        const auto byGroup = paused([&wired](auto &p) { p.setMatchingGroup(wired); });
+        QCOMPARE(byGroup->pauseReason, PauseReason::Group);
+        QCOMPARE(byGroup->pauseGroup,
+                 (ConditionGroup{.network = GroupNetwork::Ethernet, .range = u"10.0.0.0/8"_s}));
         QCOMPARE(paused([](auto &p) { p.setNoMatch({}); })->pauseReason, PauseReason::NoMatch);
         QCOMPARE(paused([](auto &p) { p.setUnknown({}); })->pauseReason, PauseReason::Unknown);
         QVERIFY(!paused([](auto &) {}));
@@ -445,6 +638,10 @@ private slots:
         status.setRevision(7);
         status.setObserverAvailable(true);
         QCOMPARE(readLocalStatus(status), LocalStatus{.revision = 7});
+        // What is not blocked is still told, together with anything that only a newer service knows.
+        status.setUnprotected(rpc::LocalNetworkStatus::UnprotectedReason::INTERRUPTED);
+        QCOMPARE(readLocalStatus(status),
+                 (LocalStatus{.revision = 7, .unprotected = Unprotected::Interrupted}));
         QCOMPARE(LocalStatus().connectedWifi, ConnectedWifi(WifiUnknown::Pending));
     }
 
@@ -534,6 +731,19 @@ private slots:
         QCOMPARE(problems.size(), 10);
         QCOMPARE(refuse(Reason::INVALID_FIELD, u"Jmin/Jmax"_s),
                  (ImportError{ImportProblem::InvalidSetting, u"Jmin/Jmax"_s}));
+        const auto fault = [](int number) {
+            rpc::HomeImportRefusal refusal;
+            refusal.setReason(Reason::INVALID_FIELD);
+            refusal.setField(u"MTU"_s);
+            refusal.setFault(rpc::HomeImportRefusal::Fault(number));
+            rpc::HomeImportResult result;
+            result.setRefusal(refusal);
+            return readImportResult(result).error().fault;
+        };
+        QCOMPARE(fault(0), SettingFault::Wrong);
+        QCOMPARE(fault(1), SettingFault::Missing);
+        QCOMPARE(fault(2), SettingFault::Twice);
+        QCOMPARE(fault(99), SettingFault::Wrong);
         // No promise of a name or a reason that isn't there.
         QCOMPARE(refuse(Reason::INVALID_FIELD, {}).problem, ImportProblem::InvalidInput);
         QCOMPARE(refuse(Reason(99), {}).problem, ImportProblem::InvalidInput);
@@ -590,6 +800,28 @@ private slots:
         QCOMPARE(readDnsAnswers(response)[0].server, u"10.4.200.53"_s);
     }
 
+    // The word beside the code is worth more than the code.
+    void readsWhyNothingWasSaved() {
+        const QList<std::tuple<QByteArray, PolicyError, DeleteTunnelError, ImportProblem>> words{
+            {"not_saved_disk_full"_ba, PolicyError::DiskFull, DeleteTunnelError::DiskFull,
+             ImportProblem::DiskFull},
+            {"not_saved_disk_not_writable"_ba, PolicyError::DiskNotWritable,
+             DeleteTunnelError::DiskNotWritable, ImportProblem::DiskNotWritable},
+            {"range_used_twice"_ba, PolicyError::RangeUsedTwice, DeleteTunnelError::RangeUsedTwice,
+             ImportProblem::RangeUsedTwice},
+            {"something_newer"_ba, PolicyError::Failed, DeleteTunnelError::Failed,
+             ImportProblem::Unexpected}};
+        for (const auto &[details, saving, deleting, importing] : words) {
+            const CallError error{.code = StatusCode::Internal, .details = details};
+            QCOMPARE(policyError(error), saving);
+            QCOMPARE(deleteTunnelError(error), deleting);
+            QCOMPARE(importError(error).problem, importing);
+        }
+        const CallError refused{.code = StatusCode::InvalidArgument,
+                                .details = "range_used_twice"_ba};
+        QCOMPARE(policyError(refused), PolicyError::RangeUsedTwice);
+    }
+
     void namesWhatWentWrongWithoutTheMessage() {
         using enum StatusCode;
         QCOMPARE(policyError(refusedWith(Aborted)), PolicyError::Conflict);
@@ -608,7 +840,8 @@ private slots:
         QCOMPARE(problem(Unavailable), ImportProblem::Unavailable);
         QCOMPARE(problem(DeadlineExceeded), ImportProblem::Unavailable);
         QCOMPARE(problem(Unimplemented), ImportProblem::Unsupported);
-        QCOMPARE(problem(NoConnection), ImportProblem::Unexpected);
+        QCOMPARE(problem(NoConnection), ImportProblem::Unavailable);
+        QCOMPARE(problem(Internal), ImportProblem::Unexpected);
         QCOMPARE(importError(refusedWith(InvalidArgument)).setting, QString());
         QCOMPARE(toolError(refusedWith(Unavailable)), ToolError::Failed);
         QCOMPARE(toolError(refusedWith(Unimplemented)), ToolError::Unsupported);

@@ -20,6 +20,20 @@ const LOCAL_SCOPES: [&str; 6] = [
     "fe80::/10",
 ];
 
+/// The ranges that are never on the internet. Only they may go past Mullvad into a network.
+pub fn local_scopes() -> [IpNetwork; 6] {
+    LOCAL_SCOPES.map(|scope| scope.parse().expect("constant local scope"))
+}
+
+/// Whether nothing in this range is on the internet.
+pub fn is_in_local_scope(range: IpNetwork) -> bool {
+    local_scopes().iter().any(|scope| {
+        range.is_ipv4() == scope.is_ipv4()
+            && range.prefix() >= scope.prefix()
+            && scope.contains(range.network())
+    })
+}
+
 pub const MAX_RULES: usize = 64;
 pub const MAX_CIDRS_PER_RULE: usize = 32;
 pub const MAX_SSIDS_PER_RULE: usize = 16;
@@ -67,13 +81,7 @@ impl FromStr for LocalCidr {
                     .map_err(|_| CidrError::Malformed)?,
             });
         }
-        let local = LOCAL_SCOPES.iter().any(|scope| {
-            let scope: IpNetwork = scope.parse().expect("constant local scope");
-            candidate.is_ipv4() == scope.is_ipv4()
-                && candidate.prefix() >= scope.prefix()
-                && scope.contains(candidate.ip())
-        });
-        if !local {
+        if !is_in_local_scope(candidate) {
             return Err(CidrError::OutsideLocalScope);
         }
         Ok(Self(candidate))

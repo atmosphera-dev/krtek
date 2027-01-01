@@ -34,6 +34,7 @@ int DropdownState::highlighted() const {
 }
 
 bool DropdownState::press(int key, bool isRepeated) {
+    m_isPointing = false;
     const auto step = dropdownStep(static_cast<Qt::Key>(key), m_isOpen, highlighted(), count());
     if (!step)
         return false;
@@ -77,6 +78,29 @@ void DropdownState::highlight(int index) {
         return;
     m_highlighted = index;
     emit changed();
+}
+
+void DropdownState::pointAt(int index) {
+    if (m_isPointing)
+        highlight(index);
+}
+
+void DropdownState::setWindow(QQuickWindow *window) {
+    if (m_window == window)
+        return;
+    if (m_window)
+        m_window->removeEventFilter(this);
+    m_window = window;
+    if (window)
+        window->installEventFilter(this);
+    emit windowChanged();
+}
+
+// It gets a movement before the options do.
+bool DropdownState::eventFilter(QObject *watched, QEvent *event) {
+    if (event->type() == QEvent::MouseMove || event->type() == QEvent::Wheel)
+        m_isPointing = true;
+    return QObject::eventFilter(watched, event);
 }
 
 void DropdownState::select(int index) {
