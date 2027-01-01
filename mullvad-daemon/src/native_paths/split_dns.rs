@@ -44,6 +44,7 @@ pub fn dns_plan(
             resolveds_servers_in_ranges(system, networks),
         ]
         .concat(),
+        is_changing: false,
     }
 }
 

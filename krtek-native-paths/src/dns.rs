@@ -5,7 +5,7 @@ use crate::{InterfaceIndex, LocalPath};
 use hickory_net::runtime::RuntimeProvider;
 use hickory_proto::op::{DnsResponse, Message, ResponseCode};
 use krtek_dns::{
-    attempts::{HomeDeadline, ordered_exchange, retryable},
+    attempts::{HomeDeadline, SYSTEM_DEADLINE, ordered_exchange, retryable},
     response::{failure, fit},
     transport::{ExchangeError, Protocol, decode_message, exchange, exchange_wire},
 };
@@ -17,7 +17,10 @@ use std::{
     net::{IpAddr, SocketAddr},
     sync::Arc,
 };
-use tokio::{sync::watch, time::timeout};
+use tokio::{
+    sync::watch,
+    time::{Instant, timeout, timeout_at},
+};
 
 pub(crate) const DNS_PORT: u16 = 53;
 
@@ -34,6 +37,10 @@ pub struct DnsPlan {
     pub system_chooses: bool,
     /// The servers of networks, VPNs and this machine, each with its way.
     pub known_servers: Vec<Upstream>,
+    /// The ways are still being opened or closed, or a network has just changed and its servers are
+    /// not known yet. What fails meanwhile is asked again when that is over: systemd-resolved would
+    /// remember a failure for some seconds, and other programs tell it to the user.
+    pub is_changing: bool,
 }
 
 /// Who answers listed names.
@@ -207,7 +214,8 @@ impl DnsPlan {
 ///
 /// `connect` gives what sends to a server on its way, and the server's address. When the plan
 /// changes and another server is responsible for the name, the question is asked again there, and
-/// what the first one says no longer counts.
+/// what the first one says no longer counts. It is also asked again when a change is over in which
+/// it or its answer may have been lost.
 pub(crate) async fn answer<P: RuntimeProvider>(
     mut plan: watch::Receiver<DnsPlan>,
     protocol: Protocol,
@@ -217,9 +225,13 @@ pub(crate) async fn answer<P: RuntimeProvider>(
 ) -> Option<Vec<u8>> {
     let request = decode_message(bytes).ok()?;
     let deadline = HomeDeadline::new();
+    let others_deadline = Instant::now() + SYSTEM_DEADLINE;
     loop {
         let decide = |plan: &DnsPlan| plan.decide(&request, protocol, sent_to);
-        let decision = decide(&plan.borrow_and_update());
+        let (decision, mut is_changing) = {
+            let plan = plan.borrow_and_update();
+            (decide(&plan), plan.is_changing)
+        };
         let ask = async {
             match &decision {
                 Decision::Ignore => None,
@@ -227,7 +239,7 @@ pub(crate) async fn answer<P: RuntimeProvider>(
                 Decision::Listed(servers) => {
                     let asked = servers.iter().map(&connect).collect();
                     let answer = ask_listed_in_order(&request, protocol, asked, &deadline);
-                    Some(deadline.run(answer).await.or_else(|_| no_answer(&request)))
+                    Some(deadline.run(answer).await)
                 }
                 Decision::Other(servers) => {
                     let mut asked = vec![];
@@ -238,32 +250,54 @@ pub(crate) async fn answer<P: RuntimeProvider>(
                         }
                         asked.push((sockets, address));
                     }
-                    let answer = ask_in_order(&request, protocol, bytes, asked.into_iter()).await;
-                    Some(answer.or_else(|_| no_answer(&request)))
+                    Some(ask_in_order(&request, protocol, bytes, asked.into_iter()).await)
                 }
             }
         };
-        tokio::select! {
+        let answer = tokio::select! {
             biased;
-            () = replaced(&mut plan, &decision, decide) => (),
-            answer = ask => return answer?.ok(),
+            () = replaced(&mut plan, &decision, &mut is_changing, decide) => continue,
+            answer = ask => answer?,
+        };
+        if let Ok(answer) = answer {
+            return Some(answer);
+        }
+        let until = match &decision {
+            Decision::Listed(_) => deadline.instant(),
+            _ => others_deadline,
+        };
+        let changed = next_plan(&mut plan, is_changing);
+        if timeout_at(until, changed).await != Ok(true) {
+            return no_answer(&request).ok();
         }
     }
 }
 
-/// Ends when the plan says something else about this message.
+/// Ends when the plan says something else about this message, or when a change is over.
 async fn replaced(
     plan: &mut watch::Receiver<DnsPlan>,
     decision: &Decision,
+    is_changing: &mut bool,
     decide: impl Fn(&DnsPlan) -> Decision,
 ) {
     while plan.changed().await.is_ok() {
-        if decide(&plan.borrow_and_update()) != *decision {
+        let plan = plan.borrow_and_update();
+        let was_changing = std::mem::replace(is_changing, plan.is_changing);
+        if decide(&plan) != *decision || (was_changing && !plan.is_changing) {
             return;
         }
     }
     // The forwarder is ending, and this with it.
     pending().await
+}
+
+/// Whether there is another plan than the one with which a question has failed. While something is
+/// changing this waits for it.
+async fn next_plan(plan: &mut watch::Receiver<DnsPlan>, is_changing: bool) -> bool {
+    match is_changing {
+        true => plan.changed().await.is_ok(),
+        false => plan.has_changed().unwrap_or(false),
+    }
 }
 
 fn no_answer(request: &Message) -> Result<Vec<u8>, ExchangeError> {

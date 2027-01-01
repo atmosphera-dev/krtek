@@ -102,6 +102,8 @@ struct State {
     plan: Arc<Plan>,
     /// What the system was last told, or is being told.
     system: SystemPlan,
+    /// The last plan that the system was brought to, whether that has worked or not.
+    settled: u64,
     mullvad: Mullvad,
     /// Those that `plan` was made from. A local range is only opened for the connection that the
     /// policy has looked at.
@@ -242,9 +244,28 @@ impl State {
                 ..redirect
             });
         }
-        // It stops asking a server before the way there is closed, and may ask one too early.
-        self.dns.set_plan(asks);
-        self.replace(next)
+        let has_changed = self.replace(next);
+        // It stops asking a server before the way there is closed. One that it asks too early is asked
+        // again once the system is settled.
+        self.dns.set_plan(DnsPlan {
+            is_changing: self.is_changing(),
+            ..asks
+        });
+        has_changed
+    }
+
+    /// Whether names may have no answer only because something is on its way: the system to its plan,
+    /// the DNS servers of a network that has just changed, or Mullvad.
+    fn is_changing(&self) -> bool {
+        self.system.revision != self.settled
+            || !self.networks.just_changed.is_empty()
+            || self.mullvad.is_changing()
+    }
+
+    /// The system was brought to the plan of `revision`, or that has failed.
+    fn settled(&mut self, revision: u64) {
+        self.settled = self.settled.max(revision);
+        self.dns.set_changing(self.is_changing());
     }
 
     /// Those that something may be open to.
@@ -292,11 +313,13 @@ impl LinuxPaths {
             true => forwarder::State::after_another(&listed),
             false => forwarder::State::default(),
         };
+        let first = SystemPlan::off(first_revision());
         let shared = Arc::new(Shared {
             system,
             state: Mutex::new(State {
                 plan,
-                system: SystemPlan::off(first_revision()),
+                settled: first.revision,
+                system: first,
                 mullvad: Mullvad::default(),
                 networks: Networks::default(),
                 dns,
@@ -636,7 +659,9 @@ impl Shared {
                 state.system.clone()
             };
             let revision = plan.revision;
-            match self.system.apply(plan).await {
+            let applied = self.system.apply(plan).await;
+            self.lock().settled(revision);
+            match applied {
                 Err(Error::Superseded) if self.lock().system.revision != revision => (),
                 result => return result,
             }
@@ -1062,6 +1087,7 @@ mod tests {
         let mut state = State {
             plan: policy.plan(),
             system: SystemPlan::off(1),
+            settled: 1,
             mullvad: Mullvad::default(),
             networks: Networks {
                 with_counts: false,
@@ -1081,7 +1107,20 @@ mod tests {
             let path = state.system.paths[0].1;
             assert_eq!(matches!(path, Path::Local(_)), is_open);
             assert!(!state.dns.is_redirecting());
+            // Names wait for an answer until the system is like that.
+            assert!(state.is_changing());
+            state.settled(state.system.revision - 1);
+            assert!(state.is_changing(), "that was an older plan");
+            state.settled(state.system.revision);
+            assert!(!state.is_changing());
         }
+        state.networks.just_changed = vec![state.networks.list[0].interface];
+        assert!(state.is_changing());
+        state.networks.just_changed.clear();
+        state.mullvad.observe(TunnelPhase::Connecting);
+        assert!(state.is_changing());
+        state.mullvad.observe(TunnelPhase::Disconnected);
+        assert!(!state.is_changing());
         // The rule is for another network, so its range stays blocked here.
         state.networks.list[0].interface = InterfaceIndex(4);
         assert!(state.decide());

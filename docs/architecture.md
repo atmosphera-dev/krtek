@@ -332,7 +332,14 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
 - **A network's DNS server in a private range** is asked the direct way where the range goes into
   that network. Elsewhere the forwarder may ask it past the range, but only once the servers of this
   network have been read, about a second after a change. Until then it can be the one of the network
-  before, and its address belongs to home or to somebody else here.
+  before, and its address belongs to home or to somebody else here. Only a change of the network itself
+  counts (`Networks::just_changed`). That somebody has written a DNS file does not: Krtek causes that
+  too, whenever the system is to ask it or no longer.
+- **What fails during a change is not answered yet.** systemd-resolved would remember the failure for
+  ten seconds, and other programs show it. So while the system is brought to a plan, a network has just
+  changed, or Mullvad connects or disconnects (`DnsPlan::is_changing`), the forwarder keeps such a
+  question and asks again with each new plan and at the end, where the name belongs by then. It waits
+  no longer than for a silent server.
 - **On a network whose DNS server is out of reach that way** the forwarder also runs without
   split DNS. That needs one of the user's own ranges, blocked, sent through WireGuard, or
   sent into another network by a Local rule: home and a cafe can have the same range. Apps

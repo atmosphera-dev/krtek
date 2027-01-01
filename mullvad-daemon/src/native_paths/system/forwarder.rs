@@ -128,6 +128,13 @@ impl State {
         }
     }
 
+    /// See [`DnsPlan::is_changing`]. What has failed is asked again now, also if more is still to come.
+    pub fn set_changing(&self, is_changing: bool) {
+        if let Some(Some(forwarder)) = &self.redirection {
+            forwarder.send_modify(|plan| plan.is_changing = is_changing);
+        }
+    }
+
     /// The system also asks for the names of the latest settings.
     fn is_complete(&self) -> bool {
         self.is_active && self.names == self.names_in_place
