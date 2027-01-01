@@ -104,6 +104,7 @@ impl Watcher {
     async fn run(mut self) {
         let mut wifi_pause = FIRST_WIFI_PAUSE;
         let mut next_look = Instant::now();
+        let mut last_look = None;
         let mut has_changed = true;
         let mut is_failing = false;
         loop {
@@ -115,7 +116,7 @@ impl Watcher {
                 () = self.changes.changed() => {
                     wifi_pause = FIRST_WIFI_PAUSE;
                     has_changed = true;
-                    next_look = next_look.min(Instant::now() + PAUSE);
+                    next_look = next_look.min(look_after_change(last_look, Instant::now()));
                     continue;
                 }
                 // The reader keeps the other end.
@@ -159,6 +160,7 @@ impl Watcher {
                 Ok(_) if has_changed => SETTLED,
                 Ok(_) => CHECK_INTERVAL,
             };
+            last_look = Some(Instant::now());
             is_failing = networks.is_err();
             has_changed = false;
             next_look = Instant::now() + pause;
@@ -216,6 +218,12 @@ impl Watcher {
             changed
         });
     }
+}
+
+/// When to look again after a change: at once, unless the last look was just now. Whoever arrives at home
+/// waits for this.
+fn look_after_change(last_look: Option<Instant>, now: Instant) -> Instant {
+    last_look.map_or(now, |last| now.max(last + PAUSE))
 }
 
 /// How long the selected network has been there without an address.
@@ -468,6 +476,19 @@ impl Changes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_changes_that_follow_a_look_at_once_wait_and_share_the_next_one() {
+        let look = Instant::now();
+        let after = |milliseconds| look + Duration::from_millis(milliseconds);
+        assert_eq!(look_after_change(None, look), look);
+        for milliseconds in [0, 1, 49] {
+            let now = after(milliseconds);
+            assert_eq!(look_after_change(Some(look), now), look + PAUSE);
+        }
+        assert_eq!(look_after_change(Some(look), after(50)), after(50));
+        assert_eq!(look_after_change(Some(look), after(3000)), after(3000));
+    }
 
     fn network(addresses: &[&str]) -> Network {
         let addresses = addresses.iter().map(|one| one.parse().unwrap());
