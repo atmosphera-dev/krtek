@@ -509,6 +509,12 @@ impl NetworkManager {
         let (mut settings, version_id): (NetworkSettings<'_>, u64) =
             device.method_call(NM_DEVICE, "GetAppliedConnection", (0u32,))?;
 
+        // Krtek's addition: those are only there if NetworkManager has restarted since [`Self::keep_dns`]. They
+        // are Krtek's own, so nothing may put them back.
+        if is_krteks(&settings) {
+            Self::forget_dns_config(&mut settings);
+        }
+
         // Keep changed routes.
         // These routes were modified outside NM, likely by RouteManager.
         if let Some(ipv4_settings) = settings.get_mut("ipv4") {
@@ -788,9 +794,16 @@ impl NMDevice {
 
 /// Krtek's addition: whether a connection is for the link with this name.
 fn is_for_link(settings: &NetworkSettings<'_>, interface: &str) -> bool {
-    let connection = settings.get("connection");
-    let name = connection.and_then(|connection| connection.get("interface-name"));
-    name.and_then(|name| name.0.as_str()) == Some(interface)
+    connection_setting(settings, "interface-name") == Some(interface)
+}
+
+/// Krtek's addition: whether it is the connection with [`DNS_CONNECTION_UUID`].
+fn is_krteks(settings: &NetworkSettings<'_>) -> bool {
+    connection_setting(settings, "uuid") == Some(DNS_CONNECTION_UUID)
+}
+
+fn connection_setting<'a>(settings: &'a NetworkSettings<'_>, key: &str) -> Option<&'a str> {
+    settings.get("connection")?.get(key)?.0.as_str()
 }
 
 /// Any state above `NM_DEVICE_STATE_IP_CONFIG` is considered to be an OK state to change the
@@ -852,6 +865,20 @@ mod tests {
         assert!(is_for_link(&settings(), "mullvad-dns"));
         assert!(!is_for_link(&settings(), "krtek-names"));
         assert!(!is_for_link(&DeviceConfig::new(), "mullvad-dns"));
+    }
+
+    #[test]
+    fn only_one_connection_is_krteks() {
+        let mut settings = settings();
+        assert!(!is_krteks(&settings));
+        for (uuid, expected) in [
+            (DNS_CONNECTION_UUID, true),
+            ("7dc7c99e-e2cb-4bc8-af66-fe55be6318c3", false),
+        ] {
+            let connection = settings.get_mut("connection").unwrap();
+            connection.insert("uuid".to_owned(), text(uuid));
+            assert_eq!(is_krteks(&settings), expected);
+        }
     }
 
     #[test]

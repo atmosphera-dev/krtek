@@ -149,3 +149,21 @@ fn a_restart_or_a_crash_of_network_manager_keeps_the_servers() {
     }
     machine.end();
 }
+
+/// As when NetworkManager restarts after the servers were written into the connection, and before they are
+/// applied: what is applied then has them already.
+#[test]
+#[ignore = "needs NetworkManager, which manages DNS, in a disposable machine"]
+fn a_restart_while_the_servers_are_set_does_not_make_them_stay() {
+    let server = IpAddr::from([10, 64, 0, 1]);
+    let machine = Machine::new();
+    machine.manager.keep_dns(NAME, &[server]).unwrap();
+    another_run_after(RESTART);
+    assert!(system_asks(server));
+    let mut monitor = machine.monitor();
+    monitor.set(NAME, config_of(server)).unwrap();
+    assert!(system_asks(server));
+    monitor.reset().unwrap();
+    assert!(system_asks(NETWORKS_SERVER.into()));
+    machine.end();
+}
