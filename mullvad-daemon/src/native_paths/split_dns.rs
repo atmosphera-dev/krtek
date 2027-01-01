@@ -44,6 +44,7 @@ pub fn dns_plan(
             resolveds_servers_in_ranges(system, networks),
         ]
         .concat(),
+        is_changing: false,
     }
 }
 
@@ -118,8 +119,12 @@ fn through_tunnel(dns: &Dns, system: &SystemPlan) -> Option<Upstream> {
 /// no names of its own, so there the listed ones are nothing special.
 fn at_home(plan: &Plan, interface: i32, networks: &Networks, open: Option<&Networks>) -> Listed {
     let interface = InterfaceIndex(interface.try_into().unwrap_or_default());
+    if networks.with_old_servers.contains(&interface) {
+        // They belong to the network before.
+        return Listed::default();
+    }
     let servers = private_servers(networks, interface);
-    if servers.is_empty() && !networks.unsettled.contains(&interface) {
+    if servers.is_empty() && !networks.just_changed.contains(&interface) {
         return Listed::LikeOthers;
     }
     let upstream = |server| {
@@ -166,7 +171,7 @@ fn on_local_network(dns: &Dns, system: &SystemPlan) -> Result<Upstream, NoLocalW
 /// ask it.
 ///
 /// systemd-resolved can ask any of them.
-pub fn hides_dns_of_network(system: &SystemPlan, networks: &Networks) -> bool {
+fn hides_dns_of_network(system: &SystemPlan, networks: &Networks) -> bool {
     let mut servers = match networks.dns_manager {
         DnsManager::Resolved(_) => known_servers(networks).into_iter(),
         DnsManager::Unknown | DnsManager::Other => systems_servers(networks).into_iter(),
@@ -181,6 +186,20 @@ pub fn hides_dns_of_network(system: &SystemPlan, networks: &Networks) -> bool {
             None => false,
         }
     })
+}
+
+/// Whether apps need the forwarder to get at the DNS server of their network.
+///
+/// It comes for what lasts: in `opened`, every range is open that is permitted. One that is about to
+/// open is blocked for a moment, and apps would lose questions each time the forwarder comes and goes.
+/// For the same reason it only goes once they get there without it in `now`, too.
+pub fn apps_need_forwarder(
+    has_forwarder: bool,
+    opened: &SystemPlan,
+    now: &SystemPlan,
+    networks: &Networks,
+) -> bool {
+    hides_dns_of_network(opened, networks) || (has_forwarder && hides_dns_of_network(now, networks))
 }
 
 /// Which servers no app reaches any more, while the forwarder asks those of `asks`. That depends on
@@ -276,7 +295,7 @@ fn within_ranges(
             Some(Path::Local(path)) if path.connection.interface == interface => {
                 Way::Local(interface)
             }
-            Some(_) if networks.unsettled.contains(&interface) => return None,
+            Some(_) if networks.just_changed.contains(&interface) => return None,
             _ => Way::Network(interface),
         };
         Some(Upstream { way, ..upstream })
@@ -538,11 +557,15 @@ mod tests {
         for (server, is_in_range) in [(SERVER, true), ("192.168.7.1", false)] {
             let mut networks = two_networks();
             networks.list[0].dns_servers = vec![ip(server)];
-            for is_settled in [false, true] {
-                networks.unsettled = match is_settled {
-                    true => vec![InterfaceIndex(4)],
-                    false => vec![InterfaceIndex(3), InterfaceIndex(4)],
-                };
+            let [own, other] = [3, 4].map(InterfaceIndex);
+            for (just_changed, is_settled) in [
+                (vec![own, other], false),
+                (vec![other], true),
+                // Somebody has set servers, such as Krtek itself. This is still the same network.
+                (vec![], true),
+            ] {
+                networks.unsettled = vec![own, other];
+                networks.just_changed = just_changed;
                 let asks = dns_plan(&plan, &system, None, &networks, Some(&networks));
                 let redirect = dns_redirect(&asks, None, &networks, true, true, None);
                 let is_asked = !is_in_range || is_settled;
@@ -633,9 +656,18 @@ mod tests {
                 assert_eq!(opened, Vec::from_iter(asked));
                 assert_eq!(redirect.tunnel_server, None);
                 // Until it is certain which servers this network has, none is not the answer.
-                let mut unsettled = home.clone();
-                unsettled.unsettled = vec![InterfaceIndex(3)];
-                let (_, plan) = asks(&unsettled, Some(&unsettled), None);
+                let mut servers_set = home.clone();
+                servers_set.unsettled = vec![InterfaceIndex(3)];
+                let (_, known) = asks(&servers_set, Some(&servers_set), None);
+                assert_eq!(known.listed_by, plan.listed_by);
+                let mut changed = servers_set.clone();
+                changed.just_changed = vec![InterfaceIndex(3)];
+                let (_, plan) = asks(&changed, Some(&changed), None);
+                let mut old = changed.clone();
+                old.with_old_servers = vec![InterfaceIndex(3)];
+                let (redirect, before) = asks(&old, Some(&old), None);
+                assert_eq!(before.listed_by, here(&[]), "those are of another network");
+                assert!(redirect.home_servers.is_empty());
                 assert_eq!(plan.listed_by, here(expected.unwrap_or_default()));
                 // Not opened yet, or being closed.
                 let (redirect, plan) = asks(&home, None, None);
@@ -1072,12 +1104,24 @@ mod tests {
             }
         }
         // Permitted on this network, so apps reach it.
-        let mut local = system(&[LAN], false);
+        let blocked = system(&[LAN], false);
+        let mut local = blocked.clone();
         local.paths[0].1 = Path::Local(LocalPath {
             connection: networks.list[0].confirmed().unwrap(),
             gateway: None,
         });
         assert!(!hides_dns_of_network(&local, &networks));
+        // The range is about to open. Nobody gets a forwarder for that, and one that is there stays
+        // until it is open.
+        for (has_forwarder, now, is_needed) in [
+            (false, &blocked, false),
+            (true, &blocked, true),
+            (true, &local, false),
+        ] {
+            let needs_it = apps_need_forwarder(has_forwarder, &local, now, &networks);
+            assert_eq!(needs_it, is_needed);
+        }
+        assert!(apps_need_forwarder(false, &blocked, &blocked, &networks));
         // Permitted on another network, which has the same range.
         if let Path::Local(path) = &mut local.paths[0].1 {
             path.connection.interface = InterfaceIndex(77);

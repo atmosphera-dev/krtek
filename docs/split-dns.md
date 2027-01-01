@@ -171,7 +171,7 @@ such as a browser with its own secure DNS, are not concerned.
   only asked through WireGuard, when you are away. If the network hands out no private DNS server, such
   as 192.168.1.1, but only public ones, your domains are looked up like all others: by Mullvad while it
   is on.
-- **For about a second after a change of the network**, names have no answer if the new network's
+- **For about a second after a change of the network**, names wait for their answer if the new network's
   DNS server has an address in one of your ranges. Until then it can still be the one of the network
   before. Where WireGuard pauses, your domains wait for that server, too.
 - **While Krtek's service is not running after a crash**, your domains have no answer, and

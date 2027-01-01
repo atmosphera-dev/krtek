@@ -10,6 +10,8 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Wai
 import net.mullvad.mullvadvpn.lib.model.ActionAfterDisconnect
 import net.mullvad.mullvadvpn.lib.model.ErrorState
 import net.mullvad.mullvadvpn.lib.model.ErrorStateCause
+import net.mullvad.mullvadvpn.lib.model.GroupNetwork
+import net.mullvad.mullvadvpn.lib.model.HomeConditionGroup
 import net.mullvad.mullvadvpn.lib.model.HomePauseReason
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
@@ -122,7 +124,9 @@ class MainConnectionStatusTest {
     @Test
     fun `should show a neutral conditional pause with or without Mullvad`() {
         val carrier =
-            HomeTunnelState.PausedByCondition(HomePauseReason.MatchingCidr("10.4.200.0/24"))
+            HomeTunnelState.PausedByCondition(
+                HomePauseReason.MatchingGroup(HomeConditionGroup(GroupNetwork.Any, "10.4.200.0/24"))
+            )
         val paused = wireGuardStatus(true, carrier)
         assertEquals(MainConnectionStatus.Paused, paused)
         assertEquals(Disconnected, wireGuardStatus(false, carrier))

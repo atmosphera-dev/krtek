@@ -5,7 +5,7 @@ use hickory_proto::{
     op::{MessageType, Query},
     rr::{Name, RData, Record, RecordType, rdata::TXT},
 };
-use std::{net::Ipv4Addr, sync::Mutex, time::Duration};
+use std::{io, net::Ipv4Addr, sync::Mutex, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, UdpSocket},
@@ -32,9 +32,7 @@ impl Servers {
         let asked = Arc::<Mutex<Vec<_>>>::default();
         let mut ports = vec![];
         for id in [HOME, LAN, MULLVAD, UNKNOWING, SILENT] {
-            let tcp = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-            let port = tcp.local_addr().unwrap().port();
-            let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).await.unwrap();
+            let (tcp, udp, port) = on_one_port().await;
             ports.push((id, port));
             tokio::spawn(serve_udp(udp, id, long, asked.clone()));
             tokio::spawn(serve_tcp(tcp, id, long, asked.clone()));
@@ -82,6 +80,18 @@ impl Servers {
 
     fn asked(&self) -> Vec<(u8, Protocol)> {
         std::mem::take(&mut *self.asked.lock().unwrap())
+    }
+}
+
+/// Another test may have the port over UDP that is free over TCP.
+async fn on_one_port() -> (TcpListener, UdpSocket, u16) {
+    loop {
+        let tcp = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let port = tcp.local_addr().unwrap().port();
+        match UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).await {
+            Ok(udp) => return (tcp, udp, port),
+            Err(error) => assert_eq!(error.kind(), io::ErrorKind::AddrInUse),
+        }
     }
 }
 
@@ -178,6 +188,7 @@ fn plan(listed_server: Option<u8>, other_servers: &[u8]) -> DnsPlan {
         other_servers: other_servers.iter().copied().map(server).collect(),
         system_chooses: false,
         known_servers: vec![],
+        is_changing: false,
     }
 }
 
@@ -394,6 +405,109 @@ async fn a_question_during_a_change_is_answered_by_the_new_server() {
             servers.asked(),
             [(SILENT, Protocol::Udp), (id, Protocol::Udp)]
         );
+    }
+}
+
+/// systemd-resolved would remember the failure, also when the name has an answer again.
+#[tokio::test]
+async fn what_fails_during_a_change_is_asked_again_when_that_is_over() {
+    const UNREACHABLE: u8 = 8;
+    let servers = Servers::new(false).await;
+    let change = |is_changing, plan| DnsPlan {
+        is_changing,
+        ..plan
+    };
+    let nobody = plan(None, &[]);
+    // The firewall has not let it through yet.
+    let closed = plan(None, &[UNREACHABLE]);
+    for protocol in PROTOCOLS {
+        for (name, during, after, asked) in [
+            (LISTED, &nobody, plan(Some(HOME), &[]), HOME),
+            (OTHER, &nobody, plan(None, &[LAN]), LAN),
+            (OTHER, &closed, plan(None, &[LAN]), LAN),
+        ] {
+            let plan = watch::Sender::new(change(true, during.clone()));
+            let question = question(name);
+            let (answer, ()) = tokio::join!(servers.answer(&plan, protocol, &question), async {
+                // It goes on for a while, in more than one step.
+                for _ in 0..3 {
+                    tokio::time::sleep(Duration::from_millis(30)).await;
+                    plan.send_replace(change(true, during.clone()));
+                }
+                plan.send_replace(change(false, after));
+            });
+            assert_eq!(from(&answer.unwrap()), Some(asked), "{name} {protocol:?}");
+            assert_eq!(servers.asked(), [(asked, protocol)]);
+        }
+    }
+}
+
+/// The firewall can drop the question or its answer while it is changed.
+#[tokio::test]
+async fn what_is_still_waiting_when_a_change_is_over_is_asked_once_more() {
+    let servers = Servers::new(false).await;
+    for (name, plan) in [
+        (LISTED, plan(Some(SILENT), &[])),
+        (OTHER, plan(None, &[SILENT])),
+    ] {
+        let plan = watch::Sender::new(DnsPlan {
+            is_changing: true,
+            ..plan
+        });
+        let question = question(name);
+        let has_asked = async |times| {
+            while servers.asked.lock().unwrap().len() < times {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let change = async {
+            has_asked(1).await;
+            plan.send_modify(|plan| plan.is_changing = false);
+            has_asked(2).await;
+        };
+        tokio::select! {
+            _ = servers.answer(&plan, Protocol::Udp, &question) => panic!("nobody answers"),
+            () = change => (),
+        }
+        assert_eq!(servers.asked(), [(SILENT, Protocol::Udp); 2]);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_change_without_an_end_keeps_nobody_waiting_for_ever() {
+    let servers = Servers::new(false).await;
+    let plan = watch::Sender::new(DnsPlan {
+        is_changing: true,
+        ..plan(None, &[])
+    });
+    for name in [LISTED, OTHER] {
+        let answer = servers.answer(&plan, Protocol::Udp, &question(name)).await;
+        let code = answer.unwrap().metadata.response_code;
+        assert_eq!(code, ResponseCode::ServFail);
+    }
+}
+
+/// After each of them it is asked again. If that went on, such questions would take up all places.
+#[tokio::test(start_paused = true)]
+async fn changes_that_follow_each_other_keep_nobody_waiting_for_ever() {
+    let servers = Servers::new(false).await;
+    let plan = watch::Sender::new(plan(Some(SILENT), &[SILENT]));
+    for name in [LISTED, OTHER] {
+        let changes = async {
+            for _ in 0..4 {
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                plan.send_modify(|plan| plan.is_changing = true);
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                plan.send_modify(|plan| plan.is_changing = false);
+            }
+        };
+        let question = question(name);
+        let answer = tokio::select! {
+            answer = servers.answer(&plan, Protocol::Udp, &question) => answer,
+            () = changes => panic!("{name} still waits after four changes"),
+        };
+        let code = answer.unwrap().metadata.response_code;
+        assert_eq!(code, ResponseCode::ServFail);
     }
 }
 

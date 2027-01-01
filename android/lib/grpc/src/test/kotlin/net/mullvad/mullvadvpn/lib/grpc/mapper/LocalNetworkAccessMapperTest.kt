@@ -5,6 +5,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import mullvad_daemon.management_interface.HomeAmnezia
+import mullvad_daemon.management_interface.HomeConditionGroup
+import mullvad_daemon.management_interface.HomeConditions
 import mullvad_daemon.management_interface.HomeTunnel
 import mullvad_daemon.management_interface.LocalBypassRule
 import mullvad_daemon.management_interface.LocalNetworkAccess
@@ -73,6 +75,97 @@ class LocalNetworkAccessMapperTest {
             for (shown in listOf(wire, amnezia, domain, tunnel, tunnel.amnezia)) {
                 assertFalse(shown.toString().contains("4711"))
             }
+        }
+    }
+
+    private val name = "486f6d65"
+    private val range = "10.4.0.0/16"
+    private val groups =
+        listOf(
+            HomeConditionGroup(HomeConditionGroup.Network.WIFI, ssid_hex = name),
+            HomeConditionGroup(HomeConditionGroup.Network.ANY, cidr = range),
+            HomeConditionGroup(HomeConditionGroup.Network.WIFI, ssid_hex = name, cidr = range),
+            HomeConditionGroup(HomeConditionGroup.Network.ANY_WIFI),
+            HomeConditionGroup(HomeConditionGroup.Network.ETHERNET, cidr = range),
+        )
+
+    private fun policy(conditions: HomeConditions) =
+        policy()
+            .copy(
+                home_tunnels =
+                    listOf(
+                        HomeTunnel(
+                            id = "00000000-0000-0000-0000-000000000002",
+                            endpoint_host = "home.example",
+                            endpoint_port = 51820,
+                            peer_public_key = ByteArray(32).toByteString(),
+                            secret_ref = "00000000-0000-0000-0000-000000000003",
+                            conditions = conditions,
+                        )
+                    )
+            )
+
+    private fun HomeConditions.readAndReturned(): HomeConditions? =
+        policy(this).toDomain().asExpected().home_tunnels.single().conditions
+
+    @Test
+    fun `should return condition groups and their old form as they were read`() {
+        val saved =
+            listOf(
+                // The old form of these groups, which says less than they do.
+                HomeConditions(
+                    true,
+                    ssid_hex = listOf(name),
+                    cidrs = listOf(range),
+                    groups = groups,
+                ),
+                // Conditions that an older version has saved.
+                HomeConditions(
+                    true,
+                    ssid_hex = listOf(name),
+                    cidrs = listOf(range),
+                    groups = groups.take(2),
+                ),
+                // Neither duplicates nor too many of them are the business of reading.
+                HomeConditions(true, groups = List(2) { groups[3] }),
+                HomeConditions(
+                    mode = HomeConditions.Mode.CONNECT_ONLY_ON_MATCH,
+                    cidrs = listOf("0.0.0.0/32"),
+                    groups =
+                        List(33) {
+                            HomeConditionGroup(
+                                HomeConditionGroup.Network.ETHERNET,
+                                cidr = "10.$it.0.0/16",
+                            )
+                        },
+                ),
+            )
+        for (conditions in saved) assertEquals(conditions, conditions.readAndReturned())
+    }
+
+    @Test
+    fun `should keep condition groups when another setting of the tunnel changes`() {
+        val conditions = HomeConditions(true, cidrs = listOf(range), groups = groups.takeLast(1))
+        val read = policy(conditions).toDomain()
+        val edited =
+            read.copy(homeTunnels = read.homeTunnels.map { it.copy(routeThroughMullvad = true) })
+        assertEquals(conditions, edited.fromDomain().home_tunnels.single().conditions)
+    }
+
+    @Test
+    fun `should reject condition groups that say nothing certain without echoing them`() {
+        for (invalid in
+            listOf(
+                HomeConditionGroup(HomeConditionGroup.Network.WIFI),
+                HomeConditionGroup(HomeConditionGroup.Network.WIFI, ssid_hex = "marker"),
+                HomeConditionGroup(HomeConditionGroup.Network.ETHERNET, ssid_hex = name),
+                HomeConditionGroup(HomeConditionGroup.Network.ANY, cidr = "marker"),
+            )) {
+            val error =
+                assertFailsWith<IllegalArgumentException> {
+                    policy(HomeConditions(true, groups = listOf(invalid))).toDomain()
+                }
+            assertFalse(error.toString().contains("marker"))
         }
     }
 

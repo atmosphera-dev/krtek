@@ -203,6 +203,164 @@ fn a_server_is_not_asked_on_another_way() {
     });
 }
 
+/// systemd-resolved waits ten seconds for an answer that was lost.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn it_finishes_once_every_question_has_its_answer() {
+    in_namespace(async || {
+        sh("ip addr add 192.0.2.1/32 dev lo");
+        let server = UdpSocket::bind("192.0.2.1:53").await.unwrap();
+        let mut forwarder = start_forwarder().await;
+        forwarder.set_plan(DnsPlan {
+            other_servers: vec![Upstream {
+                server: "192.0.2.1".parse().unwrap(),
+                way: Way::Tunnel("lo".to_owned()),
+            }],
+            ..DnsPlan::default()
+        });
+        let asked = tokio::spawn(ask_over_udp(SYSTEM));
+        let mut buffer = [0; 512];
+        let (_, client) = server.recv_from(&mut buffer).await.unwrap();
+        let soon = Duration::from_millis(50);
+        let finished = tokio::time::timeout(soon, forwarder.finish()).await;
+        assert!(finished.is_err(), "there is no answer yet");
+        server.send_to(SERVFAIL, client).await.unwrap();
+        forwarder.finish().await;
+        forwarder.end().await;
+        assert_eq!(asked.await.unwrap(), SERVFAIL);
+    });
+}
+
+/// Without that, nothing could tell the other side any more: systemd-resolved sends its questions of
+/// the next ten seconds there.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn it_closes_its_connections_before_their_address_is_gone() {
+    in_namespace(async || {
+        let forwarder = start_forwarder().await;
+        let mut connections = vec![];
+        for address in addresses() {
+            connections.push(TcpStream::connect(address).await.unwrap());
+            // So that it has accepted the first one.
+            assert_eq!(ask_over_tcp(address).await, [SERVFAIL; 2], "{address}");
+        }
+        forwarder.end().await;
+        assert!(!sh("ip addr").contains(&DNS_REDIRECT_ADDRESS4.to_string()));
+        for mut connection in connections {
+            let end = connection.read_u8();
+            let end = tokio::time::timeout(Duration::from_secs(10), end).await;
+            assert!(end.expect("it is told").is_err());
+        }
+    });
+}
+
+/// The port belongs to another connection that the kernel still knows.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn what_the_firewall_refuses_is_asked_again_from_another_port() {
+    in_namespace(async || {
+        sh("ip addr add 192.0.2.1/32 dev lo");
+        // The first of each three questions passes, and that is not where it begins.
+        sh("nft add table inet ports
+            nft 'add chain inet ports out { type filter hook output priority 0; }'
+            nft 'add rule inet ports out ip daddr 192.0.2.1 udp dport 53 numgen inc mod 3 != 2 drop'");
+        let server = UdpSocket::bind("192.0.2.1:53").await.unwrap();
+        let forwarder = start_forwarder().await;
+        let upstream = Upstream {
+            server: "192.0.2.1".parse().unwrap(),
+            way: Way::Tunnel("lo".to_owned()),
+        };
+        let listed = SuffixMatcher::compile(["test"]).unwrap();
+        for plan in [
+            DnsPlan {
+                other_servers: vec![upstream.clone()],
+                ..DnsPlan::default()
+            },
+            DnsPlan {
+                listed: Arc::new(listed),
+                listed_by: Listed::Only(vec![upstream]),
+                ..DnsPlan::default()
+            },
+        ] {
+            forwarder.set_plan(plan);
+            let asked = tokio::spawn(ask_over_udp(SYSTEM));
+            let mut buffer = [0; 512];
+            let question =
+                tokio::time::timeout(Duration::from_secs(10), server.recv_from(&mut buffer));
+            let (length, client) = question.await.expect("it arrives").unwrap();
+            // An answer that is none for a listed name would be a failure here, too.
+            buffer[2..4].copy_from_slice(&[0x81, 0x83]);
+            server.send_to(&buffer[..length], client).await.unwrap();
+            assert_eq!(asked.await.unwrap()[3] & 0xf, 3, "no such name");
+        }
+    });
+}
+
+/// A tunnel is turned off, whose address the client has.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn it_closes_its_connections_when_a_change_begins() {
+    in_namespace(async || {
+        let forwarder = start_forwarder().await;
+        let changing = |is_changing| DnsPlan {
+            is_changing,
+            ..DnsPlan::default()
+        };
+        let mut ask = [
+            (QUESTION.len() as u16).to_be_bytes().to_vec(),
+            QUESTION.to_vec(),
+        ]
+        .concat();
+        let mut connection = TcpStream::connect(SYSTEM).await.unwrap();
+        connection.write_all(&ask).await.unwrap();
+        let length = connection.read_u16().await.unwrap();
+        ask.resize(length.into(), 0);
+        connection.read_exact(&mut ask).await.unwrap();
+        forwarder.set_plan(changing(true));
+        let end = tokio::time::timeout(Duration::from_secs(10), connection.read_u8()).await;
+        assert!(end.expect("it is told").is_err());
+
+        // One that comes during a change stays.
+        let mut connection = TcpStream::connect(SYSTEM).await.unwrap();
+        assert_eq!(ask_over_tcp(SYSTEM).await, [SERVFAIL; 2]);
+        for is_changing in [true, false, false] {
+            forwarder.set_plan(changing(is_changing));
+            let end = tokio::time::timeout(Duration::from_millis(50), connection.read_u8()).await;
+            assert!(end.is_err(), "it is open");
+        }
+    });
+}
+
+/// systemd-resolved keeps a connection to a server for its next questions.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_connection_from_before_the_redirection_ends_with_a_reset() {
+    in_namespace(async || {
+        join_network();
+        sh(&format!("ip addr add {ROUTER}/32 dev lo"));
+        // The kernel only remembers connections while somebody asks for them, as always beside Krtek.
+        sh("nft add table inet tracking
+            nft 'add chain inet tracking out { type filter hook output priority 0; }'
+            nft 'add rule inet tracking out ct state new counter'");
+        let [server, _] = routers();
+        let listener = tokio::net::TcpListener::bind(server).await.unwrap();
+        let mut client = TcpStream::connect(server).await.unwrap();
+        let (mut connection, _) = listener.accept().await.unwrap();
+        connection.write_u8(1).await.unwrap();
+        assert_eq!(client.read_u8().await.unwrap(), 1);
+
+        let _forwarder = start_forwarder().await;
+        let paths = native_paths();
+        let plan = redirecting(1, &["lan"], "10.99.0.0/16");
+        paths.apply(plan).await.unwrap();
+        // It may hear of it at once.
+        let _ = client.write_all(QUESTION).await;
+        let end = tokio::time::timeout(Duration::from_secs(10), client.read_u8()).await;
+        let end = end.expect("it is told").unwrap_err();
+        assert_eq!(end.kind(), std::io::ErrorKind::ConnectionReset);
+    });
+}
+
 /// More questions than are handled at the same time, all for a server that never answers.
 #[test]
 #[ignore = "needs root in a disposable machine"]

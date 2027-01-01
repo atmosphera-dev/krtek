@@ -7,7 +7,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import mullvad_daemon.management_interface.TunnelState as RpcTunnelState
 import net.mullvad.mullvadvpn.lib.model.ErrorStateCause
-import net.mullvad.mullvadvpn.lib.model.HomePauseReason
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.LocalCidr
@@ -121,10 +120,7 @@ internal class HomeMatrixRowTest(
     fun verifyConditionalPause() {
         start()
         check(profile.conditions.enabled)
-        policy.awaitHomeStatus {
-            val paused = it.state as? HomeTunnelState.PausedByCondition
-            paused?.reason is HomePauseReason.MatchingCidr
-        }
+        policy.awaitHomeStatus { it.state.pausingRange() != null }
         unavailableProbes("conditional-paused")
         check(
             repository.settingsUpdates.value?.localNetworkAccess?.homeTunnels?.single()?.enabled ==

@@ -560,7 +560,11 @@ impl<S: HomeSystem> Worker<S> {
             })
             .await
             .map_err(ConnectError::System)?;
-        if !permission.live() {
+        // That took a moment, and a computer that arrives somewhere is still getting its addresses. The
+        // server drops a handshake that follows another one at once, and the next comes five seconds
+        // later. So the first one only goes out over the network that the tunnel stays on.
+        let now = self.underlay(&underlays, mullvad, address).await;
+        if !permission.live() || network_changed(underlay.as_ref(), now.as_ref()) {
             return Err(ConnectError::Changed);
         }
 

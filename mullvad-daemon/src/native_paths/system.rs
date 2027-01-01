@@ -2,7 +2,7 @@
 //! the WireGuard engine. System DNS is in [`forwarder`].
 
 use super::{
-    split_dns::{answers, dns_plan, dns_redirect, hides_dns_of_network},
+    split_dns::{answers, apps_need_forwarder, dns_plan, dns_redirect},
     system_plan::{Mullvad, or_off, system_plan},
 };
 use crate::settings::home_tunnel::into_runtime;
@@ -102,6 +102,8 @@ struct State {
     plan: Arc<Plan>,
     /// What the system was last told, or is being told.
     system: SystemPlan,
+    /// The last plan that the system was brought to, whether that has worked or not.
+    settled: u64,
     mullvad: Mullvad,
     /// Those that `plan` was made from. A local range is only opened for the connection that the
     /// policy has looked at.
@@ -193,14 +195,14 @@ impl State {
             .is_some_and(|spec| spec.generation == generation)
     }
 
-    /// Whether apps can't reach the network's DNS server, with every range open that is permitted. A
-    /// range that is about to open is blocked for a moment, and the forwarder is not for that: apps
-    /// would lose questions each time it comes and goes.
-    fn hides_dns_of_network(&self) -> bool {
+    /// Whether apps can't reach the network's DNS server without the forwarder. `next` is what the
+    /// system is about to be.
+    fn apps_need_forwarder(&self, next: &SystemPlan) -> bool {
         let (link, apps) = (self.link.as_ref(), self.excluded_apps);
         let networks = Some(&self.networks);
         let opened = system_plan(0, &self.plan, link, networks, &self.mullvad, apps);
-        !self.stopped && hides_dns_of_network(&opened, &self.networks)
+        let has_forwarder = self.dns.has_forwarder();
+        !self.stopped && apps_need_forwarder(has_forwarder, &opened, next, &self.networks)
     }
 
     /// Returns whether the system has to do anything else than before.
@@ -224,7 +226,7 @@ impl State {
             });
             return self.replace(next);
         }
-        let is_wanted = self.wants_split_dns() || self.hides_dns_of_network();
+        let is_wanted = self.wants_split_dns() || self.apps_need_forwarder(&next);
         let names = self.claimed_names();
         self.dns.want(is_wanted, names);
         if self.dns.is_redirecting() {
@@ -242,9 +244,28 @@ impl State {
                 ..redirect
             });
         }
-        // It stops asking a server before the way there is closed, and may ask one too early.
-        self.dns.set_plan(asks);
-        self.replace(next)
+        let has_changed = self.replace(next);
+        // It stops asking a server before the way there is closed. One that it asks too early is asked
+        // again once the system is settled.
+        self.dns.set_plan(DnsPlan {
+            is_changing: self.is_changing(),
+            ..asks
+        });
+        has_changed
+    }
+
+    /// Whether names may have no answer only because something is on its way: the system to its plan,
+    /// the DNS servers of a network that has just changed, or Mullvad.
+    fn is_changing(&self) -> bool {
+        self.system.revision != self.settled
+            || !self.networks.just_changed.is_empty()
+            || self.mullvad.is_changing()
+    }
+
+    /// The system was brought to the plan of `revision`, or that has failed.
+    fn settled(&mut self, revision: u64) {
+        self.settled = self.settled.max(revision);
+        self.dns.set_changing(self.is_changing());
     }
 
     /// Those that something may be open to.
@@ -292,11 +313,13 @@ impl LinuxPaths {
             true => forwarder::State::after_another(&listed),
             false => forwarder::State::default(),
         };
+        let first = SystemPlan::off(first_revision());
         let shared = Arc::new(Shared {
             system,
             state: Mutex::new(State {
                 plan,
-                system: SystemPlan::off(first_revision()),
+                settled: first.revision,
+                system: first,
                 mullvad: Mullvad::default(),
                 networks: Networks::default(),
                 dns,
@@ -365,10 +388,8 @@ impl LinuxPaths {
 
     /// Who answers listed names right now. `None` while split DNS is not in place.
     pub fn split_dns_answers(&self) -> Option<SplitDnsAnswers> {
-        let is_wanted = self.shared.lock().wants_split_dns();
-        let ways = self.shared.ways();
-        let is_in_place = is_wanted && ways.is_redirecting;
-        is_in_place.then(|| answers(&ways.asks.listed_by))
+        let is_answering = self.shared.lock().answers_listed_names();
+        is_answering.then(|| answers(&self.shared.ways().asks.listed_by))
     }
 
     pub fn blocked_dns_servers(&self) -> Vec<BlockedDnsServer> {
@@ -636,7 +657,9 @@ impl Shared {
                 state.system.clone()
             };
             let revision = plan.revision;
-            match self.system.apply(plan).await {
+            let applied = self.system.apply(plan).await;
+            self.lock().settled(revision);
+            match applied {
                 Err(Error::Superseded) if self.lock().system.revision != revision => (),
                 result => return result,
             }
@@ -1048,6 +1071,26 @@ mod tests {
         assert!(has_direct_ranges(&plan, &system));
     }
 
+    /// On these networks, before anything was done for it.
+    pub(super) fn state(saved: &LocalNetworkAccess, seen: Networks) -> State {
+        let policy = Policy::new(saved);
+        let _ = policy.observe_networks(observed(Some(&seen)), |_| ());
+        State {
+            plan: policy.plan(),
+            system: SystemPlan::off(1),
+            settled: 1,
+            mullvad: Mullvad::default(),
+            networks: seen,
+            dns: forwarder::State::default(),
+            excluded_apps: None,
+            link: None,
+            engine: Engine::None,
+            stopped: false,
+            keeps_names: false,
+            closed: false,
+        }
+    }
+
     /// The router is also the network's DNS server, as in most homes.
     #[test]
     fn the_forwarder_does_not_come_for_the_moment_before_a_range_is_open() {
@@ -1059,31 +1102,27 @@ mod tests {
         let mut cable = network(3, Transport::Cable, "192.168.7.5/24", None);
         cable.dns_servers = vec!["192.168.7.1".parse().unwrap()];
         let seen = networks(&[cable]);
-        let policy = Policy::new(&saved);
-        let _ = policy.observe_networks(observed(Some(&seen)), |_| ());
-        let mut state = State {
-            plan: policy.plan(),
-            system: SystemPlan::off(1),
-            mullvad: Mullvad::default(),
-            networks: Networks {
-                with_counts: false,
-                ..seen
-            },
-            dns: forwarder::State::default(),
-            excluded_apps: None,
-            link: None,
-            engine: Engine::None,
-            stopped: false,
-            keeps_names: false,
-            closed: false,
-        };
+        let mut state = state(&saved, seen);
         for (with_counts, is_open) in [(false, false), (true, true)] {
             state.networks.with_counts = with_counts;
             assert!(state.decide());
             let path = state.system.paths[0].1;
             assert_eq!(matches!(path, Path::Local(_)), is_open);
             assert!(!state.dns.is_redirecting());
+            // Names wait for an answer until the system is like that.
+            assert!(state.is_changing());
+            state.settled(state.system.revision - 1);
+            assert!(state.is_changing(), "that was an older plan");
+            state.settled(state.system.revision);
+            assert!(!state.is_changing());
         }
+        state.networks.just_changed = vec![state.networks.list[0].interface];
+        assert!(state.is_changing());
+        state.networks.just_changed.clear();
+        state.mullvad.observe(TunnelPhase::Connecting);
+        assert!(state.is_changing());
+        state.mullvad.observe(TunnelPhase::Disconnected);
+        assert!(!state.is_changing());
         // The rule is for another network, so its range stays blocked here.
         state.networks.list[0].interface = InterfaceIndex(4);
         assert!(state.decide());

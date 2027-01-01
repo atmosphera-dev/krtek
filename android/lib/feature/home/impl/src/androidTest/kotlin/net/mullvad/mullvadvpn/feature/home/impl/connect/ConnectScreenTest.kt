@@ -35,6 +35,8 @@ import net.mullvad.mullvadvpn.lib.model.ErrorState
 import net.mullvad.mullvadvpn.lib.model.ErrorStateCause
 import net.mullvad.mullvadvpn.lib.model.FeatureIndicator
 import net.mullvad.mullvadvpn.lib.model.GeoIpLocation
+import net.mullvad.mullvadvpn.lib.model.GroupNetwork
+import net.mullvad.mullvadvpn.lib.model.HomeConditionGroup
 import net.mullvad.mullvadvpn.lib.model.HomePauseReason
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
@@ -77,7 +79,9 @@ class ConnectScreenTest {
     val composeExtension = createEdgeToEdgeComposeExtension()
 
     private val pausedOnSubnet =
-        HomeTunnelState.PausedByCondition(HomePauseReason.MatchingCidr("10.4.200.0/26"))
+        HomeTunnelState.PausedByCondition(
+            HomePauseReason.MatchingGroup(HomeConditionGroup(GroupNetwork.Any, "10.4.200.0/26"))
+        )
 
     @BeforeEach
     fun setup() {
