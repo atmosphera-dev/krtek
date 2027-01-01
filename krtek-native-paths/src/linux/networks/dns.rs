@@ -232,6 +232,7 @@ mod tests {
             wifi_below: None,
             carrier_losses: None,
             count: None,
+            awaits_count: false,
         }
     }
 

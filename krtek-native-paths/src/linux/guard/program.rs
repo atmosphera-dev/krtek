@@ -246,11 +246,24 @@ pub struct Counts {
     pub counts: i32,
 }
 
+/// The key that is there while programs count.
+pub const IS_ON: u32 = 1;
+
 /// Runs at the start of a function that gets an interface as its argument `argument`, and counts.
-/// Interfaces that nobody asks about are not in `counts`.
-pub fn counter(argument: u32, offsets: Offsets, own: Namespace, counts: i32) -> Vec<Instruction> {
+/// Interfaces that nobody asks about are not in `counts`. With `is_on`, only while [`IS_ON`] is in there.
+pub fn counter(
+    argument: u32,
+    offsets: Offsets,
+    own: Namespace,
+    counts: i32,
+    is_on: Option<i32>,
+) -> Vec<Instruction> {
     let mut program = Assembler::default();
     program.load(Size::Eight, R6, R1, 8 * argument as i16);
+    if let Some(is_on) = is_on {
+        program.store_value(Size::Four, -8, IS_ON as i32);
+        program.find(is_on, -8, Label::End);
+    }
     program.number_of(R6, offsets, own, -4);
     program.find(counts, -4, Label::End);
     program.count(R0);
@@ -477,10 +490,11 @@ mod tests {
         dropped: 7,
     };
 
-    fn programs() -> [Vec<Instruction>; 4] {
+    fn programs() -> [Vec<Instruction>; 5] {
         let own = Namespace(7 << 40);
         [
-            counter(1, OFFSETS, own, 3),
+            counter(1, OFFSETS, own, 3, None),
+            counter(1, OFFSETS, own, 3, Some(8)),
             learner(Interface::OfNeighbour(0), 1, OFFSETS, own, COUNTS, 6),
             learner(Interface::OfDevice(3), 1, OFFSETS, own, COUNTS, 6),
             gate(TABLES, [0x306a, 0x3069, 0x306b]),

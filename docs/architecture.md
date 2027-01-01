@@ -242,7 +242,20 @@ carrier, and the kernel's own count of such changes.
 - **No compiler and no loader library.** The programs are written as instructions
   in `program.rs`. `bpf.rs` loads them, and `btf.rs` finds functions and fields in
   the running kernel. `aya` can't attach to a module, and `libbpf` needs a C
-  compiler for BPF. They are only loaded while `Guard::set_needed` says so.
+  compiler for BPF. They are loaded once `Guard::set_needed` says so, and stay until
+  the service ends. While nobody needs them, they have no interface to look at.
+- **Nobody waits for the kernel to attach them or to take them off.** To take a program
+  off a function, the kernel waits until every thread of the whole machine has paused or
+  left the kernel (`synchronize_rcu_tasks`), and holds its locks for such programs. That
+  takes a tenth of a second for each, or minutes if one thread has much to do there, and
+  nobody can interrupt it, not even by killing the service. Until it is over, no other
+  program can be loaded or attached there. Up to Linux 6.9 attaching waits by itself too.
+  On x86-64 none of this waits since Linux 7.0.
+  So taking them off is left to a thread of the kernel (`Links` in `bpf.rs`), and a thread
+  of its own loads and attaches them. Before that is done, the network is not confirmed
+  (`with_counts`, `awaits_count`), so its ranges stay closed. Those for Wi-Fi stay as long
+  as there is a Wi-Fi interface, connected or not. What is left: a service that ends
+  while its thread waits there is only gone when the kernel is done.
 - **Only known devices.** The gate remembers which hardware addresses were told
   since the last change, and lets packets through to those. A device also tells its own when it
   asks for that of this machine, for which the kernel has a function of its own (`neigh_event_ns`).
@@ -261,6 +274,9 @@ carrier, and the kernel's own count of such changes.
   together with the networks that it was made from, under the lock of the policy. So a
   range is only opened for the connection whose name and routes were looked at, and only
   from a look that asked the kernel for its counts (`Networks::with_counts`).
+- **No tunnel starts for a network without an address** (`Networks::awaits_address`). NetworkManager
+  sets the route up to 0.2 s before the address, and until then home looks like any other network. A
+  link that borrows its address never gets one, so nobody waits for more than two seconds.
 - **The state of a rule** follows from the decision for its own addresses
   (`Ranges::local_rules`), since a computer is often on several networks. It is in use
   only while something is open.
