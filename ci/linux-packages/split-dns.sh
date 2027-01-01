@@ -204,10 +204,12 @@ function off_and_on_while_resolved_is_slow {
 # What is looked up meanwhile goes on when that ends.
 function start_like_the_computer {
     phase stopped
+    echo "service stops" >> "$state/asked"
     systemctl stop krtek-daemon
     systemctl restart krtek-early-boot-blocking
     # It has no connection from before the block, either.
     restart_resolved
+    echo "service starts" >> "$state/asked"
     phase starts
     sleep 1
     systemctl start krtek-daemon
@@ -303,7 +305,11 @@ function changes {
     kill "$load"
     wait "$load" 2> /dev/null || true
 
-    awk '$2 ~ /home\.test$/ && $1 != "home" && $2 !~ /^(before|turned-on|turned-off|stopped|off)-/' "$state/asked" \
+    # What systemd-resolved began before split DNS was on, it repeats after five seconds. That may be after the
+    # service was stopped again, and then nobody keeps it.
+    awk '$1 == "service" { is_stopped = $2 == "stops"; next }
+        is_stopped && $2 ~ /^starts-/ { next }
+        $2 ~ /home\.test$/ && $1 != "home" && $2 !~ /^(before|turned-on|turned-off|stopped|off)-/' "$state/asked" \
         > "$state/leaked"
     [[ ! -s $state/leaked ]] || { head -20 "$state/leaked" >&2; fail "$kind: no listed name gets out"; }
     # Which also shows that the counting works.
