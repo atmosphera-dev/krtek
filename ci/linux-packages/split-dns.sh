@@ -203,7 +203,7 @@ function changes {
     load=$!
     sleep 1
     phase turned-on
-    turn_split_dns_on || fail "split DNS can be turned on"
+    expect "split DNS can be turned on" turn_split_dns_on
     phase on
     sleep 2
 
@@ -288,7 +288,7 @@ function blocked_servers {
     local tls="DNS=$own#dns.test\nDNSOverTLS=yes\nDomains=~.\n"
     configure "$tls"
     krtek split-dns domains set home.test nas > /dev/null
-    turn_split_dns_on || fail "split DNS can be turned on"
+    expect "split DNS can be turned on" turn_split_dns_on
     expect "no server is blocked without a reason" within 10 answers example.org 203.0.113.162
     expect_not "and none is named" says '^Blocked server'
 
@@ -327,7 +327,7 @@ function known_server_gets_a_claim {
     local tag=$1 server=$2 tls=$3 address=$4 load change
     configure "DNS=$own:5353\n"
     krtek split-dns domains set home.test > /dev/null
-    turn_split_dns_on || fail "split DNS can be turned on"
+    expect "split DNS can be turned on" turn_split_dns_on
     phase waiting
     : > "$state/asked"
     : > "$state/changes"

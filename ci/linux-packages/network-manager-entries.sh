@@ -74,15 +74,16 @@ function main_pid {
 
 # switched <what> <both_on|both_off> <orders to switch off> <orders to switch on> <command...>
 function switched {
-    local what=$1 result=$2 off on
+    local what=$1 agreed=$2 off on result
     off=$(($(orders off) + $3))
     on=$(($(orders on) + $4))
     shift 4
-    "$@" > "$state/output" 2>&1 || { cat "$state/output" >&2; fail "$what"; }
-    expect "$what: the entry and Krtek agree" within 20 "$result"
+    try "$@" > "$state/output" 2>&1
+    [[ $result == 0 ]] || { cat "$state/output" >&2; fail "$what"; }
+    expect "$what: the entry and Krtek agree" within 20 "$agreed"
     # A wrong order would come after that.
     sleep 1
-    expect "$what: and that stays" "$result"
+    expect "$what: and that stays" "$agreed"
     expect "$what: with the right orders" test "$(all_orders)" == "off $off, on $on"
 }
 
@@ -147,7 +148,8 @@ function unplug_card {
 
 function networking_off_and_on {
     nmcli networking off
-    within 20 entry_is "$entry" off
+    # The entry itself may stay.
+    within 20 not_activated of-user
     nmcli networking on
 }
 
@@ -223,8 +225,11 @@ function refuses_user_far_away {
 }
 
 function save_to_disk {
+    # Or the file can be gone before anybody has looked.
+    systemctl kill --signal=SIGSTOP "$unit"
     nmcli connection modify "$entry" ipv4.dns 9.9.9.9 ipv4.ignore-auto-dns no
     ls /etc/NetworkManager/system-connections/Krtek*
+    systemctl kill --signal=SIGCONT "$unit"
 }
 
 function is_only_in_memory {
