@@ -1,0 +1,96 @@
+//! With the real NetworkManager, which manages this machine's DNS.
+#![cfg(target_os = "linux")]
+
+use std::{net::IpAddr, process::Command, time::Duration};
+use talpid_dbus::network_manager::{DeviceConfig, NetworkManager, RefArg, Variant, VariantMap};
+use talpid_dns::{DnsConfig, DnsMonitor};
+
+const NAME: &str = "krtek-test-dns";
+/// Of the network that this machine is in.
+const NETWORKS_SERVER: [u8; 4] = [192, 0, 2, 53];
+
+fn sh(command: &str) {
+    let done = Command::new("sh").args(["-c", command]).output().unwrap();
+    let error = String::from_utf8_lossy(&done.stderr);
+    assert!(done.status.success(), "{command}: {error}");
+}
+
+fn value(value: impl RefArg + 'static) -> Variant<Box<dyn RefArg>> {
+    Variant(Box::new(value))
+}
+
+/// As `talpid-wireguard` makes it: without a DNS server.
+fn config() -> DeviceConfig {
+    let text = |text: &str| value(text.to_owned());
+    let address = NetworkManager::convert_address_to_dbus(&[10, 99, 0, 2].into());
+    let connection = [
+        ("type", text("dummy")),
+        ("id", text(NAME)),
+        ("interface-name", text(NAME)),
+        ("autoconnect", value(true)),
+    ];
+    let ipv4 = [
+        ("method", text("manual")),
+        ("address-data", value(vec![address])),
+        ("never-default", value(true)),
+    ];
+    let named = |values: Vec<(&str, Variant<Box<dyn RefArg>>)>| -> VariantMap {
+        let values = values.into_iter();
+        values.map(|(key, one)| (key.to_owned(), one)).collect()
+    };
+    DeviceConfig::from([
+        ("connection".to_owned(), named(connection.into())),
+        ("ipv4".to_owned(), named(ipv4.into())),
+    ])
+}
+
+/// What programs ask, within a few seconds.
+fn system_asks(server: IpAddr) -> bool {
+    let line = format!("nameserver {server}");
+    (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        let contents = std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
+        contents.lines().any(|one| one == line)
+    })
+}
+
+/// A new run of NetworkManager only knows what is in the connection.
+#[test]
+#[ignore = "needs NetworkManager, which manages DNS, in a disposable machine"]
+fn a_restart_or_a_crash_of_network_manager_keeps_the_servers() {
+    // systemd refuses too many of them in a short time.
+    let fresh = "systemctl reset-failed NetworkManager;";
+    let restart = format!("{fresh} systemctl restart NetworkManager; nm-online -qx -t 1 || true");
+    let crash = format!("{fresh} systemctl kill -s KILL NetworkManager; sleep 2");
+    let [first, second] = [[10, 64, 0, 1], [10, 64, 0, 7]].map(IpAddr::from);
+    let config_of = |server| DnsConfig::from_addresses(&[server], &[]).resolve(&[]);
+
+    sh(
+        "nmcli connection add type dummy con-name krtek-test-net ifname krtek-test-net \
+        ipv4.method manual ipv4.addresses 192.0.2.2/24 ipv4.dns 192.0.2.53",
+    );
+    assert!(system_asks(NETWORKS_SERVER.into()));
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let manager = NetworkManager::new().unwrap();
+    manager.create_dns_device(NAME, config()).unwrap();
+    let mut monitor = DnsMonitor::new(runtime.handle().clone()).unwrap();
+    // The second one replaces the first one within the same connection.
+    for server in [first, second] {
+        monitor.set(NAME, config_of(server)).unwrap();
+        for event in [&restart, &crash] {
+            assert!(system_asks(server), "{server}");
+            sh(event);
+            // What is there may still be from before.
+            std::thread::sleep(Duration::from_secs(3));
+            assert!(system_asks(server), "{server} after {event}");
+        }
+    }
+    monitor.reset().unwrap();
+    for _ in 0..2 {
+        assert!(system_asks(NETWORKS_SERVER.into()));
+        sh(&restart);
+        std::thread::sleep(Duration::from_secs(3));
+    }
+    assert!(manager.remove_dns_device().unwrap());
+    sh("nmcli connection delete krtek-test-net");
+}

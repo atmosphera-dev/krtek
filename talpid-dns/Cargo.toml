@@ -22,6 +22,9 @@ tokio = { workspace = true, features = ["macros"] }
 triggered = "0.1.1"
 which = { version = "4.0", default-features = false }
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 parking_lot = "0.12.0"
 system-configuration.workspace = true

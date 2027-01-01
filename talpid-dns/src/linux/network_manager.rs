@@ -1,6 +1,7 @@
 use std::net::IpAddr;
 pub use talpid_dbus::network_manager::Error;
 use talpid_dbus::network_manager::{self, DeviceConfig, NetworkManager as DBus};
+use talpid_error::ErrorExt;
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -24,10 +25,20 @@ impl NetworkManager {
     }
 
     pub fn set_dns(&mut self, interface_name: &str, servers: &[IpAddr]) -> Result<()> {
+        // First, so that there is no moment in which a restart of NetworkManager would forget them.
+        self.keep_dns(interface_name, servers);
         let old_settings = self.connection.set_dns(interface_name, servers)?;
         self.settings_backup = Some(old_settings);
         self.device = Some(interface_name.to_string());
         Ok(())
+    }
+
+    /// Names resolve without it, until NetworkManager restarts.
+    fn keep_dns(&self, interface: &str, servers: &[IpAddr]) {
+        if let Err(error) = self.connection.keep_dns(interface, servers) {
+            let message = "NetworkManager will not know the DNS servers after a restart";
+            log::warn!("{}", error.display_chain_with_msg(message));
+        }
     }
 
     pub fn reset(&mut self) -> Result<()> {
@@ -40,6 +51,7 @@ impl NetworkManager {
             log::trace!("No NetworkManager device set");
             return Ok(());
         };
+        self.keep_dns(&device, &[]);
         let device_path = match self.connection.fetch_device(&device) {
             Ok(device_path) => device_path,
             Err(Error::DeviceNotFound) => {
