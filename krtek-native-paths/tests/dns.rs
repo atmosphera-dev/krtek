@@ -581,6 +581,43 @@ fn what_was_redirected_has_its_answer_after_the_redirection() {
     });
 }
 
+/// Many routers have the same address of one link, so two networks can. The forwarder could not tell them
+/// apart, but it never gets such a question: the kernel keeps it on its link.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_question_to_an_address_of_one_link_never_comes_to_the_forwarder() {
+    in_namespace(async || {
+        let links = ["one", "two"];
+        for link in links {
+            sh(&format!(
+                "ip link add {link} type dummy && ip link set {link} up"
+            ));
+            sh(&format!("ip -6 addr add fe80::2/64 dev {link} nodad"));
+        }
+        sh("ip -6 addr add 2001:db8:1::2/64 dev one nodad");
+        let _forwarder = start_forwarder().await;
+        let paths = native_paths();
+        let mut plan = redirecting(1, &links, LAN);
+        plan.dns.as_mut().unwrap().advertised = ["fe80::1", "2001:db8:1::1"]
+            .map(|server| server.parse().unwrap())
+            .into();
+        paths.apply(plan).await.unwrap();
+        for (server, is_answered) in [
+            ("2001:db8:1::1", true),
+            ("fe80::1%one", false),
+            ("fe80::1%two", false),
+        ] {
+            for protocol in ["+notcp", "+tcp"] {
+                let asked = format!("{protocol} +time=1 +tries=1 @{server}");
+                let asked = tokio::task::spawn_blocking(move || dig(&asked));
+                let answer = asked.await.unwrap();
+                let what = format!("{server} {protocol}: {answer}");
+                assert_eq!(answer.contains("SERVFAIL"), is_answered, "{what}");
+            }
+        }
+    });
+}
+
 /// Whoever has answered: the server itself or the forwarder.
 #[test]
 #[ignore = "needs root in a disposable machine"]
