@@ -695,7 +695,8 @@ impl Program {
     }
 }
 
-/// What NetworkManager made of the settings that were written.
+/// What NetworkManager made of the settings that were written. Without those that somebody has changed
+/// at once: they are not what was written, and have to be repaired again.
 async fn repair_all(
     network_manager: &NetworkManager,
     writing: &Writing,
@@ -706,16 +707,16 @@ async fn repair_all(
         let name = names.get(key).map(|(name, _)| name.as_str());
         settings(name.unwrap_or_default(), key.uuid())
     };
-    let mut changed = vec![];
+    let mut written = vec![];
     for repair in repairs {
         let result = match repair {
             Repair::Add(key) => {
                 let added = network_manager.add(writing, &right(&key)).await;
-                added.map(|_| changed.push(key))
+                added.map(|settings| written.extend(settings.map(|settings| (key, settings))))
             }
             Repair::Update(key, path) => {
                 let updated = network_manager.update(writing, &path, &right(&key)).await;
-                updated.map(|()| changed.push(key))
+                updated.map(|settings| written.extend(settings.map(|settings| (key, settings))))
             }
             Repair::Delete(path) => network_manager.delete(writing, &path).await,
         };
@@ -723,12 +724,7 @@ async fn repair_all(
             eprintln!("NetworkManager refuses a change of an entry: {error}");
         }
     }
-    let saved = network_manager.saved().await.unwrap_or_default();
-    let written = saved.into_iter().filter_map(|saved| {
-        let key = changed.iter().find(|key| saved.uuid == Some(key.uuid()))?;
-        Some((key.clone(), saved.settings))
-    });
-    written.collect()
+    written
 }
 
 /// Tells systemd that this program doesn't hang. A click would be lost then.

@@ -131,6 +131,10 @@ data class HomeConditionsDraft(
     fun isRepeated(index: Int): Boolean =
         groups[index].group?.let { group -> groups.take(index).any { it.group == group } } == true
 
+    /** What keeps the page from being saved can go also while the conditions are off. */
+    fun canRemove(index: Int): Boolean =
+        enabled || groups[index].problem != null || isRepeated(index)
+
     fun canAdd(group: HomeConditionGroup?): Boolean =
         group != null &&
             (canAddGroup || groups.any { it.isUntouched }) &&
