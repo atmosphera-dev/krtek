@@ -279,6 +279,11 @@ function entries_have_ended {
     [[ $(systemctl is-active "$unit") == inactive ]] && no_entries
 }
 
+# GNOME waits for ever for the answer of a program that isn't there.
+function answers_gnome {
+    "$(sed -n 's/^auth-dialog=//p' /usr/lib/NetworkManager/VPN/krtek.name)" < /dev/null
+}
+
 function everything_around {
     snapshot "$1"
     {
@@ -295,6 +300,7 @@ function everything_around {
 function switching {
     expect "on and off: an entry for WireGuard, and it is off" within 20 both_off
     expect "but none for Mullvad without a login" entry_is "$mullvad_entry" missing
+    expect "GNOME's settings get an answer about passwords" answers_gnome
     switched "connected in the menu" both_on 0 1 nmcli connection up "$entry"
     expect "WireGuard connects" within 20 is_connected
     switched "disconnected in the menu" both_off 1 0 nmcli connection down "$entry"
