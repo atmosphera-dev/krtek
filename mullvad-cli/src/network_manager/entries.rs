@@ -190,16 +190,20 @@ impl Saved {
             return None;
         }
         let uuid = text("connection", "uuid").and_then(|uuid| uuid.parse().ok());
-        // It changes with each use.
-        if let Some(connection) = settings.get_mut("connection") {
-            connection.remove("timestamp");
-        }
+        forget_use(&mut settings);
         Some(Saved {
             path,
             uuid,
             settings,
             is_on_disk: !file.is_empty() && !file.starts_with("/run/"),
         })
+    }
+}
+
+/// The time of the last use is not a setting.
+pub(super) fn forget_use(settings: &mut Settings) {
+    if let Some(connection) = settings.get_mut("connection") {
+        connection.remove("timestamp");
     }
 }
 
