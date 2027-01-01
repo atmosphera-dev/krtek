@@ -5,6 +5,10 @@
 //! program looks at each packet that leaves over the interface: to a local range it only passes
 //! while the count is the one that was approved. Krtek reads the count first, and then finds out
 //! which network it is. A connection that nobody has looked at is never open.
+//!
+//! Attaching a program to a function of the kernel can take minutes, and so can taking it off: see
+//! [`Links`]. So a thread of its own attaches them, while nobody holds the lock, and they stay when
+//! nobody needs them for a while. What the kernel does not count yet stays closed.
 
 mod bpf;
 mod btf;
@@ -31,7 +35,7 @@ use std::{
     io,
     net::IpAddr,
     os::fd::{AsFd, AsRawFd, OwnedFd},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
     time::Duration,
 };
 use tokio::sync::watch;
@@ -68,21 +72,54 @@ pub struct Guard(Arc<Shared>);
 #[derive(Default)]
 struct Shared {
     state: Mutex<State>,
-    is_needed: watch::Sender<bool>,
+    demand: watch::Sender<Demand>,
+}
+
+/// What a look at the networks depends on. Whenever it is another one, it is time for a new look.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Demand {
+    is_needed: bool,
+    /// How often a thread has finished attaching something.
+    attached: u64,
 }
 
 #[derive(Default)]
-struct State {
-    programs: Option<Programs>,
+enum State {
+    /// Nobody has needed them yet.
+    #[default]
+    Unused,
+    /// A thread is at it.
+    Loading,
+    /// They stay, also while nobody needs them: then they have nothing to look at.
+    Loaded(Box<Programs>),
     /// It did not work, and will not work later either.
-    has_failed: bool,
+    Failed,
+}
+
+/// What the kernel has counted when a look at the networks began.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Counted {
+    counts: BTreeMap<InterfaceIndex, u64>,
+    awaited: Vec<InterfaceIndex>,
+}
+
+impl Counted {
+    /// `None`: the kernel does not count there, or not yet.
+    pub(super) fn count(&self, interface: InterfaceIndex) -> Option<u64> {
+        self.counts.get(&interface).copied()
+    }
+
+    /// It is not known yet whether the kernel can count there.
+    pub(super) fn is_awaited(&self, interface: InterfaceIndex) -> bool {
+        self.awaited.contains(&interface)
+    }
 }
 
 /// Everything ends when this is dropped.
 struct Programs {
     /// The link whose count stands for an interface.
     links: Map<u32, u32>,
-    counts: Map<u32, u64>,
+    counts: Arc<Map<u32, u64>>,
     approved: Map<u32, u64>,
     ranges: Map<RangeKey, u32>,
     devices: Map<DeviceKey, u64>,
@@ -107,11 +144,53 @@ struct Programs {
 enum Wifi {
     /// There is no Wi-Fi interface. While somebody counts there, the kernel can't unload the module.
     Unused,
+    /// A thread is at it.
+    Attaching,
     Counting(#[expect(dead_code, reason = "the programs run until it is dropped")] Links),
     /// It does not work with the module that has these types.
     Failed {
         module: u32,
     },
+}
+
+/// What to do about the programs for Wi-Fi.
+#[derive(Debug, PartialEq, Eq)]
+enum WifiStep {
+    Nothing,
+    Attach,
+    TakeOff,
+}
+
+impl Wifi {
+    /// `has_interfaces`: also those that are not connected. Otherwise each new connection would have
+    /// to wait for the programs of its own. `module`: the one with the types, zero if there is none.
+    fn next_step(
+        &self,
+        is_needed: bool,
+        has_interfaces: bool,
+        module: impl FnOnce() -> u32,
+    ) -> WifiStep {
+        match self {
+            // What a thread is attaching is looked at when it is done.
+            Self::Attaching => WifiStep::Nothing,
+            Self::Unused | Self::Failed { .. } if !is_needed => WifiStep::Nothing,
+            Self::Unused if has_interfaces => WifiStep::Attach,
+            Self::Failed { module: failed } if has_interfaces && *failed != module() => {
+                WifiStep::Attach
+            }
+            Self::Counting(_) | Self::Failed { .. } if !has_interfaces => WifiStep::TakeOff,
+            Self::Unused | Self::Counting(_) | Self::Failed { .. } => WifiStep::Nothing,
+        }
+    }
+
+    /// `None`: that is not known yet.
+    fn can_count(&self) -> Option<bool> {
+        match self {
+            Self::Unused | Self::Attaching => None,
+            Self::Counting(_) => Some(true),
+            Self::Failed { .. } => Some(false),
+        }
+    }
 }
 
 /// An interface that may lead into a local network.
@@ -124,45 +203,112 @@ pub struct Candidate {
 }
 
 impl Guard {
-    /// Whether there are rules for local networks. Without them there is nothing in the kernel.
-    /// What is open now stays guarded until it is closed.
+    /// Whether there are rules for local networks. Before that there is nothing in the kernel, and
+    /// afterwards no interface is followed. What is open now stays guarded until it is closed.
     pub fn set_needed(&self, is_needed: bool) {
-        self.0.is_needed.send_if_modified(|current| {
-            let changed = *current != is_needed;
-            *current = is_needed;
+        self.0.demand.send_if_modified(|current| {
+            let changed = current.is_needed != is_needed;
+            current.is_needed = is_needed;
             changed
         });
         if !is_needed {
-            self.lock().unload_unused();
+            self.lock().rest_if_unused();
         }
     }
 
     /// How many packets it has stopped on this interface. `None` while it is not there.
     pub fn dropped(&self, interface: InterfaceIndex) -> Option<u64> {
         let state = self.lock();
-        state.programs.as_ref()?.dropped.get(interface.0).ok()?
+        state.programs()?.dropped.get(interface.0).ok()?
     }
 
     pub(super) fn is_needed(&self) -> bool {
-        *self.0.is_needed.borrow()
+        self.0.demand.borrow().is_needed
     }
 
-    pub(super) fn needed(&self) -> watch::Receiver<bool> {
-        self.0.is_needed.subscribe()
+    pub(super) fn demand(&self) -> watch::Receiver<Demand> {
+        self.0.demand.subscribe()
     }
 
-    /// The kernel's counts, to be read before looking at which networks these are. An interface
-    /// that is missing is not counted by the kernel. Those that are not among `candidates` are
-    /// forgotten.
-    pub(super) fn counts(&self, candidates: &[Candidate]) -> BTreeMap<InterfaceIndex, u64> {
+    /// The kernel's counts, to be read before looking at which networks these are. Those that are not
+    /// among `candidates` are forgotten.
+    ///
+    /// `None` while nobody needs them, or while the programs are still being loaded. This does not wait
+    /// for that: [`Self::demand`] changes then.
+    pub(super) fn counts(&self, candidates: &[Candidate], has_wifi: bool) -> Option<Counted> {
         let mut state = self.lock();
-        if !self.is_needed() {
-            return BTreeMap::new();
+        let is_needed = self.is_needed();
+        if is_needed && matches!(*state, State::Unused) && self.load() {
+            *state = State::Loading;
         }
-        let Some(programs) = state.load() else {
-            return BTreeMap::new();
+        if let State::Loaded(programs) = &mut *state {
+            self.follow_wifi(programs, is_needed, has_wifi);
+        }
+        match &mut *state {
+            _ if !is_needed => None,
+            State::Unused | State::Loading => None,
+            State::Loaded(programs) => Some(programs.follow(candidates)),
+            State::Failed => Some(Counted::default()),
+        }
+    }
+
+    /// Returns whether a thread does it now.
+    fn load(&self) -> bool {
+        self.in_a_thread(Programs::load, |state, loaded| {
+            *state = match loaded {
+                Ok(programs) => State::Loaded(Box::new(programs)),
+                Err(error) => {
+                    log::warn!("This kernel can't guard local networks: {error}");
+                    State::Failed
+                }
+            };
+        })
+    }
+
+    fn follow_wifi(&self, programs: &mut Programs, is_needed: bool, has_interfaces: bool) {
+        let module = || number_of(types_of_wifi().as_ref());
+        match programs.wifi.next_step(is_needed, has_interfaces, module) {
+            WifiStep::Nothing => (),
+            WifiStep::TakeOff => programs.wifi = Wifi::Unused,
+            WifiStep::Attach => {
+                let counts = programs.counts.clone();
+                let is_started = self.in_a_thread(
+                    move || attach_to_wifi(&counts),
+                    |state, wifi| {
+                        if let State::Loaded(programs) = state {
+                            programs.wifi = wifi;
+                        }
+                    },
+                );
+                if is_started {
+                    programs.wifi = Wifi::Attaching;
+                }
+            }
+        }
+    }
+
+    /// Do `work`, which may wait in the kernel for minutes, while nobody holds the lock. Nobody waits
+    /// for it either, so the runtime can end before it.
+    fn in_a_thread<T>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+        finish: impl FnOnce(&mut State, T) + Send + 'static,
+    ) -> bool {
+        let shared = Arc::downgrade(&self.0);
+        let run = move || {
+            let done = work();
+            if let Some(shared) = Weak::upgrade(&shared) {
+                let guard = Guard(shared);
+                finish(&mut guard.lock(), done);
+                guard.0.demand.send_modify(|demand| demand.attached += 1);
+            }
         };
-        programs.follow(candidates)
+        let thread = std::thread::Builder::new().name("krtek-guard".into());
+        let started = thread.spawn(run);
+        if let Err(error) = &started {
+            log::error!("Local networks stay closed, there is no thread to guard them: {error}");
+        }
+        started.is_ok()
     }
 
     /// Whether this is still the same connection, as far as the kernel counts.
@@ -171,7 +317,7 @@ impl Guard {
             return true;
         };
         let state = self.lock();
-        let programs = state.programs.as_ref();
+        let programs = state.programs();
         programs.is_some_and(|programs| programs.count(connection.interface) == Some(count))
     }
 
@@ -179,8 +325,13 @@ impl Guard {
     /// Returns whether the kernel guards all of them. After an error one of them may be blocked.
     pub(super) fn open(&self, ranges: &[(Confirmed, IpNetwork)]) -> io::Result<bool> {
         let mut state = self.lock();
-        let Some(programs) = &mut state.programs else {
-            return Ok(ranges.is_empty());
+        let programs = match &mut *state {
+            State::Loaded(programs) => programs,
+            // Nobody can say yet that it will be unguarded.
+            State::Loading if !ranges.is_empty() => {
+                return Err(io::Error::other("the kernel is not ready to guard it"));
+            }
+            State::Unused | State::Loading | State::Failed => return Ok(ranges.is_empty()),
         };
         let mut is_guarded = true;
         for (connection, range) in ranges {
@@ -196,8 +347,7 @@ impl Guard {
 
     /// Stop every packet for the ranges of all other connections, at once.
     pub(super) fn close_all_but(&self, connections: &[Confirmed]) {
-        let mut state = self.lock();
-        if let Some(programs) = &mut state.programs {
+        if let State::Loaded(programs) = &mut *self.lock() {
             programs.close_all_but(connections);
         }
     }
@@ -205,32 +355,32 @@ impl Guard {
     /// The firewall blocks all ranges but these again, so nothing else has to be stopped here.
     pub(super) fn release_all_but(&self, ranges: &[(InterfaceIndex, IpNetwork)]) {
         let mut state = self.lock();
-        if let Some(programs) = &mut state.programs {
+        if let State::Loaded(programs) = &mut *state {
             programs.release_all_but(ranges);
         }
         if !self.is_needed() {
-            state.unload_unused();
+            state.rest_if_unused();
         }
     }
 
     /// Whether a device has told this address during the connection that lasts now.
     pub(super) fn knows(&self, interface: InterfaceIndex, address: [u8; 6]) -> bool {
         let state = self.lock();
-        let programs = state.programs.as_ref();
+        let programs = state.programs();
         programs.is_none_or(|programs| programs.knows(interface, address))
     }
 
     /// Whether [`Self::learn`] has to be called for every device that tells its address.
     pub(super) fn has_to_be_told(&self) -> bool {
         let state = self.lock();
-        let programs = state.programs.as_ref();
+        let programs = state.programs();
         programs.is_some_and(|programs| !programs.has_learner)
     }
 
     /// A device of the connection that is open now has this address.
     pub(super) fn learn(&self, interface: InterfaceIndex, address: [u8; 6]) {
         let state = self.lock();
-        if let Some(programs) = &state.programs {
+        if let Some(programs) = state.programs() {
             programs.learn(interface, address);
         }
     }
@@ -242,29 +392,29 @@ impl Guard {
 }
 
 impl State {
-    fn load(&mut self) -> Option<&mut Programs> {
-        if self.programs.is_none() && !self.has_failed {
-            match Programs::load() {
-                Ok(programs) => self.programs = Some(programs),
-                Err(error) => {
-                    log::warn!("This kernel can't guard local networks: {error}");
-                    self.has_failed = true;
-                }
-            }
+    fn programs(&self) -> Option<&Programs> {
+        match self {
+            Self::Loaded(programs) => Some(programs),
+            Self::Unused | Self::Loading | Self::Failed => None,
         }
-        self.programs.as_mut()
     }
 
-    fn unload_unused(&mut self) {
-        let is_unused = |programs: &mut Programs| programs.guarded.is_empty();
-        self.programs.take_if(is_unused);
+    /// Follow nothing any more, unless something is still open. The programs at the kernel's functions
+    /// stay: taking them off and attaching them again is what takes long.
+    fn rest_if_unused(&mut self) {
+        if let Self::Loaded(programs) = self
+            && programs.guarded.is_empty()
+        {
+            programs.close_all_but(&[]);
+            programs.forget_all_but(&[]);
+        }
     }
 }
 
 impl Programs {
     fn load() -> io::Result<Self> {
         let links = Map::new(MapKind::Hash, INTERFACES, "krtek_links")?;
-        let counts = Map::new(MapKind::Hash, INTERFACES, "krtek_counts")?;
+        let counts = Arc::new(Map::new(MapKind::Hash, INTERFACES, "krtek_counts")?);
         let approved = Map::new(MapKind::Hash, INTERFACES, "krtek_approved")?;
         let ranges = Map::new(MapKind::Prefixes, RANGES, "krtek_ranges")?;
         let devices = Map::new(MapKind::Recent, DEVICES, "krtek_devices")?;
@@ -323,10 +473,10 @@ impl Programs {
         })
     }
 
-    fn follow(&mut self, candidates: &[Candidate]) -> BTreeMap<InterfaceIndex, u64> {
+    fn follow(&mut self, candidates: &[Candidate]) -> Counted {
         self.forget_all_but(candidates);
-        let counts_wifi = self.follow_wifi(candidates.iter().any(|one| one.is_wifi));
-        let mut counts = BTreeMap::new();
+        let counts_wifi = self.wifi.can_count();
+        let mut counted = Counted::default();
         for candidate in candidates {
             let interface = candidate.interface;
             if self
@@ -347,41 +497,17 @@ impl Programs {
             }
             let is_counted = match candidate.is_wifi {
                 true => counts_wifi,
-                false => self.has_carrier && candidate.counted.is_some(),
+                false => Some(self.has_carrier && candidate.counted.is_some()),
             };
-            if let Some(count) = self.count(interface).filter(|_| is_counted) {
-                counts.insert(interface, count);
+            match is_counted {
+                None => counted.awaited.push(interface),
+                Some(true) => counted
+                    .counts
+                    .extend(self.count(interface).map(|count| (interface, count))),
+                Some(false) => (),
             }
         }
-        counts
-    }
-
-    /// Returns whether the kernel counts what happens to Wi-Fi.
-    fn follow_wifi(&mut self, is_there: bool) -> bool {
-        if !is_there {
-            self.wifi = Wifi::Unused;
-            return false;
-        }
-        if matches!(self.wifi, Wifi::Counting(_)) {
-            return true;
-        }
-        let module = bpf::types_of_module(WIFI_MODULE).unwrap_or_else(|error| {
-            log::warn!("The types of the kernel's modules can't be read: {error}");
-            None
-        });
-        // Zero: Wi-Fi is not a module, or has no types.
-        let id = module.as_ref().map_or(0, |module| module.id);
-        if matches!(self.wifi, Wifi::Failed { module } if module == id) {
-            return false;
-        }
-        match count_wifi(module.as_ref(), &self.counts) {
-            Ok(functions) => self.wifi = Wifi::Counting(functions),
-            Err(error) => {
-                log::warn!("This kernel can't guard Wi-Fi networks: {error}");
-                self.wifi = Wifi::Failed { module: id };
-            }
-        }
-        matches!(self.wifi, Wifi::Counting(_))
+        counted
     }
 
     /// A number is not used again for another interface.
@@ -492,6 +618,31 @@ impl Programs {
     fn learn(&self, interface: InterfaceIndex, address: [u8; 6]) {
         if let Some(count) = self.count(interface) {
             let _ = self.devices.set(device_key(interface, address), count);
+        }
+    }
+}
+
+fn types_of_wifi() -> Option<ModuleTypes> {
+    bpf::types_of_module(WIFI_MODULE).unwrap_or_else(|error| {
+        log::warn!("The types of the kernel's modules can't be read: {error}");
+        None
+    })
+}
+
+/// Zero: Wi-Fi is not a module, or has no types.
+fn number_of(module: Option<&ModuleTypes>) -> u32 {
+    module.map_or(0, |module| module.id)
+}
+
+fn attach_to_wifi(counts: &Map<u32, u64>) -> Wifi {
+    let module = types_of_wifi();
+    match count_wifi(module.as_ref(), counts) {
+        Ok(functions) => Wifi::Counting(functions),
+        Err(error) => {
+            log::warn!("This kernel can't guard Wi-Fi networks: {error}");
+            Wifi::Failed {
+                module: number_of(module.as_ref()),
+            }
         }
     }
 }
@@ -697,9 +848,80 @@ mod tests {
             is_wifi: false,
             counted: Some(InterfaceIndex(3)),
         };
-        assert!(guard.counts(&[candidate]).is_empty());
-        assert!(guard.lock().programs.is_none() && !guard.lock().has_failed);
+        assert_eq!(guard.counts(&[candidate], true), None);
+        assert!(matches!(*guard.lock(), State::Unused));
         assert_eq!(guard.dropped(InterfaceIndex(3)), None);
+    }
+
+    /// Taking programs off and attaching them again is what can take the kernel minutes.
+    #[test]
+    fn programs_for_wifi_stay_as_long_as_there_is_an_interface() {
+        use WifiStep::{Attach, Nothing, TakeOff};
+        let links = || Links {
+            files: std::fs::File::open("/dev/null").unwrap().into(),
+        };
+        let failed = || Wifi::Failed { module: 7 };
+        for (wifi, is_needed, has_interfaces, module, expected) in [
+            (Wifi::Unused, true, false, 7, Nothing),
+            (Wifi::Unused, true, true, 7, Attach),
+            (Wifi::Unused, false, true, 7, Nothing),
+            (Wifi::Attaching, true, true, 7, Nothing),
+            (Wifi::Attaching, true, false, 7, Nothing),
+            (Wifi::Counting(links()), true, true, 7, Nothing),
+            (Wifi::Counting(links()), false, true, 7, Nothing),
+            (Wifi::Counting(links()), true, false, 7, TakeOff),
+            (Wifi::Counting(links()), false, false, 7, TakeOff),
+            (failed(), true, true, 7, Nothing),
+            (failed(), true, true, 8, Attach),
+            (failed(), false, true, 8, Nothing),
+            (failed(), true, false, 7, TakeOff),
+        ] {
+            let step = wifi.next_step(is_needed, has_interfaces, || module);
+            assert_eq!(step, expected, "{is_needed} {has_interfaces} {module}");
+        }
+        // Nobody may take it for a network that the kernel can't guard.
+        assert_eq!(Wifi::Unused.can_count(), None);
+        assert_eq!(Wifi::Attaching.can_count(), None);
+        assert_eq!(Wifi::Counting(links()).can_count(), Some(true));
+        assert_eq!(failed().can_count(), Some(false));
+    }
+
+    #[test]
+    fn nothing_is_opened_and_nobody_waits_while_the_programs_are_loaded() {
+        let guard = Guard::default();
+        guard.set_needed(true);
+        *guard.lock() = State::Loading;
+        let connection = Confirmed {
+            interface: InterfaceIndex(3),
+            count: None,
+            connection: Default::default(),
+        };
+        assert_eq!(guard.counts(&[], true), None);
+        let range = "192.168.7.0/24".parse().unwrap();
+        assert!(guard.open(&[(connection, range)]).is_err());
+        assert!(guard.open(&[]).unwrap());
+    }
+
+    /// The lock is free meanwhile, and whoever follows the networks is told at the end.
+    #[test]
+    fn a_thread_that_works_for_long_keeps_nobody_waiting() {
+        let guard = Guard::default();
+        let mut demand = guard.demand();
+        let (end, is_to_end) = std::sync::mpsc::channel::<()>();
+        let has_started = guard.in_a_thread(
+            move || is_to_end.recv().is_ok(),
+            |state, was_told| {
+                assert!(was_told);
+                *state = State::Failed;
+            },
+        );
+        assert!(has_started);
+        assert!(matches!(*guard.lock(), State::Unused));
+        assert!(!demand.has_changed().unwrap());
+        end.send(()).unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread().build();
+        runtime.unwrap().block_on(demand.changed()).unwrap();
+        assert!(matches!(*guard.lock(), State::Failed));
     }
 
     /// Without the kernel's count nobody but Krtek can say that it has ended.

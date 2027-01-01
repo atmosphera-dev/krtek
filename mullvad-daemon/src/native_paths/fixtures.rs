@@ -160,6 +160,7 @@ pub fn network(number: u32, transport: Transport, address: &str, wifi: Option<&[
         wifi_below: None,
         carrier_losses: None,
         count: None,
+        awaits_count: false,
     }
 }
 

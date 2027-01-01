@@ -144,10 +144,27 @@ fn with_native_paths<F: Future<Output = ()>>(
     });
 }
 
-/// The cable's connection that is not `last` any more.
+/// The cable's connection that is not `last` any more, once the kernel can count. Nothing is opened
+/// before that.
 async fn confirmed(
     networks: &mut Receiver<Option<Networks>>,
     last: Option<Confirmed>,
+) -> Confirmed {
+    wait_for_connection(networks, last, true).await
+}
+
+/// The same while nobody needs the guard.
+async fn confirmed_without_guard(
+    networks: &mut Receiver<Option<Networks>>,
+    last: Option<Confirmed>,
+) -> Confirmed {
+    wait_for_connection(networks, last, false).await
+}
+
+async fn wait_for_connection(
+    networks: &mut Receiver<Option<Networks>>,
+    last: Option<Confirmed>,
+    with_counts: bool,
 ) -> Confirmed {
     let connection = |networks: &Option<Networks>| {
         let network = networks.as_ref()?.list.first()?;
@@ -157,7 +174,8 @@ async fn confirmed(
     };
     let is_new = |networks: &Option<Networks>| {
         let connection = connection(networks);
-        connection.is_some() && connection != last
+        let is_ready = networks.as_ref().is_some_and(|all| all.with_counts) == with_counts;
+        is_ready && connection.is_some() && connection != last
     };
     let found = networks.wait_for(is_new);
     let found = tokio::time::timeout(Duration::from_secs(5), found).await;
@@ -401,7 +419,7 @@ fn what_is_not_private_any_more_is_free_again() {
         paths.guard().set_needed(false);
         assert_eq!(paths.guard().dropped(connection.interface), None);
         assert_eq!(arriving(&lan), [3, 3]);
-        let uncounted = confirmed(&mut networks, Some(connection)).await;
+        let uncounted = confirmed_without_guard(&mut networks, Some(connection)).await;
         assert_eq!(uncounted.count, None);
     });
 }
@@ -413,14 +431,14 @@ fn without_the_guard_a_quick_change_is_a_leak() {
     in_namespace(async |lan, paths| {
         paths.guard().set_needed(false);
         let mut networks = watch_networks(&paths.guard()).unwrap();
-        let connection = confirmed(&mut networks, None).await;
+        let connection = confirmed_without_guard(&mut networks, None).await;
         assert_eq!(connection.count, None);
         paths.apply(plan(1, Some(connection))).await.unwrap();
         assert_eq!(*paths.status().borrow(), applied(1, LocalGuard::BestEffort));
         lan.unplug_for_a_moment();
         assert_eq!(arriving(&lan), [3, 3]);
         // But it is another connection for whoever makes the next plan.
-        let next = confirmed(&mut networks, Some(connection)).await;
+        let next = confirmed_without_guard(&mut networks, Some(connection)).await;
         paths.restrict(&plan(2, Some(next))).unwrap();
         assert_eq!(arriving(&lan), [0, 0]);
     });
@@ -433,7 +451,7 @@ fn a_look_says_whether_the_kernel_was_asked_for_its_counts() {
     in_namespace(async |_lan, paths| {
         paths.guard().set_needed(false);
         let mut networks = watch_networks(&paths.guard()).unwrap();
-        let _ = confirmed(&mut networks, None).await;
+        let _ = confirmed_without_guard(&mut networks, None).await;
         assert!(!networks.borrow().as_ref().unwrap().with_counts);
         paths.guard().set_needed(true);
         let is_counted = |networks: &Option<Networks>| {
@@ -585,6 +603,54 @@ fn read_for_seconds(random: &std::fs::File, memory: &mut [u8]) {
     // SAFETY: The kernel writes only into `memory`, which nobody else uses during the call.
     let read = unsafe { libc::readv(random.as_raw_fd(), parts.as_ptr(), parts.len() as i32) };
     assert!(read > 0, "{}", std::io::Error::last_os_error());
+}
+
+/// The kernel can need minutes to attach programs or to take them off. Nobody waits for that, and what
+/// it does not guard yet stays closed.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn nobody_waits_for_a_kernel_that_is_busy() {
+    in_namespace(async |lan, paths| {
+        let patience = Duration::from_secs(60);
+        let is_busy = BusyInKernel::start();
+        let mut networks = watch_networks(&paths.guard()).unwrap();
+        let has_network = |networks: &Option<Networks>| {
+            let networks = networks.as_ref();
+            networks.is_some_and(|networks| !networks.list.is_empty())
+        };
+        let seen = tokio::time::timeout(patience, networks.wait_for(has_network)).await;
+        let with_counts = seen.expect("a look").unwrap().as_ref().unwrap().with_counts;
+        assert!(is_busy.lasts(), "the look at the networks has waited");
+        paths.apply(plan(1, None)).await.unwrap();
+        assert!(is_busy.lasts(), "the plan has waited");
+        println!("the kernel could attach programs meanwhile: {with_counts}");
+        assert_eq!(arriving(&lan), [0, 0]);
+        drop(is_busy);
+
+        let connection = confirmed(&mut networks, None).await;
+        assert!(connection.count.is_some());
+        paths.apply(plan(2, Some(connection))).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(2, LocalGuard::Kernel));
+        assert_eq!(arriving(&lan), [3, 3]);
+
+        let is_busy = BusyInKernel::start();
+        paths.apply(plan(3, None)).await.unwrap();
+        paths.guard().set_needed(false);
+        assert!(
+            is_busy.lasts(),
+            "whoever does not need it any more has waited"
+        );
+        paths.guard().set_needed(true);
+        let again = confirmed(&mut networks, Some(connection)).await;
+        assert!(again.count.is_some());
+        paths.apply(plan(4, Some(again))).await.unwrap();
+        assert_eq!(arriving(&lan), [3, 3]);
+        lan.unplug_for_a_moment();
+        assert_eq!(arriving(&lan), [0, 0]);
+        paths.clear().await.unwrap();
+        drop((networks, paths));
+        assert!(is_busy.lasts(), "the end has waited");
+    });
 }
 
 const IS_TO_BE_KILLED: &str = "KRTEK_TEST_IS_TO_BE_KILLED";

@@ -257,6 +257,10 @@ mod tests {
         assert_eq!(paths(&on(b"cafe"), Some(&on(b"cafe"))), away);
         // Everything is being stopped.
         assert_eq!(paths(&home, None), away);
+        // The kernel can't guard it yet.
+        let mut unguarded = home.clone();
+        unguarded.list[0].awaits_count = true;
+        assert_eq!(paths(&home, Some(&unguarded)), [Path::Blocked; 2]);
     }
 
     /// The user's own network: one range at home, a part of it on the cable, and the rest behind the

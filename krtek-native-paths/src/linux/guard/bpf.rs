@@ -373,7 +373,7 @@ unsafe impl Request for Pin {}
 /// that goes, the kernel leaves the rest to a thread of its own (`bpf_link_put`).
 pub struct Links {
     /// It is mounted nowhere, so it lasts as long as this descriptor.
-    files: OwnedFd,
+    pub(super) files: OwnedFd,
 }
 
 impl Links {

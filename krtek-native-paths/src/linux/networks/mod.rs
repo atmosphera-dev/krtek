@@ -6,7 +6,7 @@ mod snapshot;
 
 use super::{
     Error, Result,
-    guard::Guard,
+    guard::{Demand, Guard},
     lookup::interface_with_mark,
     netlink::Connection,
     routing::has_ipv6,
@@ -63,7 +63,7 @@ const ATTEMPT_PAUSE: Duration = Duration::from_millis(10);
 /// Has to be called inside a Tokio runtime. It ends when nobody has the receiver any more.
 pub fn watch_networks(guard: &Guard) -> Result<watch::Receiver<Option<Networks>>> {
     let watcher = Watcher {
-        guard_needed: guard.needed(),
+        guard_demand: guard.demand(),
         reader: Some(Reader::new(guard.clone()).map_err(Error::Watch)?),
         changes: Changes::new().map_err(Error::Watch)?,
         networks: watch::Sender::default(),
@@ -85,7 +85,7 @@ pub fn still_has(connection: &Confirmed) -> io::Result<bool> {
 
 struct Watcher {
     /// The counts come and go with it.
-    guard_needed: watch::Receiver<bool>,
+    guard_demand: watch::Receiver<Demand>,
     /// Not here while it is looking.
     reader: Option<Reader>,
     changes: Changes,
@@ -113,7 +113,7 @@ impl Watcher {
                     continue;
                 }
                 // The reader keeps the other end.
-                Ok(()) = self.guard_needed.changed() => {
+                Ok(()) = self.guard_demand.changed() => {
                     next_look = Instant::now();
                     continue;
                 }
@@ -254,12 +254,14 @@ impl Reader {
     fn look_once(&mut self) -> io::Result<Networks> {
         self.family = self.wifi.family()?;
         let wifi = self.wifi_interfaces()?;
-        let with_counts = self.guard.is_needed();
-        let candidates = match with_counts {
+        let is_needed = self.guard.is_needed();
+        let candidates = match is_needed {
             true => candidates(&self.links()?, &wifi),
             false => vec![],
         };
-        let counts = self.guard.counts(&candidates);
+        let counted = self.guard.counts(&candidates, !wifi.is_empty());
+        // If that has changed just now, there is another look.
+        let counted = counted.filter(|_| is_needed);
         let listed = Listed {
             links: self.links()?,
             addresses: self.addresses()?,
@@ -269,9 +271,12 @@ impl Reader {
             return Err(io::ErrorKind::Interrupted.into());
         }
         let mut networks = listed.networks(&wifi);
-        networks.with_counts = with_counts;
+        networks.with_counts = counted.is_some();
         for network in &mut networks.list {
-            network.count = counts.get(&network.interface).copied();
+            let counted = counted.as_ref();
+            network.count = counted.and_then(|counted| counted.count(network.interface));
+            network.awaits_count =
+                counted.is_some_and(|counted| counted.is_awaited(network.interface));
         }
         if !networks.vpns.is_empty() {
             // A kernel without IPv6 can't even be asked.
