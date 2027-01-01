@@ -158,10 +158,41 @@ class HomeConditionsDraftTest {
 
     @Test
     fun `should move the focus to the next group or the last one when a group goes`() {
-        val groups = draftOf(named, range, ethernet).groups
-        assertEquals(groups[1].id, groupAfterRemoving(groups, groups[0].id))
-        assertEquals(groups[1].id, groupAfterRemoving(groups, groups[2].id))
-        assertNull(groupAfterRemoving(groups.take(1), groups[0].id))
+        val draft = draftOf(named, range, ethernet)
+        val ids = draft.groups.map { it.id }
+        assertEquals(GroupFocus.Remove(ids[1]), draft.focusAfterRemoving(ids[0]))
+        assertEquals(GroupFocus.Remove(ids[2]), draft.focusAfterRemoving(ids[1]))
+        assertEquals(GroupFocus.Remove(ids[1]), draft.focusAfterRemoving(ids[2]))
+        val single = draftOf(named)
+        assertEquals(GroupFocus.AddGroup, single.focusAfterRemoving(single.groups[0].id))
+    }
+
+    @Test
+    fun `should never move the focus to something that is locked while the conditions are off`() {
+        val empty = ConditionGroupDraft()
+        fun focusAfter(vararg groups: ConditionGroupDraft, removed: ConditionGroupDraft = empty) =
+            HomeConditionsDraft(enabled = false, groups = groups.toList())
+                .focusAfterRemoving(removed.id)
+        val valid = ConditionGroupDraft.from(named)
+        assertEquals(GroupFocus.Enable, focusAfter(empty))
+        assertEquals(GroupFocus.Enable, focusAfter(valid, empty))
+        assertEquals(GroupFocus.Enable, focusAfter(empty, valid))
+        // This one can go, too.
+        val other = ConditionGroupDraft()
+        assertEquals(GroupFocus.Remove(other.id), focusAfter(empty, other))
+        // Without the first one, the second one is no repetition any more.
+        val same = ConditionGroupDraft.from(named)
+        assertEquals(GroupFocus.Enable, focusAfter(valid, same, removed = same))
+        val third = ConditionGroupDraft.from(named)
+        assertEquals(GroupFocus.Remove(third.id), focusAfter(valid, same, third, removed = same))
+    }
+
+    @Test
+    fun `should lock valid groups while the conditions are off`() {
+        val off = draftOf(named, named, enabled = false).withGroup(ConditionGroupDraft())
+        assertEquals(listOf(false, true, true), off.groups.indices.map(off::canRemove))
+        val on = off.copy(enabled = true)
+        assertTrue(on.groups.indices.all(on::canRemove))
     }
 
     private val wifi =

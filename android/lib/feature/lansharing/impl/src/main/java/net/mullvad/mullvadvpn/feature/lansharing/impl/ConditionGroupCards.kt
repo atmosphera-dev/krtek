@@ -52,13 +52,30 @@ import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.AlphaInvisible
 import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 
-/** Where the focus goes after a group was added or removed. Without an ID, to "Add group". */
-private data class GroupFocus(val id: String?, val onRemove: Boolean)
+/** Where the focus goes after a group was added or removed. */
+internal sealed interface GroupFocus {
+    data class Network(val id: String) : GroupFocus
 
-/** The group that takes the place of the removed one, or the last one. */
-internal fun groupAfterRemoving(groups: List<ConditionGroupDraft>, id: String): String? {
-    val index = groups.indexOfFirst { it.id == id }
-    return (groups.getOrNull(index + 1) ?: groups.getOrNull(index - 1))?.id
+    data class Remove(val id: String) : GroupFocus
+
+    data object AddGroup : GroupFocus
+
+    /** The switch for all conditions. It can be used whenever a group can be removed. */
+    data object Enable : GroupFocus
+}
+
+/**
+ * To the group that takes the place of the removed one, or to the last one. While the conditions
+ * are off, most groups and "Add group" can't be used.
+ */
+internal fun HomeConditionsDraft.focusAfterRemoving(id: String): GroupFocus {
+    val left = withoutGroup(id)
+    val next = minOf(groups.indexOfFirst { it.id == id }, left.groups.lastIndex)
+    return when {
+        next >= 0 && left.canRemove(next) -> GroupFocus.Remove(left.groups[next].id)
+        enabled -> GroupFocus.AddGroup
+        else -> GroupFocus.Enable
+    }
 }
 
 @Composable
@@ -66,11 +83,12 @@ internal fun ConditionGroupCards(
     draft: HomeConditionsDraft,
     network: HomeConditionNetwork?,
     saving: Boolean,
+    onFocusEnable: () -> Unit,
     onUpdate: ((HomeConditionsDraft) -> HomeConditionsDraft) -> Unit,
 ) {
     var focus by remember { mutableStateOf<GroupFocus?>(null) }
     val add: (ConditionGroupDraft) -> Unit = { added ->
-        focus = GroupFocus(added.id, onRemove = false)
+        focus = GroupFocus.Network(added.id)
         onUpdate { it.withGroup(added) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
@@ -90,12 +108,15 @@ internal fun ConditionGroupCards(
                     group = group,
                     mark = draft.markOf(index, network),
                     enabled = draft.enabled,
+                    removable = draft.canRemove(index),
                     saving = saving,
-                    focus = focus?.takeIf { it.id == group.id },
+                    focus = focus,
                     onFocused = { focus = null },
                     onEdit = { edit -> onUpdate { it.edited(group.id, edit) } },
                     onRemove = {
-                        focus = GroupFocus(groupAfterRemoving(draft.groups, group.id), true)
+                        val next = draft.focusAfterRemoving(group.id)
+                        // It is there already, and the others only after the change.
+                        if (next == GroupFocus.Enable) onFocusEnable() else focus = next
                         onUpdate { it.withoutGroup(group.id) }
                     },
                 )
@@ -105,7 +126,7 @@ internal fun ConditionGroupCards(
             draft,
             network,
             enabled = draft.enabled && !saving,
-            focused = focus?.let { it.id == null } == true,
+            focused = focus == GroupFocus.AddGroup,
             onFocused = { focus = null },
             onAdd = add,
         )
@@ -185,6 +206,7 @@ private fun ConditionGroupCard(
     group: ConditionGroupDraft,
     mark: ConditionGroupMark?,
     enabled: Boolean,
+    removable: Boolean,
     saving: Boolean,
     focus: GroupFocus?,
     onFocused: () -> Unit,
@@ -195,14 +217,17 @@ private fun ConditionGroupCard(
     val networkFocus = remember { FocusRequester() }
     val removeFocus = remember { FocusRequester() }
     LaunchedEffect(focus) {
-        if (focus != null) {
-            if (focus.onRemove) {
+        when (focus) {
+            GroupFocus.Remove(group.id) -> {
                 removeFocus.requestFocus()
-            } else {
+                onFocused()
+            }
+            GroupFocus.Network(group.id) -> {
                 networkFocus.requestFocus()
                 placement.bringIntoView()
+                onFocused()
             }
-            onFocused()
+            else -> Unit
         }
     }
     OutlinedPanel(
@@ -215,14 +240,12 @@ private fun ConditionGroupCard(
             Modifier.padding(horizontal = Dimens.mediumPadding)
                 .padding(bottom = Dimens.smallPadding)
         ) {
-            val hasProblem = group.problem != null || mark?.isProblem == true
             ConditionGroupHeading(
                 index = index,
                 name = stringResource(R.string.home_conditions_group, index + 1),
                 mark = mark,
                 enabled = enabled,
-                // What keeps the page from being saved can go also while the conditions are off.
-                removable = !saving && (enabled || hasProblem),
+                removable = removable && !saving,
                 removeFocus = removeFocus,
                 onRemove = onRemove,
             )

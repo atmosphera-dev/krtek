@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -96,9 +99,11 @@ private fun HomeConditionsForm(
     saving: Boolean,
     onUpdate: ((HomeConditionsDraft) -> HomeConditionsDraft) -> Unit,
 ) {
+    val enableFocus = remember { FocusRequester() }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.sectionSpacing)) {
         ListGroup {
             SwitchListItem(
+                modifier = Modifier.focusRequester(enableFocus),
                 title = stringResource(R.string.home_conditions_enable),
                 position = Position.Middle,
                 isToggled = draft.enabled,
@@ -111,7 +116,13 @@ private fun HomeConditionsForm(
             onUpdate { it.copy(mode = mode) }
         }
         HomeConditionLiveMatch(draft, profile, status)
-        ConditionGroupCards(draft, status?.network, saving, onUpdate)
+        ConditionGroupCards(
+            draft,
+            status?.network,
+            saving,
+            onFocusEnable = { enableFocus.requestFocus() },
+            onUpdate,
+        )
     }
 }
 
