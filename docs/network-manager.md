@@ -38,12 +38,30 @@ the entry comes back. The same if nobody can tell why it has ended.
 - They are only in memory. An entry that is renamed, edited or deleted comes back as it was.
 - All users see them. A user in front of the computer may switch them, others need an administrator.
 - If `KRTEK_MANAGEMENT_SOCKET_GROUP` limits Krtek to a group, there are no entries.
-- A menu that ends all VPNs at once ends Krtek's, too. A VPN that is tied to a Wi-Fi comes on with that Wi-Fi,
-  and stays on without it.
+- A menu that ends all VPNs at once, such as GNOME's large button, ends Krtek's, too. A VPN that is tied to a
+  Wi-Fi comes on with that Wi-Fi, and stays on without it.
 - While several tunnels can't be switched one by one, "Connect" fails for them, and after "Disconnect" the entry
   comes back.
-- KDE's applet doesn't connect VPNs that it has no plugin for, and it has none for Krtek. That is read in its
-  source, and not tried. `nmcli` connects.
+
+## In the desktops
+
+Tried with Atmosphera 0.15.9, GNOME 51 and Plasma 6.8. In none of them, Krtek goes off because of a logout,
+because the computer sleeps, or because NetworkManager restarts.
+
+| | Atmosphera's VPN menu | GNOME's quick settings and Settings | KDE's applet and System Settings |
+| --- | --- | --- | --- |
+| Connect | Yes | Yes | **No**, see below |
+| Disconnect | Yes | Yes | Yes, in the applet |
+| Paused at home | Like connected | Like connected | Like connected |
+| Rename | Not there | The old name comes back at once | KDE can't save it |
+| Remove | Not there | The entry comes back at once | The entry comes back at once |
+
+- **KDE** only connects kinds of VPNs that it has a plugin for, and there is none for Krtek yet. "Connect" says
+  "Plasma is missing support for 'krtek' VPN connections." The app, `krtek` and `nmcli` connect.
+- KDE shows "0 B/s", because no traffic goes through an entry.
+- GNOME warns that all details will be lost when an entry is removed. The tunnel in Krtek stays as it is, and on.
+- GNOME's page about an entry says "unable to load VPN connection editor". There is nothing to edit: the settings
+  are in Krtek.
 
 ## Turning the entries off
 
