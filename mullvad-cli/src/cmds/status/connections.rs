@@ -629,7 +629,7 @@ impl<S: Service> Connected<S> {
         let mut service = connect().await?;
         let mut events = service.events().await?;
         let mut reading = Reading::default();
-        let has_new_settings;
+        let mut has_new_settings;
         {
             let mut answers = pin!(service.answers());
             loop {
@@ -645,9 +645,26 @@ impl<S: Service> Connected<S> {
                 }
             }
         }
-        if has_new_settings {
-            // The answer about the tunnel can be from before them.
-            reading.take_home_tunnel(service.home_tunnel_status().await?);
+        // The answer about the tunnel can be from before them. They can change again meanwhile.
+        while has_new_settings {
+            let mut answer = pin!(service.home_tunnel_status());
+            has_new_settings = loop {
+                tokio::select! {
+                    biased;
+                    event = next_event(&mut events) => {
+                        let event = event?;
+                        let is_about_settings = matches!(event, DaemonEvent::Settings(_));
+                        reading.take_event(event)?;
+                        if is_about_settings {
+                            break true;
+                        }
+                    }
+                    status = &mut answer => {
+                        reading.take_home_tunnel(status?);
+                        break false;
+                    }
+                }
+            };
         }
         Ok(Connected {
             service,
