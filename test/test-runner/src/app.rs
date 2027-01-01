@@ -70,6 +70,8 @@ pub fn find_traces() -> Result<Vec<AppTrace>, Error> {
         // service unit config files
         Path::new(r"/usr/lib/systemd/system/krtek-daemon.service"),
         Path::new(r"/usr/lib/systemd/system/krtek-early-boot-blocking.service"),
+        Path::new(r"/usr/lib/NetworkManager/conf.d/krtek.conf"),
+        Path::new(r"/usr/lib/systemd/network/00-krtek.network"),
         Path::new(r"/usr/lib/systemd/system/krtek-network-manager.service"),
         Path::new(r"/usr/lib/NetworkManager/VPN/krtek.name"),
         Path::new(r"/usr/share/dbus-1/system.d/krtek-network-manager.conf"),

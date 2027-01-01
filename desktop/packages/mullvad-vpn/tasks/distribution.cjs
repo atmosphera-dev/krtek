@@ -209,6 +209,8 @@ function newConfig() {
         distAssets('linux/krtek-daemon.service') + '=/usr/lib/systemd/system/krtek-daemon.service',
         distAssets('linux/krtek-early-boot-blocking.service') +
           '=/usr/lib/systemd/system/krtek-early-boot-blocking.service',
+        distAssets('linux/networkmanager.conf') + '=/usr/lib/NetworkManager/conf.d/krtek.conf',
+        distAssets('linux/00-krtek.network') + '=/usr/lib/systemd/network/00-krtek.network',
         distAssets('linux/krtek-network-manager.service') +
           '=/usr/lib/systemd/system/krtek-network-manager.service',
         distAssets('linux/krtek-network-manager.name') + '=/usr/lib/NetworkManager/VPN/krtek.name',
@@ -258,6 +260,8 @@ function newConfig() {
         distAssets('linux/krtek-daemon.service') + '=/usr/lib/systemd/system/krtek-daemon.service',
         distAssets('linux/krtek-early-boot-blocking.service') +
           '=/usr/lib/systemd/system/krtek-early-boot-blocking.service',
+        distAssets('linux/networkmanager.conf') + '=/usr/lib/NetworkManager/conf.d/krtek.conf',
+        distAssets('linux/00-krtek.network') + '=/usr/lib/systemd/network/00-krtek.network',
         distAssets('linux/krtek-network-manager.service') +
           '=/usr/lib/systemd/system/krtek-network-manager.service',
         distAssets('linux/krtek-network-manager.name') + '=/usr/lib/NetworkManager/VPN/krtek.name',

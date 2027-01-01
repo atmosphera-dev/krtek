@@ -20,6 +20,9 @@ It makes no difference whether another VPN is installed, also not Mullvad's own 
 set up in Krtek, its running service changes nothing for others: no firewall rule, route, DNS server or
 other service.
 
+NetworkManager and systemd-networkd ignore Krtek's tunnels from then on. If they run, they read their settings
+again for that, which interrupts no connection.
+
 An update restarts the daemon if it was running, and otherwise leaves the services as they are. Private
 ranges stay blocked meanwhile, also when the daemon doesn't answer.
 
@@ -30,8 +33,8 @@ Fedora and with `apt purge`.
 ## Tests
 
 `ci/linux-packages/run.sh` checks all this with a real package in a container with systemd: alone with a
-WireGuard server, beside another VPN with the default route, beside the real Mullvad VPN with Lockdown
-mode, with updates, reboots and removal.
+WireGuard server, beside NetworkManager and systemd-networkd, beside another VPN with the default
+route, beside the real Mullvad VPN with Lockdown mode, with updates, reboots and removal.
 With split DNS, it compares which servers are asked with and without Krtek in 20 setups of
 systemd-resolved, and looks for listed names at every other server while everything changes under load.
 The workflow `linux-packages.yml` builds the packages and runs it for Debian, Fedora and Arch. It needs

@@ -10,7 +10,7 @@ use crate::{
     settings::file_vault::FileVault,
 };
 use krtek_private_paths::Credentials;
-use mullvad_types::settings::local_network_access::LocalNetworkAccess;
+use mullvad_types::settings::local_network_access::{LocalNetworkAccess, home_tunnel::HomeTunnel};
 use std::path::PathBuf;
 use talpid_types::net::wireguard::PrivateKey;
 use tokio::{net::UdpSocket, time::sleep};
@@ -20,12 +20,12 @@ const NOBODY_ASKS: Duration = Duration::from_secs(12);
 /// More than the longest search, and than what is still under way before it.
 const SEARCH_ENDS: Duration = Duration::from_secs(5 * 60);
 /// Enough for an answer, and much shorter than any pause.
-const AT_ONCE: Duration = Duration::from_secs(20);
+pub(super) const AT_ONCE: Duration = Duration::from_secs(20);
 const FIRST_PAUSE: Duration = Duration::from_secs(60);
 const SECOND_PAUSE: Duration = Duration::from_secs(120);
 const UNUSED_CHECK: Duration = Duration::from_secs(15 * 60);
 
-fn must(command: &str) {
+pub(super) fn must(command: &str) {
     let done = std::process::Command::new("sh")
         .args(["-ec", command])
         .output()
@@ -35,8 +35,8 @@ fn must(command: &str) {
 }
 
 /// The server of [`home_policy`], in a network of its own behind a cable.
-struct Server {
-    namespace: String,
+pub(super) struct Server {
+    pub namespace: String,
 }
 
 impl Server {
@@ -115,23 +115,28 @@ impl Drop for Server {
 }
 
 /// A tunnel without a persistent keepalive, and an app that uses it when it is told to.
-struct Client {
+pub(super) struct Client {
     paths: LinuxPaths,
     policy: Policy,
     saved: LocalNetworkAccess,
-    status: watch::Receiver<ImplementationStatus>,
+    pub status: watch::Receiver<ImplementationStatus>,
     app: UdpSocket,
     directory: PathBuf,
 }
 
 impl Client {
-    async fn start(key: &PrivateKey, server: &PrivateKey) -> Self {
+    async fn start(
+        key: &PrivateKey,
+        server: &PrivateKey,
+        change: impl FnOnce(&mut HomeTunnel),
+    ) -> Self {
         let directory = std::env::temp_dir().join(format!("lost-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&directory).unwrap();
         let vault = Arc::new(FileVault::new(&directory));
         let mut saved = home_policy(&["10.0.0.0/8"]);
         let tunnel = &mut saved.home_tunnels[0];
         tunnel.peer_public_key = *server.public_key().as_bytes();
+        change(tunnel);
         let keys = Credentials::new(&key.to_bytes(), None);
         vault.stage(CredentialRef::from(&*tunnel), &keys).unwrap();
         let policy = Policy::new(&saved);
@@ -153,7 +158,7 @@ impl Client {
         is_connected(&self.status.borrow())
     }
 
-    async fn becomes(&mut self, connected: bool, within: Duration) {
+    pub async fn becomes(&mut self, connected: bool, within: Duration) {
         let expected = self
             .status
             .wait_for(|status| is_connected(status) == connected);
@@ -172,7 +177,7 @@ impl Client {
         self.paths.apply(plan, Cause::UserOrTunnel).await;
     }
 
-    async fn stop(mut self) {
+    pub async fn stop(mut self) {
         self.paths.shutdown().await.unwrap();
         std::fs::remove_dir_all(&self.directory).unwrap();
     }
@@ -182,10 +187,15 @@ fn is_connected(status: &ImplementationStatus) -> bool {
     matches!(status.wireguard, Some(HomeTunnelState::Connected { .. }))
 }
 
-async fn start() -> (Server, Client) {
+pub(super) async fn start() -> (Server, Client) {
+    start_with(|_| ()).await
+}
+
+/// With a tunnel that is not quite the one of [`home_policy`].
+pub(super) async fn start_with(change: impl FnOnce(&mut HomeTunnel)) -> (Server, Client) {
     let (server_key, key) = (PrivateKey::new_from_random(), PrivateKey::new_from_random());
     let server = Server::start(&server_key, &key);
-    let mut client = Client::start(&key, &server_key).await;
+    let mut client = Client::start(&key, &server_key, change).await;
     client.becomes(true, AT_ONCE).await;
     (server, client)
 }

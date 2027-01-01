@@ -271,6 +271,34 @@ mod tests {
         const { assert!(DNS_REDIRECT_PORT > 1023 && DNS_REDIRECT_PORT < FIRST_OF_CONNECTIONS) };
     }
 
+    /// Otherwise NetworkManager offers to disconnect a tunnel, which takes away its addresses and routes.
+    /// It has to leave the DNS link alone in another way: the service can set DNS there through it.
+    #[test]
+    fn network_manager_ignores_the_tunnels_and_nothing_else() {
+        const SETTINGS: &str = include_str!("../../dist-assets/linux/networkmanager.conf");
+        // The second tunnel is there for names with a number.
+        let tunnels = ["krtek-mullvad", TUNNEL_INTERFACE, "krtek-wg2"];
+        let others = [DNS_INTERFACE, "mullvad-dns", "wg0", "krtek"];
+        let lists = ["unmanaged-devices+=", "match-device="];
+        let is_covered = |list: &str, name: &str| {
+            list.split(';').any(|device| {
+                let pattern = device.strip_prefix("interface-name:").unwrap();
+                match pattern.strip_suffix('*') {
+                    Some(start) => name.starts_with(start),
+                    None => name == pattern,
+                }
+            })
+        };
+        for key in lists {
+            let list = SETTINGS.lines().find_map(|line| line.strip_prefix(key));
+            let list = list.unwrap_or_else(|| panic!("{key} is missing"));
+            assert!(tunnels.iter().all(|name| is_covered(list, name)), "{key}");
+            assert!(!others.iter().any(|name| is_covered(list, name)), "{key}");
+        }
+        let dns_link = format!("match-device=interface-name:{DNS_INTERFACE}\nmanaged=1\n");
+        assert!(SETTINGS.contains(&dns_link));
+    }
+
     /// The kernel's limit, with the closing zero.
     #[test]
     fn interface_name_fits() {
