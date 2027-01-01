@@ -16,9 +16,12 @@ pub struct Networks {
     pub list: Vec<Network>,
     /// The one the system sends its own internet traffic over, never a tunnel.
     pub selected: Option<InterfaceIndex>,
-    /// Those that have just changed. They may hand out other DNS servers than what is known here,
-    /// because the system tells nobody when it has set them.
+    /// Those that may hand out other DNS servers than what is known here, because they have just
+    /// changed, or because somebody has set servers and does not say for which network.
     pub unsettled: Vec<InterfaceIndex>,
+    /// Those among them that have changed themselves. The servers that are known may be the ones of
+    /// the network before.
+    pub just_changed: Vec<InterfaceIndex>,
     /// Ways into something else than a network: tunnels, containers and virtual machines.
     pub other_outlets: Vec<Outlet>,
     /// All other links. There may be DNS servers behind them of which nobody knows.
@@ -56,6 +59,7 @@ impl fmt::Debug for Networks {
             .field("list", &self.list)
             .field("selected", &self.selected)
             .field("unsettled", &self.unsettled)
+            .field("just_changed", &self.just_changed)
             .field("other_outlets", &self.other_outlets)
             .field("unread_links", &self.unread_links)
             .field("vpns", &self.vpns)

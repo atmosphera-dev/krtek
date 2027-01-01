@@ -119,7 +119,7 @@ fn through_tunnel(dns: &Dns, system: &SystemPlan) -> Option<Upstream> {
 fn at_home(plan: &Plan, interface: i32, networks: &Networks, open: Option<&Networks>) -> Listed {
     let interface = InterfaceIndex(interface.try_into().unwrap_or_default());
     let servers = private_servers(networks, interface);
-    if servers.is_empty() && !networks.unsettled.contains(&interface) {
+    if servers.is_empty() && !networks.just_changed.contains(&interface) {
         return Listed::LikeOthers;
     }
     let upstream = |server| {
@@ -276,7 +276,7 @@ fn within_ranges(
             Some(Path::Local(path)) if path.connection.interface == interface => {
                 Way::Local(interface)
             }
-            Some(_) if networks.unsettled.contains(&interface) => return None,
+            Some(_) if networks.just_changed.contains(&interface) => return None,
             _ => Way::Network(interface),
         };
         Some(Upstream { way, ..upstream })
@@ -538,11 +538,15 @@ mod tests {
         for (server, is_in_range) in [(SERVER, true), ("192.168.7.1", false)] {
             let mut networks = two_networks();
             networks.list[0].dns_servers = vec![ip(server)];
-            for is_settled in [false, true] {
-                networks.unsettled = match is_settled {
-                    true => vec![InterfaceIndex(4)],
-                    false => vec![InterfaceIndex(3), InterfaceIndex(4)],
-                };
+            let [own, other] = [3, 4].map(InterfaceIndex);
+            for (just_changed, is_settled) in [
+                (vec![own, other], false),
+                (vec![other], true),
+                // Somebody has set servers, such as Krtek itself. This is still the same network.
+                (vec![], true),
+            ] {
+                networks.unsettled = vec![own, other];
+                networks.just_changed = just_changed;
                 let asks = dns_plan(&plan, &system, None, &networks, Some(&networks));
                 let redirect = dns_redirect(&asks, None, &networks, true, true, None);
                 let is_asked = !is_in_range || is_settled;
@@ -633,9 +637,13 @@ mod tests {
                 assert_eq!(opened, Vec::from_iter(asked));
                 assert_eq!(redirect.tunnel_server, None);
                 // Until it is certain which servers this network has, none is not the answer.
-                let mut unsettled = home.clone();
-                unsettled.unsettled = vec![InterfaceIndex(3)];
-                let (_, plan) = asks(&unsettled, Some(&unsettled), None);
+                let mut servers_set = home.clone();
+                servers_set.unsettled = vec![InterfaceIndex(3)];
+                let (_, known) = asks(&servers_set, Some(&servers_set), None);
+                assert_eq!(known.listed_by, plan.listed_by);
+                let mut changed = servers_set.clone();
+                changed.just_changed = vec![InterfaceIndex(3)];
+                let (_, plan) = asks(&changed, Some(&changed), None);
                 assert_eq!(plan.listed_by, here(expected.unwrap_or_default()));
                 // Not opened yet, or being closed.
                 let (redirect, plan) = asks(&home, None, None);

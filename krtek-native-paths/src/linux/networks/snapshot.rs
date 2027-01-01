@@ -98,6 +98,7 @@ impl Listed {
             dns_manager: DnsManager::Unknown,
             is_dns_outdated: false,
             unsettled: vec![],
+            just_changed: vec![],
             with_counts: false,
         }
     }
