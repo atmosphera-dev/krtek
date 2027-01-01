@@ -672,6 +672,11 @@ when a tunnel is connected, the address would always be routable as it'd be rout
 tunnel interface. As such, the offline monitor is somewhat coupled to routing and split tunnelling
 on Linux.
 
+NetworkManager sets a new network's route up to 0.2 s before its address. What is sent in between gets
+the address of any other link, so nothing comes back, and a handshake is only repeated seconds later.
+So in Krtek a new network only counts once the kernel would send from an address of the route's own
+interface, or after two seconds: links such as modems can borrow an address for good.
+
 #### macOS
 
 On macOS, the offline monitor detects whether the host is offline by using `SCDynamicStore` to check
