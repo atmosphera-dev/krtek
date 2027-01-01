@@ -37,6 +37,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.test.platform.app.InstrumentationRegistry
 import de.mannodermaus.junit5.compose.ComposeContext
 import java.util.UUID
 import net.mullvad.mullvadvpn.lib.common.toLc
@@ -55,6 +56,7 @@ import net.mullvad.mullvadvpn.lib.model.SsidIdentity
 import net.mullvad.mullvadvpn.screen.test.createEdgeToEdgeComposeExtension
 import net.mullvad.mullvadvpn.screen.test.renderedTextColor
 import net.mullvad.mullvadvpn.screen.test.setContentWithTheme
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -64,6 +66,12 @@ import org.junit.jupiter.api.extension.RegisterExtension
 @OptIn(ExperimentalTestApi::class)
 class AutoSwitchWireGuardScreenTest {
     @JvmField @RegisterExtension val composeExtension = createEdgeToEdgeComposeExtension()
+
+    /** A test with a keyboard ends touch mode for the whole device, and for all later tests. */
+    @AfterEach
+    fun returnToTouchMode() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+    }
 
     private val wifi = checkNotNull(SsidIdentity.fromUserText("HomeWiFi"))
     private val subnet = "10.4.200.0/26"
