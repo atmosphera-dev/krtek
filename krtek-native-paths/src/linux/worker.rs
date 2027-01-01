@@ -245,8 +245,11 @@ impl Worker {
         result
     }
 
-    /// Blocks, rules, openings, routes. All that takes something away is tried, whatever happens
+    /// Blocks, rules, routes, openings. All that takes something away is tried, whatever happens
     /// to the rest of it. Only when all of it worked, something is opened.
+    ///
+    /// The routes come before the openings. They let nothing through by themselves, but without
+    /// them the kernel drops the answers to what has left already (`rp_filter`).
     async fn take_steps(&mut self, plan: &SystemPlan) -> Result<bool> {
         let firewall = self.firewall.restrict(plan);
         let routes = self.routing.restrict(plan).await;
@@ -261,8 +264,9 @@ impl Worker {
         routes?;
         rules?;
         marks?;
+        let is_ready = self.route(plan, Reason::NewPlan).await?;
         self.firewall.permit(plan)?;
-        self.route(plan, Reason::NewPlan).await
+        Ok(is_ready)
     }
 
     /// The hook in Mullvad's code does it, and does it again whenever Mullvad connects. Asking it

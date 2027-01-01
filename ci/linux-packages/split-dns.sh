@@ -192,6 +192,42 @@ function company_vpn {
     resolvectl default-route company no
 }
 
+# systemd-resolved hears late that Krtek's names are to go, and somebody turns split DNS on again meanwhile.
+# What was asked while it was on may be read only when the names are gone, and has to stay at home, too.
+function off_and_on_while_resolved_is_slow {
+    local pid
+    for _ in 1 2 3 4 5; do
+        pid=$(systemctl show --property MainPID --value systemd-resolved)
+        kill -STOP "$pid"
+        sleep 0.1
+        krtek split-dns off > /dev/null
+        # Not before that: until then the status says that it is on.
+        phase turned-off
+        (sleep 0.7; kill -CONT "$pid") &
+        krtek split-dns on > /dev/null
+        within 20 split_dns_is_on
+        phase on-again
+        # Until the servers that are asked with encryption are open again, and a moment more.
+        sleep 3.5
+    done
+}
+
+# As at the start of the computer: nobody has left anything, and the block of the startup comes first.
+# What is looked up meanwhile goes on when that ends.
+function start_like_the_computer {
+    phase stopped
+    echo "service stops" >> "$state/asked"
+    systemctl stop krtek-daemon
+    systemctl restart krtek-early-boot-blocking
+    # It has no connection from before the block, either.
+    restart_resolved
+    echo "service starts" >> "$state/asked"
+    phase starts
+    sleep 1
+    systemctl start krtek-daemon
+    within 30 split_dns_is_on
+}
+
 # Kills the daemon, and systemd does not start it again.
 function kill_krtek_for_good {
     mkdir -p /etc/systemd/system/krtek-daemon.service.d
@@ -227,6 +263,7 @@ function changes {
     phase resolved-restarts
     restart_resolved
     sleep 2
+    off_and_on_while_resolved_is_slow
     phase company-port
     company_vpn "$company:5353" no '~home.test'
     sleep 2
@@ -256,6 +293,10 @@ function changes {
     systemctl restart krtek-daemon
     within 20 is_connected
     sleep 1
+    for _ in 1 2 3; do
+        start_like_the_computer
+        sleep 2
+    done
     phase killed
     kill_krtek_for_good
     sleep 1
@@ -270,11 +311,17 @@ function changes {
     expect "$kind: listed names are found again" within 30 answers home.test 203.0.113.104
     phase off
     krtek split-dns off > /dev/null
+    # The last questions are still answered.
+    within 20 says '^Split DNS: *Off$'
     sleep 1
     kill "$load"
     wait "$load" 2> /dev/null || true
 
-    awk '$2 ~ /home\.test$/ && $1 != "home" && $2 !~ /^(before|turned-on|off)-/' "$state/asked" \
+    # What systemd-resolved began before split DNS was on, it repeats after five seconds. That may be after the
+    # service was stopped again, and then nobody keeps it.
+    awk '$1 == "service" { is_stopped = $2 == "stops"; next }
+        is_stopped && $2 ~ /^starts-/ { next }
+        $2 ~ /home\.test$/ && $1 != "home" && $2 !~ /^(before|turned-on|turned-off|stopped|off)-/' "$state/asked" \
         > "$state/leaked"
     [[ ! -s $state/leaked ]] || { head -20 "$state/leaked" >&2; fail "$kind: no listed name gets out"; }
     # Which also shows that the counting works.
@@ -329,6 +376,64 @@ function blocked_servers {
     expect_not "and nothing is blocked any more" says '^Blocked server'
     rm /run/systemd/resolved.conf.d/zz-one.conf /etc/systemd/resolved.conf.d/zz-two.conf
     krtek split-dns off > /dev/null
+}
+
+# At home, in a network without a DNS server of its own or with a public one. A virtual LAN counts as a
+# network, other than the cable of a container.
+#
+# at_home_with <lines of resolved.conf> [server of the network]
+function at_home_with {
+    configure "$1" ""
+    resolvectl default-route cable no
+    resolvectl dns lan "${2:-}"
+    resolvectl default-route lan yes
+}
+
+# Whom systemd-resolved asks for a listed name and for another one. Both have to be found.
+function asked_at_home {
+    local name
+    for name in "$RANDOM.home.test" "$RANDOM.example.org"; do
+        : > "$state/asked"
+        lookup "$name" > /dev/null || echo "$name is not found"
+        awk -v name="$name" '$2 == name { print $1 }' "$state/asked" | sort --unique | xargs
+    done
+}
+
+# There listed names are nothing special, and looked up as without Krtek.
+function names_that_are_nothing_special {
+    local plain="DNS=$own\nDomains=~.\n" lines server
+    local encrypted="DNS=$own#dns.test\nDNSOverTLS=yes\nDomains=~.\n"
+    krtek split-dns domains set home.test > /dev/null
+    ip link add link cable name lan type vlan id 5
+    ip address add 10.77.0.2/24 dev lan
+    ip link set lan up
+    ip route replace default via 10.77.0.1 dev lan metric 1
+    krtek wireguard conditions pause-on --group ethernet,range=10.77.0.0/16 > /dev/null
+    for server in "" "$network"; do
+        for lines in "$plain" "$encrypted"; do
+            at_home_with "$lines" "$server"
+            sleep "$settling"
+            asked_at_home > "$state/asked-alone"
+            turn_split_dns_on
+            expect "listed names are nothing special here" within 10 says '^Asked now: *Like all other'
+            sleep "$settling"
+            asked_at_home > "$state/asked-at-home"
+            expect_same "and go where all others go, also to a server of the whole system" \
+                asked-alone asked-at-home
+            krtek split-dns off > /dev/null
+        done
+    done
+    # Away from home, they only go there.
+    turn_split_dns_on
+    ip address flush dev lan
+    ip address add 10.88.9.2/24 dev lan
+    ip route replace default via 10.88.9.1 dev lan metric 1
+    expect "in another network, they go home again" within 10 says '^Asked now:.*WireGuard'
+    within 20 split_dns_is_on
+    expect "and only there" test "$(asked_at_home | head -1)" == home
+    krtek split-dns off > /dev/null
+    krtek wireguard conditions off > /dev/null
+    ip link delete lan
 }
 
 # systemd-resolved uses a new claim of a server that it knows before anybody hears of it. How long that
@@ -398,6 +503,7 @@ function split_dns {
     changes "own port" "DNS=$own:5353\nDomains=~.\n"
     changes "encrypted" "DNS=$own#dns.test\nDNSOverTLS=yes\nDomains=~.\n"
     blocked_servers
+    names_that_are_nothing_special
     known_server_gets_a_claim company-port "$company:5353" no 203.0.113.170
     known_server_gets_a_claim company-tls "$company#dns.test" yes 203.0.113.171
 

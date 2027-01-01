@@ -38,7 +38,10 @@ pub fn dns_plan(
         },
         // While it is not known who does, it was not Krtek.
         system_chooses: plan.dns.other == OtherDns::System
-            && networks.dns_manager != DnsManager::Other,
+            && !matches!(
+                networks.dns_manager,
+                DnsManager::ResolvedIsGone | DnsManager::Other
+            ),
         known_servers: [
             within_ranges(known_servers(networks), system, networks),
             resolveds_servers_in_ranges(system, networks),
@@ -174,7 +177,9 @@ fn on_local_network(dns: &Dns, system: &SystemPlan) -> Result<Upstream, NoLocalW
 fn hides_dns_of_network(system: &SystemPlan, networks: &Networks) -> bool {
     let mut servers = match networks.dns_manager {
         DnsManager::Resolved(_) => known_servers(networks).into_iter(),
-        DnsManager::Unknown | DnsManager::Other => systems_servers(networks).into_iter(),
+        DnsManager::Unknown | DnsManager::ResolvedIsGone | DnsManager::Other => {
+            systems_servers(networks).into_iter()
+        }
     };
     servers.any(|upstream| {
         let Way::Network(own) = upstream.way else {

@@ -2,14 +2,14 @@
 //! the WireGuard engine. System DNS is in [`forwarder`].
 
 use super::{
-    split_dns::{answers, apps_need_forwarder, dns_plan, dns_redirect},
+    split_dns::{answers, apps_need_forwarder, dns_plan, dns_redirect, system_chooses},
     system_plan::{Mullvad, or_off, system_plan},
 };
 use crate::settings::home_tunnel::into_runtime;
 use keys::KeyTries;
 use krtek_native_paths::{
     self as native_paths, AppGroup, DnsManager, DnsPlan, DnsRedirect, Error, Guard, HookError,
-    InterfaceIndex, NativePaths, Network, Networks, Path, Status, SystemPlan, Transport,
+    InterfaceIndex, Listed, NativePaths, Network, Networks, Path, Status, SystemPlan, Transport,
     names::{DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK, TUNNEL_INTERFACE},
 };
 use krtek_private_paths::{
@@ -227,6 +227,12 @@ impl State {
             return self.replace(next);
         }
         let is_wanted = self.wants_split_dns() || self.apps_need_forwarder(&next);
+        // While Mullvad is on, they are claimed with all others.
+        let chooses = system_chooses(&self.plan.dns, &self.networks);
+        self.dns.leave_names(
+            chooses && asks.listed_by == Listed::LikeOthers,
+            &asks.listed,
+        );
         let names = self.claimed_names();
         self.dns.want(is_wanted, names);
         if self.dns.is_redirecting() {
@@ -237,11 +243,15 @@ impl State {
                 &self.networks,
                 is_system_dns,
                 self.dns.has_forwarder(),
-                self.dns.gate(&asks.listed, &self.networks),
+                self.dns.gate(&self.kept_names(), &self.networks),
             );
-            next.dns = Some(DnsRedirect {
+            let redirect = DnsRedirect {
                 is_left: self.dns.is_waiting(&self.networks),
                 ..redirect
+            };
+            next.dns = Some(match self.dns.is_finishing() {
+                true => redirect.with_last_answers_only(),
+                false => redirect,
             });
         }
         let has_changed = self.replace(next);
@@ -311,7 +321,7 @@ impl LinuxPaths {
         let listed = plan.dns.matcher.clone().unwrap_or_default();
         let dns = match native_paths::has_left_dns() {
             true => forwarder::State::after_another(&listed),
-            false => forwarder::State::default(),
+            false => forwarder::State::at_start(&listed),
         };
         let first = SystemPlan::off(first_revision());
         let shared = Arc::new(Shared {
@@ -395,7 +405,10 @@ impl LinuxPaths {
     pub fn blocked_dns_servers(&self) -> Vec<BlockedDnsServer> {
         let state = self.shared.lock();
         match state.dns.is_redirecting() {
-            true => state.dns.blocked_servers(&state.plan, &state.networks),
+            true => {
+                let kept = state.kept_names();
+                state.dns.blocked_servers(&kept, &state.networks)
+            }
             false => vec![],
         }
     }
