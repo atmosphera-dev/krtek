@@ -163,3 +163,21 @@ async fn an_entry_that_goes_takes_its_order_back() {
     scene.krtek_has(&[&keys[1]]);
     assert_eq!(orders.map(|order| order.borrow().is_some()), [false, true]);
 }
+
+/// Entries are still being written when this program has to end.
+#[tokio::test]
+#[ignore = "needs dbus-daemon"]
+async fn no_entry_is_written_after_the_last_look() {
+    let mut scene = Scene::new().await;
+    let mut saved = scene.stage.keep_saved();
+    scene.owner(&scene.stage.owner(), 0);
+    let keys = ["1", "2"].map(|id| Key::Tunnel(id.to_owned()));
+    scene.krtek_has(&[&keys[0], &keys[1]]);
+    scene.take(Event::Saved(1, vec![]));
+    assert!(scene.program.is_repairing);
+    scene.take(Event::Stop);
+    assert!(scene.program.is_done());
+    scene.program.delete_all().await;
+    let (_, left) = *saved.wait_for(|(added, _)| *added == 2).await.unwrap();
+    assert_eq!(left, 0);
+}

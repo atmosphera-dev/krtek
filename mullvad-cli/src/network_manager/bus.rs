@@ -8,6 +8,7 @@ use super::{
     Event,
     entries::{SERVICE, Saved, Settings},
     rules::{Call, Id, Input, Refusal, Show},
+    writers::Writing,
 };
 use anyhow::{Context, Result, bail, ensure};
 use futures::StreamExt;
@@ -271,7 +272,11 @@ impl NetworkManager {
         Ok(saved)
     }
 
-    pub(super) async fn add(&self, settings: &Settings) -> zbus::Result<OwnedObjectPath> {
+    pub(super) async fn add(
+        &self,
+        _: &Writing,
+        settings: &Settings,
+    ) -> zbus::Result<OwnedObjectPath> {
         let more = HashMap::<&str, Value<'_>>::new();
         let body = (settings, ADD_IN_MEMORY, more);
         let answer = self.call(SAVED, SAVED_ALL, "AddConnection2", &body).await?;
@@ -280,14 +285,19 @@ impl NetworkManager {
         Ok(path)
     }
 
-    pub(super) async fn update(&self, path: &str, settings: &Settings) -> zbus::Result<()> {
+    pub(super) async fn update(
+        &self,
+        _: &Writing,
+        path: &str,
+        settings: &Settings,
+    ) -> zbus::Result<()> {
         let more = HashMap::<&str, Value<'_>>::new();
         let body = (settings, KEEP_ONLY_IN_MEMORY, more);
         self.call(path, SAVED_ONE, "Update2", &body).await?;
         Ok(())
     }
 
-    pub(super) async fn delete(&self, path: &str) -> zbus::Result<()> {
+    pub(super) async fn delete(&self, _: &Writing, path: &str) -> zbus::Result<()> {
         self.call(path, SAVED_ONE, "Delete", &()).await?;
         Ok(())
     }
