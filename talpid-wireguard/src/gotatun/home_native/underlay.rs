@@ -2,12 +2,15 @@
 
 use std::{io, net::IpAddr};
 
+use super::own::{Look, Seen};
 use futures::TryStreamExt;
+use libc::ENODEV;
 use netlink_packet_route::{
-    link::LinkAttribute,
+    address::{AddressAttribute, AddressMessage},
+    link::{LinkAttribute, LinkFlags, LinkMessage},
     route::{RouteAddress, RouteAttribute},
 };
-use rtnetlink::{Handle, RouteMessageBuilder};
+use rtnetlink::{Error, Handle, RouteMessageBuilder};
 
 /// How packets reach the server. Any difference is another network, or the same one again after
 /// it was gone.
@@ -52,15 +55,60 @@ impl Underlays {
 
     /// The interface with this name. `None` if there is none.
     pub(super) async fn interface(&self, name: &str) -> Option<Underlay> {
-        let link = self.0.link().get().match_name(name.to_owned());
-        let link = link.execute().try_next().await.ok()??;
-        let mut underlay = Underlay {
-            interface: link.header.index,
-            ..Default::default()
-        };
-        add_link(&mut underlay, &link.attributes);
-        Some(underlay)
+        self.link(name).await.ok()?.as_ref().map(from_link)
     }
+
+    /// The interface with this name and all that another program could take from it.
+    pub(super) async fn look(&self, name: &str) -> Look {
+        let link = match self.link(name).await {
+            Err(error) if is_missing(&error) => return Look::Gone,
+            Err(_) | Ok(None) => return Look::Unknown,
+            Ok(Some(link)) => link,
+        };
+        let index = link.header.index;
+        let addresses = self.0.address().get().set_link_index_filter(index);
+        match addresses.execute().try_collect::<Vec<_>>().await {
+            Err(_) => Look::Unknown,
+            Ok(addresses) => Look::There(Seen {
+                link: from_link(&link),
+                is_up: link.header.flags.contains(LinkFlags::Up),
+                addresses: addresses.iter().filter_map(own_address).collect(),
+            }),
+        }
+    }
+
+    async fn link(&self, name: &str) -> Result<Option<LinkMessage>, Error> {
+        let link = self.0.link().get().match_name(name.to_owned());
+        link.execute().try_next().await
+    }
+}
+
+fn is_missing(error: &Error) -> bool {
+    matches!(error, Error::NetlinkError(error) if error.raw_code() == -ENODEV)
+}
+
+/// With another end, `Address` is that one.
+fn own_address(message: &AddressMessage) -> Option<IpAddr> {
+    let attributes = || message.attributes.iter();
+    let local = attributes().find_map(|attribute| match attribute {
+        AddressAttribute::Local(address) => Some(*address),
+        _ => None,
+    });
+    local.or_else(|| {
+        attributes().find_map(|attribute| match attribute {
+            AddressAttribute::Address(address) => Some(*address),
+            _ => None,
+        })
+    })
+}
+
+fn from_link(link: &LinkMessage) -> Underlay {
+    let mut underlay = Underlay {
+        interface: link.header.index,
+        ..Default::default()
+    };
+    add_link(&mut underlay, &link.attributes);
+    underlay
 }
 
 fn from_route(attributes: &[RouteAttribute]) -> Option<Underlay> {

@@ -417,6 +417,9 @@ impl WireguardMonitor {
                 );
             }
 
+            #[cfg(target_os = "linux")]
+            let (interface, addresses) = (metadata.interface.clone(), metadata.ips.clone());
+
             event_hook
                 .on_event(TunnelEvent::Up {
                     metadata,
@@ -424,10 +427,20 @@ impl WireguardMonitor {
                 })
                 .await;
 
-            if let Err(error) = connectivity::Monitor::init(connectivity_monitor)
-                .run(Arc::downgrade(&tunnel))
-                .await
-            {
+            let watched =
+                connectivity::Monitor::init(connectivity_monitor).run(Arc::downgrade(&tunnel));
+            // Another program can take the interface apart.
+            #[cfg(target_os = "linux")]
+            let watched = async {
+                tokio::select! {
+                    result = watched => result,
+                    () = home_native::until_lost(&interface, &addresses) => {
+                        log::warn!("Something changed or removed the interface of the tunnel");
+                        Ok(())
+                    }
+                }
+            };
+            if let Err(error) = watched.await {
                 log::error!(
                     "{}",
                     error.display_chain_with_msg("Connectivity monitor failed")

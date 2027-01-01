@@ -920,6 +920,8 @@ fn first_revision() -> u64 {
 mod home_tests;
 #[cfg(test)]
 mod lost_server_tests;
+#[cfg(test)]
+mod stripped_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1117,6 +1119,24 @@ mod tests {
         use mullvad_types::settings::local_network_access::status::UnprotectedReason;
         use std::{io::Write, process::Stdio};
         in_namespace(async || {
+            // Nobody else can change a table that has an owner, so it has to be there before the
+            // one of Krtek. It goes when the owner does.
+            let mut owner = std::process::Command::new("nft")
+                .arg("-i")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap();
+            let command = b"add table inet krtek-private { flags owner; }\n";
+            owner.stdin.as_mut().unwrap().write_all(command).unwrap();
+            let is_there = async {
+                while !left().contains("krtek-private") {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            };
+            let is_there = tokio::time::timeout(Duration::from_secs(10), is_there).await;
+            assert!(is_there.is_ok(), "nft has not made the table");
+
             let mut saved = home_policy(&["10.0.0.0/8"]);
             saved.home_tunnels[0].enabled = false;
             let vault = Arc::new(FileVault::new(std::env::temp_dir()));
@@ -1124,18 +1144,6 @@ mod tests {
             runtime.block().await;
             let (target, phase) = (TargetState::Unsecured, TunnelPhase::Disconnected);
             runtime.update(&saved, target, phase).await;
-            assert_eq!(runtime.status().unprotected, None);
-
-            // Nobody else can change a table that has an owner. It goes when the owner does.
-            let mut owner = std::process::Command::new("nft")
-                .arg("-i")
-                .stdin(Stdio::piped())
-                .stdout(Stdio::null())
-                .spawn()
-                .unwrap();
-            let commands = b"delete table inet krtek-private; \
-                add table inet krtek-private { flags owner; }\n";
-            owner.stdin.as_mut().unwrap().write_all(commands).unwrap();
             for expected in [Some(UnprotectedReason::Interrupted), None] {
                 let changed = async {
                     while runtime.status().unprotected != expected {
