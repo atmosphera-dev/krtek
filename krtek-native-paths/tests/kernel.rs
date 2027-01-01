@@ -2282,13 +2282,17 @@ fn what_leaves_while_a_local_range_opens_has_its_answer() {
         let router = Router::new();
         sh("sysctl -qw net.ipv4.conf.all.rp_filter=1 net.ipv4.conf.lan.rp_filter=1");
         let namespace = std::fs::File::open(format!("/run/netns/{}", router.0)).unwrap();
+        let (is_bound, bound) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             nix::sched::setns(namespace, nix::sched::CloneFlags::CLONE_NEWNET).unwrap();
             let server = std::net::UdpSocket::bind("192.168.50.1:7").unwrap();
+            is_bound.send(()).unwrap();
             while let Ok((_, client)) = server.recv_from(&mut [0; 16]) {
                 let _ = server.send_to(b"answer", client);
             }
         });
+        // What is sent before that has no answer, whatever the order.
+        bound.recv().unwrap();
         let (paths, _) = native_paths();
         let range = "192.168.50.0/24".parse().unwrap();
         let (mut answered, mut lost) = (0, 0);
