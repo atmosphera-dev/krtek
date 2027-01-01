@@ -164,17 +164,34 @@ private slots:
         const ConditionGroup range{.range = u"10.0.0.0/8"_s};
         QVERIFY(!conditions({.enabled = true, .groups = {named, range, {.network = Ethernet}}}));
         QCOMPARE(conditions({.enabled = true}), PolicyFault::InvalidConditions);
-        QList<ConditionGroup> many;
-        for (int i = 0; i <= maxConditionGroups; ++i)
-            many << ConditionGroup{.range = u"10.4.%1.0/24"_s.arg(i)};
         for (const QList<ConditionGroup> &damaged :
              {QList{named, named}, QList{ConditionGroup{.range = u"10.0.0.1/8"_s}},
               QList{ConditionGroup{}}, QList{ConditionGroup{.network = Wifi}},
-              QList{ConditionGroup{.network = Ethernet, .wifiName = burrow}}, many})
+              QList{ConditionGroup{.network = Ethernet, .wifiName = burrow}}})
             QCOMPARE(conditions({.groups = damaged}), PolicyFault::InvalidConditions);
         const auto second = with(wireGuardTunnel(), [](auto &tunnel) { tunnel.id = otherRuleId; });
         QCOMPARE(tunnelFault(policyWith({}, {wireGuardTunnel(), second})),
                  PolicyFault::TooManyTunnels);
+    }
+
+    // As in "more_groups_than_allowed_are_kept_and_not_accepted_anew" in mullvad-types: they work, and can stay as they are.
+    void takesMoreGroupsThanAllowedOnlyIfTheyAreSaved() {
+        const auto withGroups = [](int count) {
+            return policyWith({}, {with(wireGuardTunnel(), [count](auto &tunnel) {
+                                  tunnel.conditions = {.enabled = true};
+                                  for (int i = 0; i < count; ++i)
+                                      tunnel.conditions.groups
+                                          << ConditionGroup{.range = u"10.4.%1.0/24"_s.arg(i)};
+                              })});
+        };
+        const Policy most = withGroups(maxConditionGroups);
+        const Policy more = withGroups(maxConditionGroups + 1);
+        QVERIFY(!tunnelFault(more));
+        QVERIFY(!replacementFault(most, more));
+        QCOMPARE(replacementFault(more, most), PolicyFault::InvalidConditions);
+        QCOMPARE(replacementFault(withGroups(maxConditionGroups + 2), more),
+                 PolicyFault::InvalidConditions);
+        QVERIFY(!replacementFault(with(more, [](auto &policy) { policy.enabled = false; }), more));
     }
 
     // From "a_damaged_range_hides_no_new_collision" in mullvad-types.

@@ -49,6 +49,7 @@ std::optional<PolicyFault> ruleReplacementFault(const Policy &policy, const Poli
     return {};
 }
 
+// How many there are doesn't matter: saved ones can be more, from before there was a limit, and they work.
 bool areValid(const Conditions &conditions) {
     const auto isValid = [&conditions](const ConditionGroup &group) {
         const bool hasName = !group.wifiName.isEmpty();
@@ -59,8 +60,11 @@ bool areValid(const Conditions &conditions) {
                conditions.groups.count(group) == 1;
     };
     return (!conditions.enabled || !conditions.groups.isEmpty()) &&
-           conditions.groups.size() <= maxConditionGroups &&
            std::ranges::all_of(conditions.groups, isValid);
+}
+
+bool canBeSaved(const Conditions &conditions) {
+    return areValid(conditions) && conditions.groups.size() <= maxConditionGroups;
 }
 
 // Each range that the tunnel can't have. One can have both faults, so that each can be put right alone.
@@ -93,7 +97,7 @@ std::optional<PolicyFault> tunnelReplacementFault(const Policy &policy, const Po
             return old.id == tunnel.id && (old.enabled || !tunnel.enabled);
         });
         const bool isOld = old != saved.tunnels.end();
-        if (!areValid(tunnel.conditions) && !(isOld && old->conditions == tunnel.conditions))
+        if (!canBeSaved(tunnel.conditions) && !(isOld && old->conditions == tunnel.conditions))
             return InvalidConditions;
         const auto before =
             isOld ? rangeFaults(*old, saved.rules) : decltype(rangeFaults({}, {}))();
