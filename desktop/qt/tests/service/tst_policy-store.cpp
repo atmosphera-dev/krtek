@@ -49,18 +49,18 @@ private slots:
         policy.enabled = true;
         const auto update = store.update(policy);
         QVERIFY(update);
-        QCOMPARE(update->policy().enabled(), true);
-        QCOMPARE(update->expected(), stored);
+        QCOMPARE(update.value().policy().enabled(), true);
+        QCOMPARE(update.value().expected(), stored);
         QCOMPARE(store.expected(policy.snapshot), stored);
     }
 
     void refusesAChangeToSettingsThatAreNoLongerStored() {
         PolicyStore store;
-        QVERIFY(!store.update({}));
+        QCOMPARE(store.update({}).error(), networks::PolicyError::Conflict);
         const auto stored = policyNamed(u"Home"_s);
         const auto policy = readPolicy(stored, remember(store, stored)).value();
         remember(store, policyNamed(u"Other"_s));
-        QVERIFY(!store.update(policy));
+        QCOMPARE(store.update(policy).error(), networks::PolicyError::Conflict);
         QVERIFY(!store.expected(policy.snapshot));
     }
 
@@ -100,8 +100,8 @@ private slots:
         policy.enabled = true;
         const auto update = store.update(policy);
         QVERIFY(update);
-        QVERIFY(update->hasExpected());
-        QCOMPARE(update->policy().enabled(), true);
+        QVERIFY(update.value().hasExpected());
+        QCOMPARE(update.value().policy().enabled(), true);
     }
 };
 

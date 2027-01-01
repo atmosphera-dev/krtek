@@ -2,6 +2,7 @@
 #pragma once
 
 #include "private-networks/types.h"
+#include "result.h"
 #include "rpc-types.h"
 
 namespace krtek::service {
@@ -19,8 +20,9 @@ public:
     // The exact stored settings, if they still have this number.
     std::optional<rpc::LocalNetworkAccess> expected(quint64 snapshot) const;
 
-    // The request that compares and sets, or nothing if the settings are other ones by now.
-    std::optional<rpc::LocalNetworkPolicyUpdate> update(const networks::Policy &policy) const;
+    // The request that compares and sets. A conflict if the settings are other ones by now.
+    Result<rpc::LocalNetworkPolicyUpdate, networks::PolicyError>
+    update(const networks::Policy &policy) const;
 
 private:
     quint64 m_snapshot = 0; // 0: nothing read yet

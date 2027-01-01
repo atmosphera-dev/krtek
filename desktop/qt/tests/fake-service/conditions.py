@@ -56,6 +56,14 @@ def complete(conditions, saved=None):
     _add_old_form(conditions)
 
 
+def forget_groups(conditions):
+    """As a service from before there were groups: it doesn't see them. Why it refuses the rest."""
+    conditions.ClearField("groups")
+    if conditions.enabled and not (conditions.ssid_hex or conditions.cidrs):
+        return "conditions need a name or a range"
+    return None
+
+
 def _has_range(group, network):
     if not group.HasField("cidr"):
         return True

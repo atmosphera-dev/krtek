@@ -334,6 +334,59 @@ private slots:
         QVERIFY(save().cidrs().isEmpty());
     }
 
+    // It only sends names and ranges, and only reads those.
+    void keepsTheConditionsOfAServiceWithoutGroups() {
+        rpc::HomeConditions old;
+        old.setEnabled(true);
+        old.setSsidHex({burrow, binaryName});
+        old.setCidrs({u"10.0.0.0/8"_s});
+        const auto policyWith = [](const rpc::HomeConditions &conditions) {
+            return with(storedPolicy(), [&](auto &policy) {
+                policy.setHomeTunnels(
+                    {with(storedTunnel(), [&](auto &t) { t.setConditions(conditions); })});
+            });
+        };
+        const auto stored = policyWith(old);
+        const Policy policy = read(stored);
+        const ConditionGroup first{.network = GroupNetwork::Wifi, .wifiName = burrow};
+        const ConditionGroup second{.network = GroupNetwork::Wifi, .wifiName = binaryName};
+        const ConditionGroup range{.range = u"10.0.0.0/8"_s};
+        const ConditionGroup wired{.network = GroupNetwork::Ethernet};
+        QCOMPARE(policy.tunnels[0].conditions.groups, (QList{first, second, range}));
+
+        const auto save = [](const rpc::LocalNetworkAccess &stored, Policy policy,
+                             const QList<ConditionGroup> &groups) {
+            policy.tunnels[0].conditions.groups = groups;
+            return writePolicy(stored, policy);
+        };
+        const auto seenByIt = [](const auto &saved) {
+            const auto conditions = saved.value().homeTunnels().first().conditions();
+            return std::pair(conditions.ssidHex(), conditions.cidrs());
+        };
+        using Seen = std::pair<QStringList, QStringList>;
+        // Something else is saved.
+        Policy other = policy;
+        other.enabled = !other.enabled;
+        QCOMPARE(seenByIt(writePolicy(stored, other)), Seen(old.ssidHex(), old.cidrs()));
+        QCOMPARE(seenByIt(save(stored, policy, {second})), Seen({binaryName}, {}));
+        QCOMPARE(seenByIt(save(stored, policy, {})), Seen());
+        // It would lose these, and nobody would notice.
+        for (const ConditionGroup &group :
+             {wired, ConditionGroup{.network = GroupNetwork::AnyWifi},
+              ConditionGroup{
+                  .network = GroupNetwork::Wifi, .wifiName = burrow, .range = range.range}})
+            QCOMPARE(save(stored, policy, {first, group}).error(), PolicyError::Unsupported);
+
+        // Without conditions it looks like any other service.
+        const auto empty = policyWith({});
+        const auto added = save(empty, read(empty), {first, range});
+        QCOMPARE(seenByIt(added), Seen({burrow}, {range.range}));
+        QCOMPARE(added.value().homeTunnels().first().conditions().groups().size(), 2);
+        const auto notForIt = save(empty, read(empty), {first, wired});
+        QCOMPARE(seenByIt(notForIt), Seen());
+        QCOMPARE(notForIt.value().homeTunnels().first().conditions().groups().size(), 2);
+    }
+
     void turnsOffWhatIsNoLongerSet() {
         Policy policy = read(storedPolicy());
         policy.splitDns = {};
@@ -344,7 +397,7 @@ private slots:
     void refusesATunnelThatIsNotStored() {
         Policy policy = read(storedPolicy());
         policy.tunnels[0].id = ruleId;
-        QVERIFY(!writePolicy(storedPolicy(), policy));
+        QCOMPARE(writePolicy(storedPolicy(), policy).error(), PolicyError::Conflict);
     }
 
     void keepsAmneziaWithoutShowingIt() {

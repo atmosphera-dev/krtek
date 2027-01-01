@@ -109,6 +109,7 @@ class Service:
         self.version_info = new("AppVersionInfo", {"supported": True})
         self.is_performing_post_upgrade = False
         self.unknown_calls = set()
+        self._knows_groups = True
         self.wifi, self.unprotected = None, False
         # Why Mullvad's firewall table isn't there, although it should be.
         self.mullvad_table = None
@@ -124,6 +125,18 @@ class Service:
         self.tunnel = self.disconnected_state()
         scenes.apply(name, self)
         self.revision += 1
+
+    @property
+    def knows_groups(self):
+        """Without them it is a service from before there were groups of conditions."""
+        return self._knows_groups
+
+    @knows_groups.setter
+    def knows_groups(self, value):
+        self._knows_groups = value
+        if not value:
+            for tunnel in self.policy.home_tunnels:
+                tunnel.conditions.ClearField("groups")
 
     def everything(self):
         """The events that tell a client all of it."""
@@ -683,8 +696,12 @@ class Service:
         policy.CopyFrom(request.policy)
         saved = {tunnel.id: tunnel.conditions for tunnel in self.policy.home_tunnels}
         for tunnel in policy.home_tunnels:
-            conditions.complete(tunnel.conditions, saved.get(tunnel.id))
-            if problem := conditions.fault(tunnel.conditions):
+            if self.knows_groups:
+                conditions.complete(tunnel.conditions, saved.get(tunnel.id))
+                problem = conditions.fault(tunnel.conditions)
+            else:
+                problem = conditions.forget_groups(tunnel.conditions)
+            if problem:
                 raise Refusal(Code.INVALID_ARGUMENT, problem)
         self._save_policy(policy)
 

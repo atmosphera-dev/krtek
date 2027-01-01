@@ -158,12 +158,32 @@ std::optional<ConditionGroup> readGroup(const rpc::HomeConditionGroup &from) {
     return isReadable ? std::optional(group) : std::nullopt;
 }
 
-// Without the names and ranges beside the groups. Those are for clients that don't know groups.
+// Beside groups, the names and ranges are only for clients that don't know groups. A service that
+// doesn't know them has nothing else, and there each name and each range is a group.
+QList<rpc::HomeConditionGroup> groupsOf(const rpc::HomeConditions &from) {
+    QList<rpc::HomeConditionGroup> groups = from.groups();
+    if (!groups.isEmpty())
+        return groups;
+    for (const QString &name : from.ssidHex()) {
+        rpc::HomeConditionGroup group;
+        group.setNetwork(rpc::HomeConditionGroup::Network::WIFI);
+        group.setSsidHex(name);
+        groups << group;
+    }
+    for (const QString &range : from.cidrs()) {
+        rpc::HomeConditionGroup group;
+        group.setNetwork(rpc::HomeConditionGroup::Network::ANY);
+        group.setCidr(range);
+        groups << group;
+    }
+    return groups;
+}
+
 std::optional<Conditions> readConditions(const rpc::HomeConditions &from) {
     Conditions conditions{.enabled = from.enabled()};
     const bool isReadable =
         take(conditions.mode, readMode(from.mode())) &&
-        take(conditions.groups, readAll<ConditionGroup>(from.groups(), readGroup));
+        take(conditions.groups, readAll<ConditionGroup>(groupsOf(from), readGroup));
     return isReadable ? std::optional(conditions) : std::nullopt;
 }
 
@@ -269,7 +289,32 @@ rpc::HomeConditionGroup writeGroup(rpc::HomeConditionGroup group, const Conditio
     return group;
 }
 
-rpc::HomeConditions writeConditions(rpc::HomeConditions conditions, const Conditions &from) {
+// What a service reads that doesn't know groups.
+struct OldConditions {
+    QStringList names;
+    QStringList ranges;
+};
+
+// Exactly the same conditions, or nothing if there is a group that it has no words for.
+std::optional<OldConditions> oldFormOf(const QList<ConditionGroup> &groups) {
+    OldConditions old;
+    for (const ConditionGroup &group : groups) {
+        if (group.network == GroupNetwork::Wifi && group.range.isEmpty())
+            old.names << group.wifiName;
+        else if (group.network == GroupNetwork::Any && !group.range.isEmpty())
+            old.ranges << group.range;
+        else
+            return {};
+    }
+    return old;
+}
+
+// Nothing if the service doesn't know groups and would lose some of them.
+std::optional<rpc::HomeConditions> writeConditions(rpc::HomeConditions conditions,
+                                                   const Conditions &from) {
+    const bool knowsGroups = !conditions.groups().isEmpty();
+    const bool isOld =
+        !knowsGroups && !(conditions.ssidHex().isEmpty() && conditions.cidrs().isEmpty());
     conditions.setEnabled(from.enabled);
     conditions.setMode(from.mode == ConditionMode::PauseOnMatch
                            ? rpc::HomeConditions::Mode::PAUSE_ON_MATCH
@@ -278,21 +323,30 @@ rpc::HomeConditions writeConditions(rpc::HomeConditions conditions, const Condit
     for (const ConditionGroup &group : from.groups)
         groups << writeGroup(storedGroup(conditions.groups(), group), group);
     conditions.setGroups(groups);
-    // With groups the service doesn't look at them. Without any, they would bring the old groups back.
-    if (groups.isEmpty()) {
-        conditions.setSsidHex({});
-        conditions.setCidrs({});
-    }
+    // A service that knows groups writes the old form itself. Without any group, what is there would
+    // bring the old ones back.
+    if (knowsGroups && !groups.isEmpty())
+        return conditions;
+    const auto old = oldFormOf(from.groups);
+    if (!old && isOld)
+        return {};
+    // Without any conditions, nobody can tell whether the service knows groups. If it doesn't, it
+    // refuses to turn on conditions that it can't read, instead of keeping some of them.
+    conditions.setSsidHex(old ? old->names : QStringList());
+    conditions.setCidrs(old ? old->ranges : QStringList());
     return conditions;
 }
 
-rpc::HomeTunnel writeTunnel(rpc::HomeTunnel tunnel, const Tunnel &from) {
+std::optional<rpc::HomeTunnel> writeTunnel(rpc::HomeTunnel tunnel, const Tunnel &from) {
+    const auto conditions = writeConditions(
+        valueOf(tunnel, &rpc::HomeTunnel::hasConditions, &rpc::HomeTunnel::conditions),
+        from.conditions);
+    if (!conditions)
+        return {};
     tunnel.setEnabled(from.enabled);
     tunnel.setRouteThroughMullvad(from.throughMullvad);
     tunnel.setRoutedPrefixes(from.routedRanges);
-    tunnel.setConditions(writeConditions(
-        valueOf(tunnel, &rpc::HomeTunnel::hasConditions, &rpc::HomeTunnel::conditions),
-        from.conditions));
+    tunnel.setConditions(*conditions);
     return tunnel;
 }
 
@@ -527,8 +581,8 @@ std::optional<Policy> readPolicy(const rpc::LocalNetworkAccess &from, quint64 sn
     return isReadable ? std::optional(policy) : std::nullopt;
 }
 
-std::optional<rpc::LocalNetworkAccess> writePolicy(const rpc::LocalNetworkAccess &stored,
-                                                   const Policy &policy) {
+Result<rpc::LocalNetworkAccess, PolicyError> writePolicy(const rpc::LocalNetworkAccess &stored,
+                                                         const Policy &policy) {
     rpc::LocalNetworkAccess changed = stored;
     changed.setEnabled(policy.enabled);
     changed.setSkipLocalRulesForExcludedApps(policy.skipLocalRulesForExcludedApps);
@@ -548,8 +602,11 @@ std::optional<rpc::LocalNetworkAccess> writePolicy(const rpc::LocalNetworkAccess
     for (const Tunnel &tunnel : policy.tunnels) {
         const auto storedTunnel = findStored(stored.homeTunnels(), tunnel.id);
         if (!storedTunnel)
-            return {};
-        tunnels << writeTunnel(*storedTunnel, tunnel);
+            return PolicyError::Conflict;
+        const auto written = writeTunnel(*storedTunnel, tunnel);
+        if (!written)
+            return PolicyError::Unsupported;
+        tunnels << *written;
     }
     changed.setHomeTunnels(tunnels);
     return changed;

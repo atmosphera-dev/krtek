@@ -17,9 +17,10 @@ namespace krtek::service {
 std::optional<networks::Policy> readPolicy(const rpc::LocalNetworkAccess &policy, quint64 snapshot);
 
 // The stored settings with the user's changes. All that the app doesn't see or may not change stays
-// as it is stored, also what a newer service has added. Nothing if a tunnel isn't stored.
-std::optional<rpc::LocalNetworkAccess> writePolicy(const rpc::LocalNetworkAccess &stored,
-                                                   const networks::Policy &policy);
+// as it is stored, also what a newer service has added. A conflict if a tunnel isn't stored, and not
+// supported if an older service would lose some of the conditions.
+Result<rpc::LocalNetworkAccess, networks::PolicyError>
+writePolicy(const rpc::LocalNetworkAccess &stored, const networks::Policy &policy);
 
 // Nothing for a status that says nothing usable. The last one stays then.
 std::optional<networks::TunnelStatus> readTunnelStatus(const rpc::HomeTunnelStatus &status);

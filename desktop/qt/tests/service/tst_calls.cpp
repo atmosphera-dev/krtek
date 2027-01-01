@@ -304,6 +304,37 @@ private slots:
         QCOMPARE(stored().count(unknown), 2);
     }
 
+    // The whole way: a service from before there were groups of conditions.
+    void keepsTheConditionsOfAnOlderService() {
+        using namespace networks;
+        connectTo(u"tunnel-with-conditions"_s);
+        m_service->control(u"set"_s, {{u"name"_s, u"knows_groups"_s}, {u"value"_s, false}});
+        auto policy = readPolicy();
+        const auto conditions = policy.tunnels[0].conditions;
+        QVERIFY(conditions.enabled);
+        QCOMPARE(conditions.groups.size(), 2);
+        policy.skipLocalRulesForExcludedApps = !policy.skipLocalRulesForExcludedApps;
+        QVERIFY(waitFor(m_client->setPolicy(policy)));
+        QCOMPARE(readPolicy().tunnels[0].conditions, conditions);
+
+        const auto save = [this](const Conditions &conditions) {
+            auto policy = readPolicy();
+            policy.tunnels[0].conditions = conditions;
+            return waitFor(m_client->setPolicy(policy));
+        };
+        const ConditionGroup wired{.network = GroupNetwork::Ethernet};
+        QCOMPARE(save({.enabled = true, .groups = {conditions.groups[0], wired}}).error(),
+                 PolicyError::Unsupported);
+        QCOMPARE(readPolicy().tunnels[0].conditions, conditions);
+
+        QVERIFY(save({}));
+        QCOMPARE(readPolicy().tunnels[0].conditions, Conditions());
+        // Now nothing tells how old it is, but it says no itself.
+        QCOMPARE(save({.enabled = true, .groups = {wired}}).error(), PolicyError::Invalid);
+        QVERIFY(save(conditions));
+        QCOMPARE(readPolicy().tunnels[0].conditions, conditions);
+    }
+
     void importsATunnel() {
         connectTo(u"logged-in"_s);
         const auto preview = valueOf(m_client->previewImport(configuration));

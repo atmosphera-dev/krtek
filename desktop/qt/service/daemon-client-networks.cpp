@@ -52,8 +52,8 @@ DaemonClient::setPolicy(const networks::Policy &policy) {
         return Calls::answer<Outcome>(networks::PolicyError::Failed);
     const auto update = m_calls->policies.update(policy);
     if (!update)
-        return Calls::answer<Outcome>(networks::PolicyError::Conflict);
-    return m_calls->tell(&Management::SetLocalNetworkAccess, *update, policyError);
+        return Calls::answer<Outcome>(update.error());
+    return m_calls->tell(&Management::SetLocalNetworkAccess, update.value(), policyError);
 }
 
 DaemonClient::Answer<Done, networks::DeleteTunnelError>
