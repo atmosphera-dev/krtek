@@ -296,6 +296,83 @@ fn it_answers_questions_that_have_arrived_before_it_finishes() {
     });
 }
 
+/// Somebody asks faster than it can answer, and does not stop.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn it_finishes_while_somebody_goes_on_asking() {
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    in_namespace(async || {
+        let mut forwarder = start_forwarder().await;
+        let is_over = Arc::new(AtomicBool::new(false));
+        let asking = [(); 2].map(|()| {
+            let ends = is_over.clone();
+            std::thread::spawn(move || {
+                let socket = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+                socket.connect(SYSTEM).unwrap();
+                while !ends.load(SeqCst) {
+                    let _ = socket.send(QUESTION);
+                }
+            })
+        });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let finished = tokio::time::timeout(Duration::from_secs(10), forwarder.finish()).await;
+        is_over.store(true, SeqCst);
+        for asking in asking {
+            asking.join().unwrap();
+        }
+        assert!(finished.is_ok(), "it still takes questions");
+    });
+}
+
+/// More questions wait than it works on at the same time.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn it_answers_only_what_was_there_when_it_was_told_to_finish() {
+    in_namespace(async || {
+        sh("ip addr add 192.0.2.1/32 dev lo");
+        let server = UdpSocket::bind("192.0.2.1:53").await.unwrap();
+        let mut forwarder = start_forwarder().await;
+        forwarder.set_plan(DnsPlan {
+            other_servers: vec![Upstream {
+                server: "192.0.2.1".parse().unwrap(),
+                way: Way::Tunnel("lo".to_owned()),
+            }],
+            ..DnsPlan::default()
+        });
+        let ask = || {
+            let socket = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+            socket.connect(SYSTEM).unwrap();
+            socket.send(QUESTION).unwrap();
+            socket.set_nonblocking(true).unwrap();
+            socket
+        };
+        let mut in_time = vec![];
+        for _ in 0..6 {
+            in_time.extend((0..50).map(|_| ask()));
+            // All at once don't fit into its socket.
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let soon = Duration::from_millis(200);
+        let finished = tokio::time::timeout(soon, forwarder.finish()).await;
+        assert!(finished.is_err(), "there is no answer yet");
+        let late = ask();
+        let answers = async {
+            let mut question = [0; 512];
+            loop {
+                let (_, client) = server.recv_from(&mut question).await.unwrap();
+                server.send_to(SERVFAIL, client).await.unwrap();
+            }
+        };
+        tokio::select! {
+            () = forwarder.finish() => (),
+            () = answers => (),
+        }
+        let is_answered = |socket: &std::net::UdpSocket| socket.recv(&mut [0; 512]).is_ok();
+        assert_eq!(in_time.iter().filter(|one| is_answered(one)).count(), 300);
+        assert!(!is_answered(&late), "it came later");
+    });
+}
+
 /// Without that, nothing could tell the other side any more: systemd-resolved sends its questions of
 /// the next ten seconds there.
 #[test]

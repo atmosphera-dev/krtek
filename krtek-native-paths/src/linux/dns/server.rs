@@ -6,7 +6,7 @@ use futures::StreamExt;
 use hickory_net::{runtime::iocompat::AsyncIoTokioAsStd, tcp, xfer::DnsStreamHandle};
 use hickory_proto::op::SerialMessage;
 use krtek_dns::transport::{MAX_MESSAGE_BYTES, Protocol};
-use socket2::{Domain, SockRef, Socket, Type};
+use socket2::{Domain, SockFilter, SockRef, Socket, Type};
 use std::{io, net::SocketAddr, sync::Arc, time::Duration};
 use tokio::{
     net::{TcpListener, TcpStream, UdpSocket},
@@ -104,7 +104,7 @@ impl Server {
         })
     }
 
-    /// Take no more questions, and wait until those that are here have their answer. Can be dropped.
+    /// Take no more questions, and wait until those that are here now have their answer. Can be dropped.
     pub async fn finish(&mut self) {
         self.is_ending.send_replace(true);
         while self.tasks.join_next().await.is_some() {}
@@ -195,14 +195,31 @@ async fn serve_udp(
     // The answers end together with this.
     let mut answers = JoinSet::new();
     let mut buffer = vec![0; MAX_MESSAGE_BYTES];
-    while let Ok(place) = limit.clone().acquire_owned().await {
+    let mut is_closed = false;
+    loop {
+        let place = tokio::select! {
+            biased;
+            () = ends(&mut is_ending), if !is_closed => {
+                // Whoever goes on asking would keep it from ending.
+                if let Err(error) = refuse_new_questions(&socket) {
+                    log::error!("Waiting DNS questions are lost: {error}");
+                    break;
+                }
+                is_closed = true;
+                continue;
+            }
+            Ok(place) = limit.clone().acquire_owned() => place,
+            else => break,
+        };
         while answers.try_join_next().is_some() {}
         let received = tokio::select! {
-            () = ends(&mut is_ending) => match arrived(&socket, &mut buffer) {
+            biased;
+            () = ends(&mut is_ending), if !is_closed => continue,
+            received = socket.recv_from(&mut buffer), if !is_closed => received,
+            else => match arrived(&socket, &mut buffer) {
                 Some(question) => Ok(question),
                 None => break,
             },
-            received = socket.recv_from(&mut buffer) => received,
         };
         let (length, client) = match received {
             Ok(received) => received,
@@ -224,6 +241,13 @@ async fn serve_udp(
         });
     }
     while answers.join_next().await.is_some() {}
+}
+
+/// The kernel keeps what has arrived, and drops whatever comes from now on.
+fn refuse_new_questions(socket: &UdpSocket) -> io::Result<()> {
+    /// `BPF_RET | BPF_K`: how much of each packet is kept.
+    const KEEP: u16 = 0x06;
+    SockRef::from(socket).attach_filter(&[SockFilter::new(KEEP, 0, 0, 0)])
 }
 
 /// A question that is there already. The runtime may not have noticed that yet.
