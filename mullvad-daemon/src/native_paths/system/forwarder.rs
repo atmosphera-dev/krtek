@@ -201,6 +201,11 @@ impl super::State {
         self.plan.dns.matcher.is_some() && !self.stopped
     }
 
+    /// Without a forwarder their questions are still redirected, and then nobody asks anybody.
+    pub fn answers_listed_names(&self) -> bool {
+        self.wants_split_dns() && self.dns.has_forwarder()
+    }
+
     /// The listed ones by themselves, so that nobody who wants every name gets them too. All others
     /// only while systemd-resolved is not to choose for them.
     pub fn claimed_names(&self) -> ClaimedNames {
@@ -524,6 +529,21 @@ async fn addresses(name: &Name, kind: RecordType, server: &Upstream) -> Option<V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// It could not be started, or is still to come.
+    #[test]
+    fn nobody_answers_listed_names_without_a_forwarder() {
+        use crate::native_paths::fixtures::split_dns_through_wireguard;
+        let saved = split_dns_through_wireguard(&["192.168.50.0/24"], "192.168.50.53");
+        let mut state = super::super::tests::state(&saved, Networks::default());
+        assert!(!state.answers_listed_names());
+        state.dns.want(true, ClaimedNames::default());
+        assert!(state.dns.is_redirecting() && !state.answers_listed_names());
+        state.dns.redirection = Some(Some(watch::Sender::default()));
+        assert!(state.answers_listed_names());
+        state.stopped = true;
+        assert!(!state.answers_listed_names());
+    }
 
     #[test]
     fn questions_are_redirected_from_the_moment_that_the_forwarder_is_wanted() {

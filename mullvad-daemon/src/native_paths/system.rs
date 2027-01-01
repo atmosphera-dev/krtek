@@ -388,10 +388,8 @@ impl LinuxPaths {
 
     /// Who answers listed names right now. `None` while split DNS is not in place.
     pub fn split_dns_answers(&self) -> Option<SplitDnsAnswers> {
-        let is_wanted = self.shared.lock().wants_split_dns();
-        let ways = self.shared.ways();
-        let is_in_place = is_wanted && ways.is_redirecting;
-        is_in_place.then(|| answers(&ways.asks.listed_by))
+        let is_answering = self.shared.lock().answers_listed_names();
+        is_answering.then(|| answers(&self.shared.ways().asks.listed_by))
     }
 
     pub fn blocked_dns_servers(&self) -> Vec<BlockedDnsServer> {
@@ -1071,6 +1069,26 @@ mod tests {
         assert!(has_direct_ranges(&plan, &system));
     }
 
+    /// On these networks, before anything was done for it.
+    pub(super) fn state(saved: &LocalNetworkAccess, seen: Networks) -> State {
+        let policy = Policy::new(saved);
+        let _ = policy.observe_networks(observed(Some(&seen)), |_| ());
+        State {
+            plan: policy.plan(),
+            system: SystemPlan::off(1),
+            settled: 1,
+            mullvad: Mullvad::default(),
+            networks: seen,
+            dns: forwarder::State::default(),
+            excluded_apps: None,
+            link: None,
+            engine: Engine::None,
+            stopped: false,
+            keeps_names: false,
+            closed: false,
+        }
+    }
+
     /// The router is also the network's DNS server, as in most homes.
     #[test]
     fn the_forwarder_does_not_come_for_the_moment_before_a_range_is_open() {
@@ -1082,25 +1100,7 @@ mod tests {
         let mut cable = network(3, Transport::Cable, "192.168.7.5/24", None);
         cable.dns_servers = vec!["192.168.7.1".parse().unwrap()];
         let seen = networks(&[cable]);
-        let policy = Policy::new(&saved);
-        let _ = policy.observe_networks(observed(Some(&seen)), |_| ());
-        let mut state = State {
-            plan: policy.plan(),
-            system: SystemPlan::off(1),
-            settled: 1,
-            mullvad: Mullvad::default(),
-            networks: Networks {
-                with_counts: false,
-                ..seen
-            },
-            dns: forwarder::State::default(),
-            excluded_apps: None,
-            link: None,
-            engine: Engine::None,
-            stopped: false,
-            keeps_names: false,
-            closed: false,
-        };
+        let mut state = state(&saved, seen);
         for (with_counts, is_open) in [(false, false), (true, true)] {
             state.networks.with_counts = with_counts;
             assert!(state.decide());
