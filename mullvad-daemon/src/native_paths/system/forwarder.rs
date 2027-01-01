@@ -16,7 +16,7 @@ use krtek_native_paths::{
     Asker, DnsForwarder, DnsManager, DnsPlan, Networks, ResolvedGate, Upstream, ask, forget_dns,
     names::{DNS_ADDRESS, DNS_INTERFACE, DNS_MARKS, DNS_REDIRECTED_MARK},
 };
-use krtek_private_paths::{Applied, Plan};
+use krtek_private_paths::Applied;
 use mullvad_types::settings::local_network_access::{
     split_dns::{DnsLane, SuffixMatcher},
     status::{BlockedDnsServer, SplitDnsState},
@@ -45,6 +45,9 @@ const LOOKUP_TIMEOUT: Duration = Duration::from_secs(3);
 #[derive(Default)]
 pub struct State {
     is_wanted: bool,
+    /// Listed names are nothing special on this network, and systemd-resolved chooses for them as for all
+    /// others.
+    leaves_names: bool,
     /// What the system is to ask it for.
     names: ClaimedNames,
     /// What it was told, and has accepted. `None`: nothing yet, or it is just being told something else.
@@ -91,9 +94,12 @@ impl State {
         self.claims.gate(listed, networks)
     }
 
-    pub fn blocked_servers(&self, plan: &Plan, networks: &Networks) -> Vec<BlockedDnsServer> {
-        let listed = plan.dns.matcher.clone().unwrap_or_default();
-        self.claims.blocked_servers(&listed, networks)
+    pub fn blocked_servers(
+        &self,
+        listed: &SuffixMatcher,
+        networks: &Networks,
+    ) -> Vec<BlockedDnsServer> {
+        self.claims.blocked_servers(listed, networks)
     }
 
     /// Krtek is the system's DNS server.
@@ -127,6 +133,13 @@ impl State {
         if is_wanted {
             self.redirection.get_or_insert(None);
             self.is_finishing = false;
+        }
+    }
+
+    pub fn leave_names(&mut self, leaves_names: bool) {
+        let did_leave_names = std::mem::replace(&mut self.leaves_names, leaves_names);
+        if did_leave_names && !leaves_names {
+            self.claims.start_again();
         }
     }
 
@@ -256,16 +269,20 @@ impl super::State {
         self.wants_split_dns() && self.dns.has_forwarder()
     }
 
-    /// The listed ones by themselves, so that nobody who wants every name gets them too. All others
-    /// only while systemd-resolved is not to choose for them.
+    /// The listed names that systemd-resolved may ask nobody else for.
+    pub fn kept_names(&self) -> SuffixMatcher {
+        let listed = self.plan.dns.matcher.as_ref();
+        let listed = listed.filter(|_| !self.dns.leaves_names);
+        listed.map(|listed| (**listed).clone()).unwrap_or_default()
+    }
+
+    /// These by themselves, so that nobody who wants every name gets them too. All others only while
+    /// systemd-resolved is not to choose for them.
     pub fn claimed_names(&self) -> ClaimedNames {
-        let listed = self.plan.dns.matcher.iter();
-        let listed = listed.flat_map(|listed| {
-            let closer = closer_claims(listed, &self.networks);
-            entries(listed).into_iter().chain(closer)
-        });
+        let kept = self.kept_names();
+        let closer = closer_claims(&kept, &self.networks);
         ClaimedNames {
-            listed: listed.collect(),
+            listed: entries(&kept).into_iter().chain(closer).collect(),
             all: !system_chooses(&self.plan.dns, &self.networks),
         }
     }
@@ -281,9 +298,9 @@ impl super::State {
 
     /// To be called with every new look at the networks.
     pub fn look_at_claims(&mut self) {
-        let listed = self.plan.dns.matcher.clone().unwrap_or_default();
+        let kept = self.kept_names();
         let claims = &mut self.dns.claims;
-        claims.observe(&listed, &self.networks, Instant::now());
+        claims.observe(&kept, &self.networks, Instant::now());
     }
 
     /// systemd-resolved keeps them over a restart, but not if somebody resets it.
@@ -641,10 +658,16 @@ mod tests {
         *,
     };
     use crate::{
-        native_paths::{fixtures::split_dns_through_wireguard, policy::Policy},
+        native_paths::{
+            fixtures::{condition, network, networks, split_dns_through_wireguard},
+            observation::observed,
+            policy::Policy,
+        },
         settings::file_vault::FileVault,
     };
-    use krtek_private_paths::PrivatePaths;
+    use krtek_native_paths::Transport;
+    use krtek_private_paths::{PrivatePaths, TunnelPhase};
+    use mullvad_types::states::TargetState;
     use talpid_dns::{Endpoint, Resolved, Scope};
 
     /// It could not be started, or is still to come.
@@ -677,6 +700,89 @@ mod tests {
             }],
             asks_all_for_one_label: false,
         })
+    }
+
+    /// The network has no server of its own, or only a public one. Then the user's settings of
+    /// systemd-resolved count for these names as without Krtek.
+    #[test]
+    fn names_that_are_nothing_special_are_left_to_systemd_resolved() {
+        let mut saved = split_dns_through_wireguard(&["10.4.0.0/16"], "10.4.200.53");
+        saved.home_tunnels[0].conditions = condition("10.4.0.0/16");
+        let at = |address: &str, server: Option<&str>| {
+            let mut cable = network(3, Transport::Cable, address, None);
+            cable.dns_servers = server.into_iter().map(|one| one.parse().unwrap()).collect();
+            let mut seen = networks(&[cable]);
+            seen.dns_manager = resolved(&["."]);
+            seen
+        };
+        let (home, cafe) = ("10.4.10.104/24", "192.168.77.20/24");
+        for (networks, is_left) in [
+            (at(home, None), true),
+            (at(home, Some("9.9.9.9")), true),
+            (at(home, Some("10.4.10.53")), false),
+            (at(cafe, None), false),
+            (at(cafe, Some("9.9.9.9")), false),
+        ] {
+            let policy = Policy::new(&saved);
+            policy.observe_mullvad(TargetState::Unsecured, TunnelPhase::Disconnected);
+            let mut state = super::super::tests::state(&saved, Networks::default());
+            let come_to = |state: &mut super::super::State, networks: Networks| {
+                let _ = policy.observe_networks(observed(Some(&networks)), |_| ());
+                (state.plan, state.networks) = (policy.plan(), networks);
+                state.decide();
+            };
+            come_to(&mut state, networks);
+            let (listed, all) = (state.claimed_names().listed, state.claimed_names().all);
+            assert_eq!((listed.is_empty(), all), (is_left, false));
+            assert!(state.wants_split_dns() && state.dns.is_redirecting());
+            let gate = state
+                .system
+                .dns
+                .as_ref()
+                .unwrap()
+                .resolved
+                .as_ref()
+                .unwrap();
+            assert_eq!(gate.is_split, !is_left, "nothing waits for claims");
+            // The next network is another one. Nobody has to hear of it first.
+            let mut next = at(cafe, None);
+            next.just_changed = vec![next.list[0].interface];
+            come_to(&mut state, next);
+            assert_eq!(state.claimed_names().listed, ["home"]);
+            let gate = state
+                .system
+                .dns
+                .as_ref()
+                .unwrap()
+                .resolved
+                .as_ref()
+                .unwrap();
+            assert!(gate.is_split && gate.run.is_none() && !gate.refuses);
+            if is_left {
+                // What began before ends once they are claimed again.
+                let mut claimed = state.networks.clone();
+                if let DnsManager::Resolved(resolved) = &mut claimed.dns_manager {
+                    resolved.scopes.push(Scope {
+                        domains: vec!["home".to_owned()],
+                        endpoints: vec![Endpoint {
+                            address: (DNS_ADDRESS, 53).into(),
+                            is_encrypted: false,
+                        }],
+                        ..Scope::default()
+                    });
+                }
+                state.networks = claimed;
+                state.look_at_claims();
+                state.decide();
+                let dns = state.system.dns.as_ref().unwrap();
+                assert!(dns.resolved.as_ref().unwrap().resets);
+            }
+            // Where something else manages DNS, they are claimed with all others.
+            let mut other = at(home, None);
+            other.dns_manager = DnsManager::Other;
+            come_to(&mut state, other);
+            assert!(state.claimed_names().all && !state.dns.leaves_names);
+        }
     }
 
     /// Mullvad's state machine does not run here, so the system never gets Krtek's names.

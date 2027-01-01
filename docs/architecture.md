@@ -306,6 +306,8 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   back until they are there. Refusing them would make it repeat each lookup at once, up to 24 times,
   and with many lookups it has no time for the claims. Then they are reset until each one has
   tried again, or a lookup from before would go on. Only after that servers are open (`Start`).
+  Where the listed names are nothing special, Krtek claims none while Mullvad is off. Then
+  systemd-resolved chooses for them by the user's settings, such as an encrypted server for the system.
   A lookup stays
   with the server that it began with, for up to two minutes. So a server stays closed that
   long after its claim has ended, or until systemd-resolved runs anew. Other programs may

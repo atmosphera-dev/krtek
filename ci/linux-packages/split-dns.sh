@@ -356,6 +356,64 @@ function blocked_servers {
     krtek split-dns off > /dev/null
 }
 
+# At home, in a network without a DNS server of its own or with a public one. A virtual LAN counts as a
+# network, other than the cable of a container.
+#
+# at_home_with <lines of resolved.conf> [server of the network]
+function at_home_with {
+    configure "$1" ""
+    resolvectl default-route cable no
+    resolvectl dns lan "${2:-}"
+    resolvectl default-route lan yes
+}
+
+# Whom systemd-resolved asks for a listed name and for another one. Both have to be found.
+function asked_at_home {
+    local name
+    for name in "$RANDOM.home.test" "$RANDOM.example.org"; do
+        : > "$state/asked"
+        lookup "$name" > /dev/null || echo "$name is not found"
+        awk -v name="$name" '$2 == name { print $1 }' "$state/asked" | sort --unique | xargs
+    done
+}
+
+# There listed names are nothing special, and looked up as without Krtek.
+function names_that_are_nothing_special {
+    local plain="DNS=$own\nDomains=~.\n" lines server
+    local encrypted="DNS=$own#dns.test\nDNSOverTLS=yes\nDomains=~.\n"
+    krtek split-dns domains set home.test > /dev/null
+    ip link add link cable name lan type vlan id 5
+    ip address add 10.77.0.2/24 dev lan
+    ip link set lan up
+    ip route replace default via 10.77.0.1 dev lan metric 1
+    krtek wireguard conditions pause-on --group ethernet,range=10.77.0.0/16 > /dev/null
+    for server in "" "$network"; do
+        for lines in "$plain" "$encrypted"; do
+            at_home_with "$lines" "$server"
+            sleep "$settling"
+            asked_at_home > "$state/asked-alone"
+            turn_split_dns_on
+            expect "listed names are nothing special here" within 10 says '^Asked now: *Like all other'
+            sleep "$settling"
+            asked_at_home > "$state/asked-at-home"
+            expect_same "and go where all others go, also to a server of the whole system" \
+                asked-alone asked-at-home
+            krtek split-dns off > /dev/null
+        done
+    done
+    # Away from home, they only go there.
+    turn_split_dns_on
+    ip address flush dev lan
+    ip address add 10.88.9.2/24 dev lan
+    ip route replace default via 10.88.9.1 dev lan metric 1
+    expect "in another network, they go home again" within 10 says '^Asked now:.*WireGuard'
+    within 20 split_dns_is_on
+    expect "and only there" test "$(asked_at_home | head -1)" == home
+    krtek split-dns off > /dev/null
+    krtek wireguard conditions off > /dev/null
+    ip link delete lan
+}
+
 # systemd-resolved uses a new claim of a server that it knows before anybody hears of it. How long that
 # lasts is only written down.
 #
@@ -423,6 +481,7 @@ function split_dns {
     changes "own port" "DNS=$own:5353\nDomains=~.\n"
     changes "encrypted" "DNS=$own#dns.test\nDNSOverTLS=yes\nDomains=~.\n"
     blocked_servers
+    names_that_are_nothing_special
     known_server_gets_a_claim company-port "$company:5353" no 203.0.113.170
     known_server_gets_a_claim company-tls "$company#dns.test" yes 203.0.113.171
 

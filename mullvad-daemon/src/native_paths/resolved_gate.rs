@@ -101,6 +101,9 @@ impl Start {
 pub struct Claims {
     pub placing: Placing,
     start: Start,
+    /// An earlier process may have claimed `seen`, or nothing, if it had left these names to
+    /// systemd-resolved. Nobody has looked yet.
+    is_left: bool,
     seen: Vec<String>,
     missing: Option<Missing>,
     /// Servers that had a claim to a listed name, once for each entry of the list.
@@ -133,6 +136,7 @@ impl Claims {
     pub fn left(listed: &SuffixMatcher) -> Self {
         Claims {
             seen: entries(listed),
+            is_left: true,
             ..Claims::default()
         }
     }
@@ -146,8 +150,9 @@ impl Claims {
         claims
     }
 
-    /// No name is claimed yet, and lookups can be under way.
-    fn start_again(&mut self) {
+    /// The names were left to systemd-resolved, and have to be claimed again. It may have asked others for
+    /// them a moment ago, as at the start.
+    pub fn start_again(&mut self) {
         self.start = Start::Unclaimed {
             since: Instant::now(),
         };
@@ -196,6 +201,11 @@ impl Claims {
             return;
         }
         self.seen.retain(|name| entries.contains(name));
+        if std::mem::take(&mut self.is_left) && !has_claims(&self.seen, resolved) {
+            // As if nobody had left any.
+            self.seen.clear();
+            self.start = Start::Unclaimed { since: now };
+        }
         self.start = self.start.after_a_look(has_claims(&entries, resolved), now);
         if !has_claims(&self.seen, resolved) {
             self.missing = Some(Missing {
@@ -887,6 +897,33 @@ mod tests {
         assert_eq!(Start::Over.after_a_look(false, later), Start::Over);
     }
 
+    /// It had left the names to systemd-resolved, or somebody has taken them away since. Nobody can tell.
+    #[test]
+    fn what_an_earlier_process_has_not_claimed_was_not_lost() {
+        let list = listed(&["home.test"]);
+        let with = |own: &[&str]| managed_by(DnsManager::Resolved(resolved(own, vec![])));
+        let (claimed, none) = (with(&["home.test"]), with(&[]));
+        let now = Instant::now();
+        for last in [&list, &listed(&[])] {
+            let mut claims = Claims::left(&list);
+            claims.observe(&list, &none, now);
+            assert_eq!(is_open(&claims, &list, &none), HELD);
+            // It claims them, or leaves them where they are.
+            let networks = match last.canonical_entries().is_empty() {
+                true => &none,
+                false => &claimed,
+            };
+            claims.observe(last, networks, now);
+            claims.observe(last, networks, now + NEXT_ATTEMPT);
+            assert_eq!(is_open(&claims, last, networks), OPEN);
+        }
+        let mut claims = Claims::left(&list);
+        claims.observe(&list, &claimed, now);
+        claims.observe(&list, &none, now);
+        claims.observe(&list, &claimed, now);
+        assert_eq!(is_open(&claims, &list, &claimed), REFUSED, "it was lost");
+    }
+
     /// Krtek knows that first. Somebody can have read them right before.
     #[test]
     fn claims_that_krtek_is_changing_do_not_count() {
@@ -1045,7 +1082,9 @@ mod tests {
         let same = BlockedDnsReason::SameDomain("lab.home.test".to_owned());
         let same = || ("192.0.2.1:853".to_owned(), same.clone());
         assert!(blocked(&claims, &networks(&["home.test"])) == [same()]);
-        claims.observe(&list, &networks(&[]), Instant::now());
+        for own in [&["home.test"][..], &[]] {
+            claims.observe(&list, &networks(own), Instant::now());
+        }
         let lost = (
             "192.0.2.2:5353".to_owned(),
             BlockedDnsReason::EarlierLookups,
