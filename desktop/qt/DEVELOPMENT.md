@@ -126,6 +126,8 @@ each with the context and the text of `messages.pot`. `check-texts.py` fails for
 wording goes into `tests/new-texts.txt` until it is approved, and its translations into
 `locales/<language>/krtek.po`, for every language. The app looks there first, then in the shared files,
 and shows English for a text that neither has.
+`check-translations.py` compares these translations with the English text: placeholders, names, plural
+forms, quotation marks. Words that are the same in both go into `tests/same-as-english.txt`.
 
 ## Tests
 

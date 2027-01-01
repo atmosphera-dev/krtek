@@ -16,7 +16,7 @@ msgid "Failed to delete account, please contact Mullvad's support"
 msgstr "无法删除帐户，请联系 Mullvad 的支持团队"
 
 msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
-msgstr "如果您未连接到我们的 VPN，加密 DNS 代理将在连接时使用您自己的非 VPN IP。DoH 服务器由下列提供商之一托管：Quad9 或 Cloudflare。"
+msgstr "如果您未连接到 Mullvad VPN，加密 DNS 代理将在连接时使用您自己的非 VPN IP。DoH 服务器由下列提供商之一托管：Quad9 或 Cloudflare。"
 
 msgid "Paste"
 msgstr "粘贴"
@@ -34,11 +34,27 @@ msgid "Unknown"
 msgstr "未知"
 
 msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
-msgstr "利用“加密 DNS 代理”方法，应用将通过代理地址与我们的 Mullvad API 进行通信。通信时，应用从 DNS over HTTPS (DoH) 服务器获取地址，然后使用该地址连接我们的 API 服务器。"
+msgstr "利用“加密 DNS 代理”方法，应用将通过代理地址与 Mullvad API 进行通信。通信时，应用从 DNS over HTTPS (DoH) 服务器获取地址，然后使用该地址连接 Mullvad 的 API 服务器。"
 
 msgctxt "api-access-methods-view"
 msgid "Failed to open method"
 msgstr "无法打开方法"
+
+msgctxt "api-access-methods-view"
+msgid "The CDN used is Datapacket’s CDN77. The CDN can only observe the proxied TLS traffic, not the contents."
+msgstr "使用的 CDN 是 Datapacket 的 CDN77。CDN 只能看到经代理的 TLS 流量，看不到其内容。"
+
+msgctxt "api-access-methods-view"
+msgid "The app communicates with a Mullvad API server via %(domainFronting)s."
+msgstr "应用通过 %(domainFronting)s 与 Mullvad API 服务器通信。"
+
+msgctxt "api-access-methods-view"
+msgid "This can be useful when direct access and other methods are blocked by censorship."
+msgstr "当直接访问和其他方法因审查而被阻止时，此方法可能会有所帮助。"
+
+msgctxt "api-access-methods-view"
+msgid "With the %(domainFronting)s access method, the app reaches the Mullvad API via a CDN, mixing the traffic with a lot of other internet traffic, making it more difficult to censor."
+msgstr "使用 %(domainFronting)s 访问方法时，应用通过 CDN 连接 Mullvad API，将流量与大量其他互联网流量混合，使其更难被审查。"
 
 msgctxt "auth-failure"
 msgid "Unable to authenticate account. You can report this on GitHub."

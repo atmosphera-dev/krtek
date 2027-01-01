@@ -16,7 +16,7 @@ msgid "Failed to delete account, please contact Mullvad's support"
 msgstr "Не вдалося видалити обліковий запис, зверніться до служби підтримки Mullvad"
 
 msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
-msgstr "Якщо ви не підключені до нашого VPN, то метод «Проксі через зашифрований DNS» використовуватиме вашу власну IP-адресу без VPN під час підключення. Сервери DoH розміщені в одного з таких провайдерів: Quad9 або Cloudflare."
+msgstr "Якщо ви не підключені до Mullvad VPN, то метод «Проксі через зашифрований DNS» використовуватиме вашу власну IP-адресу без VPN під час підключення. Сервери DoH розміщені в одного з таких провайдерів: Quad9 або Cloudflare."
 
 msgid "Paste"
 msgstr "Вставити"
@@ -34,11 +34,27 @@ msgid "Unknown"
 msgstr "Невідомо"
 
 msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
-msgstr "Під час використання методу «Проксі через зашифрований DNS» застосунок взаємодіятиме з API Mullvad через адресу проксі-сервера. Він отримує адресу із сервера DNS over HTTPS (DoH), а потім використовує її для доступу до наших API-серверів."
+msgstr "Під час використання методу «Проксі через зашифрований DNS» застосунок взаємодіятиме з API Mullvad через адресу проксі-сервера. Він отримує адресу із сервера DNS over HTTPS (DoH), а потім використовує її для доступу до API-серверів Mullvad."
 
 msgctxt "api-access-methods-view"
 msgid "Failed to open method"
 msgstr "Не вдалося відкрити метод"
+
+msgctxt "api-access-methods-view"
+msgid "The CDN used is Datapacket’s CDN77. The CDN can only observe the proxied TLS traffic, not the contents."
+msgstr "Використовується CDN77 компанії Datapacket. CDN бачить лише проксійований трафік TLS, але не його вміст."
+
+msgctxt "api-access-methods-view"
+msgid "The app communicates with a Mullvad API server via %(domainFronting)s."
+msgstr "Застосунок взаємодіє із сервером API Mullvad через %(domainFronting)s."
+
+msgctxt "api-access-methods-view"
+msgid "This can be useful when direct access and other methods are blocked by censorship."
+msgstr "Це може допомогти, якщо прямий доступ та інші методи заблоковано цензурою."
+
+msgctxt "api-access-methods-view"
+msgid "With the %(domainFronting)s access method, the app reaches the Mullvad API via a CDN, mixing the traffic with a lot of other internet traffic, making it more difficult to censor."
+msgstr "За допомогою методу доступу %(domainFronting)s застосунок звертається до API Mullvad через CDN, змішуючи трафік із великим обсягом іншого інтернет-трафіку, що ускладнює цензуру."
 
 msgctxt "auth-failure"
 msgid "Unable to authenticate account. You can report this on GitHub."
@@ -234,11 +250,11 @@ msgstr "Додати групу"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Any Wi-Fi"
-msgstr "Будь-яка мережа Wi-Fi"
+msgstr "Усі Wi-Fi"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Any network"
-msgstr "Будь-яка мережа"
+msgstr "Усі мережі"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Choose a network or enter an IP range for each group."

@@ -31,6 +31,16 @@ def forms(entry):
     return [text for key, text in entry.items() if key.startswith("msgstr")]
 
 
+def header_field(header, name):
+    return next((line.split(":", 1)[1].strip() for line in header.splitlines()
+                 if line.startswith(name + ":")), None)
+
+
+def form_count(rule):
+    """How many forms a rule for plurals has, such as "nplurals=2; plural=(n != 1);"."""
+    return int(re.search(r"nplurals=(\d+)", rule).group(1))
+
+
 def read_po(source):
     """The texts as (context, id, plural or None)."""
     return {(entry.get("msgctxt", ""), entry["msgid"], entry.get("msgid_plural"))
@@ -57,3 +67,6 @@ def self_test():
                      ("", "%d day", "%d days")}, known
     assert [forms(entry) for entry in entries(source)] == [
         ["Header: x\n"], [""], [""], ["%d Tag", "%d Tage"]]
+    assert header_field("A: b\nPlural-Forms: nplurals=4; plural=0;\n", "Plural-Forms") == "nplurals=4; plural=0;"
+    assert header_field("A: b\n", "Plural-Forms") is None
+    assert form_count("nplurals=4; plural=0;") == 4

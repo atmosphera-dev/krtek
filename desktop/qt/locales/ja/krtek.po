@@ -16,7 +16,7 @@ msgid "Failed to delete account, please contact Mullvad's support"
 msgstr "アカウントを削除できません。Mullvadのサポートまでお問い合わせください"
 
 msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
-msgstr "当社のVPNに接続していない場合、暗号化DNSプロキシは接続時に独自の非VPN IPを使用します。DoHサーバーは、Quad9またはCloudflareのいずれかによってホストされます。"
+msgstr "Mullvad VPNに接続していない場合、暗号化DNSプロキシは接続時にお使いの非VPN IPを使用します。DoHサーバーは、Quad9またはCloudflareのいずれかによってホストされます。"
 
 msgid "Paste"
 msgstr "貼り付け"
@@ -34,11 +34,27 @@ msgid "Unknown"
 msgstr "不明"
 
 msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
-msgstr "[暗号化DNSプロキシ] 方式を使用すると、アプリはプロキシアドレスを通じてMullvad APIと通信します。これはDNS over HTTPS (DoH) サーバーからアドレスを取得し、APIサーバーへのアクセスに利用することで行われます。"
+msgstr "「暗号化DNSプロキシ」方式を使用すると、アプリはプロキシアドレスを通じてMullvad APIと通信します。これはDNS over HTTPS (DoH) サーバーからアドレスを取得し、MullvadのAPIサーバーへのアクセスに利用することで行われます。"
 
 msgctxt "api-access-methods-view"
 msgid "Failed to open method"
 msgstr "方式を開けませんでした"
+
+msgctxt "api-access-methods-view"
+msgid "The CDN used is Datapacket’s CDN77. The CDN can only observe the proxied TLS traffic, not the contents."
+msgstr "使用されるCDNはDatapacketのCDN77です。CDNが確認できるのはプロキシされたTLSトラフィックのみで、内容は確認できません。"
+
+msgctxt "api-access-methods-view"
+msgid "The app communicates with a Mullvad API server via %(domainFronting)s."
+msgstr "アプリは%(domainFronting)sを使用してMullvad APIサーバーと通信します。"
+
+msgctxt "api-access-methods-view"
+msgid "This can be useful when direct access and other methods are blocked by censorship."
+msgstr "直接アクセスや他の方式が検閲によってブロックされている場合に役立ちます。"
+
+msgctxt "api-access-methods-view"
+msgid "With the %(domainFronting)s access method, the app reaches the Mullvad API via a CDN, mixing the traffic with a lot of other internet traffic, making it more difficult to censor."
+msgstr "%(domainFronting)sアクセス方式を使用すると、アプリはCDN経由でMullvad APIにアクセスし、トラフィックを他の多くのインターネットトラフィックに紛れ込ませるため、検閲されにくくなります。"
 
 msgctxt "auth-failure"
 msgid "Unable to authenticate account. You can report this on GitHub."
@@ -231,11 +247,11 @@ msgstr "グループを追加"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Any Wi-Fi"
-msgstr "任意のWi-Fi"
+msgstr "すべてのWi-Fi"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Any network"
-msgstr "任意のネットワーク"
+msgstr "すべて"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Choose a network or enter an IP range for each group."

@@ -16,7 +16,7 @@ msgid "Failed to delete account, please contact Mullvad's support"
 msgstr "Det går inte att ta bort kontot, kontakta Mullvads support"
 
 msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
-msgstr "Om du inte är ansluten till vår VPN använder den krypterade DNS-proxyn din egen IP-adress utan VPN när du ansluter. En av följande leverantörer är värd för DoH-servrarna: Quad 9 eller Cloudflare."
+msgstr "Om du inte är ansluten till Mullvads VPN använder den krypterade DNS-proxyn din egen IP-adress utan VPN när du ansluter. En av följande leverantörer är värd för DoH-servrarna: Quad9 eller Cloudflare."
 
 msgid "Paste"
 msgstr "Klistra in"
@@ -33,9 +33,28 @@ msgstr "Det går inte att verifiera kontonumret, kontakta Mullvads support"
 msgid "Unknown"
 msgstr "Okänd"
 
+msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
+msgstr "Med metoden \"Krypterad DNS-proxy\" kommunicerar appen med Mullvads API via en proxyadress. Den gör det genom att hämta en adress från en DNS over HTTPS-server (DoH) och sedan använda den för att nå Mullvads API-servrar."
+
 msgctxt "api-access-methods-view"
 msgid "Failed to open method"
 msgstr "Det gick inte att öppna metoden"
+
+msgctxt "api-access-methods-view"
+msgid "The CDN used is Datapacket’s CDN77. The CDN can only observe the proxied TLS traffic, not the contents."
+msgstr "Det CDN som används är CDN77 från Datapacket. CDN:et kan bara se den vidarebefordrade TLS-trafiken, inte innehållet."
+
+msgctxt "api-access-methods-view"
+msgid "The app communicates with a Mullvad API server via %(domainFronting)s."
+msgstr "Appen kommunicerar med en Mullvad API-server via %(domainFronting)s."
+
+msgctxt "api-access-methods-view"
+msgid "This can be useful when direct access and other methods are blocked by censorship."
+msgstr "Detta kan vara användbart när direktåtkomst och andra metoder blockeras av censur."
+
+msgctxt "api-access-methods-view"
+msgid "With the %(domainFronting)s access method, the app reaches the Mullvad API via a CDN, mixing the traffic with a lot of other internet traffic, making it more difficult to censor."
+msgstr "Med åtkomstmetoden %(domainFronting)s når appen Mullvads API via ett CDN och blandar trafiken med mycket annan internettrafik, vilket gör den svårare att censurera."
 
 msgctxt "auth-failure"
 msgid "Unable to authenticate account. You can report this on GitHub."
@@ -229,11 +248,11 @@ msgstr "Lägg till grupp"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Any Wi-Fi"
-msgstr "Valfritt Wi-Fi"
+msgstr "Alla Wi-Fi"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Any network"
-msgstr "Valfritt nätverk"
+msgstr "Alla nätverk"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Choose a network or enter an IP range for each group."

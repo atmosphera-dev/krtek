@@ -16,7 +16,7 @@ msgid "Failed to delete account, please contact Mullvad's support"
 msgstr "အကောင့်ကို ဖျက်၍ မရခဲ့ပါ၊ Mullvad ၏ ပံ့ပိုးကူညီရေးအဖွဲ့ကို ဆက်သွယ်ပါ"
 
 msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
-msgstr "အကယ်၍ သင်သည် ကျွန်ုပ်တို့၏ VPN သို့ ချိတ်ဆက်ထားခြင်းမရှိပါက ကုဒ်ဝှက်ထားသော DNS ပရောက်စီသည် ချိတ်ဆက်ရာတွင် သင်၏ကိုယ်ပိုင် VPN မဟုတ်သော IP ကို ​​အသုံးပြုပါမည်။ DoH ဆာဗာများကို အောက်ပါဝန်ဆောင်မှုပေးသူများထဲမှ တစ်ခုမှ လက်ခံဆောင်ရွက်ပေးသည်- Quad 9 သို့မဟုတ် Cloudflare ။"
+msgstr "အကယ်၍ သင်သည် Mullvad VPN သို့ ချိတ်ဆက်ထားခြင်းမရှိပါက ကုဒ်ဝှက်ထားသော DNS ပရောက်စီသည် ချိတ်ဆက်ရာတွင် သင်၏ကိုယ်ပိုင် VPN မဟုတ်သော IP ကို အသုံးပြုပါမည်။ DoH ဆာဗာများကို အောက်ပါဝန်ဆောင်မှုပေးသူများထဲမှ တစ်ခုမှ လက်ခံဆောင်ရွက်ပေးသည်- Quad9 သို့မဟုတ် Cloudflare။"
 
 msgid "Paste"
 msgstr "ကူးထည့်ရန်"
@@ -34,11 +34,27 @@ msgid "Unknown"
 msgstr "မသိရပါ"
 
 msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
-msgstr "ထိုအက်ပ်သည် “ကုဒ်ဝှက်ထားသော DNS ပရောက်စီ” နည်းလမ်းအားဖြင့် ကျွန်ုပ်တို့၏ Mullvad API ထံသို့ ပရောက်စီလိပ်စာမှတစ်ဆင့် ဆက်သွယ်ပေးမည်ဖြစ်သည်။ HTTPS (DoH) ဆာဗာရှိ DNS မှ လိပ်စာတစ်ခုကို ပြန်လည်ရယူခြင်းအားဖြင့် ထိုသို့လုပ်ဆောင်ပြီးနောက် ကျွန်ုပ်တို့၏ API ဆာဗာများသို့ရောက်ရှိရန် ၎င်းကို အသုံးပြုသည်။"
+msgstr "ထိုအက်ပ်သည် \"ကုဒ်ဝှက်ထားသော DNS ပရောက်စီ\" နည်းလမ်းအားဖြင့် Mullvad API ထံသို့ ပရောက်စီလိပ်စာမှတစ်ဆင့် ဆက်သွယ်ပေးမည်ဖြစ်သည်။ HTTPS (DoH) ဆာဗာရှိ DNS မှ လိပ်စာတစ်ခုကို ပြန်လည်ရယူခြင်းအားဖြင့် ထိုသို့လုပ်ဆောင်ပြီးနောက် Mullvad ၏ API ဆာဗာများသို့ရောက်ရှိရန် ၎င်းကို အသုံးပြုသည်။"
 
 msgctxt "api-access-methods-view"
 msgid "Failed to open method"
 msgstr "နည်းလမ်းကို ဖွင့်၍ မရခဲ့ပါ"
+
+msgctxt "api-access-methods-view"
+msgid "The CDN used is Datapacket’s CDN77. The CDN can only observe the proxied TLS traffic, not the contents."
+msgstr "သုံးထားသော CDN မှာ Datapacket ၏ CDN77 ဖြစ်ပါသည်။ CDN သည် ပရောက်စီမှ ဖြတ်သွားသော TLS ကူးလူးမှုကိုသာ မြင်နိုင်ပြီး အကြောင်းအရာကို မမြင်နိုင်ပါ။"
+
+msgctxt "api-access-methods-view"
+msgid "The app communicates with a Mullvad API server via %(domainFronting)s."
+msgstr "အက်ပ်သည် %(domainFronting)s မှတစ်ဆင့် Mullvad API ဆာဗာတစ်ခုနှင့် ဆက်သွယ်ပါသည်။"
+
+msgctxt "api-access-methods-view"
+msgid "This can be useful when direct access and other methods are blocked by censorship."
+msgstr "တိုက်ရိုက် ဝင်ရောက်မှုနှင့် အခြားနည်းလမ်းများကို ဆင်ဆာဖြင့် ပိတ်ဆို့ထားသောအခါ အသုံးဝင်နိုင်ပါသည်။"
+
+msgctxt "api-access-methods-view"
+msgid "With the %(domainFronting)s access method, the app reaches the Mullvad API via a CDN, mixing the traffic with a lot of other internet traffic, making it more difficult to censor."
+msgstr "%(domainFronting)s ဝင်ရောက်နည်းဖြင့် အက်ပ်သည် CDN တစ်ခုမှတစ်ဆင့် Mullvad API သို့ ရောက်ရှိပြီး ကူးလူးမှုကို အခြား အင်တာနက် ကူးလူးမှုများစွာနှင့် ရောနှောသဖြင့် ဆင်ဆာဖြတ်ရန် ပိုခက်ခဲစေပါသည်။"
 
 msgctxt "auth-failure"
 msgid "Unable to authenticate account. You can report this on GitHub."
@@ -231,11 +247,11 @@ msgstr "အုပ်စု ပေါင်းထည့်ရန်"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Any Wi-Fi"
-msgstr "မည်သည့် Wi-Fi မဆို"
+msgstr "Wi-Fi အားလုံး"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Any network"
-msgstr "မည်သည့် ကွန်ရက်မဆို"
+msgstr "ကွန်ရက်အားလုံး"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Choose a network or enter an IP range for each group."

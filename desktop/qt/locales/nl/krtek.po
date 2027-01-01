@@ -16,7 +16,7 @@ msgid "Failed to delete account, please contact Mullvad's support"
 msgstr "Verwijderen van account mislukt, neem contact op met de ondersteuning van Mullvad"
 
 msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
-msgstr "Als u niet verbonden bent met onze VPN, gebruikt de versleutelde DNS-proxy uw eigen niet-VPN IP-adres bij het verbinden. De DoH-servers worden gehost door een van de volgende aanbieders: Quad9 of Cloudflare."
+msgstr "Als u niet verbonden bent met de VPN van Mullvad, gebruikt de versleutelde DNS-proxy uw eigen niet-VPN IP-adres bij het verbinden. De DoH-servers worden gehost door een van de volgende aanbieders: Quad9 of Cloudflare."
 
 msgid "Paste"
 msgstr "Plakken"
@@ -33,9 +33,28 @@ msgstr "Accountnummer kan niet worden geverifieerd, neem contact op met de onder
 msgid "Unknown"
 msgstr "Onbekend"
 
+msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
+msgstr "Met de methode \"Versleutelde DNS-proxy\" communiceert de app met de Mullvad-API via een proxyadres. De app doet dit door een adres op te halen van een DoH-server (DNS over HTTPS) en dat te gebruiken om de API-servers van Mullvad te bereiken."
+
 msgctxt "api-access-methods-view"
 msgid "Failed to open method"
 msgstr "Openen van methode mislukt"
+
+msgctxt "api-access-methods-view"
+msgid "The CDN used is Datapacket’s CDN77. The CDN can only observe the proxied TLS traffic, not the contents."
+msgstr "Het gebruikte CDN is CDN77 van Datapacket. Het CDN kan alleen het doorgestuurde TLS-verkeer zien, niet de inhoud."
+
+msgctxt "api-access-methods-view"
+msgid "The app communicates with a Mullvad API server via %(domainFronting)s."
+msgstr "De app communiceert met een API-server van Mullvad via %(domainFronting)s."
+
+msgctxt "api-access-methods-view"
+msgid "This can be useful when direct access and other methods are blocked by censorship."
+msgstr "Dit kan nuttig zijn als directe toegang en andere methoden door censuur zijn geblokkeerd."
+
+msgctxt "api-access-methods-view"
+msgid "With the %(domainFronting)s access method, the app reaches the Mullvad API via a CDN, mixing the traffic with a lot of other internet traffic, making it more difficult to censor."
+msgstr "Met de toegangsmethode %(domainFronting)s bereikt de app de Mullvad-API via een CDN en wordt het verkeer gemengd met veel ander internetverkeer, waardoor het moeilijker te censureren is."
 
 msgctxt "auth-failure"
 msgid "Unable to authenticate account. You can report this on GitHub."

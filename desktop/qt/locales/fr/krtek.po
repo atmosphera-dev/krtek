@@ -15,6 +15,9 @@ msgstr "Couper"
 msgid "Failed to delete account, please contact Mullvad's support"
 msgstr "Suppression du compte impossible. Veuillez contacter l'assistance de Mullvad"
 
+msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
+msgstr "Si vous n'êtes pas connecté au VPN de Mullvad, le proxy DNS chiffré utilisera votre propre IP non VPN lors de la connexion. Les serveurs DoH sont hébergés par l'un des fournisseurs suivants : Quad9 ou Cloudflare."
+
 msgid "Paste"
 msgstr "Coller"
 
@@ -30,9 +33,28 @@ msgstr "Vérification du numéro de compte impossible. Veuillez contacter l'assi
 msgid "Unknown"
 msgstr "Inconnu"
 
+msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
+msgstr "Avec la méthode « proxy DNS chiffré », l'application communiquera avec l'API Mullvad par le biais d'une adresse proxy. Pour ce faire, elle récupère une adresse auprès d'un serveur DNS over HTTPS (DoH) et l'utilise pour atteindre les serveurs API de Mullvad."
+
 msgctxt "api-access-methods-view"
 msgid "Failed to open method"
 msgstr "Impossible d'ouvrir la méthode"
+
+msgctxt "api-access-methods-view"
+msgid "The CDN used is Datapacket’s CDN77. The CDN can only observe the proxied TLS traffic, not the contents."
+msgstr "Le CDN utilisé est CDN77 de Datapacket. Le CDN ne peut observer que le trafic TLS relayé, pas son contenu."
+
+msgctxt "api-access-methods-view"
+msgid "The app communicates with a Mullvad API server via %(domainFronting)s."
+msgstr "L'application communique avec un serveur API de Mullvad via %(domainFronting)s."
+
+msgctxt "api-access-methods-view"
+msgid "This can be useful when direct access and other methods are blocked by censorship."
+msgstr "Cela peut être utile lorsque l'accès direct et les autres méthodes sont bloqués par la censure."
+
+msgctxt "api-access-methods-view"
+msgid "With the %(domainFronting)s access method, the app reaches the Mullvad API via a CDN, mixing the traffic with a lot of other internet traffic, making it more difficult to censor."
+msgstr "Avec la méthode d'accès %(domainFronting)s, l'application atteint l'API de Mullvad via un CDN, en mêlant le trafic à une grande quantité d'autre trafic Internet, ce qui le rend plus difficile à censurer."
 
 msgctxt "auth-failure"
 msgid "Unable to authenticate account. You can report this on GitHub."
@@ -56,15 +78,15 @@ msgstr "Si ces étapes ne fonctionnent pas, vous pouvez signaler le problème su
 
 msgctxt "launch-view"
 msgid "Krtek’s system service can’t be started. The network can stay blocked until it runs again. To see why it fails:"
-msgstr "Le service système de Krtek ne peut pas être démarré. Le réseau peut rester bloqué jusqu'à ce qu'il fonctionne à nouveau. Pour voir pourquoi il échoue :"
+msgstr "Le service système de Krtek ne peut pas être démarré. Le réseau peut rester bloqué jusqu'à ce qu'il fonctionne à nouveau. Pour voir pourquoi il échoue :"
 
 msgctxt "launch-view"
 msgid "To get back online without Krtek:"
-msgstr "Pour revenir en ligne sans Krtek :"
+msgstr "Pour revenir en ligne sans Krtek :"
 
 msgctxt "launch-view"
 msgid "Unable to contact the Krtek system service. Your connection may not be secure. Choose \"Learn more\" to troubleshoot or report the problem."
-msgstr "Impossible de contacter le service système Krtek. Votre connexion n'est peut-être pas sécurisée. Choisissez « En savoir plus » pour dépanner ou signaler le problème."
+msgstr "Impossible de contacter le service système Krtek. Votre connexion n'est peut-être pas sécurisée. Choisissez « En savoir plus » pour dépanner ou signaler le problème."
 
 msgctxt "local-network-rules-feature"
 msgid "Delete"
@@ -89,6 +111,10 @@ msgstr "Fonctionnement"
 msgctxt "local-network-rules-feature"
 msgid "Name"
 msgstr "Nom"
+
+msgctxt "local-network-rules-feature"
+msgid "Private IP ranges"
+msgstr "Plages d'IP privées"
 
 msgctxt "notifications"
 msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
@@ -186,7 +212,7 @@ msgstr "Le serveur DNS ne connaît pas ce nom."
 
 msgctxt "tools-feature"
 msgid "The network changed: %(route)s"
-msgstr "Le réseau a changé : %(route)s"
+msgstr "Le réseau a changé : %(route)s"
 
 msgctxt "tools-feature"
 msgid "The network changes all the time."
@@ -194,11 +220,11 @@ msgstr "Le réseau change sans arrêt."
 
 msgctxt "tools-feature"
 msgid "The program “ping” can’t be started: %(reason)s"
-msgstr "Le programme « ping » ne peut pas être démarré : %(reason)s"
+msgstr "Le programme « ping » ne peut pas être démarré : %(reason)s"
 
 msgctxt "tools-feature"
 msgid "The program “ping” is not installed."
-msgstr "Le programme « ping » n'est pas installé."
+msgstr "Le programme « ping » n'est pas installé."
 
 msgctxt "tools-feature"
 msgid "This name has no address."
@@ -222,11 +248,11 @@ msgstr "Ajouter un groupe"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Any Wi-Fi"
-msgstr "N'importe quel Wi-Fi"
+msgstr "Tout Wi-Fi"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Any network"
-msgstr "N'importe quel réseau"
+msgstr "Tout réseau"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Choose a network or enter an IP range for each group."
@@ -270,7 +296,7 @@ msgstr "Un seul groupe suffit, mais tout ce qu'il contient doit correspondre."
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Public addresses stay blocked: %(ranges)s"
-msgstr "Les adresses publiques restent bloquées : %(ranges)s"
+msgstr "Les adresses publiques restent bloquées : %(ranges)s"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Run WireGuard only on a matching network."

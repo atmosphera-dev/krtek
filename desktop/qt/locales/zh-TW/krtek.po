@@ -16,7 +16,7 @@ msgid "Failed to delete account, please contact Mullvad's support"
 msgstr "無法刪除帳戶，請聯絡 Mullvad 的支援團隊"
 
 msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
-msgstr "如果您未連線至我們的 VPN 服務，則加密 DNS 代理伺服器將在連線時使用您本人的非 VPN IP。DoH 伺服器由下列供應商之一負責託管：Quad9 或 Cloudflare。"
+msgstr "如果您未連線至 Mullvad VPN，則加密 DNS 代理伺服器將在連線時使用您本人的非 VPN IP。DoH 伺服器由下列供應商之一負責託管：Quad9 或 Cloudflare。"
 
 msgid "Paste"
 msgstr "貼上"
@@ -34,11 +34,27 @@ msgid "Unknown"
 msgstr "不明"
 
 msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
-msgstr "使用「加密 DNS 代理伺服器」方法時，應用程式會透過代理伺服器位址和我們的 Mullvad API 通訊。應用程式會先從 DNS over HTTPS (DoH) 伺服器取得一個位址，再利用該位址連線至我們的 API 伺服器。"
+msgstr "使用「加密 DNS 代理伺服器」方法時，應用程式會透過代理伺服器位址和 Mullvad API 通訊。應用程式會先從 DNS over HTTPS (DoH) 伺服器取得一個位址，再利用該位址連線至 Mullvad 的 API 伺服器。"
 
 msgctxt "api-access-methods-view"
 msgid "Failed to open method"
 msgstr "無法開啟方式"
+
+msgctxt "api-access-methods-view"
+msgid "The CDN used is Datapacket’s CDN77. The CDN can only observe the proxied TLS traffic, not the contents."
+msgstr "使用的 CDN 是 Datapacket 的 CDN77。CDN 只能看到經代理的 TLS 流量，看不到其內容。"
+
+msgctxt "api-access-methods-view"
+msgid "The app communicates with a Mullvad API server via %(domainFronting)s."
+msgstr "應用程式透過 %(domainFronting)s 與 Mullvad API 伺服器通訊。"
+
+msgctxt "api-access-methods-view"
+msgid "This can be useful when direct access and other methods are blocked by censorship."
+msgstr "當直接存取和其他方式因審查而遭到封鎖時，此方式可能會有所幫助。"
+
+msgctxt "api-access-methods-view"
+msgid "With the %(domainFronting)s access method, the app reaches the Mullvad API via a CDN, mixing the traffic with a lot of other internet traffic, making it more difficult to censor."
+msgstr "使用 %(domainFronting)s 存取方式時，應用程式會透過 CDN 連線至 Mullvad API，將流量與大量其他網際網路流量混合，使其更難遭到審查。"
 
 msgctxt "auth-failure"
 msgid "Unable to authenticate account. You can report this on GitHub."
