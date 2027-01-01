@@ -8,7 +8,7 @@ use krtek_native_paths::{
     Carrier, ControlGroup, DnsForwarder, DnsPlan, DnsRedirect, Error, InterfaceIndex, Listed,
     NativePaths, Outlet, Path, ResolvedGate, SystemPlan, Tunnel, Upstream, Way, forget_dns,
     names::{
-        DNS_ADDRESS, DNS_FIREWALL_TABLE, DNS_INTERFACE, DNS_REDIRECT_ADDRESS4,
+        DNS_ADDRESS, DNS_DIRECT_MARK, DNS_FIREWALL_TABLE, DNS_INTERFACE, DNS_REDIRECT_ADDRESS4,
         DNS_REDIRECT_ADDRESS6, DNS_REDIRECT_PORT, DNS_REDIRECT_TABLE, FIREWALL_TABLE,
     },
 };
@@ -228,6 +228,148 @@ fn it_finishes_once_every_question_has_its_answer() {
         forwarder.finish().await;
         forwarder.end().await;
         assert_eq!(asked.await.unwrap(), SERVFAIL);
+    });
+}
+
+/// The kernel remembers for a while that the port was redirected, and would do the same again.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn the_forwarders_own_question_never_comes_back_to_it() {
+    use socket2::{Domain, Socket, Type};
+    in_namespace(async || {
+        sh("ip addr add 192.0.2.1/32 dev lo");
+        let _forwarder = start_forwarder().await;
+        let paths = native_paths();
+        let plan = |revision| {
+            let mut plan = redirecting(revision, &[], LAN);
+            plan.dns.as_mut().unwrap().advertised = vec!["192.0.2.1".parse().unwrap()];
+            plan
+        };
+        let ask = |port: u16, mark: u32| {
+            let socket = Socket::new(Domain::IPV4, Type::DGRAM, None).unwrap();
+            socket.set_reuse_address(true).unwrap();
+            socket.set_mark(mark).unwrap();
+            let own: SocketAddr = ([192, 0, 2, 1], port).into();
+            socket.bind(&own.into()).unwrap();
+            let server: SocketAddr = ([192, 0, 2, 1], 53).into();
+            socket.connect(&server.into()).unwrap();
+            socket.send(QUESTION).map_err(|error| error.kind())
+        };
+        paths.apply(plan(1)).await.unwrap();
+        for port in [4242, 4243] {
+            assert!(ask(port, 0).is_ok(), "an app");
+        }
+        let refused = Err(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(ask(4242, DNS_DIRECT_MARK), refused);
+        let mut last = plan(2);
+        last.dns = last.dns.map(DnsRedirect::with_last_answers_only);
+        paths.apply(last).await.unwrap();
+        assert_eq!(ask(4243, DNS_DIRECT_MARK), refused);
+        assert!(ask(4244, DNS_DIRECT_MARK).is_ok(), "from a free port");
+    });
+}
+
+/// They were redirected right before that ended, and nobody has read them yet.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn it_answers_questions_that_have_arrived_before_it_finishes() {
+    in_namespace(async || {
+        let mut forwarder = start_forwarder().await;
+        // Nothing else runs on this thread until the forwarder is told to finish.
+        let asked: Vec<_> = (0..20)
+            .map(|_| {
+                let socket = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+                socket.connect(SYSTEM).unwrap();
+                socket.send(QUESTION).unwrap();
+                socket
+            })
+            .collect();
+        forwarder.finish().await;
+        for (index, socket) in asked.into_iter().enumerate() {
+            let patience = Some(Duration::from_secs(1));
+            socket.set_read_timeout(patience).unwrap();
+            let mut answer = [0; 512];
+            let length = socket.recv(&mut answer);
+            let length = length.unwrap_or_else(|error| panic!("question {index}: {error}"));
+            assert_eq!(&answer[..length], SERVFAIL);
+        }
+    });
+}
+
+/// Somebody asks faster than it can answer, and does not stop.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn it_finishes_while_somebody_goes_on_asking() {
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    in_namespace(async || {
+        let mut forwarder = start_forwarder().await;
+        let is_over = Arc::new(AtomicBool::new(false));
+        let asking = [(); 2].map(|()| {
+            let ends = is_over.clone();
+            std::thread::spawn(move || {
+                let socket = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+                socket.connect(SYSTEM).unwrap();
+                while !ends.load(SeqCst) {
+                    let _ = socket.send(QUESTION);
+                }
+            })
+        });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let finished = tokio::time::timeout(Duration::from_secs(10), forwarder.finish()).await;
+        is_over.store(true, SeqCst);
+        for asking in asking {
+            asking.join().unwrap();
+        }
+        assert!(finished.is_ok(), "it still takes questions");
+    });
+}
+
+/// More questions wait than it works on at the same time.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn it_answers_only_what_was_there_when_it_was_told_to_finish() {
+    in_namespace(async || {
+        sh("ip addr add 192.0.2.1/32 dev lo");
+        let server = UdpSocket::bind("192.0.2.1:53").await.unwrap();
+        let mut forwarder = start_forwarder().await;
+        forwarder.set_plan(DnsPlan {
+            other_servers: vec![Upstream {
+                server: "192.0.2.1".parse().unwrap(),
+                way: Way::Tunnel("lo".to_owned()),
+            }],
+            ..DnsPlan::default()
+        });
+        let ask = || {
+            let socket = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+            socket.connect(SYSTEM).unwrap();
+            socket.send(QUESTION).unwrap();
+            socket.set_nonblocking(true).unwrap();
+            socket
+        };
+        let mut in_time = vec![];
+        for _ in 0..6 {
+            in_time.extend((0..50).map(|_| ask()));
+            // All at once don't fit into its socket.
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let soon = Duration::from_millis(200);
+        let finished = tokio::time::timeout(soon, forwarder.finish()).await;
+        assert!(finished.is_err(), "there is no answer yet");
+        let late = ask();
+        let answers = async {
+            let mut question = [0; 512];
+            loop {
+                let (_, client) = server.recv_from(&mut question).await.unwrap();
+                server.send_to(SERVFAIL, client).await.unwrap();
+            }
+        };
+        tokio::select! {
+            () = forwarder.finish() => (),
+            () = answers => (),
+        }
+        let is_answered = |socket: &std::net::UdpSocket| socket.recv(&mut [0; 512]).is_ok();
+        assert_eq!(in_time.iter().filter(|one| is_answered(one)).count(), 300);
+        assert!(!is_answered(&late), "it came later");
     });
 }
 
@@ -468,6 +610,145 @@ fn a_question_for_the_networks_server_is_answered_here() {
         assert_eq!(tables(), [true, false]);
         paths.clear().await.unwrap();
         assert_eq!(tables(), [false, false]);
+    });
+}
+
+/// WireGuard pauses, for example. systemd-resolved would wait five seconds for the answer, and everybody who
+/// asks for the same name with it.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn what_was_redirected_has_its_answer_after_the_redirection() {
+    in_namespace(async || {
+        join_network();
+        sh("ip addr add 192.0.2.1/32 dev lo");
+        let server = UdpSocket::bind("192.0.2.1:53").await.unwrap();
+        let mut forwarder = start_forwarder().await;
+        forwarder.set_plan(DnsPlan {
+            other_servers: vec![Upstream {
+                server: "192.0.2.1".parse().unwrap(),
+                way: Way::Tunnel("lo".to_owned()),
+            }],
+            ..DnsPlan::default()
+        });
+        let paths = native_paths();
+        for (router, revision) in routers().into_iter().zip([1, 3]) {
+            let all = redirecting(revision, &["lan"], LAN);
+            paths.apply(all).await.unwrap();
+            let asked = tokio::spawn(ask_over_udp(router));
+            let mut buffer = [0; 512];
+            let (_, client) = server.recv_from(&mut buffer).await.unwrap();
+            let mut plan = redirecting(revision + 1, &["lan"], LAN);
+            plan.dns = plan.dns.map(DnsRedirect::with_last_answers_only);
+            paths.apply(plan).await.unwrap();
+            assert!(
+                !sh("nft list ruleset").contains("dnat"),
+                "nothing new comes"
+            );
+            server.send_to(SERVFAIL, client).await.unwrap();
+            assert_eq!(asked.await.unwrap(), SERVFAIL, "{router}");
+        }
+        forwarder.finish().await;
+        let without = SystemPlan {
+            dns: None,
+            ..redirecting(5, &[], LAN)
+        };
+        paths.apply(without).await.unwrap();
+        assert_eq!(tables(), [true, false]);
+        redirection_has_ended().await;
+    });
+}
+
+/// Many routers have the same address of one link, so two networks can. The forwarder could not tell them
+/// apart, but it never gets such a question: the kernel keeps it on its link.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_question_to_an_address_of_one_link_never_comes_to_the_forwarder() {
+    in_namespace(async || {
+        let links = ["one", "two"];
+        for link in links {
+            sh(&format!(
+                "ip link add {link} type dummy && ip link set {link} up"
+            ));
+            sh(&format!("ip -6 addr add fe80::2/64 dev {link} nodad"));
+        }
+        sh("ip -6 addr add 2001:db8:1::2/64 dev one nodad");
+        let _forwarder = start_forwarder().await;
+        let paths = native_paths();
+        let mut plan = redirecting(1, &links, LAN);
+        plan.dns.as_mut().unwrap().advertised = ["fe80::1", "2001:db8:1::1"]
+            .map(|server| server.parse().unwrap())
+            .into();
+        paths.apply(plan).await.unwrap();
+        for (server, is_answered) in [
+            ("2001:db8:1::1", true),
+            ("fe80::1%one", false),
+            ("fe80::1%two", false),
+        ] {
+            for protocol in ["+notcp", "+tcp"] {
+                let asked = format!("{protocol} +time=1 +tries=1 @{server}");
+                let asked = tokio::task::spawn_blocking(move || dig(&asked));
+                let answer = asked.await.unwrap();
+                let what = format!("{server} {protocol}: {answer}");
+                assert_eq!(answer.contains("SERVFAIL"), is_answered, "{what}");
+            }
+        }
+    });
+}
+
+/// Whoever has answered: the server itself or the forwarder.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn no_question_is_lost_while_the_redirection_comes_and_goes() {
+    use std::{
+        net::UdpSocket,
+        sync::atomic::{AtomicBool, Ordering::SeqCst},
+        thread,
+    };
+    in_namespace(async || {
+        sh("ip addr add 192.0.2.1/32 dev lo");
+        let server = UdpSocket::bind("192.0.2.1:53").unwrap();
+        thread::spawn(move || {
+            let mut question = [0; 512];
+            while let Ok((_, client)) = server.recv_from(&mut question) {
+                let _ = server.send_to(SERVFAIL, client);
+            }
+        });
+        let _forwarder = start_forwarder().await;
+        let is_over = Arc::new(AtomicBool::new(false));
+        let ends = is_over.clone();
+        // Each from another port: the kernel remembers for a while where a question from it went.
+        let asking = thread::spawn(move || {
+            let (mut count, mut lost) = (0, vec![]);
+            while !ends.load(SeqCst) {
+                let port = 30_000 + count % 30_000;
+                let socket = UdpSocket::bind(("0.0.0.0", port)).unwrap();
+                let patience = Some(Duration::from_secs(2));
+                socket.set_read_timeout(patience).unwrap();
+                socket.connect("192.0.2.1:53").unwrap();
+                let asked = socket.send(QUESTION);
+                let answered = asked.and_then(|_| socket.recv(&mut [0; 512]));
+                lost.extend(answered.err());
+                count += 1;
+            }
+            (count, lost)
+        });
+        let paths = native_paths();
+        for revision in 1..=30 {
+            let mut plan = redirecting(revision, &[], LAN);
+            plan.dns.as_mut().unwrap().advertised = vec!["192.0.2.1".parse().unwrap()];
+            match revision % 3 {
+                1 => (),
+                2 => plan.dns = plan.dns.map(DnsRedirect::with_last_answers_only),
+                _ => plan.dns = None,
+            }
+            paths.apply(plan).await.unwrap();
+        }
+        is_over.store(true, SeqCst);
+        // The forwarder runs on this thread, and the last question may still wait for it.
+        let joined = tokio::task::spawn_blocking(|| asking.join()).await;
+        let (count, lost) = joined.unwrap().unwrap();
+        assert!(count > 500, "{count} questions");
+        assert!(lost.is_empty(), "{} of {count}: {:?}", lost.len(), lost[0]);
     });
 }
 
@@ -834,16 +1115,16 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
         sh("nft add table inet tracking
             nft 'add chain inet tracking out { type filter hook output priority 0; }'
             nft 'add rule inet tracking out ct state new accept'");
-        let from_the_same_port = || {
+        let from_the_same_port = |port: u16| {
             sh(&format!(
                 "echo $$ > /sys/fs/cgroup/{}/cgroup.procs
                 setpriv --reuid {user} --clear-groups \\
-                    dig +time=1 +tries=1 -b 192.168.1.100#4242 @192.0.2.1 a.test || true",
+                    dig +time=1 +tries=1 -b 192.168.1.100#4242 -p {port} @192.0.2.1 a.test || true",
                 known.0
             ));
             has_left()
         };
-        assert!(from_the_same_port());
+        assert!(from_the_same_port(53) && from_the_same_port(5300));
         let forwarder = start_forwarder().await;
         let paths = native_paths();
         let mut plan = redirecting(1, &["lan"], LAN);
@@ -851,6 +1132,7 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
             user,
             run: Some(known.control_group()),
             refuses: false,
+            resets: false,
             open_to: [
                 "192.0.2.1:853",
                 "192.0.2.1:53",
@@ -860,6 +1142,8 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
             .map(|server| server.parse().unwrap())
             .into(),
             closed_to: vec!["192.0.2.3:5300".parse().unwrap()],
+            is_split: true,
+            plain: vec!["192.0.2.1:5300".parse().unwrap()],
         });
         paths.apply(plan).await.unwrap();
         for port in ["853", "5300"] {
@@ -868,7 +1152,10 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
                     service.send(user, protocol, &format!("{address}/{port}"));
                     has_left()
                 };
-                assert!(left(&known, user, "192.0.2.1"), "{protocol} {port}");
+                // The forwarder gets what it can look into: all over UDP, and where nothing is encrypted.
+                let goes_directly = (protocol, port) == ("tcp", "853");
+                let what = format!("{protocol} {port}");
+                assert_eq!(left(&known, user, "192.0.2.1"), goes_directly, "{what}");
                 assert!(!left(&known, user, "192.0.2.2"), "{protocol} {port}");
                 assert!(!left(&next, user, "192.0.2.1"), "{protocol} {port}");
                 for service in [&known, &next] {
@@ -878,6 +1165,7 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
         }
         // Where it may not ask now, the forwarder gets it. It hears at once that a server is closed.
         for (service, server, is_redirected) in [
+            (&known, "192.0.2.1/5300", true),
             (&next, "192.0.2.1/5300", true),
             (&known, "192.0.2.2/5300", true),
             (&known, "192.0.2.3/5300", false),
@@ -887,7 +1175,7 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
             assert_eq!(is_sent, is_redirected, "{server}");
             assert!(!has_left(), "{server}");
         }
-        assert!(!from_the_same_port());
+        assert!(!from_the_same_port(53) && !from_the_same_port(5300));
         // The forwarder gets every question on the usual port, also for a server that is not known.
         for service in [&known, &next] {
             for server in ["192.0.2.1/53", "192.0.2.2/53", "127.0.0.1/53"] {

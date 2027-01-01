@@ -72,6 +72,20 @@ pub struct DnsRedirect {
     pub only_over: Option<Vec<Outlet>>,
 }
 
+impl DnsRedirect {
+    /// Apps ask their servers again, and nothing is refused. What was redirected before still gets its
+    /// answers: the kernel would forget where they belong together with the redirection, and who has asked
+    /// would wait for many seconds.
+    pub fn with_last_answers_only(self) -> Self {
+        DnsRedirect {
+            advertised: vec![],
+            resolved: None,
+            only_over: None,
+            ..self
+        }
+    }
+}
+
 /// A DNS server, and the way to it in the network that is home.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct HomeServer {
@@ -94,10 +108,18 @@ pub struct ResolvedGate {
     /// The sender hears at once that it can't ask. Otherwise it goes on trying, and may get through
     /// once something is open.
     pub refuses: bool,
+    /// The same only for connections: one that was held back ends with its next attempt.
+    pub resets: bool,
     /// Those that have no claim to a listed name.
     pub open_to: Vec<SocketAddr>,
     /// Those with one, or that have just had one. It hears at once that it can't ask them.
     pub closed_to: Vec<SocketAddr>,
+    /// Names are listed. Then the forwarder gets every question that it can look into, also where
+    /// systemd-resolved may ask: what was looked up before Krtek had its claims is asked again there.
+    pub is_split: bool,
+    /// Servers with a port of their own that are only asked without encryption. The forwarder can look into
+    /// these questions over TCP, too.
+    pub plain: Vec<SocketAddr>,
 }
 
 /// A directory of the second version of control groups.
@@ -114,8 +136,11 @@ impl std::fmt::Debug for ResolvedGate {
         f.debug_struct("ResolvedGate")
             .field("run", &self.run)
             .field("refuses", &self.refuses)
+            .field("resets", &self.resets)
             .field("open_to_count", &self.open_to.len())
             .field("closed_to_count", &self.closed_to.len())
+            .field("is_split", &self.is_split)
+            .field("plain_count", &self.plain.len())
             .finish_non_exhaustive()
     }
 }

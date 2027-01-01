@@ -284,10 +284,12 @@ function answers_gnome {
     "$(sed -n 's/^auth-dialog=//p' /usr/lib/NetworkManager/VPN/krtek.name)" < /dev/null
 }
 
+# Without Connectivity, and State that depends on it. NetworkManager looks by itself whether the internet
+# is there, and finds something else from one moment to the next.
 function everything_around {
     snapshot "$1"
     {
-        for property in State Connectivity Metered PrimaryConnection GlobalDnsConfiguration; do
+        for property in Metered PrimaryConnection GlobalDnsConfiguration; do
             busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager \
                 org.freedesktop.NetworkManager "$property"
         done

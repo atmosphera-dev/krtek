@@ -185,7 +185,8 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
   go only to the server, directly or through Mullvad, as the plan says.
 - **`restrict` before `apply`.** `restrict` only takes away and is done when it
   returns, also with packets that had passed the firewall and still waited for a
-  hardware address. `apply` blocks first, then adds rules, openings and routes. An older
+  hardware address. `apply` blocks first, then adds rules, routes and openings. What
+  leaves before its route is there would lose its answer (`rp_filter`). An older
   plan can't open what a newer one has closed. After an error the ranges stay
   blocked and it is tried again.
 - **The main table belongs to Mullvad's code.** What has to be open there is
@@ -309,10 +310,23 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   (`dns/origin.rs`). Only listed names go elsewhere. The forwarder sends it the way of any app.
 - **systemd-resolved may only ask where no listed name can go** (`resolved_gate.rs`). It asks
   everybody who has the closest claim to a name. On port 53 the forwarder gets all of its
-  questions, whatever the server. Nobody can look into the others, so there the firewall
+  questions, whatever the server, and while names are listed also those to other ports that are
+  never encrypted. Nobody can look into the others, so there the firewall
   refuses each server with the same or a closer claim than Krtek's. The claims can change at
   any time, so nothing is open by default: only servers that are known, and only for the run
-  of systemd-resolved (its control group) that was seen with Krtek's claims. A lookup stays
+  of systemd-resolved (its control group) that was seen with Krtek's claims to every listed name.
+  Krtek changes its claims itself, too. From before it does until systemd-resolved has accepted
+  that, what was seen earlier does not count (`Placing`). So nothing is open while the service
+  starts, or while split DNS is turned off and on again, however long systemd-resolved takes.
+  When the service starts and nobody has left claims, connections of systemd-resolved are held
+  back until they are there. Refusing them would make it repeat each lookup at once, up to 24 times,
+  and with many lookups it has no time for the claims. Then they are reset until each one has
+  tried again, or a lookup from before would go on. Only after that servers are open (`Start`).
+  The same goes for names that Krtek takes back and that are wanted again before split DNS is
+  off: systemd-resolved may read a question from before only when nobody has a claim to it.
+  Where the listed names are nothing special, Krtek claims none while Mullvad is off. Then
+  systemd-resolved chooses for them by the user's settings, such as an encrypted server for the system.
+  A lookup stays
   with the server that it began with, for up to two minutes. So a server stays closed that
   long after its claim has ended, or until systemd-resolved runs anew. Other programs may
   use the same servers. `docs/split-dns.md` says what the user sees of this.
@@ -365,10 +379,12 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   can't reach the cafe's router then, and get no opening for it. The forwarder asks it for
   them, with no listed names. A server with any other private address is asked as always. It comes for
   what lasts, and only goes once apps reach their server without it (`apps_need_forwarder`).
-- **The forwarder ends in order.** First the ways are opened that apps take without it. Then it takes no
-  more questions, answers those that it has, and closes its connections before it gives up their
-  address. Otherwise systemd-resolved would wait ten seconds for an answer that does not come, and send
-  other questions into the same dead connection.
+- **The forwarder ends in order.** First the ways are opened that apps take without it. Then nothing new
+  is redirected, and nothing refused, in one step: a question in between would be lost. The table of the
+  redirection stays until the forwarder has answered those that it has, because the kernel knows by it
+  where the answers belong (`DnsRedirect::with_last_answers_only`). At last it closes its connections
+  before it gives up their address. Otherwise systemd-resolved would wait five or ten seconds for an
+  answer that does not come, and send other questions into the same dead connection.
 - **No DNS connection stays open without a way.** The forwarder closes those that wait for a question
   when a change begins, because the client can have the address of a tunnel that is about to go. One that
   an app has opened past the forwarder can't be redirected later. The firewall ends it with a reset

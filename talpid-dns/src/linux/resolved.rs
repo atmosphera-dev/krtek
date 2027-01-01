@@ -64,11 +64,20 @@ impl Endpoint {
     /// Whether questions can be taken on their way there: on the usual port, without encryption, and to
     /// an address that is not bound to one link. The kernel delivers those only over their link.
     pub fn can_be_redirected(&self) -> bool {
-        let is_on_one_link = match self.address.ip() {
+        !self.is_encrypted && self.address.port() == DNS_PORT && !self.is_on_one_link()
+    }
+
+    /// Whether questions can be looked into that go to another port than the usual one, as long as it
+    /// stays like this.
+    pub fn is_plain_with_own_port(&self) -> bool {
+        !self.is_encrypted && self.address.port() != DNS_PORT && !self.is_on_one_link()
+    }
+
+    fn is_on_one_link(&self) -> bool {
+        match self.address.ip() {
             IpAddr::V4(_) => false,
             IpAddr::V6(address) => address.is_unicast_link_local(),
-        };
-        !self.is_encrypted && self.address.port() == DNS_PORT && !is_on_one_link
+        }
     }
 }
 
@@ -443,18 +452,21 @@ mod tests {
 
     #[test]
     fn only_a_plain_server_that_is_not_bound_to_a_link_can_be_redirected() {
-        for (address, is_encrypted, expected) in [
-            ("192.0.2.1:53", false, true),
-            ("[2001:db8::1]:53", false, true),
-            ("192.0.2.1:53", true, false),
-            ("192.0.2.1:5353", false, false),
-            ("[fe80::1]:53", false, false),
+        for (address, is_encrypted, expected, has_own_port) in [
+            ("192.0.2.1:53", false, true, false),
+            ("[2001:db8::1]:53", false, true, false),
+            ("192.0.2.1:53", true, false, false),
+            ("192.0.2.1:5353", false, false, true),
+            ("192.0.2.1:5353", true, false, false),
+            ("[fe80::1]:53", false, false, false),
+            ("[fe80::1]:5353", false, false, false),
         ] {
             let endpoint = Endpoint {
                 address: address.parse().unwrap(),
                 is_encrypted,
             };
             assert_eq!(endpoint.can_be_redirected(), expected, "{address}");
+            assert_eq!(endpoint.is_plain_with_own_port(), has_own_port, "{address}");
         }
     }
 

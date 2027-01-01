@@ -146,10 +146,14 @@ impl DnsServers {
     /// machine.
     pub fn add_to(&self, networks: &mut Networks) {
         let known = self.known.clone();
-        networks.dns_manager = match known.as_ref().map(|known| known.resolved.clone()) {
+        networks.dns_manager = match &known {
             None => DnsManager::Unknown,
-            Some(None) => DnsManager::Other,
-            Some(Some(resolved)) => DnsManager::Resolved(resolved),
+            Some(DnsServersInUse {
+                resolved: Some(resolved),
+                ..
+            }) => DnsManager::Resolved(resolved.clone()),
+            Some(known) if known.is_resolved_gone => DnsManager::ResolvedIsGone,
+            Some(_) => DnsManager::Other,
         };
         networks.is_dns_outdated = self.is_outdated;
         let known = known.unwrap_or_default();
@@ -250,7 +254,7 @@ mod tests {
         let known = DnsServersInUse {
             of_interfaces: vec![(3, one), (4, other), (3, one), (9, ip("10.64.0.1"))],
             of_system: vec![ip("127.0.0.53"), system, one, ip("::1"), ip("0.0.0.0")],
-            resolved: None,
+            ..DnsServersInUse::default()
         };
         let servers = DnsServers {
             known: Some(known),
@@ -286,6 +290,7 @@ mod tests {
             of_interfaces: vec![(3, ip("192.168.1.1")), (7, ip("10.8.0.1"))],
             of_system: vec![ip("192.168.9.1")],
             resolved: Some(resolved.clone()),
+            is_resolved_gone: false,
         };
         let mut servers = DnsServers {
             known: Some(known),
@@ -491,12 +496,33 @@ mod tests {
     }
 
     #[test]
+    fn a_resolved_that_is_not_there_is_not_another_manager() {
+        let manager = |known| {
+            let servers = DnsServers {
+                known,
+                ..Default::default()
+            };
+            let mut networks = Networks::default();
+            servers.add_to(&mut networks);
+            networks.dns_manager
+        };
+        let other = DnsServersInUse::default();
+        let gone = DnsServersInUse {
+            is_resolved_gone: true,
+            ..DnsServersInUse::default()
+        };
+        assert_eq!(manager(None), DnsManager::Unknown);
+        assert_eq!(manager(Some(other)), DnsManager::Other);
+        assert_eq!(manager(Some(gone)), DnsManager::ResolvedIsGone);
+    }
+
+    #[test]
     fn a_server_on_this_machine_is_told_apart_from_krteks() {
         let ip = |text: &str| text.parse::<IpAddr>().unwrap();
         let known = DnsServersInUse {
             of_interfaces: vec![(3, ip("127.0.0.1")), (3, ip("192.168.1.1"))],
             of_system: vec![DNS_ADDRESS.into(), ip("::1"), ip("127.0.0.1")],
-            resolved: None,
+            ..DnsServersInUse::default()
         };
         let servers = DnsServers {
             known: Some(known),
