@@ -14,12 +14,14 @@ use nix::sys::socket::{setsockopt, sockopt};
 use std::{
     ffi::OsString,
     net::UdpSocket,
+    os::fd::AsRawFd,
     process::Command,
     sync::{
-        Mutex,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
+    thread::JoinHandle,
+    time::{Duration, Instant},
 };
 use tokio::sync::watch::Receiver;
 
@@ -524,6 +526,67 @@ fn uncounted_networks_on_one_cable_stay_open_beside_each_other() {
     });
 }
 
+/// A thread that has much to do inside the kernel. While it lasts, kernels before 7.0 can take no
+/// program off one of their functions, and those before 6.10 can't attach one either. Later ones
+/// don't wait for it on every kind of machine. Needs a kernel that can interrupt itself, as most are.
+struct BusyInKernel {
+    is_to_end: Arc<AtomicBool>,
+    /// `None` once it was waited for.
+    thread: Option<JoinHandle<()>>,
+}
+
+impl BusyInKernel {
+    /// Ends by itself at some time, so that whoever waits for it fails and does not hang.
+    fn start() -> Self {
+        let is_to_end = Arc::<AtomicBool>::default();
+        let (has_begun, begun) = std::sync::mpsc::channel();
+        let ends = is_to_end.clone();
+        let thread = std::thread::spawn(move || {
+            let random = std::fs::File::open("/dev/urandom").unwrap();
+            let mut memory = vec![1u8; 2 << 20];
+            let end = Instant::now() + Duration::from_secs(40);
+            has_begun.send(()).unwrap();
+            while Instant::now() < end && !ends.load(Ordering::Relaxed) {
+                read_for_seconds(&random, &mut memory);
+            }
+        });
+        begun.recv().unwrap();
+        // So that it is in there.
+        std::thread::sleep(Duration::from_millis(100));
+        BusyInKernel {
+            is_to_end,
+            thread: Some(thread),
+        }
+    }
+
+    fn lasts(&self) -> bool {
+        let thread = self.thread.as_ref();
+        thread.is_some_and(|thread| !thread.is_finished())
+    }
+}
+
+/// Waits for it. Otherwise whatever comes next would still have to wait for the kernel.
+impl Drop for BusyInKernel {
+    fn drop(&mut self) {
+        self.is_to_end.store(true, Ordering::Relaxed);
+        let _ = self.thread.take().map(JoinHandle::join);
+    }
+}
+
+/// In one call, because a thread can also pause when it leaves the kernel. Nothing in it waits for
+/// anything, and it keeps nobody else from working.
+fn read_for_seconds(random: &std::fs::File, memory: &mut [u8]) {
+    let part = libc::iovec {
+        iov_base: memory.as_mut_ptr().cast(),
+        iov_len: memory.len(),
+    };
+    // As much as the kernel reads at once: two gigabytes, again and again into the same memory.
+    let parts = [part; 1024];
+    // SAFETY: The kernel writes only into `memory`, which nobody else uses during the call.
+    let read = unsafe { libc::readv(random.as_raw_fd(), parts.as_ptr(), parts.len() as i32) };
+    assert!(read > 0, "{}", std::io::Error::last_os_error());
+}
+
 const IS_TO_BE_KILLED: &str = "KRTEK_TEST_IS_TO_BE_KILLED";
 
 /// The other process of the next test. Does nothing on its own. It is told which file to create when
@@ -556,23 +619,45 @@ fn opens_a_network_until_it_is_killed() {
     });
 }
 
+/// Otherwise the service could neither be stopped nor killed while the kernel is busy.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_killed_process_is_gone_even_if_the_kernel_is_busy() {
+    in_namespace(async |lan, _| {
+        let mut killed = other_process_with_an_open_network();
+        let _ = arriving(&lan);
+        assert_eq!(arriving(&lan), [3, 3]);
+        let is_busy = BusyInKernel::start();
+        killed.kill().unwrap();
+        killed.wait().unwrap();
+        assert!(is_busy.lasts(), "its end has waited");
+        assert!(!sh("nft list tables").contains("krtek-private-local"));
+        assert_eq!(arriving(&lan), [0, 0]);
+    });
+}
+
+fn other_process_with_an_open_network() -> std::process::Child {
+    let is_ready = std::env::temp_dir().join(format!("krtek-{}", std::process::id()));
+    let mut process = Command::new(std::env::current_exe().unwrap())
+        .args(["opens_a_network_until_it_is_killed", "--exact", "--ignored"])
+        .env(IS_TO_BE_KILLED, &is_ready)
+        .spawn()
+        .unwrap();
+    while !is_ready.exists() {
+        assert!(process.try_wait().unwrap().is_none(), "it ended early");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    std::fs::remove_file(&is_ready).unwrap();
+    process
+}
+
 /// The kernel takes away the guard and the permission one after the other. In between, nothing may
 /// get into another network.
 #[test]
 #[ignore = "needs root in a disposable machine"]
 fn a_killed_process_leaves_no_network_open_without_its_guard() {
     in_namespace(async |lan, _| {
-        let is_ready = std::env::temp_dir().join(format!("krtek-{}", std::process::id()));
-        let mut killed = Command::new(std::env::current_exe().unwrap())
-            .args(["opens_a_network_until_it_is_killed", "--exact", "--ignored"])
-            .env(IS_TO_BE_KILLED, &is_ready)
-            .spawn()
-            .unwrap();
-        while !is_ready.exists() {
-            assert!(killed.try_wait().unwrap().is_none(), "it ended early");
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        std::fs::remove_file(&is_ready).unwrap();
+        let mut killed = other_process_with_an_open_network();
         let _ = arriving(&lan);
         assert_eq!(arriving(&lan), [3, 3]);
         // Otherwise this machine asks for them only once a second, which would hide a short gap.

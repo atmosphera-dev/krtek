@@ -16,6 +16,7 @@ const MAP_UPDATE: libc::c_long = 2;
 const MAP_DELETE: libc::c_long = 3;
 const MAP_NEXT_KEY: libc::c_long = 4;
 const PROGRAM_LOAD: libc::c_long = 5;
+const PIN: libc::c_long = 6;
 const TYPES_NEXT_ID: libc::c_long = 23;
 const INFO_BY_FD: libc::c_long = 15;
 const RAW_TRACEPOINT_OPEN: libc::c_long = 17;
@@ -337,8 +338,9 @@ struct RawTracepointOpen {
 // SAFETY: As described there.
 unsafe impl Request for RawTracepointOpen {}
 
-/// The program runs from now on until the link is closed.
-pub fn attach_to_function(program: &OwnedFd) -> io::Result<OwnedFd> {
+/// The program runs from now on until the last reference to the link is gone. Linux up to 6.9 waits here
+/// as [`Links`] says.
+fn attach_to_function(program: &OwnedFd) -> io::Result<OwnedFd> {
     // The function was given when the program was loaded.
     open(
         RAW_TRACEPOINT_OPEN,
@@ -348,6 +350,90 @@ pub fn attach_to_function(program: &OwnedFd) -> io::Result<OwnedFd> {
             unused: 0,
         },
     )
+}
+
+#[repr(C)]
+struct Pin {
+    path: u64,
+    link: u32,
+    flags: u32,
+    folder: RawFd,
+    unused: u32,
+}
+// SAFETY: As described there.
+unsafe impl Request for Pin {}
+
+/// Programs at functions of the kernel. They run until this is dropped, or until this process has ended
+/// in whatever way.
+///
+/// To take one off, the kernel waits until every thread of the whole machine has paused or left the
+/// kernel (`synchronize_rcu_tasks` in `ftrace_shutdown`). One that has much to do there can take
+/// minutes. Whoever closes the last descriptor of a link waits for that, and can't even be killed.
+/// So no descriptor is the last reference, but a file in a file system that only this process has. When
+/// that goes, the kernel leaves the rest to a thread of its own (`bpf_link_put`).
+pub struct Links {
+    /// It is mounted nowhere, so it lasts as long as this descriptor.
+    files: OwnedFd,
+}
+
+impl Links {
+    /// Linux 6.5 and later can use it.
+    pub fn new() -> io::Result<Self> {
+        const CLOSE_ON_EXEC: libc::c_uint = 1;
+        const CREATE: libc::c_uint = 6;
+        const NO_PROGRAMS_OR_DEVICES: libc::c_uint = 2 | 4 | 8;
+        // SAFETY: The name ends with a zero, and the kernel only reads it.
+        let configured = unsafe { libc::syscall(libc::SYS_fsopen, c"bpf".as_ptr(), CLOSE_ON_EXEC) };
+        let configured = new_descriptor(configured)?;
+        let nothing = std::ptr::null::<libc::c_char>();
+        // SAFETY: This command takes no key and no value.
+        let created = unsafe {
+            libc::syscall(
+                libc::SYS_fsconfig,
+                configured.as_raw_fd(),
+                CREATE,
+                nothing,
+                nothing,
+                0,
+            )
+        };
+        if created == -1 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: Only numbers.
+        let files = unsafe {
+            libc::syscall(
+                libc::SYS_fsmount,
+                configured.as_raw_fd(),
+                CLOSE_ON_EXEC,
+                NO_PROGRAMS_OR_DEVICES,
+            )
+        };
+        let files = new_descriptor(files)?;
+        Ok(Links { files })
+    }
+
+    /// The function was given when `program` was loaded. `name` has to be another one each time.
+    pub fn attach(&self, program: &OwnedFd, name: &CStr) -> io::Result<()> {
+        const FOLDER_IS_GIVEN: u32 = 1 << 14;
+        let link = attach_to_function(program)?;
+        let mut pin = Pin {
+            path: name.as_ptr() as u64,
+            link: link.as_raw_fd() as u32,
+            flags: FOLDER_IS_GIVEN,
+            folder: self.files.as_raw_fd(),
+            unused: 0,
+        };
+        call(PIN, &mut pin).map(drop)
+    }
+}
+
+fn new_descriptor(result: libc::c_long) -> io::Result<OwnedFd> {
+    match result {
+        -1 => Err(io::Error::last_os_error()),
+        // SAFETY: The caller has just got it from the kernel, and nobody else has it.
+        descriptor => Ok(unsafe { OwnedFd::from_raw_fd(descriptor as RawFd) }),
+    }
 }
 
 #[repr(C)]
@@ -484,6 +570,7 @@ mod tests {
         assert_eq!(size_of::<ProgramLoad>(), 120);
         assert_eq!(std::mem::offset_of!(ProgramLoad, attach_to), 108);
         assert_eq!(size_of::<RawTracepointOpen>(), 16);
+        assert_eq!(size_of::<Pin>(), 24);
         assert_eq!(size_of::<LinkCreate>(), 32);
         assert_eq!(size_of::<TypesInfo>(), 32);
     }

@@ -14,7 +14,7 @@ use crate::{
     Confirmed, InterfaceIndex,
     names::{DIRECT_CARRIER_MARK, DNS_DIRECT_MARK, EXCLUDED_MARK},
 };
-use bpf::{Map, MapKind, ModuleTypes, Place};
+use bpf::{Links, Map, MapKind, ModuleTypes, Place};
 use btf::{Function, Kernel, Types};
 use ipnetwork::IpNetwork;
 use nix::{
@@ -27,6 +27,7 @@ use program::{
 };
 use std::{
     collections::BTreeMap,
+    ffi::CString,
     io,
     net::IpAddr,
     os::fd::{AsFd, AsRawFd, OwnedFd},
@@ -93,21 +94,20 @@ struct Programs {
     guarded: Vec<(InterfaceIndex, IpNetwork)>,
     /// The connections it lets packets through for.
     open: BTreeMap<InterfaceIndex, Confirmed>,
-    /// Counts lost carriers until it is closed. `None`: this kernel can't.
-    carrier: Option<OwnedFd>,
-    /// Remembers devices until it is closed. `None`: this kernel can't, and has to be told.
-    learner: Option<OwnedFd>,
-    /// The same for devices that ask. Without it they are only known once this machine has asked them,
-    /// which can take the kernel some seconds.
-    #[expect(dead_code, reason = "it stops learning when it is closed")]
-    learner_of_questions: Option<OwnedFd>,
+    /// What counts lost carriers and remembers devices, as far as this kernel can.
+    #[expect(dead_code, reason = "the programs run until it is dropped")]
+    functions: Option<Links>,
+    /// Lost carriers are counted.
+    has_carrier: bool,
+    /// Devices are remembered. If not, it has to be told.
+    has_learner: bool,
     wifi: Wifi,
 }
 
 enum Wifi {
     /// There is no Wi-Fi interface. While somebody counts there, the kernel can't unload the module.
     Unused,
-    Counting(#[expect(dead_code, reason = "it stops counting when they are closed")] Vec<OwnedFd>),
+    Counting(#[expect(dead_code, reason = "the programs run until it is dropped")] Links),
     /// It does not work with the module that has these types.
     Failed {
         module: u32,
@@ -224,7 +224,7 @@ impl Guard {
     pub(super) fn has_to_be_told(&self) -> bool {
         let state = self.lock();
         let programs = state.programs.as_ref();
-        programs.is_some_and(|programs| programs.learner.is_none())
+        programs.is_some_and(|programs| !programs.has_learner)
     }
 
     /// A device of the connection that is open now has this address.
@@ -291,16 +291,20 @@ impl Programs {
             None
         });
         let kernel = types.as_ref().map(|types| Kernel::new(types, None));
-        let attach = |program: &dyn Fn(Attachment<'_>) -> io::Result<OwnedFd>| {
-            let place = Attachment::new(kernel.as_ref()?, None);
-            let attached = place.and_then(program);
-            let explain =
-                |error| log::warn!("This kernel can't guard every local network: {error}");
-            attached.map_err(explain).ok()
+        let explain = |error| log::warn!("This kernel can't guard every local network: {error}");
+        let functions = Links::new().map_err(explain).ok();
+        let attach = |program: &dyn Fn(Attachment<'_>) -> io::Result<()>| {
+            let (Some(kernel), Some(functions)) = (&kernel, &functions) else {
+                return false;
+            };
+            let place = Attachment::new(kernel, None, functions);
+            place.and_then(program).map_err(explain).is_ok()
         };
-        let carrier = attach(&|place| place.count(CARRIER_FUNCTION, &counts));
-        let learner = attach(&|place| place.learn(NEIGHBOUR_FUNCTION, counted, &devices));
-        let of_questions = attach(&|place| place.learn(QUESTION_FUNCTION, counted, &devices));
+        let has_carrier = attach(&|place| place.count(CARRIER_FUNCTION, &counts));
+        let has_learner = attach(&|place| place.learn(NEIGHBOUR_FUNCTION, counted, &devices));
+        // The same for devices that ask. Without it they are only known once this machine has asked
+        // them, which can take the kernel some seconds.
+        attach(&|place| place.learn(QUESTION_FUNCTION, counted, &devices));
         Ok(Programs {
             links,
             counts,
@@ -312,9 +316,9 @@ impl Programs {
             gates: BTreeMap::new(),
             guarded: vec![],
             open: BTreeMap::new(),
-            carrier,
-            learner,
-            learner_of_questions: of_questions,
+            functions,
+            has_carrier,
+            has_learner,
             wifi: Wifi::Unused,
         })
     }
@@ -343,7 +347,7 @@ impl Programs {
             }
             let is_counted = match candidate.is_wifi {
                 true => counts_wifi,
-                false => self.carrier.is_some() && candidate.counted.is_some(),
+                false => self.has_carrier && candidate.counted.is_some(),
             };
             if let Some(count) = self.count(interface).filter(|_| is_counted) {
                 counts.insert(interface, count);
@@ -371,7 +375,7 @@ impl Programs {
             return false;
         }
         match count_wifi(module.as_ref(), &self.counts) {
-            Ok(links) => self.wifi = Wifi::Counting(links),
+            Ok(functions) => self.wifi = Wifi::Counting(functions),
             Err(error) => {
                 log::warn!("This kernel can't guard Wi-Fi networks: {error}");
                 self.wifi = Wifi::Failed { module: id };
@@ -492,7 +496,7 @@ impl Programs {
     }
 }
 
-fn count_wifi(module: Option<&ModuleTypes>, counts: &Map<u32, u64>) -> io::Result<Vec<OwnedFd>> {
+fn count_wifi(module: Option<&ModuleTypes>, counts: &Map<u32, u64>) -> io::Result<Links> {
     let types = kernel_types()?.ok_or_else(|| io::Error::other("it does not describe itself"))?;
     let module_types = match module {
         Some(_) => Some(Types::read_module(
@@ -502,9 +506,12 @@ fn count_wifi(module: Option<&ModuleTypes>, counts: &Map<u32, u64>) -> io::Resul
         None => None,
     };
     let kernel = Kernel::new(&types, module_types.as_ref());
-    let place = Attachment::new(&kernel, module)?;
-    let functions = WIFI_FUNCTIONS.iter();
-    functions.map(|name| place.count(name, counts)).collect()
+    let functions = Links::new()?;
+    let place = Attachment::new(&kernel, module, &functions)?;
+    for name in WIFI_FUNCTIONS {
+        place.count(name, counts)?;
+    }
+    Ok(functions)
 }
 
 /// `None` if the kernel was built without them.
@@ -519,12 +526,17 @@ fn kernel_types() -> io::Result<Option<Types>> {
 struct Attachment<'a> {
     kernel: &'a Kernel<'a>,
     module: Option<&'a ModuleTypes>,
+    links: &'a Links,
     offsets: Offsets,
     own: Namespace,
 }
 
 impl<'a> Attachment<'a> {
-    fn new(kernel: &'a Kernel<'a>, module: Option<&'a ModuleTypes>) -> io::Result<Self> {
+    fn new(
+        kernel: &'a Kernel<'a>,
+        module: Option<&'a ModuleTypes>,
+        links: &'a Links,
+    ) -> io::Result<Self> {
         let offset = |structure: &str, field: &str| {
             let offset = kernel.field(structure, field);
             let offset = offset.and_then(|offset| i16::try_from(offset).ok());
@@ -533,6 +545,7 @@ impl<'a> Attachment<'a> {
         Ok(Attachment {
             kernel,
             module,
+            links,
             offsets: Offsets {
                 interface_number: offset("net_device", "ifindex")?,
                 interface_namespace: offset("net_device", "nd_net.net")?,
@@ -543,7 +556,7 @@ impl<'a> Attachment<'a> {
         })
     }
 
-    fn count(&self, name: &str, counts: &Map<u32, u64>) -> io::Result<OwnedFd> {
+    fn count(&self, name: &str, counts: &Map<u32, u64>) -> io::Result<()> {
         let function = self.kernel.function(name, "net_device");
         let function = function.ok_or_else(|| no_function(name))?;
         let descriptor = counts.descriptor();
@@ -551,12 +564,7 @@ impl<'a> Attachment<'a> {
         self.attach(function, name, &program, "krtek_count")
     }
 
-    fn learn(
-        &self,
-        name: &str,
-        counts: Counts,
-        devices: &Map<DeviceKey, u64>,
-    ) -> io::Result<OwnedFd> {
+    fn learn(&self, name: &str, counts: Counts, devices: &Map<DeviceKey, u64>) -> io::Result<()> {
         let neighbour = self.kernel.function(name, "neighbour");
         let neighbour = neighbour.map(|one| (one, Interface::OfNeighbour(one.argument)));
         let device = || {
@@ -583,14 +591,15 @@ impl<'a> Attachment<'a> {
         name: &str,
         program: &[bpf::Instruction],
         program_name: &str,
-    ) -> io::Result<OwnedFd> {
+    ) -> io::Result<()> {
         let module = self.module.filter(|_| function.is_in_module);
         let place = Place::Function {
             number: function.number,
             module: module.map(|module| module.descriptor.as_fd()),
         };
+        let file = CString::new(name)?;
         let attached = bpf::load(place, program, program_name, LICENSE)
-            .and_then(|program| bpf::attach_to_function(&program));
+            .and_then(|program| self.links.attach(&program, &file));
         attached.map_err(|error| io::Error::new(error.kind(), format!("{name}: {error}")))
     }
 }

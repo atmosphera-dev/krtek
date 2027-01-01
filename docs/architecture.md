@@ -243,6 +243,11 @@ carrier, and the kernel's own count of such changes.
   in `program.rs`. `bpf.rs` loads them, and `btf.rs` finds functions and fields in
   the running kernel. `aya` can't attach to a module, and `libbpf` needs a C
   compiler for BPF. They are only loaded while `Guard::set_needed` says so.
+- **Nobody waits for the kernel to take them off.** For that, the kernel waits until every
+  thread of the whole machine has paused or left the kernel (`synchronize_rcu_tasks`).
+  That takes a tenth of a second for each program, or minutes if one thread has much to
+  do there, and nobody can interrupt it, not even by killing the service. So it is left
+  to a thread of the kernel (`Links` in `bpf.rs`).
 - **Only known devices.** The gate remembers which hardware addresses were told
   since the last change, and lets packets through to those. A device also tells its own when it
   asks for that of this machine, for which the kernel has a function of its own (`neigh_event_ns`).
