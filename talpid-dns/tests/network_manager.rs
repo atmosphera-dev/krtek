@@ -3,7 +3,7 @@
 
 use std::{net::IpAddr, process::Command, time::Duration};
 use talpid_dbus::network_manager::{DeviceConfig, NetworkManager, RefArg, Variant, VariantMap};
-use talpid_dns::{DnsConfig, DnsMonitor};
+use talpid_dns::{DnsConfig, DnsMonitor, ResolvedDnsConfig};
 
 const NAME: &str = "krtek-test-dns";
 /// Of the network that this machine is in.
@@ -54,43 +54,98 @@ fn system_asks(server: IpAddr) -> bool {
     })
 }
 
+/// Of the run of NetworkManager that there is now. Zero while there is none.
+fn process() -> u32 {
+    let show = ["show", "--property=MainPID", "--value", "NetworkManager"];
+    let shown = Command::new("systemctl").args(show).output().unwrap();
+    String::from_utf8(shown.stdout)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap()
+}
+
+fn answers() -> bool {
+    let asked = Command::new("nmcli").arg("general").output();
+    asked.unwrap().status.success()
+}
+
+/// `command` ends this run of NetworkManager. Waits for the next one.
+fn another_run_after(command: &str) {
+    let before = process();
+    assert_ne!(before, 0, "it runs");
+    // systemd refuses too many of them in a short time.
+    sh(&format!(
+        "systemctl reset-failed NetworkManager && {command}"
+    ));
+    let is_another = || {
+        std::thread::sleep(Duration::from_millis(100));
+        ![0, before].contains(&process()) && answers()
+    };
+    assert!(
+        (0..200).any(|_| is_another()),
+        "no other run after {command}"
+    );
+    // What is in the file may still be from before.
+    std::thread::sleep(Duration::from_secs(3));
+}
+
+const RESTART: &str = "systemctl restart NetworkManager";
+const CRASH: &str = "systemctl kill --signal=KILL NetworkManager";
+
+fn config_of(server: IpAddr) -> ResolvedDnsConfig {
+    DnsConfig::from_addresses(&[server], &[]).resolve(&[])
+}
+
+/// This machine is in a network with a DNS server, and has Krtek's link.
+struct Machine {
+    runtime: tokio::runtime::Runtime,
+    manager: NetworkManager,
+}
+
+impl Machine {
+    fn new() -> Self {
+        sh(
+            "nmcli connection add type dummy con-name krtek-test-net ifname krtek-test-net \
+            ipv4.method manual ipv4.addresses 192.0.2.2/24 ipv4.dns 192.0.2.53",
+        );
+        assert!(system_asks(NETWORKS_SERVER.into()));
+        let manager = NetworkManager::new().unwrap();
+        manager.create_dns_device(NAME, config()).unwrap();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        Machine { runtime, manager }
+    }
+
+    fn monitor(&self) -> DnsMonitor {
+        DnsMonitor::new(self.runtime.handle().clone()).unwrap()
+    }
+
+    fn end(self) {
+        assert!(self.manager.remove_dns_device().unwrap());
+        sh("nmcli connection delete krtek-test-net");
+    }
+}
+
 /// A new run of NetworkManager only knows what is in the connection.
 #[test]
 #[ignore = "needs NetworkManager, which manages DNS, in a disposable machine"]
 fn a_restart_or_a_crash_of_network_manager_keeps_the_servers() {
-    // systemd refuses too many of them in a short time.
-    let fresh = "systemctl reset-failed NetworkManager;";
-    let restart = format!("{fresh} systemctl restart NetworkManager; nm-online -qx -t 1 || true");
-    let crash = format!("{fresh} systemctl kill -s KILL NetworkManager; sleep 2");
     let [first, second] = [[10, 64, 0, 1], [10, 64, 0, 7]].map(IpAddr::from);
-    let config_of = |server| DnsConfig::from_addresses(&[server], &[]).resolve(&[]);
-
-    sh(
-        "nmcli connection add type dummy con-name krtek-test-net ifname krtek-test-net \
-        ipv4.method manual ipv4.addresses 192.0.2.2/24 ipv4.dns 192.0.2.53",
-    );
-    assert!(system_asks(NETWORKS_SERVER.into()));
-    let runtime = tokio::runtime::Runtime::new().unwrap();
-    let manager = NetworkManager::new().unwrap();
-    manager.create_dns_device(NAME, config()).unwrap();
-    let mut monitor = DnsMonitor::new(runtime.handle().clone()).unwrap();
+    let machine = Machine::new();
+    let mut monitor = machine.monitor();
     // The second one replaces the first one within the same connection.
     for server in [first, second] {
         monitor.set(NAME, config_of(server)).unwrap();
-        for event in [&restart, &crash] {
+        for event in [RESTART, CRASH] {
             assert!(system_asks(server), "{server}");
-            sh(event);
-            // What is there may still be from before.
-            std::thread::sleep(Duration::from_secs(3));
+            another_run_after(event);
             assert!(system_asks(server), "{server} after {event}");
         }
     }
     monitor.reset().unwrap();
     for _ in 0..2 {
         assert!(system_asks(NETWORKS_SERVER.into()));
-        sh(&restart);
-        std::thread::sleep(Duration::from_secs(3));
+        another_run_after(RESTART);
     }
-    assert!(manager.remove_dns_device().unwrap());
-    sh("nmcli connection delete krtek-test-net");
+    machine.end();
 }
