@@ -20,6 +20,8 @@ endfunction()
 # so that they run at the same time and each has the whole limit. The program knows them as TEST_PARTS.
 set(window-page-languages_parts both-connected logged-out out-of-time split-dns
     split-dns-needs-attention tunnel-failed blocked)
+set(window-translated-pages_parts ar da de es fa fi fr it ja ko my nb nl pl pt ru sv th tr uk zh-CN
+    zh-TW)
 
 function(krtek_add_parts name)
     list(JOIN ${name}_parts " " parts)

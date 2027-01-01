@@ -129,7 +129,8 @@ Texts that the shared files have no translation for have one in `locales/<langua
 looks there first, then in the shared files, and shows English for a text that neither has. Write a new
 text into the files of all languages, or `check-texts.py` fails. `check-translations.py` compares them with
 the English text: placeholders, names, plural forms, quotation marks. Words that are the same in both go
-into `tests/same-as-english.txt`. "What's new" is only in English.
+into `tests/same-as-english.txt`. `tst_translated-pages.cpp` opens every page in every language in the
+smallest window and fails for a text that is cut. "What's new" is only in English.
 
 ## Tests
 

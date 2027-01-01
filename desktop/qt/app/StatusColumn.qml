@@ -63,16 +63,28 @@ Item {
         }
 
         LineText {
+            id: headline
+
+            // In some languages a short word is wide too.
+            readonly property bool isWide: size.advanceWidth > width
+
             Layout.fillWidth: true
             Layout.topMargin: 4
             Layout.minimumHeight: 44
             Layout.maximumHeight: 44
             objectName: "headline"
-            look: root.frame.hero.isLong ? Theme.longStatus : Theme.status
+            look: root.frame.hero.isLong || isWide ? Theme.longStatus : Theme.status
             text: root.frame.hero.headline
             color: Theme.toneColors[root.frame.hero.tone]
             horizontalAlignment: Text.AlignHCenter
             live: true
+
+            TextMetrics {
+                id: size
+
+                font: Theme.status.font
+                text: headline.text
+            }
         }
 
         LineText {
