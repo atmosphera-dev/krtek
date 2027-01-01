@@ -222,6 +222,8 @@ impl Claims {
                     refuses: false,
                     open_to: vec![],
                     closed_to: vec![],
+                    is_split: true,
+                    plain: vec![],
                 });
             }
             DnsManager::Resolved(resolved) => resolved,
@@ -230,6 +232,10 @@ impl Claims {
         let is_confirmed =
             !networks.is_dns_outdated && self.missing.is_none() && has_claims(&self.seen, resolved);
         let run = resolved.run.filter(|_| is_confirmed);
+        let closed_to: BTreeSet<_> = self.contested.iter().map(|one| one.server).collect();
+        let mut plain = plain_servers(resolved);
+        plain.retain(|server| !closed_to.contains(server));
+        let listed_is_empty = listed.canonical_entries().is_empty();
         Some(ResolvedGate {
             user: resolved.user,
             run: run.map(|run| ControlGroup {
@@ -241,13 +247,23 @@ impl Claims {
                 .into_iter()
                 .filter(|server| !self.is_contested(*server))
                 .collect(),
-            closed_to: {
-                let contested = self.contested.iter().map(|one| one.server);
-                let contested: BTreeSet<_> = contested.collect();
-                contested.into_iter().collect()
-            },
+            closed_to: closed_to.into_iter().collect(),
+            is_split: !listed_is_empty,
+            plain,
         })
     }
+}
+
+/// Those with a port of their own that are only asked without encryption. The same one can be there twice.
+fn plain_servers(resolved: &Resolved) -> Vec<SocketAddr> {
+    let all = || resolved.scopes.iter().flat_map(|scope| &scope.endpoints);
+    let encrypted: BTreeSet<_> = all()
+        .filter(|one| one.is_encrypted)
+        .map(|one| one.address)
+        .collect();
+    let plain = all().filter(|one| one.is_plain_with_own_port());
+    let plain: BTreeSet<_> = plain.map(|one| one.address).collect();
+    plain.difference(&encrypted).copied().collect()
 }
 
 /// Those that get no listed name as long as Krtek has its claims.
@@ -665,6 +681,35 @@ mod tests {
         let mut claims = Claims::left(&listed(&["home.test", "nas"]));
         claims.observe(&list, &with(&["home.test"]), now);
         assert_eq!(is_open(&claims, &list, &with(&["home.test"])), OPEN);
+    }
+
+    #[test]
+    fn the_forwarder_looks_into_every_server_that_is_never_asked_with_encryption() {
+        let others = vec![
+            scope(
+                0,
+                &["."],
+                &[("192.0.2.1:5353", false), ("192.0.2.2:53", false)],
+            ),
+            // Where that is possible.
+            scope(
+                3,
+                &[],
+                &[("192.0.2.3:5300", true), ("192.0.2.3:5300", false)],
+            ),
+            scope(
+                4,
+                &["home.test"],
+                &[("192.0.2.4:5353", false), ("[fe80::1]:5353", false)],
+            ),
+        ];
+        let networks = managed_by(DnsManager::Resolved(resolved(&["home.test"], others)));
+        let gate = gate_of(&listed(&["home.test"]), &networks).unwrap();
+        let plain: Vec<_> = gate.plain.iter().map(SocketAddr::to_string).collect();
+        // The last one has a claim, and is refused.
+        assert_eq!(plain, ["192.0.2.1:5353"]);
+        assert!(gate.is_split);
+        assert!(!gate_of(&listed(&[]), &networks).unwrap().is_split);
     }
 
     /// Or a lookup from before would go on where it began.

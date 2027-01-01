@@ -283,10 +283,7 @@ impl Permissions {
         let strangers = networks.chain(tunnels);
         rules.extend(strangers.map(|from| Rule::accept(Chain::ForwardedQueries, [from])));
         for server in &dns.advertised {
-            let to: IpAddr = match server {
-                IpAddr::V4(_) => DNS_REDIRECT_ADDRESS4.into(),
-                IpAddr::V6(_) => DNS_REDIRECT_ADDRESS6.into(),
-            };
+            let to = forwarder_for(*server);
             for chain in [Chain::OwnQueries, Chain::ForwardedQueries] {
                 rules.extend(to_dns(chain, *server, &[], Action::Redirect(to)));
             }
@@ -736,6 +733,8 @@ fn restricted_gate(now: Option<ResolvedGate>, next: Option<ResolvedGate>) -> Opt
                     .filter(|run| next.run == Some(*run) && now.user == next.user),
                 refuses: now.refuses || next.refuses,
                 closed_to: either(&now.closed_to, &next.closed_to),
+                is_split: now.is_split || next.is_split,
+                plain: either(&now.plain, &next.plain),
                 open_to,
             })
         }
@@ -774,6 +773,17 @@ fn resolved_rules(gate: &ResolvedGate) -> Vec<Rule> {
             servers.map(move |server| [vec![run.clone()], to(protocol, server).into()].concat())
         })
     };
+    // What goes past the forwarder over UDP, to be let through or refused later.
+    let past_it = || -> Vec<Vec<Match>> {
+        let closed = gate.closed_to.iter();
+        let closed = closed.map(|server| to(Protocol::Udp, server).into());
+        without_a_server().into_iter().chain(closed).collect()
+    };
+    let looks_into_all = gate.is_split && !gate.refuses;
+    let plain = match looks_into_all {
+        true => &gate.plain[..],
+        false => &[],
+    };
     let mut rules = vec![];
     // Whoever it asks on port 53, the question comes here first. No server has to be known for that.
     // Only what is bound to one link can't be redirected.
@@ -784,13 +794,10 @@ fn resolved_rules(gate: &ResolvedGate) -> Vec<Rule> {
         let redirected = to_dns_in(own, family, &[of_it()], Action::Redirect(forwarder));
         rules.extend(redirected);
     }
-    // Over UDP it never encrypts anything. So as long as it is not known whether a server on another
-    // port is harmless, the forwarder can answer for that one, too.
+    // Over UDP it never encrypts anything. So the forwarder can answer for a server on another port, too.
     if !gate.refuses {
-        let closed = gate.closed_to.iter();
-        let closed = closed.map(|server| to(Protocol::Udp, server).into());
-        let others = without_a_server().into_iter().chain(closed);
-        let others = others.chain(open(Protocol::Udp));
+        let harmless = open(Protocol::Udp).filter(|_| !gate.is_split);
+        let others = past_it().into_iter().chain(harmless);
         rules.extend(others.map(|matches| rule(own, matches, Action::Accept)));
         for (_, forwarder) in everywhere() {
             let all = vec![
@@ -798,6 +805,11 @@ fn resolved_rules(gate: &ResolvedGate) -> Vec<Rule> {
                 Match::Protocol(Protocol::Udp),
             ];
             rules.push(rule(own, all, Action::Redirect(forwarder)));
+        }
+        for server in plain {
+            let forwarder = forwarder_for(server.ip());
+            let to_server = to(Protocol::Tcp, server).into();
+            rules.push(rule(own, to_server, Action::Redirect(forwarder)));
         }
     }
     // One that seems to belong to an older connection is not redirected. Over UDP it is sent again. Over
@@ -811,6 +823,15 @@ fn resolved_rules(gate: &ResolvedGate) -> Vec<Rule> {
         let [udp, tcp] = to_dns_in(rest, family, &[of_it()], Action::Drop);
         let action = Action::Reset;
         rules.extend([udp, Rule { action, ..tcp }]);
+    }
+    if looks_into_all {
+        let plain = plain.iter();
+        let plain = plain.map(|server| to(Protocol::Tcp, server).into());
+        rules.extend(plain.map(|matches| rule(rest, matches, Action::Reset)));
+        let others = past_it().into_iter();
+        rules.extend(others.map(|matches| rule(rest, matches, Action::Accept)));
+        let older = vec![Match::Protocol(Protocol::Udp)];
+        rules.push(rule(rest, older, Action::Drop));
     }
     let out = Chain::Output;
     let accept = |matches| rule(out, matches, Action::Accept);
@@ -860,6 +881,14 @@ fn without_a_server() -> Vec<Vec<Match>> {
     let from = [MULTICAST_DNS, LINK_LOCAL_NAMES];
     let from = from.map(|port| vec![Match::FromPort(Protocol::Udp, port)]);
     everybody.into_iter().chain(one).chain(from).collect()
+}
+
+/// Where questions to this server are redirected.
+fn forwarder_for(server: IpAddr) -> IpAddr {
+    match server {
+        IpAddr::V4(_) => DNS_REDIRECT_ADDRESS4.into(),
+        IpAddr::V6(_) => DNS_REDIRECT_ADDRESS6.into(),
+    }
 }
 
 /// Every address, and the forwarder's one for them.
@@ -1913,6 +1942,8 @@ mod tests {
             run: Some(run(number)),
             refuses: false,
             closed_to: vec![],
+            is_split: true,
+            plain: vec![],
             open_to: servers.iter().map(|one| one.parse().unwrap()).collect(),
         };
         let now = || Some(gate(1, &["192.0.2.1:853", "192.0.2.2:853"]));

@@ -294,7 +294,8 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   (`dns/origin.rs`). Only listed names go elsewhere. The forwarder sends it the way of any app.
 - **systemd-resolved may only ask where no listed name can go** (`resolved_gate.rs`). It asks
   everybody who has the closest claim to a name. On port 53 the forwarder gets all of its
-  questions, whatever the server. Nobody can look into the others, so there the firewall
+  questions, whatever the server, and while names are listed also those to other ports that are
+  never encrypted. Nobody can look into the others, so there the firewall
   refuses each server with the same or a closer claim than Krtek's. The claims can change at
   any time, so nothing is open by default: only servers that are known, and only for the run
   of systemd-resolved (its control group) that was seen with Krtek's claims. A lookup stays

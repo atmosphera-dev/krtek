@@ -999,16 +999,16 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
         sh("nft add table inet tracking
             nft 'add chain inet tracking out { type filter hook output priority 0; }'
             nft 'add rule inet tracking out ct state new accept'");
-        let from_the_same_port = || {
+        let from_the_same_port = |port: u16| {
             sh(&format!(
                 "echo $$ > /sys/fs/cgroup/{}/cgroup.procs
                 setpriv --reuid {user} --clear-groups \\
-                    dig +time=1 +tries=1 -b 192.168.1.100#4242 @192.0.2.1 a.test || true",
+                    dig +time=1 +tries=1 -b 192.168.1.100#4242 -p {port} @192.0.2.1 a.test || true",
                 known.0
             ));
             has_left()
         };
-        assert!(from_the_same_port());
+        assert!(from_the_same_port(53) && from_the_same_port(5300));
         let forwarder = start_forwarder().await;
         let paths = native_paths();
         let mut plan = redirecting(1, &["lan"], LAN);
@@ -1025,6 +1025,8 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
             .map(|server| server.parse().unwrap())
             .into(),
             closed_to: vec!["192.0.2.3:5300".parse().unwrap()],
+            is_split: true,
+            plain: vec!["192.0.2.1:5300".parse().unwrap()],
         });
         paths.apply(plan).await.unwrap();
         for port in ["853", "5300"] {
@@ -1033,7 +1035,10 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
                     service.send(user, protocol, &format!("{address}/{port}"));
                     has_left()
                 };
-                assert!(left(&known, user, "192.0.2.1"), "{protocol} {port}");
+                // The forwarder gets what it can look into: all over UDP, and where nothing is encrypted.
+                let goes_directly = (protocol, port) == ("tcp", "853");
+                let what = format!("{protocol} {port}");
+                assert_eq!(left(&known, user, "192.0.2.1"), goes_directly, "{what}");
                 assert!(!left(&known, user, "192.0.2.2"), "{protocol} {port}");
                 assert!(!left(&next, user, "192.0.2.1"), "{protocol} {port}");
                 for service in [&known, &next] {
@@ -1043,6 +1048,7 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
         }
         // Where it may not ask now, the forwarder gets it. It hears at once that a server is closed.
         for (service, server, is_redirected) in [
+            (&known, "192.0.2.1/5300", true),
             (&next, "192.0.2.1/5300", true),
             (&known, "192.0.2.2/5300", true),
             (&known, "192.0.2.3/5300", false),
@@ -1052,7 +1058,7 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
             assert_eq!(is_sent, is_redirected, "{server}");
             assert!(!has_left(), "{server}");
         }
-        assert!(!from_the_same_port());
+        assert!(!from_the_same_port(53) && !from_the_same_port(5300));
         // The forwarder gets every question on the usual port, also for a server that is not known.
         for service in [&known, &next] {
             for server in ["192.0.2.1/53", "192.0.2.2/53", "127.0.0.1/53"] {

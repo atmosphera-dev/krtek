@@ -112,6 +112,12 @@ pub struct ResolvedGate {
     pub open_to: Vec<SocketAddr>,
     /// Those with one, or that have just had one. It hears at once that it can't ask them.
     pub closed_to: Vec<SocketAddr>,
+    /// Names are listed. Then the forwarder gets every question that it can look into, also where
+    /// systemd-resolved may ask: what was looked up before Krtek had its claims is asked again there.
+    pub is_split: bool,
+    /// Servers with a port of their own that are only asked without encryption. The forwarder can look into
+    /// these questions over TCP, too.
+    pub plain: Vec<SocketAddr>,
 }
 
 /// A directory of the second version of control groups.
@@ -130,6 +136,8 @@ impl std::fmt::Debug for ResolvedGate {
             .field("refuses", &self.refuses)
             .field("open_to_count", &self.open_to.len())
             .field("closed_to_count", &self.closed_to.len())
+            .field("is_split", &self.is_split)
+            .field("plain_count", &self.plain.len())
             .finish_non_exhaustive()
     }
 }
