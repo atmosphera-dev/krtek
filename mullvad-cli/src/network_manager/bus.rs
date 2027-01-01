@@ -6,7 +6,7 @@
 
 use super::{
     Event,
-    entries::{SERVICE, Saved, Settings},
+    entries::{SERVICE, Saved, Settings, forget_use},
     rules::{Call, Id, Input, Refusal, Show},
     writers::Writing,
 };
@@ -111,10 +111,7 @@ pub(super) async fn follow(bus: &Bus, events: UnboundedSender<Event>) -> Result<
              member='PropertiesChanged',arg0='{NETWORK_MANAGER}'"
         ),
         format!("type='signal',sender='{NETWORK_MANAGER}',path='{SAVED}',interface='{SAVED_ALL}'"),
-        format!(
-            "type='signal',sender='{NETWORK_MANAGER}',path_namespace='{SAVED}',\
-             interface='{SAVED_ONE}',member='Updated'"
-        ),
+        updated_rule(),
     ] {
         let subscribed = connection
             .call_method(Some(BUS), BUS_PATH, Some(BUS), "AddMatch", &rule)
@@ -161,6 +158,14 @@ fn owner_rule() -> String {
     format!(
         "type='signal',sender='{BUS}',path='{BUS_PATH}',interface='{BUS}',\
          member='NameOwnerChanged',arg0='{NETWORK_MANAGER}'"
+    )
+}
+
+/// `Conversation` needs it, too.
+fn updated_rule() -> String {
+    format!(
+        "type='signal',sender='{NETWORK_MANAGER}',path_namespace='{SAVED}',\
+         interface='{SAVED_ONE}',member='Updated'"
     )
 }
 
@@ -272,29 +277,35 @@ impl NetworkManager {
         Ok(saved)
     }
 
+    /// Like `update`.
     pub(super) async fn add(
         &self,
         _: &Writing,
         settings: &Settings,
-    ) -> zbus::Result<OwnedObjectPath> {
+    ) -> zbus::Result<Option<Settings>> {
         let more = HashMap::<&str, Value<'_>>::new();
         let body = (settings, ADD_IN_MEMORY, more);
-        let answer = self.call(SAVED, SAVED_ALL, "AddConnection2", &body).await?;
-        let (path, _): (OwnedObjectPath, HashMap<String, OwnedValue>) =
-            answer.body().deserialize()?;
-        Ok(path)
+        let mut conversation = Conversation::new(self);
+        let question = conversation.ask(SAVED, SAVED_ALL, "AddConnection2", &body);
+        let answer = question.await?.body();
+        let (path, _): (OwnedObjectPath, HashMap<String, OwnedValue>) = answer.deserialize()?;
+        conversation.what_was_written(&path).await
     }
 
+    /// Says what NetworkManager has made of the settings, or nothing if somebody has changed them
+    /// before that could be read.
     pub(super) async fn update(
         &self,
         _: &Writing,
         path: &str,
         settings: &Settings,
-    ) -> zbus::Result<()> {
+    ) -> zbus::Result<Option<Settings>> {
         let more = HashMap::<&str, Value<'_>>::new();
         let body = (settings, KEEP_ONLY_IN_MEMORY, more);
-        self.call(path, SAVED_ONE, "Update2", &body).await?;
-        Ok(())
+        let mut conversation = Conversation::new(self);
+        let question = conversation.ask(path, SAVED_ONE, "Update2", &body);
+        question.await?;
+        conversation.what_was_written(path).await
     }
 
     pub(super) async fn delete(&self, _: &Writing, path: &str) -> zbus::Result<()> {
@@ -319,6 +330,76 @@ impl NetworkManager {
             .await?;
         Ok(())
     }
+}
+
+/// Questions to NetworkManager, with everything that it says before each answer. It tells of a change
+/// before it answers whoever has made it, and all of that comes in the order in which it was sent.
+struct Conversation<'a> {
+    network_manager: &'a NetworkManager,
+    messages: MessageStream,
+    /// The saved connections that were changed between the last two answers.
+    updated: Vec<String>,
+}
+
+impl<'a> Conversation<'a> {
+    fn new(network_manager: &'a NetworkManager) -> Self {
+        Conversation {
+            network_manager,
+            messages: MessageStream::from(&network_manager.connection),
+            updated: vec![],
+        }
+    }
+
+    async fn ask<B: serde::Serialize + DynamicType>(
+        &mut self,
+        path: &str,
+        interface: &str,
+        method: &str,
+        body: &B,
+    ) -> zbus::Result<Message> {
+        let NetworkManager {
+            connection, owner, ..
+        } = self.network_manager;
+        let question = Message::method_call(path, method)?
+            .destination(owner.as_str())?
+            .interface(interface)?
+            .build(body)?;
+        let serial = question.primary_header().serial_num();
+        self.updated.clear();
+        connection.send(&question).await?;
+        while let Some(message) = self.messages.next().await {
+            let message = message?;
+            if message.header().reply_serial() == Some(serial) {
+                return match message.message_type() {
+                    Type::Error => Err(message.into()),
+                    _ => Ok(message),
+                };
+            }
+            self.updated.extend(updated(&message, owner));
+        }
+        Err(zbus::Error::InvalidReply)
+    }
+
+    /// For the question after the one that has written it.
+    async fn what_was_written(mut self, path: &str) -> zbus::Result<Option<Settings>> {
+        let answer = self.ask(path, SAVED_ONE, "GetSettings", &()).await?;
+        if self.updated.iter().any(|updated| updated == path) {
+            return Ok(None);
+        }
+        let mut settings = answer.body().deserialize()?;
+        forget_use(&mut settings);
+        Ok(Some(settings))
+    }
+}
+
+/// The saved connection that NetworkManager has changed, if this message is about that.
+fn updated(message: &Message, owner: &str) -> Option<String> {
+    let header = message.header();
+    let is_it = message.message_type() == Type::Signal
+        && header.sender()?.as_str() == owner
+        && header.interface()?.as_str() == SAVED_ONE
+        && header.member()?.as_str() == "Updated";
+    is_it.then(|| header.path().map(|path| path.to_string()))?
 }
 
 /// This program's side of one activation. NetworkManager calls it on a bus connection that belongs

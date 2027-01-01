@@ -60,6 +60,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 
@@ -409,6 +410,30 @@ class AutoSwitchWireGuardScreenTest {
         }
         onNodeWithTag("home_conditions_remove_0").performKeyInput { pressKey(Key.Enter) }
         onNodeWithTag("home_conditions_add_group").assertIsFocused()
+    }
+
+    @Test
+    fun keepsTheFocusOnAControlThatWorksWhileTheConditionsAreOff() = composeExtension.use {
+        val valid = HomeConditionsDraft.from(profile.conditions)
+        val draft = mutableStateOf(HomeConditionsDraft())
+        lateinit var input: InputModeManager
+        setEditor(draft, mutableStateOf(onWifi)) { input = it }
+        runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val empty = ConditionGroupDraft()
+        for (groups in listOf(valid.groups + empty, listOf(empty) + valid.groups, listOf(empty))) {
+            val removed = groups.indexOf(empty)
+            runOnIdle { draft.value = HomeConditionsDraft(enabled = false, groups = groups) }
+            val remove = onNodeWithTag("home_conditions_remove_$removed")
+            remove.performScrollTo().requestFocus()
+            remove.assertIsFocused()
+            remove.performKeyInput { pressKey(Key.Enter) }
+            runOnIdle { assertEquals(groups - empty, draft.value.groups) }
+            onNodeWithTag("home_conditions_enable").assertIsFocused().assertIsEnabled()
+        }
+        // It works, and the groups can be used again.
+        onNodeWithTag("home_conditions_enable").performKeyInput { pressKey(Key.Enter) }
+        runOnIdle { assertTrue(draft.value.enabled) }
+        onNodeWithTag("home_conditions_add_group").assertIsEnabled()
     }
 
     private fun ComposeContext.focusedWithin(tag: String) =

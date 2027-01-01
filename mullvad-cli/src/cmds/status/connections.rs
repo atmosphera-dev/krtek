@@ -2,7 +2,10 @@
 //! each change.
 //! `docs/status-json.md` describes the format.
 
-use crate::cmds::wireguard::{is_damaged, wifi_name};
+use crate::cmds::{
+    wireguard::{is_damaged, wifi_name},
+    with_settings::with_settings,
+};
 use anyhow::{Result, anyhow};
 use futures::{Stream, StreamExt};
 use mullvad_management_interface::{
@@ -223,7 +226,7 @@ struct Answers {
     version: String,
     tunnel: TunnelState,
     device: DeviceState,
-    settings: SettingsRead,
+    settings: Settings,
     home_tunnel: HomeTunnelStatus,
     local: LocalNetworkStatus,
 }
@@ -530,13 +533,13 @@ impl From<RpcError> for End {
 
 impl Reading {
     /// Events and answers come on different ways, so either can be the newer one. Only the two states
-    /// with a revision tell. For the others the event counts: a newer one is on its way then.
+    /// with a revision tell. For the others the event counts: a newer one is on its way then, and
+    /// after one about the settings the service is asked for them again.
     fn take_answers(&mut self, answers: Answers) {
         self.version.get_or_insert(answers.version);
         self.tunnel.get_or_insert(answers.tunnel);
         self.login.get_or_insert(Login::from(&answers.device));
-        self.settings
-            .get_or_insert_with(|| Settings::from(&answers.settings));
+        self.settings.get_or_insert(answers.settings);
         let is_newer = |known: &LocalNetworkStatus| answers.local.revision > known.revision;
         if self.local.as_ref().is_none_or(is_newer) {
             self.local = Some(answers.local);
@@ -570,11 +573,22 @@ impl Reading {
         Ok(())
     }
 
+    /// Only for what was asked after the last event about the settings. So no event is newer.
+    fn take_settings(&mut self, (settings, status): (Settings, HomeTunnelStatus)) {
+        self.settings = Some(settings);
+        self.take_home_tunnel(status);
+    }
+
     fn take_home_tunnel(&mut self, status: HomeTunnelStatus) {
-        let is_newer = |known: &HomeTunnelStatus| status.revision > known.revision;
-        if self.home_tunnel.as_ref().is_none_or(is_newer) {
+        if !self.knows(&status) {
             self.home_tunnel = Some(status);
         }
+    }
+
+    /// This one, or a newer one.
+    fn knows(&self, status: &HomeTunnelStatus) -> bool {
+        let known = self.home_tunnel.as_ref();
+        known.is_some_and(|known| known.revision >= status.revision)
     }
 }
 
@@ -583,9 +597,13 @@ trait Service {
     type Events: Stream<Item = RpcResult<DaemonEvent>> + Unpin;
 
     async fn events(&mut self) -> RpcResult<Self::Events>;
-    async fn answers(&mut self) -> RpcResult<Answers>;
+    async fn version(&mut self) -> RpcResult<String>;
+    async fn tunnel_state(&mut self) -> RpcResult<TunnelState>;
+    async fn device(&mut self) -> RpcResult<DeviceState>;
+    async fn settings(&mut self) -> RpcResult<SettingsRead>;
     /// This question goes through all of the service, and leaves nothing in its log.
     async fn home_tunnel_status(&mut self) -> RpcResult<HomeTunnelStatus>;
+    async fn local_network_status(&mut self) -> RpcResult<LocalNetworkStatus>;
 }
 
 impl Service for MullvadProxyClient {
@@ -595,26 +613,80 @@ impl Service for MullvadProxyClient {
         Ok(self.events_listen().await?.boxed())
     }
 
-    async fn answers(&mut self) -> RpcResult<Answers> {
-        Ok(Answers {
-            version: self.get_current_version().await?,
-            tunnel: self.get_tunnel_state().await?,
-            device: self.get_device().await?,
-            settings: self.get_settings().await?,
-            home_tunnel: self.get_home_tunnel_status().await?,
-            local: self.get_local_network_status().await?,
-        })
+    async fn version(&mut self) -> RpcResult<String> {
+        self.get_current_version().await
+    }
+
+    async fn tunnel_state(&mut self) -> RpcResult<TunnelState> {
+        self.get_tunnel_state().await
+    }
+
+    async fn device(&mut self) -> RpcResult<DeviceState> {
+        self.get_device().await
+    }
+
+    async fn settings(&mut self) -> RpcResult<SettingsRead> {
+        self.get_settings().await
     }
 
     async fn home_tunnel_status(&mut self) -> RpcResult<HomeTunnelStatus> {
         self.get_home_tunnel_status().await
     }
+
+    async fn local_network_status(&mut self) -> RpcResult<LocalNetworkStatus> {
+        self.get_local_network_status().await
+    }
+}
+
+/// The report about the tunnel doesn't name it, so it is only right with these settings.
+async fn settings_and_status<S: Service>(
+    service: &mut S,
+) -> RpcResult<(Settings, HomeTunnelStatus)> {
+    let settings = async |service: &mut S| Ok(Settings::from(&service.settings().await?));
+    with_settings(service, settings, S::home_tunnel_status).await
+}
+
+async fn answers<S: Service>(service: &mut S) -> RpcResult<Answers> {
+    let version = service.version().await?;
+    let tunnel = service.tunnel_state().await?;
+    let device = service.device().await?;
+    let (settings, home_tunnel) = settings_and_status(service).await?;
+    Ok(Answers {
+        version,
+        tunnel,
+        device,
+        settings,
+        home_tunnel,
+        local: service.local_network_status().await?,
+    })
 }
 
 async fn next_event(
     events: &mut (impl Stream<Item = RpcResult<DaemonEvent>> + Unpin),
 ) -> Result<DaemonEvent, End> {
     Ok(events.next().await.ok_or(End::Away)??)
+}
+
+/// Takes the events that come before the answer. Also says whether new settings were among them: then
+/// the answer can be from before them.
+async fn wait_for<T>(
+    answer: impl Future<Output = RpcResult<T>>,
+    events: &mut (impl Stream<Item = RpcResult<DaemonEvent>> + Unpin),
+    reading: &mut Reading,
+) -> Result<(T, bool), End> {
+    let mut answer = pin!(answer);
+    let mut has_new_settings = false;
+    loop {
+        tokio::select! {
+            biased;
+            event = next_event(events) => {
+                let event = event?;
+                has_new_settings |= matches!(event, DaemonEvent::Settings(_));
+                reading.take_event(event)?;
+            }
+            answer = &mut answer => return Ok((answer?, has_new_settings)),
+        }
+    }
 }
 
 /// A connection, and what it has said. Subscribes first, so that no change is missed in between.
@@ -629,42 +701,15 @@ impl<S: Service> Connected<S> {
         let mut service = connect().await?;
         let mut events = service.events().await?;
         let mut reading = Reading::default();
-        let mut has_new_settings;
-        {
-            let mut answers = pin!(service.answers());
-            loop {
-                tokio::select! {
-                    biased;
-                    event = next_event(&mut events) => reading.take_event(event?)?,
-                    answers = &mut answers => {
-                        let answers = answers?;
-                        has_new_settings = reading.settings.is_some();
-                        reading.take_answers(answers);
-                        break;
-                    }
-                }
-            }
-        }
+        let asked = answers(&mut service);
+        let (answers, mut has_new_settings) = wait_for(asked, &mut events, &mut reading).await?;
+        reading.take_answers(answers);
         // The answer about the tunnel can be from before them. They can change again meanwhile.
         while has_new_settings {
-            let mut answer = pin!(service.home_tunnel_status());
-            has_new_settings = loop {
-                tokio::select! {
-                    biased;
-                    event = next_event(&mut events) => {
-                        let event = event?;
-                        let is_about_settings = matches!(event, DaemonEvent::Settings(_));
-                        reading.take_event(event)?;
-                        if is_about_settings {
-                            break true;
-                        }
-                    }
-                    status = &mut answer => {
-                        reading.take_home_tunnel(status?);
-                        break false;
-                    }
-                }
-            };
+            let asked = settings_and_status(&mut service);
+            let (answer, again) = wait_for(asked, &mut events, &mut reading).await?;
+            reading.take_settings(answer);
+            has_new_settings = again;
         }
         Ok(Connected {
             service,
@@ -680,21 +725,22 @@ impl<S: Service> Connected<S> {
     /// Tells each change until the connection is lost. While the service is silent, events change
     /// nothing in that: only an answer shows that all of it is back.
     ///
-    /// New settings can be about another tunnel than the last status. The service uses them before it
-    /// tells them, so it is asked at once, and nothing is said before the answer.
+    /// New settings can be about another tunnel than the last status, and a new status about another one
+    /// than the last settings. So both are asked for at once, and nothing is said before the answer.
     async fn follow(mut self, teller: &mut Teller<impl Receiver>) -> Result<(), End> {
         loop {
             teller.tell(self.line())?;
             let mut silent_at = Instant::now() + SILENT_AFTER;
             let mut is_silent = false;
-            let mut has_new_settings = false;
-            let mut pause = EVERY;
-            let status = 'answered: loop {
-                let question = sleep(pause);
+            let mut is_old = false;
+            'answered: loop {
                 let service = &mut self.service;
-                let mut answer = pin!(async {
-                    question.await;
-                    service.home_tunnel_status().await
+                let mut answer = pin!(async move {
+                    if is_old {
+                        return settings_and_status(service).await.map(Answer::Both);
+                    }
+                    sleep(EVERY).await;
+                    service.home_tunnel_status().await.map(Answer::Status)
                 });
                 loop {
                     tokio::select! {
@@ -704,17 +750,26 @@ impl<S: Service> Connected<S> {
                             let is_about_settings = matches!(event, DaemonEvent::Settings(_));
                             self.reading.take_event(event)?;
                             if is_about_settings {
-                                has_new_settings = true;
-                                pause = Duration::ZERO;
+                                is_old = true;
                                 // A question that is on its way can get an answer from before them.
                                 break;
                             }
-                            if !is_silent && !has_new_settings {
+                            if !is_silent && !is_old {
                                 let line = connections_line(Contact::Connected, &self.reading);
                                 teller.tell_change(line)?;
                             }
                         }
-                        status = &mut answer => break 'answered status?,
+                        answer = &mut answer => match answer? {
+                            Answer::Both(both) => {
+                                self.reading.take_settings(both);
+                                break 'answered;
+                            }
+                            Answer::Status(status) if self.reading.knows(&status) => break 'answered,
+                            Answer::Status(_) => {
+                                is_old = true;
+                                break;
+                            }
+                        },
                         () = sleep_until(silent_at) => {
                             is_silent = true;
                             silent_at += EVERY;
@@ -722,10 +777,14 @@ impl<S: Service> Connected<S> {
                         }
                     }
                 }
-            };
-            self.reading.take_home_tunnel(status);
+            }
         }
     }
+}
+
+enum Answer {
+    Status(HomeTunnelStatus),
+    Both((Settings, HomeTunnelStatus)),
 }
 
 /// How long there has been no connection, and what is said about it.

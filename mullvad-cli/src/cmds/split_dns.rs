@@ -1,4 +1,7 @@
-use super::wireguard::{change_policy, current_policy, line, list_or_none};
+use super::{
+    wireguard::{change_policy, current_policy, line, list_or_none},
+    with_settings::with_settings,
+};
 use anyhow::{Context, Result, anyhow, bail};
 use clap::{Subcommand, ValueEnum};
 use mullvad_management_interface::{
@@ -103,9 +106,11 @@ impl SplitDns {
 
 async fn status() -> Result<()> {
     let mut rpc = MullvadProxyClient::new().await?;
-    let policy = current_policy(&mut rpc).await?;
-    let status = rpc.get_local_network_status().await?;
-    let tunnel = rpc.get_home_tunnel_status().await?;
+    let states = async |rpc: &mut MullvadProxyClient| {
+        let status = rpc.get_local_network_status().await?;
+        Ok((status, rpc.get_home_tunnel_status().await?))
+    };
+    let (policy, (status, tunnel)) = with_settings(&mut rpc, current_policy, states).await?;
     let route = match policy.split_dns.home_resolver {
         Some(server) => if_available(rpc.inspect_ping_route(server).await)?,
         None => None,

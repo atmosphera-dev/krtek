@@ -1,4 +1,7 @@
-use super::{BooleanOption, local_network::describe_unprotected, receive_confirmation};
+use super::{
+    BooleanOption, local_network::describe_unprotected, receive_confirmation,
+    with_settings::with_settings,
+};
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, Subcommand};
 use ipnetwork::{IpNetwork, Ipv4Network};
@@ -309,12 +312,12 @@ fn describe_import(preview: &types::HomeImportPreview) -> String {
 
 async fn status() -> Result<()> {
     let mut rpc = MullvadProxyClient::new().await?;
-    let policy = current_policy(&mut rpc).await?;
+    let status = async |rpc: &mut MullvadProxyClient| Ok(rpc.get_home_tunnel_status().await?);
+    let (policy, status) = with_settings(&mut rpc, current_policy, status).await?;
     let Some(tunnel) = policy.home_tunnels.first() else {
         println!("No WireGuard tunnel. Import one with \"wireguard import\"");
         return Ok(());
     };
-    let status = rpc.get_home_tunnel_status().await?;
     let local = rpc.get_local_network_status().await?;
     let ranges = RangesNow::of(&local, tunnel);
     let now = chrono::Utc::now().timestamp();
