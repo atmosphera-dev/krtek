@@ -21,7 +21,8 @@ set up in Krtek, its running service changes nothing for others: no firewall rul
 other service.
 
 NetworkManager and systemd-networkd ignore Krtek's tunnels from then on. If they run, they read their settings
-again for that, which interrupts no connection.
+again for that, which interrupts no connection. The menus of NetworkManager get
+[entries that switch Krtek](network-manager.md) instead.
 
 An update restarts the daemon if it was running, and otherwise leaves the services as they are. Private
 ranges stay blocked meanwhile, also when the daemon doesn't answer.
@@ -35,9 +36,14 @@ Fedora and with `apt purge`.
 `ci/linux-packages/run.sh` checks all this with a real package in a container with systemd: alone with a
 WireGuard server, beside NetworkManager and systemd-networkd, beside another VPN with the default
 route, beside the real Mullvad VPN with Lockdown mode, with updates, reboots and removal.
+With the real NetworkManager, it ends the entries in every way that isn't a click, and Krtek has to stay on.
 With split DNS, it compares which servers are asked with and without Krtek in 20 setups of
 systemd-resolved, and looks for listed names at every other server while everything changes under load.
 The workflow `linux-packages.yml` builds the packages and runs it for Debian, Fedora and Arch. It needs
 root for the container, so run it by hand only on a machine for tests:
 
     sudo ci/linux-packages/run.sh arch dist/krtek-bin-<version>-1-x86_64.pkg.tar.zst
+
+With an older package as well, it checks the update from that one and going back to it, and nothing else:
+
+    sudo ci/linux-packages/run.sh arch dist/krtek-bin-<version>-1-x86_64.pkg.tar.zst <older package>
