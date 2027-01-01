@@ -27,6 +27,9 @@ msgstr "모두 선택"
 msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
 msgstr "Mullvad 커뮤니티의 일원이 되어주셔서 감사합니다.\\n개인 정보 보호는 사용자를 위한 것입니다!"
 
+msgid "The API did not answer, so the account may already be deleted"
+msgstr "API가 응답하지 않아 계정이 이미 삭제되었을 수 있습니다"
+
 msgid "Unable to verify account number, please contact Mullvad's support"
 msgstr "계정 번호를 식별하지 못했습니다. Mullvad 지원팀에 문의하세요"
 
@@ -35,6 +38,10 @@ msgstr "알 수 없음"
 
 msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
 msgstr "앱은 \"암호화된 DNS 프록시\" 방식을 사용하여 프록시 주소를 통해 Mullvad API와 통신합니다. 이는 DoH(DNS over HTTPS) 서버에서 주소를 검색한 다음, 그 주소를 사용해 Mullvad API 서버에 도달하는 방식으로 이루어집니다."
+
+msgctxt "account-view"
+msgid "You will lose your remaining time."
+msgstr "남은 시간이 사라집니다."
 
 msgctxt "api-access-methods-view"
 msgid "Failed to open method"
@@ -64,13 +71,97 @@ msgctxt "connect-view"
 msgid "Either buy credit on Mullvad's website or redeem a voucher."
 msgstr "Mullvad 웹 사이트에서 크레딧을 구매하거나 바우처를 사용하세요."
 
+msgctxt "connection-info"
+msgid "Out %(ipVersion)s"
+msgstr "아웃 %(ipVersion)s"
+
+msgctxt "home-view"
+msgid "%(wireguard)s settings"
+msgstr "%(wireguard)s 설정"
+
+msgctxt "home-view"
+msgid "Add %(wireguard)s tunnel"
+msgstr "%(wireguard)s 터널 추가"
+
 msgctxt "home-view"
 msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
 msgstr "다른 프로그램이 Krtek의 방화벽 테이블을 점유하여 아무것도 차단되지 않습니다. 그 프로그램이 테이블을 해제하면 Krtek이 다시 차단합니다."
 
 msgctxt "home-view"
+msgid "Blocked"
+msgstr "차단됨"
+
+msgctxt "home-view"
+msgid "Internet blocked while connecting"
+msgstr "연결하는 동안 인터넷 차단됨"
+
+msgctxt "home-view"
+msgid "Internet traffic waits until Mullvad is up."
+msgstr "인터넷 트래픽은 Mullvad가 연결될 때까지 대기합니다."
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may not have reconnected."
+msgstr "Krtek 서비스가 응답하지 않습니다. Mullvad가 다시 연결되지 않았을 수 있습니다."
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be off."
+msgstr "Krtek 서비스가 응답하지 않습니다. Mullvad가 아직 꺼져 있을 수 있습니다."
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be on."
+msgstr "Krtek 서비스가 응답하지 않습니다. Mullvad가 아직 켜져 있을 수 있습니다."
+
+msgctxt "home-view"
+msgid "Location"
+msgstr "위치"
+
+msgctxt "home-view"
+msgid "Not protected"
+msgstr "보호되지 않음"
+
+msgctxt "home-view"
+msgid "Other traffic goes out directly."
+msgstr "다른 트래픽은 직접 나갑니다."
+
+msgctxt "home-view"
+msgid "Other traffic is blocked: Lockdown mode is on."
+msgstr "다른 트래픽이 차단됨: 잠금 모드가 켜져 있습니다."
+
+msgctxt "home-view"
+msgid "Paused"
+msgstr "일시 중지됨"
+
+msgctxt "home-view"
+msgid "Private ranges are not protected"
+msgstr "사설 대역이 보호되지 않음"
+
+msgctxt "home-view"
+msgid "Routed ranges"
+msgstr "라우팅 대역"
+
+msgctxt "home-view"
 msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
 msgstr "시스템이 방화벽을 거부하여 아무것도 차단되지 않습니다. Krtek이 계속 시도하고 있습니다."
+
+msgctxt "home-view"
+msgid "Waiting for Mullvad"
+msgstr "Mullvad 대기 중"
+
+msgctxt "home-view"
+msgid "Waiting for network"
+msgstr "네트워크 대기 중"
+
+msgctxt "in-app-notifications"
+msgid "The selected %(wireGuard)s port is not supported, please <a>change it under Mullvad settings.</a>"
+msgstr "선택한 %(wireGuard)s 포트는 지원되지 않습니다. <a>Mullvad 설정에서 변경하세요.</a>"
+
+msgctxt "in-app-notifications"
+msgid "Turn off <a>%(lockdownModeSettingName)s</a>, or log in and turn on Mullvad, to unblock the internet."
+msgstr "인터넷 차단을 해제하려면 <a>%(lockdownModeSettingName)s</a>를 끄거나 로그인하여 Mullvad를 켜세요."
+
+msgctxt "in-app-notifications"
+msgid "Turn on Mullvad, or turn off <a>%(lockdownModeSettingName)s</a>, to unblock the internet."
+msgstr "인터넷 차단을 해제하려면 Mullvad를 켜거나 <a>%(lockdownModeSettingName)s</a>를 끄세요."
 
 msgctxt "launch-view"
 msgid "If these steps don't work, you can report the problem on GitHub."
@@ -81,6 +172,10 @@ msgid "Krtek’s system service can’t be started. The network can stay blocked
 msgstr "Krtek 시스템 서비스를 시작할 수 없습니다. 서비스가 다시 실행될 때까지 네트워크가 차단된 상태로 유지될 수 있습니다. 실패 이유를 확인하려면:"
 
 msgctxt "launch-view"
+msgid "Krtek’s system service is off. To turn it on:"
+msgstr "Krtek 시스템 서비스가 꺼져 있습니다. 켜려면:"
+
+msgctxt "launch-view"
 msgid "To get back online without Krtek:"
 msgstr "Krtek 없이 다시 온라인에 연결하려면:"
 
@@ -89,32 +184,332 @@ msgid "Unable to contact the Krtek system service. Your connection may not be se
 msgstr "Krtek 시스템 서비스에 연결할 수 없습니다. 연결이 안전하지 않을 수 있습니다. \"자세히 알아보기\"를 선택하여 문제를 해결하거나 보고하세요."
 
 msgctxt "local-network-rules-feature"
+msgid "<b>It can reduce your anonymity</b> by making your device visible to others. Avoid it on public or untrusted networks."
+msgstr "장치가 다른 사람에게 표시되어 <b>익명성이 낮아질 수 있습니다</b>. 공용 네트워크나 신뢰할 수 없는 네트워크에서는 사용하지 마세요."
+
+msgctxt "local-network-rules-feature"
+msgid "Add Wi-Fi name"
+msgstr "Wi-Fi 이름 추가"
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to choose local addresses."
+msgstr "로컬 주소를 선택하려면 규칙을 추가하세요."
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to start local delivery."
+msgstr "로컬 전달을 시작하려면 규칙을 추가하세요."
+
+msgctxt "local-network-rules-feature"
+msgid "Add rule"
+msgstr "규칙 추가"
+
+msgctxt "local-network-rules-feature"
+msgid "Any Wi-Fi or wired network"
+msgstr "모든 Wi-Fi 또는 유선 네트워크"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: this system can’t tell at once when it is on another network"
+msgstr "보장되지 않음: 이 시스템은 다른 네트워크에 있다는 것을 바로 알 수 없습니다"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: with several cables, one that is moved is not noticed"
+msgstr "보장되지 않음: 케이블이 여러 개인 경우 하나를 옮겨도 감지되지 않습니다"
+
+msgctxt "local-network-rules-feature"
+msgid "Bypass while connected"
+msgstr "연결 중 우회"
+
+msgctxt "local-network-rules-feature"
+msgid "Check the name, local addresses and Wi-Fi names."
+msgstr "이름, 로컬 주소, Wi-Fi 이름을 확인하세요."
+
+msgctxt "local-network-rules-feature"
+msgid "Conditions met"
+msgstr "조건 충족됨"
+
+msgctxt "local-network-rules-feature"
+msgid "Connected to a different Wi-Fi"
+msgstr "다른 Wi-Fi에 연결됨"
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Delete it."
+msgstr "손상되어 꺼져 있습니다. 삭제하세요."
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Edit or delete it."
+msgstr "손상되어 꺼져 있습니다. 편집하거나 삭제하세요."
+
+msgctxt "local-network-rules-feature"
 msgid "Delete"
 msgstr "삭제"
 
 msgctxt "local-network-rules-feature"
+msgid "Delete rule?"
+msgstr "규칙을 삭제하시겠습니까?"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete “%(name)s”?"
+msgstr "\"%(name)s\" 항목을 삭제하시겠습니까?"
+
+msgctxt "local-network-rules-feature"
 msgid "Discard"
-msgstr "취소"
+msgstr "버리기"
 
 msgctxt "local-network-rules-feature"
 msgid "Discard changes?"
-msgstr "변경 사항을 취소하시겠습니까?"
+msgstr "변경 사항을 버리시겠습니까?"
 
 msgctxt "local-network-rules-feature"
 msgid "Edit"
 msgstr "편집"
 
 msgctxt "local-network-rules-feature"
+msgid "Edit rule"
+msgstr "규칙 편집"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable a rule to start local delivery."
+msgstr "로컬 전달을 시작하려면 규칙을 활성화하세요."
+
+msgctxt "local-network-rules-feature"
+msgid "Enable local network rules?"
+msgstr "로컬 네트워크 규칙을 활성화하시겠습니까?"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable rule"
+msgstr "규칙 활성화"
+
+msgctxt "local-network-rules-feature"
+msgid "Excluded apps skip local rules"
+msgstr "제외된 앱은 로컬 규칙을 건너뜀"
+
+msgctxt "local-network-rules-feature"
+msgid "Forwarding"
+msgstr "전송 중"
+
+msgctxt "local-network-rules-feature"
 msgid "How it works"
 msgstr "사용 방법"
+
+msgctxt "local-network-rules-feature"
+msgid "Keep editing"
+msgstr "계속 편집"
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect."
+msgstr "Krtek은 조건이 충족되고 로컬 네트워크를 사용할 수 있을 때 활성화된 규칙의 주소로 트래픽을 전달합니다. Mullvad가 연결 중이거나 다시 연결 중이거나 연결할 수 없는 동안에도 로컬 전달은 계속됩니다."
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek’s service does not answer. This may not be saved."
+msgstr "Krtek 서비스가 응답하지 않습니다. 저장되지 않았을 수 있습니다."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off."
+msgstr "로컬 전달이 꺼져 있습니다."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off. Turn on local network rules to use enabled rules."
+msgstr "로컬 전달이 꺼져 있습니다. 활성화된 규칙을 사용하려면 로컬 네트워크 규칙을 켜세요."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is paused. Connect or disconnect Mullvad to resume."
+msgstr "로컬 전달이 일시 중지되었습니다. 다시 시작하려면 Mullvad를 연결하거나 연결을 끊으세요."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is unavailable. Change a rule or reconnect Mullvad to try again."
+msgstr "로컬 전달을 사용할 수 없습니다. 다시 시도하려면 규칙을 변경하거나 Mullvad를 다시 연결하세요."
+
+msgctxt "local-network-rules-feature"
+msgid "Local forwarding is not available in this version yet."
+msgstr "이 버전에서는 아직 로컬 전송을 사용할 수 없습니다."
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules"
+msgstr "로컬 네트워크 규칙"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules are off"
+msgstr "로컬 네트워크 규칙이 꺼져 있음"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network status is unavailable"
+msgstr "로컬 네트워크 상태를 사용할 수 없음"
+
+msgctxt "local-network-rules-feature"
+msgid "Local range"
+msgstr "로컬 대역"
+
+msgctxt "local-network-rules-feature"
+msgid "Local rules are ready, even while Mullvad connects or cannot connect. Traffic is delivered only when a rule’s conditions are met and the local network is available."
+msgstr "Mullvad가 연결 중이거나 연결할 수 없는 경우에도 로컬 규칙은 준비되어 있습니다. 트래픽은 규칙의 조건이 충족되고 로컬 네트워크를 사용할 수 있을 때만 전달됩니다."
+
+msgctxt "local-network-rules-feature"
+msgid "Match names exactly, including spaces. Leave empty for any network."
+msgstr "이름은 공백까지 정확히 일치해야 합니다. 모든 네트워크에 적용하려면 비워 두세요."
+
+msgctxt "local-network-rules-feature"
+msgid "More than one Wi-Fi is connected"
+msgstr "둘 이상의 Wi-Fi가 연결됨"
+
+msgctxt "local-network-rules-feature"
+msgid "More than one network matches"
+msgstr "둘 이상의 네트워크가 일치함"
 
 msgctxt "local-network-rules-feature"
 msgid "Name"
 msgstr "이름"
 
 msgctxt "local-network-rules-feature"
+msgid "Needs local network access"
+msgstr "로컬 네트워크 액세스 권한 필요"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs location access all the time"
+msgstr "항상 위치 액세스 권한 필요"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs precise location access"
+msgstr "정확한 위치 액세스 권한 필요"
+
+msgctxt "local-network-rules-feature"
+msgid "No matching local network"
+msgstr "일치하는 로컬 네트워크 없음"
+
+msgctxt "local-network-rules-feature"
+msgid "Not connected to Wi-Fi"
+msgstr "Wi-Fi에 연결되지 않음"
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved. The settings from before still apply."
+msgstr "저장되지 않았습니다. 이전 설정이 계속 적용됩니다."
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk can’t be written to. The settings from before still apply."
+msgstr "저장되지 않음: 디스크에 쓸 수 없습니다. 이전 설정이 계속 적용됩니다."
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk is full. The settings from before still apply."
+msgstr "저장되지 않음: 디스크가 가득 찼습니다. 이전 설정이 계속 적용됩니다."
+
+msgctxt "local-network-rules-feature"
+msgid "On: Excluded apps skip local rules and the WireGuard tunnel. Off: They can use both while Mullvad is disconnected. Changing this setting or the Mullvad connection can close open connections."
+msgstr "켜짐: 제외된 앱은 로컬 규칙과 WireGuard 터널을 건너뜁니다. 꺼짐: Mullvad 연결이 끊긴 동안 둘 다 사용할 수 있습니다. 이 설정이나 Mullvad 연결을 변경하면 열려 있는 연결이 닫힐 수 있습니다."
+
+msgctxt "local-network-rules-feature"
 msgid "Private IP ranges"
 msgstr "사설 IP 대역"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove Wi-Fi name"
+msgstr "Wi-Fi 이름 제거"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove a Wi-Fi name before adding another."
+msgstr "다른 이름을 추가하기 전에 Wi-Fi 이름을 하나 제거하세요."
+
+msgctxt "local-network-rules-feature"
+msgid "Rule is off"
+msgstr "규칙이 꺼져 있음"
+
+msgctxt "local-network-rules-feature"
+msgid "Save local addresses, optionally for a specific Wi-Fi."
+msgstr "로컬 주소를 저장합니다. 원하는 경우 특정 Wi-Fi로 제한할 수 있습니다."
+
+msgctxt "local-network-rules-feature"
+msgid "Save rule"
+msgstr "규칙 저장"
+
+msgctxt "local-network-rules-feature"
+msgid "Sharing while connected"
+msgstr "연결 중 공유"
+
+msgctxt "local-network-rules-feature"
+msgid "The Wi-Fi name is not available yet. You can type it in."
+msgstr "Wi-Fi 이름을 아직 사용할 수 없습니다. 직접 입력할 수 있습니다."
+
+msgctxt "local-network-rules-feature"
+msgid "The connected bypass allows local multicast and broadcast traffic, and traffic to and from private IP ranges, to bypass the Mullvad tunnel."
+msgstr "연결 중 우회를 사용하면 로컬 멀티캐스트 및 브로드캐스트 트래픽과 사설 IP 대역을 오가는 트래픽이 Mullvad 터널을 우회할 수 있습니다."
+
+msgctxt "local-network-rules-feature"
+msgid "The system refused Krtek’s firewall rules. Until they are in place, traffic to your WireGuard and local ranges can go out directly."
+msgstr "시스템이 Krtek의 방화벽 규칙을 거부했습니다. 규칙이 적용될 때까지 WireGuard 대역과 로컬 대역으로 가는 트래픽이 직접 나갈 수 있습니다."
+
+msgctxt "local-network-rules-feature"
+msgid "This version of Krtek can’t read your saved WireGuard and local settings. They have not been changed. Update Krtek."
+msgstr "이 버전의 Krtek은 저장된 WireGuard 설정과 로컬 설정을 읽을 수 없습니다. 설정은 변경되지 않았습니다. Krtek을 업데이트하세요."
+
+msgctxt "local-network-rules-feature"
+msgid "This was also changed somewhere else. Your changes are still here. Save replaces the other change."
+msgstr "다른 곳에서도 변경되었습니다. 내 변경 사항은 여기에 그대로 있습니다. 저장하면 다른 변경 사항을 대체합니다."
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location"
+msgstr "위치 켜기"
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location to read the Wi-Fi name."
+msgstr "Wi-Fi 이름을 읽으려면 위치를 켜세요."
+
+msgctxt "local-network-rules-feature"
+msgid "Unnamed rule"
+msgstr "이름 없는 규칙"
+
+msgctxt "local-network-rules-feature"
+msgid "Use %(range)s instead."
+msgstr "대신 %(range)s 대역을 사용하세요."
+
+msgctxt "local-network-rules-feature"
+msgid "Use connected Wi-Fi"
+msgstr "연결된 Wi-Fi 사용"
+
+msgctxt "local-network-rules-feature"
+msgid "Use local file sharing, printing, media streaming and device discovery while connected to Mullvad."
+msgstr "Mullvad에 연결된 동안 로컬 파일 공유, 인쇄, 미디어 스트리밍 및 장치 검색을 사용합니다."
+
+msgctxt "local-network-rules-feature"
+msgid "Use local ranges such as 192.168.1.0/24. Separate ranges with commas."
+msgstr "192.168.1.0/24와 같은 로컬 대역을 사용하세요. 여러 대역은 쉼표로 구분하세요."
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for network details"
+msgstr "네트워크 세부 정보 대기 중"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for rule status"
+msgstr "규칙 상태 대기 중"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for the Wi-Fi name"
+msgstr "Wi-Fi 이름 대기 중"
+
+msgctxt "local-network-rules-feature"
+msgid "While Mullvad is disconnected, other connections are blocked with Lockdown mode on, and sent normally with it off."
+msgstr "Mullvad 연결이 끊긴 동안 다른 연결은 잠금 모드가 켜져 있으면 차단되고 꺼져 있으면 정상적으로 전송됩니다."
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name"
+msgstr "Wi-Fi 이름"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name is unavailable"
+msgstr "Wi-Fi 이름을 사용할 수 없음"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi names (optional)"
+msgstr "Wi-Fi 이름(선택 사항)"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi: %(names)s"
+msgstr "Wi-Fi: %(names)s"
+
+msgctxt "local-network-rules-feature"
+msgid "You can add rules now. Local forwarding is not available in this version yet."
+msgstr "지금 규칙을 추가할 수 있습니다. 이 버전에서는 아직 로컬 전송을 사용할 수 없습니다."
+
+msgctxt "notifications"
+msgid "Private ranges are not protected. The system refused Krtek’s firewall rules."
+msgstr "사설 대역이 보호되지 않습니다. 시스템이 Krtek의 방화벽 규칙을 거부했습니다."
 
 msgctxt "notifications"
 msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
@@ -133,8 +528,36 @@ msgid "Unable to start tunnel connection. You can report this on GitHub."
 msgstr "터널 연결을 시작할 수 없습니다. GitHub에서 보고할 수 있습니다."
 
 msgctxt "privacy-policy-view"
+msgid "Krtek does not track how you use the app and does not automatically upload crash reports or logs. It keeps your settings and diagnostic logs on your computer."
+msgstr "Krtek은 앱 사용 방식을 추적하지 않으며 충돌 보고서나 로그를 자동으로 업로드하지 않습니다. 설정과 진단 로그는 사용자의 컴퓨터에 보관됩니다."
+
+msgctxt "privacy-policy-view"
+msgid "Krtek is open source. Its code is on GitHub."
+msgstr "Krtek은 오픈 소스입니다. 코드는 GitHub에 있습니다."
+
+msgctxt "privacy-policy-view"
+msgid "Krtek on GitHub"
+msgstr "GitHub의 Krtek"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek saves your Mullvad account number on this computer and sends it to Mullvad to sign in and renew access. Krtek also contacts Mullvad to register this device, fetch the server list, and look up your public IP and approximate location. The IP lookup can run while Mullvad is disconnected."
+msgstr "Krtek은 Mullvad 계정 번호를 이 컴퓨터에 저장하고, 로그인 및 액세스 갱신을 위해 Mullvad에 전송합니다. 또한 이 장치를 등록하고, 서버 목록을 가져오고, 공인 IP와 대략적인 위치를 조회하기 위해 Mullvad에 연결합니다. IP 조회는 Mullvad 연결이 끊긴 동안에도 실행될 수 있습니다."
+
+msgctxt "privacy-policy-view"
+msgid "Mullvad’s privacy policy"
+msgstr "Mullvad 개인정보 보호정책"
+
+msgctxt "privacy-policy-view"
 msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
 msgstr "문제 보고 페이지의 GitHub 링크를 클릭하면 브라우저에서 Krtek의 공개 이슈가 열립니다. Krtek은 보고서를 작성하거나 로그를 업로드하지 않습니다."
+
+msgctxt "privacy-policy-view"
+msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS."
+msgstr "\"Mullvad를 통해 라우팅\"을 사용하지 않으면 WireGuard 터널은 설정한 서버에 직접 연결되고, 호스트 이름은 현재 네트워크의 DNS로 조회됩니다. 사용하면 연결과 조회가 모두 Mullvad 터널을 거치며 해당 터널의 DNS를 사용합니다. Split DNS가 켜져 있으면 일치하는 이름은 선택한 Split DNS 서버로만 전송되고, 서버에 연결할 수 없으면 실패합니다. 다른 이름은 평소의 DNS를 사용합니다."
+
+msgctxt "select-location-view"
+msgid "Click “...“ on a location to add it to a list"
+msgstr "목록에 추가하려면 위치에서 \"...\"을 클릭하세요"
 
 msgctxt "settings-import"
 msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
@@ -148,21 +571,269 @@ msgctxt "settings-import"
 msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
 msgstr "이를 우회하려면 '위치 선택' 보기에서 서버의 기본 주소를 재정의하는 새 IP 주소를 사용하여 Mullvad 지원 팀에서 제공한 파일이나 텍스트를 가져올 수 있습니다."
 
+msgctxt "settings-view"
+msgid "Application"
+msgstr "애플리케이션"
+
+msgctxt "settings-view"
+msgid "Mullvad settings"
+msgstr "Mullvad 설정"
+
+msgctxt "settings-view"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "settings-view"
+msgid "Tools"
+msgstr "도구"
+
+msgctxt "settings-view"
+msgid "VPN"
+msgstr "VPN"
+
+msgctxt "settings-view"
+msgid "WireGuard settings"
+msgstr "WireGuard 설정"
+
+msgctxt "split-dns-feature"
+msgid "Add at least one domain."
+msgstr "도메인을 하나 이상 추가하세요."
+
+msgctxt "split-dns-feature"
+msgid "Add domain"
+msgstr "도메인 추가"
+
+msgctxt "split-dns-feature"
+msgid "Add local network rule"
+msgstr "로컬 네트워크 규칙 추가"
+
+msgctxt "split-dns-feature"
+msgid "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn it off to use it."
+msgstr "자체 보안 DNS를 사용하는 앱(예: Chrome)은 Split DNS를 건너뜁니다. Split DNS를 사용하려면 앱의 보안 DNS를 끄세요."
+
 msgctxt "split-dns-feature"
 msgid "Automatic"
 msgstr "자동"
 
 msgctxt "split-dns-feature"
+msgid "Changing"
+msgstr "변경 중"
+
+msgctxt "split-dns-feature"
+msgid "Check the domains, DNS server IP and network."
+msgstr "도메인, DNS 서버 IP, 네트워크를 확인하세요."
+
+msgctxt "split-dns-feature"
+msgid "Choose a WireGuard tunnel."
+msgstr "WireGuard 터널을 선택하세요."
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network"
+msgstr "로컬 네트워크 선택"
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network."
+msgstr "로컬 네트워크를 선택하세요."
+
+msgctxt "split-dns-feature"
+msgid "Choose one DNS path."
+msgstr "DNS 경로를 하나 선택하세요."
+
+msgctxt "split-dns-feature"
+msgid "Connection"
+msgstr "연결"
+
+msgctxt "split-dns-feature"
+msgid "DNS answers do not add local network rules. Use full names, like nas.lan; bare names are not expanded."
+msgstr "DNS 응답은 로컬 네트워크 규칙을 추가하지 않습니다. nas.lan과 같은 전체 이름을 사용하세요. 짧은 이름은 확장되지 않습니다."
+
+msgctxt "split-dns-feature"
+msgid "DNS server"
+msgstr "DNS 서버"
+
+msgctxt "split-dns-feature"
+msgid "DNS server IP"
+msgstr "DNS 서버 IP"
+
+msgctxt "split-dns-feature"
+msgid "Domain"
+msgstr "도메인"
+
+msgctxt "split-dns-feature"
+msgid "Domains"
+msgstr "도메인"
+
+msgctxt "split-dns-feature"
+msgid "Edit Split DNS"
+msgstr "Split DNS 편집"
+
+msgctxt "split-dns-feature"
+msgid "Edit local rules"
+msgstr "로컬 규칙 편집"
+
+msgctxt "split-dns-feature"
+msgid "Enter a DNS server IP, like 192.168.1.1."
+msgstr "192.168.1.1과 같은 DNS 서버 IP를 입력하세요."
+
+msgctxt "split-dns-feature"
+msgid "Enter a domain, like home.arpa."
+msgstr "home.arpa와 같은 도메인을 입력하세요."
+
+msgctxt "split-dns-feature"
+msgid "Enter the DNS server IP to find a local rule."
+msgstr "로컬 규칙을 찾으려면 DNS 서버 IP를 입력하세요."
+
+msgctxt "split-dns-feature"
+msgid "Enter the IP address of your router or DNS server."
+msgstr "라우터 또는 DNS 서버의 IP 주소를 입력하세요."
+
+msgctxt "split-dns-feature"
+msgid "Failed, trying again. The log says why"
+msgstr "실패하여 다시 시도하는 중입니다. 이유는 로그에 있습니다"
+
+msgctxt "split-dns-feature"
+msgid "From your WireGuard profile."
+msgstr "WireGuard 프로필에서 가져왔습니다."
+
+msgctxt "split-dns-feature"
+msgid "If the server can’t be reached, Krtek won’t ask another DNS server."
+msgstr "서버에 연결할 수 없는 경우 Krtek은 다른 DNS 서버에 요청하지 않습니다."
+
+msgctxt "split-dns-feature"
+msgid "Import WireGuard tunnel"
+msgstr "WireGuard 터널 가져오기"
+
+msgctxt "split-dns-feature"
+msgid "Includes subdomains, like nas.%(domain)s."
+msgstr "nas.%(domain)s과 같은 하위 도메인을 포함합니다."
+
+msgctxt "split-dns-feature"
+msgid "Local network"
+msgstr "로컬 네트워크"
+
+msgctxt "split-dns-feature"
+msgid "Local network directly"
+msgstr "로컬 네트워크 직접 연결"
+
+msgctxt "split-dns-feature"
+msgid "Needs attention"
+msgstr "확인 필요"
+
+msgctxt "split-dns-feature"
+msgid "No local rule includes this IP."
+msgstr "이 IP를 포함하는 로컬 규칙이 없습니다."
+
+msgctxt "split-dns-feature"
 msgid "Off"
-msgstr "끄기"
+msgstr "꺼짐"
 
 msgctxt "split-dns-feature"
 msgid "On"
-msgstr "켜기"
+msgstr "켜짐"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked for two minutes: earlier lookups could still reach it"
+msgstr "켜져 있지만 DNS 서버가 2분 동안 차단됨: 이전 조회가 아직 도달할 수 있습니다"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would send it \"%(name)s\""
+msgstr "켜져 있지만 DNS 서버가 차단됨: ResolveUnicastSingleLabel=yes로 인해 \"%(name)s\" 항목이 전송됩니다"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: it is also set for %(domain)s"
+msgstr "켜져 있지만 DNS 서버가 차단됨: %(domain)s에도 설정되어 있습니다"
+
+msgctxt "split-dns-feature"
+msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
+msgstr "켜져 있지만 이 컴퓨터의 다른 DNS 서버가 포트 53을 사용하므로 시스템 DNS는 변경되지 않았습니다"
+
+msgctxt "split-dns-feature"
+msgid "Remove domain %(position)d"
+msgstr "도메인 %(position)d 제거"
 
 msgctxt "split-dns-feature"
 msgid "Save"
 msgstr "저장"
+
+msgctxt "split-dns-feature"
+msgid "Save turns on Split DNS."
+msgstr "저장하면 Split DNS가 켜집니다."
+
+msgctxt "split-dns-feature"
+msgid "Saving adds the local network rule and updates Split DNS together."
+msgstr "저장하면 로컬 네트워크 규칙이 추가되고 Split DNS도 함께 업데이트됩니다."
+
+msgctxt "split-dns-feature"
+msgid "Set up a connection"
+msgstr "연결 설정"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS needs a WireGuard tunnel or a local network rule first."
+msgstr "Split DNS를 사용하려면 먼저 WireGuard 터널이나 로컬 네트워크 규칙이 필요합니다."
+
+msgctxt "split-dns-feature"
+msgid "The saved split DNS settings are invalid. Edit them to fix this."
+msgstr "저장된 Split DNS 설정이 잘못되었습니다. 해결하려면 설정을 편집하세요."
+
+msgctxt "split-dns-feature"
+msgid "The selected local rule doesn’t include this IP."
+msgstr "선택한 로컬 규칙에 이 IP가 포함되어 있지 않습니다."
+
+msgctxt "split-dns-feature"
+msgid "This domain is already listed."
+msgstr "이 도메인은 이미 목록에 있습니다."
+
+msgctxt "split-dns-feature"
+msgid "This local rule is off."
+msgstr "이 로컬 규칙은 꺼져 있습니다."
+
+msgctxt "split-dns-feature"
+msgid "This tunnel can’t reach that DNS server. Check the IP or AllowedIPs."
+msgstr "이 터널로는 해당 DNS 서버에 연결할 수 없습니다. IP 또는 AllowedIPs를 확인하세요."
+
+msgctxt "split-dns-feature"
+msgid "Use Split DNS"
+msgstr "Split DNS 사용"
+
+msgctxt "split-dns-feature"
+msgid "Use WireGuard for these domains, even at home."
+msgstr "집에서도 이 도메인에는 WireGuard를 사용합니다."
+
+msgctxt "split-dns-feature"
+msgid "Use the local network at home and WireGuard when away."
+msgstr "집에서는 로컬 네트워크를, 외부에서는 WireGuard를 사용합니다."
+
+msgctxt "split-dns-feature"
+msgid "Use this rule wherever it applies, otherwise use WireGuard."
+msgstr "이 규칙이 적용되는 곳에서는 규칙을 사용하고, 그 외에는 WireGuard를 사용합니다."
+
+msgctxt "split-dns-feature"
+msgid "Use your local network only when this rule applies."
+msgstr "이 규칙이 적용될 때만 로컬 네트워크를 사용합니다."
+
+msgctxt "split-dns-feature"
+msgid "Used on %(network)s"
+msgstr "사용 네트워크: %(network)s"
+
+msgctxt "split-dns-feature"
+msgid "Used on any Wi-Fi or wired network"
+msgstr "모든 Wi-Fi 또는 유선 네트워크에서 사용됨"
+
+msgctxt "split-dns-feature"
+msgid "WireGuard is off."
+msgstr "WireGuard가 꺼져 있습니다."
+
+msgctxt "split-dns-feature"
+msgid "WireGuard tunnel"
+msgstr "WireGuard 터널"
+
+msgctxt "split-dns-feature"
+msgid "Your saved Split DNS settings need a connection."
+msgstr "저장된 Split DNS 설정에 연결이 필요합니다."
 
 msgctxt "split-tunneling-view"
 msgid "Try again or report this on GitHub."
@@ -202,12 +873,236 @@ msgid_plural "%(count)d more sent while the network changed, not counted"
 msgstr[0] "네트워크가 변경되는 동안 %(count)d개 더 전송됨(집계에서 제외)"
 
 msgctxt "tools-feature"
+msgid "%(number)s ms"
+msgstr "%(number)s ms"
+
+msgctxt "tools-feature"
+msgid "%(sent)d sent / %(received)d received / %(loss)d%% loss"
+msgstr "%(sent)d개 전송 / %(received)d개 수신 / %(loss)d%% 손실"
+
+msgctxt "tools-feature"
+msgid "0 sent"
+msgstr "0개 전송됨"
+
+msgctxt "tools-feature"
+msgid "A (IPv4)"
+msgstr "A (IPv4)"
+
+msgctxt "tools-feature"
+msgid "AAAA (IPv6)"
+msgstr "AAAA (IPv6)"
+
+msgctxt "tools-feature"
+msgid "Answers"
+msgstr "응답"
+
+msgctxt "tools-feature"
+msgid "Blocked"
+msgstr "차단됨"
+
+msgctxt "tools-feature"
+msgid "Cellular: %(network)s"
+msgstr "모바일 네트워크: %(network)s"
+
+msgctxt "tools-feature"
+msgid "Check"
+msgstr "확인"
+
+msgctxt "tools-feature"
+msgid "Could not resolve the hostname."
+msgstr "호스트 이름을 확인할 수 없습니다."
+
+msgctxt "tools-feature"
+msgid "DNS check"
+msgstr "DNS 확인"
+
+msgctxt "tools-feature"
+msgid "DNS check unavailable."
+msgstr "DNS 확인을 사용할 수 없습니다."
+
+msgctxt "tools-feature"
+msgid "DNS response code %(code)d"
+msgstr "DNS 응답 코드 %(code)d"
+
+msgctxt "tools-feature"
+msgid "DNS server used"
+msgstr "사용된 DNS 서버"
+
+msgctxt "tools-feature"
+msgid "Direct (no VPN)"
+msgstr "직접(VPN 없음)"
+
+msgctxt "tools-feature"
+msgid "Domain name"
+msgstr "도메인 이름"
+
+msgctxt "tools-feature"
+msgid "Domain not found."
+msgstr "도메인을 찾을 수 없습니다."
+
+msgctxt "tools-feature"
+msgid "Enter a domain name."
+msgstr "도메인 이름을 입력하세요."
+
+msgctxt "tools-feature"
+msgid "Enter an IP address or hostname."
+msgstr "IP 주소 또는 호스트 이름을 입력하세요."
+
+msgctxt "tools-feature"
+msgid "Ethernet: %(network)s"
+msgstr "이더넷: %(network)s"
+
+msgctxt "tools-feature"
+msgid "Finding route..."
+msgstr "경로 찾는 중..."
+
+msgctxt "tools-feature"
+msgid "IP address or hostname"
+msgstr "IP 주소 또는 호스트 이름"
+
+msgctxt "tools-feature"
+msgid "Interface unavailable"
+msgstr "인터페이스를 사용할 수 없음"
+
+msgctxt "tools-feature"
+msgid "Latency"
+msgstr "지연 시간"
+
+msgctxt "tools-feature"
+msgid "Local network (direct)"
+msgstr "로컬 네트워크(직접)"
+
+msgctxt "tools-feature"
+msgid "Local network sharing forwards TCP and UDP only (ICMP ping is not supported over local rules)."
+msgstr "로컬 네트워크 공유는 TCP와 UDP만 전송합니다(로컬 규칙에서는 ICMP 핑이 지원되지 않습니다)."
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN"
+msgstr "Mullvad VPN"
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN DNS"
+msgstr "Mullvad VPN의 DNS"
+
+msgctxt "tools-feature"
+msgid "No ping sent"
+msgstr "전송된 핑 없음"
+
+msgctxt "tools-feature"
+msgid "No probe yet"
+msgstr "아직 측정 없음"
+
+msgctxt "tools-feature"
+msgid "No records"
+msgstr "레코드 없음"
+
+msgctxt "tools-feature"
+msgid "No replies"
+msgstr "응답 없음"
+
+msgctxt "tools-feature"
+msgid "No reply from the server."
+msgstr "서버에서 응답이 없습니다."
+
+msgctxt "tools-feature"
+msgid "No route to the split DNS server."
+msgstr "Split DNS 서버로 가는 경로가 없습니다."
+
+msgctxt "tools-feature"
+msgid "None - no query sent"
+msgstr "없음 - 전송된 쿼리 없음"
+
+msgctxt "tools-feature"
+msgid "Not reported"
+msgstr "보고되지 않음"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Kill switch is on."
+msgstr "전송된 항목이 없습니다. 킬 스위치가 켜져 있습니다."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is blocked."
+msgstr "전송된 항목이 없습니다. Mullvad가 차단되었습니다."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is connecting."
+msgstr "전송된 항목이 없습니다. Mullvad가 연결 중입니다."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Not in the Allowed IPs of the tunnel."
+msgstr "전송된 항목이 없습니다. 터널의 허용된 IP에 없습니다."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Waiting for Mullvad."
+msgstr "전송된 항목이 없습니다. Mullvad를 기다리는 중입니다."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is off."
+msgstr "전송된 항목이 없습니다. WireGuard가 꺼져 있습니다."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is unavailable."
+msgstr "전송된 항목이 없습니다. WireGuard를 사용할 수 없습니다."
+
+msgctxt "tools-feature"
+msgid "Ping"
+msgstr "핑"
+
+msgctxt "tools-feature"
+msgid "Relay: %(relay)s"
+msgstr "릴레이: %(relay)s"
+
+msgctxt "tools-feature"
+msgid "Resolved IP"
+msgstr "확인된 IP"
+
+msgctxt "tools-feature"
+msgid "Results"
+msgstr "결과"
+
+msgctxt "tools-feature"
+msgid "Route out of device"
+msgstr "장치에서 나가는 경로"
+
+msgctxt "tools-feature"
+msgid "Route unknown"
+msgstr "알 수 없는 경로"
+
+msgctxt "tools-feature"
+msgid "Routed range: %(range)s"
+msgstr "라우팅 대역: %(range)s"
+
+msgctxt "tools-feature"
+msgid "Rule: %(rule)s"
+msgstr "규칙: %(rule)s"
+
+msgctxt "tools-feature"
+msgid "Split DNS matched %(domain)s. Neither the local network nor WireGuard is active."
+msgstr "Split DNS가 %(domain)s과 일치했습니다. 로컬 네트워크와 WireGuard가 모두 활성 상태가 아닙니다."
+
+msgctxt "tools-feature"
+msgid "Split DNS: %(domain)s"
+msgstr "Split DNS: %(domain)s"
+
+msgctxt "tools-feature"
+msgid "Stop"
+msgstr "중지"
+
+msgctxt "tools-feature"
+msgid "System DNS (direct)"
+msgstr "시스템 DNS(직접)"
+
+msgctxt "tools-feature"
 msgid "The DNS server did not answer."
 msgstr "DNS 서버가 응답하지 않았습니다."
 
 msgctxt "tools-feature"
 msgid "The DNS server doesn’t know this name."
 msgstr "DNS 서버가 이 이름을 알지 못합니다."
+
+msgctxt "tools-feature"
+msgid "The device did not report the route."
+msgstr "장치가 경로를 보고하지 않았습니다."
 
 msgctxt "tools-feature"
 msgid "The network changed: %(route)s"
@@ -226,8 +1121,52 @@ msgid "The program “ping” is not installed."
 msgstr "\"ping\" 프로그램이 설치되어 있지 않습니다."
 
 msgctxt "tools-feature"
+msgid "The server could not answer."
+msgstr "서버가 응답할 수 없었습니다."
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS."
+msgstr "시스템에 암호화된 DNS가 필요합니다."
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS. Enter an IP address to ping."
+msgstr "시스템에 암호화된 DNS가 필요합니다. 핑하려면 IP 주소를 입력하세요."
+
+msgctxt "tools-feature"
+msgid "This is not available in this version yet."
+msgstr "이 버전에서는 아직 사용할 수 없습니다."
+
+msgctxt "tools-feature"
 msgid "This name has no address."
 msgstr "이 이름에는 주소가 없습니다."
+
+msgctxt "tools-feature"
+msgid "Timeout"
+msgstr "시간 초과"
+
+msgctxt "tools-feature"
+msgid "Unreachable"
+msgstr "연결할 수 없음"
+
+msgctxt "tools-feature"
+msgid "Via Mullvad: %(relay)s"
+msgstr "Mullvad 경유: %(relay)s"
+
+msgctxt "tools-feature"
+msgid "Wi-Fi: %(network)s"
+msgstr "Wi-Fi: %(network)s"
+
+msgctxt "tools-feature"
+msgid "WireGuard tunnel"
+msgstr "WireGuard 터널"
+
+msgctxt "tools-feature"
+msgid "avg %(time)s"
+msgstr "평균 %(time)s"
+
+msgctxt "tools-feature"
+msgid "seq=%(number)d"
+msgstr "seq=%(number)d"
 
 msgctxt "troubleshoot"
 msgid "If these steps don't work, you can report the problem on GitHub."
@@ -238,12 +1177,89 @@ msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use mul
 msgstr "일부 Mullvad 서버에는 %(daita)s가 활성화되어 있지 않습니다. 따라서 당사는 모든 서버에서 %(daita)s를 활성화하기 위해 자동으로 멀티홉을 사용합니다."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "%(count)d condition"
+msgid_plural "%(count)d conditions"
+msgstr[0] "조건 %(count)d개"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s has a wrong value."
+msgstr "%(setting)s 값이 잘못되었습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is missing."
+msgstr "%(setting)s 항목이 없습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is there twice."
+msgstr "%(setting)s 항목이 두 번 있습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A damaged setting keeps this tunnel off. Check its ranges and conditions."
+msgstr "손상된 설정으로 인해 이 터널이 꺼져 있습니다. 대역과 조건을 확인하세요."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A routed range is already used by a local network rule."
+msgstr "라우팅 대역이 이미 로컬 네트워크 규칙에서 사용되고 있습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Active / %(conditions)s"
+msgstr "활성 / %(conditions)s"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Add a group."
 msgstr "그룹을 추가하세요."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi"
+msgstr "현재 Wi-Fi 추가"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi (%(network)s)"
+msgstr "현재 Wi-Fi 추가(%(network)s)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet"
+msgstr "현재 서브넷 추가"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet (%(range)s)"
+msgstr "현재 서브넷 추가(%(range)s)"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Add group"
 msgstr "그룹 추가"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add range"
+msgstr "대역 추가"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: Waiting for Mullvad"
+msgstr "저장 후: Mullvad 대기"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard can connect through Mullvad"
+msgstr "저장 후: WireGuard가 Mullvad를 통해 연결할 수 있습니다"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will connect"
+msgstr "저장 후: WireGuard가 연결됩니다"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will pause"
+msgstr "저장 후: WireGuard가 일시 중지됩니다"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Allowed IPs"
+msgstr "허용된 IP"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Already added"
+msgstr "이미 추가됨"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Amnezia Premium and Free keys aren’t supported."
+msgstr "Amnezia Premium 및 Free 키는 지원되지 않습니다."
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Any Wi-Fi"
@@ -254,57 +1270,477 @@ msgid "Any network"
 msgstr "모든 네트워크"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch WireGuard"
+msgstr "WireGuard 자동 전환"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch conditions"
+msgstr "자동 전환 조건"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Can’t start the tunnel. Krtek keeps trying."
+msgstr "터널을 시작할 수 없습니다. Krtek이 계속 시도하고 있습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose .conf or .vpn file"
+msgstr ".conf 또는 .vpn 파일 선택"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Choose a network or enter an IP range for each group."
 msgstr "그룹마다 네트워크를 선택하거나 IP 대역를 입력하세요."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose another file"
+msgstr "다른 파일 선택"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Configuration or Amnezia link"
+msgstr "구성 또는 Amnezia 링크"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connect only on matching networks"
+msgstr "일치하는 네트워크에서만 연결"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(hours)d h ago"
+msgstr "연결됨. 핸드셰이크 %(hours)d시간 전"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(minutes)d min ago"
+msgstr "연결됨. 핸드셰이크 %(minutes)d분 전"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(seconds)d s ago"
+msgstr "연결됨. 핸드셰이크 %(seconds)d초 전"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Connecting..."
 msgstr "연결 중..."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Could not check this network"
+msgstr "이 네트워크를 확인할 수 없음"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Could not save changes. Try again."
+msgstr "변경 사항을 저장할 수 없습니다. 다시 시도하세요."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Couldn’t import the WireGuard tunnel. Try again."
+msgstr "WireGuard 터널을 가져오지 못했습니다. 다시 시도하세요."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s"
+msgstr "현재 네트워크: %(network)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s (%(address)s)"
+msgstr "현재 네트워크: %(network)s(%(address)s)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "DNS (optional)"
+msgstr "DNS(선택 사항)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Default routes can’t be selected. Choose specific ranges."
+msgstr "기본 경로는 선택할 수 없습니다. 특정 대역을 선택하세요."
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Delete"
 msgstr "삭제"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete WireGuard tunnel?"
+msgstr "WireGuard 터널을 삭제하시겠습니까?"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Edit"
 msgstr "편집"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Edit routed ranges"
+msgstr "라우팅 대역 편집"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enable conditional switching"
+msgstr "조건부 전환 활성화"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a Wi-Fi name of 1 to 32 bytes."
+msgstr "1~32바이트의 Wi-Fi 이름을 입력하세요."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a network and prefix length, like 192.168.1.0/24."
+msgstr "192.168.1.0/24와 같이 네트워크와 접두사 길이를 입력하세요."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter an IP range like 192.168.1.0/24."
+msgstr "192.168.1.0/24와 같은 IP 대역을 입력하세요."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter manually"
+msgstr "직접 입력"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Ethernet"
+msgstr "이더넷"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "From the profile. Default routes can’t be selected."
+msgstr "프로필에서 가져왔습니다. 기본 경로는 선택할 수 없습니다."
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Group %(number)d"
 msgstr "그룹 %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "IP range"
+msgstr "IP 대역"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "If the WireGuard tunnel is off or unavailable, its traffic is blocked."
+msgstr "WireGuard 터널이 꺼져 있거나 사용할 수 없으면 해당 트래픽이 차단됩니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Import WireGuard"
+msgstr "WireGuard 가져오기"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Imported DNS"
+msgstr "가져온 DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Keys are hidden."
+msgstr "키는 숨겨져 있습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Krtek’s service does not answer. The tunnel may not be deleted."
+msgstr "Krtek 서비스가 응답하지 않습니다. 터널이 삭제되지 않았을 수 있습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "MTU (optional)"
+msgstr "MTU(선택 사항)"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Matches now"
 msgstr "현재 일치"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Matching conditions"
+msgstr "조건"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Network"
 msgstr "네트워크"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No WireGuard tunnel yet. Add one from a configuration file, an Amnezia link, a QR code, or by hand."
+msgstr "아직 WireGuard 터널이 없습니다. 구성 파일, Amnezia 링크, QR 코드로 추가하거나 직접 추가하세요."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No answer from the server. Krtek keeps trying."
+msgstr "서버에서 응답이 없습니다. Krtek이 계속 시도하고 있습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No match"
+msgstr "일치하지 않음"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "None"
 msgstr "없음"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk can’t be written to."
+msgstr "삭제되지 않음: 디스크에 쓸 수 없습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk is full."
+msgstr "삭제되지 않음: 디스크가 가득 찼습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s"
+msgstr "터널의 허용된 IP에 없어 차단만 됨: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected"
+msgstr "보호되지 않음"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected: traffic to these ranges can go out directly."
+msgstr "보호되지 않음: 이 대역으로 가는 트래픽이 직접 나갈 수 있습니다."
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Off"
-msgstr "끄기"
+msgstr "꺼짐"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "One group is enough, but everything in it has to match."
 msgstr "한 그룹만 일치하면 되지만, 그 안의 조건은 모두 일치해야 합니다."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Or a picture of a QR code"
+msgstr "또는 QR 코드 사진"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paste configuration or link"
+msgstr "구성 또는 링크 붙여넣기"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause WireGuard here and connect everywhere else."
+msgstr "여기서는 WireGuard를 일시 중지하고 다른 모든 곳에서는 연결합니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause on matching networks"
+msgstr "일치하는 네트워크에서 일시 중지"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paused on %(network)s"
+msgstr "일시 중지됨: %(network)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer endpoint"
+msgstr "피어 엔드포인트"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer public key"
+msgstr "피어 공개 키"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Persistent keepalive (optional)"
+msgstr "영구 keepalive(선택 사항)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Preshared key (optional)"
+msgstr "사전 공유 키(선택 사항)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Private key"
+msgstr "개인 키"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Protocol"
+msgstr "프로토콜"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Public addresses stay blocked: %(ranges)s"
 msgstr "공인 주소는 계속 차단됩니다: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Reading configuration..."
+msgstr "구성 읽는 중..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove %(name)s"
+msgstr "%(name)s 제거"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove range %(position)d"
+msgstr "대역 %(position)d 제거"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove the duplicate routed range."
+msgstr "중복된 라우팅 대역을 제거하세요."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Review configuration"
+msgstr "구성 검토"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Route through Mullvad"
+msgstr "Mullvad를 통해 라우팅"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed range"
+msgstr "라우팅 대역"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed ranges"
+msgstr "라우팅 대역"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Run WireGuard only on a matching network."
 msgstr "일치하는 네트워크에서만 WireGuard를 사용합니다."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Save ranges"
+msgstr "대역 저장"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Saving will update your Split DNS settings."
+msgstr "저장하면 Split DNS 설정이 업데이트됩니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Send WireGuard traffic inside Mullvad. Pauses while Mullvad is off."
+msgstr "WireGuard 트래픽을 Mullvad 안으로 전송합니다. Mullvad가 꺼져 있으면 일시 중지됩니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS uses the WireGuard tunnel. Change the split DNS path or turn off split DNS before deleting the tunnel."
+msgstr "Split DNS가 WireGuard 터널을 사용하고 있습니다. 터널을 삭제하기 전에 Split DNS 경로를 변경하거나 Split DNS를 끄세요."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Suggested from your tunnel address"
+msgstr "터널 주소를 바탕으로 제안됨"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The WireGuard tunnel or local settings changed. Review your settings and try again."
+msgstr "WireGuard 터널 또는 로컬 설정이 변경되었습니다. 설정을 검토하고 다시 시도하세요."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel are gone or damaged. Import the configuration again."
+msgstr "이 터널의 키가 없거나 손상되었습니다. 구성을 다시 가져오세요."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel can’t be read now. Krtek keeps trying."
+msgstr "지금은 이 터널의 키를 읽을 수 없습니다. Krtek이 계속 시도하고 있습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The server’s name was not found. Krtek keeps trying."
+msgstr "서버 이름을 찾을 수 없습니다. Krtek이 계속 시도하고 있습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The system refused the tunnel. Krtek keeps trying."
+msgstr "시스템이 터널을 거부했습니다. Krtek이 계속 시도하고 있습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The tunnel was not deleted."
+msgstr "터널이 삭제되지 않았습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no QR code in this picture."
+msgstr "이 사진에는 QR 코드가 없습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no network. Krtek keeps trying."
+msgstr "네트워크가 없습니다. Krtek이 계속 시도하고 있습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "These settings are ignored."
+msgstr "이 설정은 무시됩니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration can’t be used here. Krtek keeps trying."
+msgstr "여기서는 이 구성을 사용할 수 없습니다. Krtek이 계속 시도하고 있습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration is too large."
+msgstr "이 구성은 너무 큽니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This file can’t be opened."
+msgstr "이 파일을 열 수 없습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not a WireGuard or AmneziaWG configuration."
+msgstr "WireGuard 또는 AmneziaWG 구성이 아닙니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not available in this version yet."
+msgstr "이 버전에서는 아직 사용할 수 없습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link gives full access to a server. Share a connection instead."
+msgstr "이 링크는 서버에 대한 전체 액세스 권한을 제공합니다. 대신 연결을 공유하세요."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has no connection to import."
+msgstr "이 링크에는 가져올 연결이 없습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has several connections. Share just one."
+msgstr "이 링크에는 여러 연결이 있습니다. 하나만 공유하세요."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link is cut off or changed. Copy the whole link again."
+msgstr "이 링크는 잘렸거나 변경되었습니다. 링크 전체를 다시 복사하세요."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link uses a protocol Krtek doesn’t support."
+msgstr "이 링크는 Krtek이 지원하지 않는 프로토콜을 사용합니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link was made by a newer Amnezia version."
+msgstr "이 링크는 최신 버전의 Amnezia에서 만들어졌습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This picture is too large."
+msgstr "이 사진은 너무 큽니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This removes the WireGuard tunnel configuration and its keys."
+msgstr "WireGuard 터널 구성과 키가 제거됩니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This review expired. Cancel and import the configuration again."
+msgstr "이 검토가 만료되었습니다. 취소하고 구성을 다시 가져오세요."
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
 msgstr "이 대역으로 가는 트래픽은 WireGuard를 거치지 않고 이 네트워크를 통해 직접 전송됩니다."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Tunnel addresses"
+msgstr "터널 주소"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Unsupported settings"
+msgstr "지원되지 않는 설정"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use WireGuard tunnel"
+msgstr "WireGuard 터널 사용"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use for Split DNS"
+msgstr "Split DNS에 사용"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for Mullvad"
+msgstr "Mullvad 대기 중"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for network"
+msgstr "네트워크 대기 중"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting. Conditions are not available yet."
+msgstr "대기 중입니다. 아직 조건을 사용할 수 없습니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi name"
+msgstr "Wi-Fi 이름"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard active"
+msgstr "WireGuard 활성"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard off"
+msgstr "WireGuard 꺼짐"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard paused"
+msgstr "WireGuard 일시 중지됨"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard stays off until you turn it on."
+msgstr "WireGuard는 켤 때까지 꺼진 상태로 유지됩니다."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "cellular"
+msgstr "모바일 네트워크"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "or"
 msgstr "또는"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "this network"
+msgstr "이 네트워크"

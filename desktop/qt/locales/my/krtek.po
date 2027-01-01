@@ -27,6 +27,9 @@ msgstr "အားလုံး ရွေးရန်"
 msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
 msgstr "Mullvad ၏ အသိုက်အဝန်းတွင် ပါဝင်ပေးသည့်အတွက် ကျေးဇူးတင်ပါသည်။\\nကိုယ်ရေးလုံခြုံမှုသည် လူတိုင်းအတွက် အရေးကြီးပါသည်။"
 
+msgid "The API did not answer, so the account may already be deleted"
+msgstr "API က မတုံ့ပြန်သဖြင့် အကောင့်ကို ဖျက်ပြီးဖြစ်နိုင်ပါသည်"
+
 msgid "Unable to verify account number, please contact Mullvad's support"
 msgstr "အကောင့်နံပါတ်ကို အတည်ပြု၍မရပါ၊ Mullvad ၏ ပံ့ပိုးကူညီမှုအဖွဲ့ကို ဆက်သွယ်ပါ"
 
@@ -35,6 +38,10 @@ msgstr "မသိရပါ"
 
 msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
 msgstr "ထိုအက်ပ်သည် \"ကုဒ်ဝှက်ထားသော DNS ပရောက်စီ\" နည်းလမ်းအားဖြင့် Mullvad API ထံသို့ ပရောက်စီလိပ်စာမှတစ်ဆင့် ဆက်သွယ်ပေးမည်ဖြစ်သည်။ HTTPS (DoH) ဆာဗာရှိ DNS မှ လိပ်စာတစ်ခုကို ပြန်လည်ရယူခြင်းအားဖြင့် ထိုသို့လုပ်ဆောင်ပြီးနောက် Mullvad ၏ API ဆာဗာများသို့ရောက်ရှိရန် ၎င်းကို အသုံးပြုသည်။"
+
+msgctxt "account-view"
+msgid "You will lose your remaining time."
+msgstr "သင့် လက်ကျန်အချိန်ကို ဆုံးရှုံးပါမည်။"
 
 msgctxt "api-access-methods-view"
 msgid "Failed to open method"
@@ -64,13 +71,97 @@ msgctxt "connect-view"
 msgid "Either buy credit on Mullvad's website or redeem a voucher."
 msgstr "Mullvad ၏ ဝက်ဘ်ဆိုက်တွင် ခရက်ဒစ် ဝယ်ယူပါ သို့မဟုတ် ဘောက်ချာဖြင့် လဲယူပါ။"
 
+msgctxt "connection-info"
+msgid "Out %(ipVersion)s"
+msgstr "အထွက် %(ipVersion)s"
+
+msgctxt "home-view"
+msgid "%(wireguard)s settings"
+msgstr "%(wireguard)s ဆက်တင်"
+
+msgctxt "home-view"
+msgid "Add %(wireguard)s tunnel"
+msgstr "%(wireguard)s Tunnel ပေါင်းထည့်ရန်"
+
 msgctxt "home-view"
 msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
 msgstr "အခြားပရိုဂရမ်တစ်ခုက Krtek ၏ Firewall ဇယားကို ရယူထားသဖြင့် မည်သည့်အရာကိုမျှ ပိတ်ဆို့မထားပါ။ ထိုပရိုဂရမ်က ဇယားကို လွှတ်ပေးသောအခါ Krtek က ပြန်လည် ပိတ်ဆို့ပါမည်။"
 
 msgctxt "home-view"
+msgid "Blocked"
+msgstr "ပိတ်ဆို့ထားသည်"
+
+msgctxt "home-view"
+msgid "Internet blocked while connecting"
+msgstr "ချိတ်ဆက်နေစဉ် အင်တာနက်ကို ပိတ်ဆို့ထားသည်"
+
+msgctxt "home-view"
+msgid "Internet traffic waits until Mullvad is up."
+msgstr "Mullvad ချိတ်ဆက်ပြီးသည်အထိ အင်တာနက် ကူးလူးမှုများ စောင့်နေပါသည်။"
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may not have reconnected."
+msgstr "Krtek ၏ ဝန်ဆောင်မှုက မတုံ့ပြန်ပါ။ Mullvad ပြန်မချိတ်ဆက်သေးခြင်း ဖြစ်နိုင်ပါသည်။"
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be off."
+msgstr "Krtek ၏ ဝန်ဆောင်မှုက မတုံ့ပြန်ပါ။ Mullvad ပိတ်နေဆဲ ဖြစ်နိုင်ပါသည်။"
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be on."
+msgstr "Krtek ၏ ဝန်ဆောင်မှုက မတုံ့ပြန်ပါ။ Mullvad ပွင့်နေဆဲ ဖြစ်နိုင်ပါသည်။"
+
+msgctxt "home-view"
+msgid "Location"
+msgstr "တည်နေရာ"
+
+msgctxt "home-view"
+msgid "Not protected"
+msgstr "ကာကွယ်မထားပါ"
+
+msgctxt "home-view"
+msgid "Other traffic goes out directly."
+msgstr "အခြား ကူးလူးမှုများ တိုက်ရိုက် ထွက်သွားပါသည်။"
+
+msgctxt "home-view"
+msgid "Other traffic is blocked: Lockdown mode is on."
+msgstr "အခြား ကူးလူးမှုများကို ပိတ်ဆို့ထားပါသည်- လော့ခ်ဒေါင်းစနစ် ဖွင့်ထားပါသည်။"
+
+msgctxt "home-view"
+msgid "Paused"
+msgstr "ခေတ္တရပ်ထားသည်"
+
+msgctxt "home-view"
+msgid "Private ranges are not protected"
+msgstr "သီးသန့် IP များ ကာကွယ်မထားပါ"
+
+msgctxt "home-view"
+msgid "Routed ranges"
+msgstr "လမ်းကြောင်း IP များ"
+
+msgctxt "home-view"
 msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
 msgstr "စနစ်က Firewall ကို ငြင်းပယ်ခဲ့သဖြင့် မည်သည့်အရာကိုမျှ ပိတ်ဆို့မထားပါ။ Krtek သည် ဆက်လက် ကြိုးစားနေပါသည်။"
+
+msgctxt "home-view"
+msgid "Waiting for Mullvad"
+msgstr "Mullvad ကို စောင့်နေသည်"
+
+msgctxt "home-view"
+msgid "Waiting for network"
+msgstr "ကွန်ရက်ကို စောင့်နေသည်"
+
+msgctxt "in-app-notifications"
+msgid "The selected %(wireGuard)s port is not supported, please <a>change it under Mullvad settings.</a>"
+msgstr "ရွေးထားသော %(wireGuard)s ပေါ့တ်ကို မပံ့ပိုးပါ၊ <a>Mullvad ဆက်တင်တွင် ပြောင်းပါ။</a>"
+
+msgctxt "in-app-notifications"
+msgid "Turn off <a>%(lockdownModeSettingName)s</a>, or log in and turn on Mullvad, to unblock the internet."
+msgstr "အင်တာနက် ပိတ်ဆို့မှုကို ဖယ်ရန် <a>%(lockdownModeSettingName)s</a> ကို ပိတ်ပါ၊ သို့မဟုတ် အကောင့်ဝင်ပြီး Mullvad ကို ဖွင့်ပါ။"
+
+msgctxt "in-app-notifications"
+msgid "Turn on Mullvad, or turn off <a>%(lockdownModeSettingName)s</a>, to unblock the internet."
+msgstr "အင်တာနက် ပိတ်ဆို့မှုကို ဖယ်ရန် Mullvad ကို ဖွင့်ပါ၊ သို့မဟုတ် <a>%(lockdownModeSettingName)s</a> ကို ပိတ်ပါ။"
 
 msgctxt "launch-view"
 msgid "If these steps don't work, you can report the problem on GitHub."
@@ -81,6 +172,10 @@ msgid "Krtek’s system service can’t be started. The network can stay blocked
 msgstr "Krtek ၏ စနစ် ဝန်ဆောင်မှုကို စတင်၍ မရနိုင်ပါ။ ၎င်း ပြန်လည် အလုပ်လုပ်သည်အထိ ကွန်ရက်ကို ဆက်လက် ပိတ်ဆို့ထားနိုင်ပါသည်။ အကြောင်းရင်းကို ကြည့်ရန်-"
 
 msgctxt "launch-view"
+msgid "Krtek’s system service is off. To turn it on:"
+msgstr "Krtek ၏ စနစ် ဝန်ဆောင်မှု ပိတ်နေပါသည်။ ၎င်းကို ဖွင့်ရန်-"
+
+msgctxt "launch-view"
 msgid "To get back online without Krtek:"
 msgstr "Krtek မပါဘဲ အွန်လိုင်း ပြန်ချိတ်ဆက်ရန်-"
 
@@ -89,8 +184,72 @@ msgid "Unable to contact the Krtek system service. Your connection may not be se
 msgstr "Krtek စနစ် ဝန်ဆောင်မှုကို ဆက်သွယ်၍ မရနိုင်ပါ။ သင့်ချိတ်ဆက်မှုသည် လုံခြုံမှု မရှိနိုင်ပါ။ ပြစ်ချက် ရှာဖွေ ဖယ်ရှားရန် သို့မဟုတ် ပြဿနာကို ရီပို့တ်လုပ်ရန် \"နောက်ထပ် လေ့လာရန်\" ကို ရွေးချယ်ပါ။"
 
 msgctxt "local-network-rules-feature"
+msgid "<b>It can reduce your anonymity</b> by making your device visible to others. Avoid it on public or untrusted networks."
+msgstr "သင့်စက်ကို အခြားသူများ မြင်နိုင်စေသဖြင့် <b>သင်၏ အမည်မသိနိုင်မှုကို လျော့နည်းစေနိုင်ပါသည်</b>။ အများသုံး သို့မဟုတ် မယုံကြည်ရသော ကွန်ရက်များတွင် ရှောင်ကြဉ်ပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "Add Wi-Fi name"
+msgstr "Wi-Fi အမည် ပေါင်းထည့်ရန်"
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to choose local addresses."
+msgstr "လိုကယ် လိပ်စာများကို ရွေးရန် စည်းမျဉ်းတစ်ခု ပေါင်းထည့်ပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to start local delivery."
+msgstr "လိုကယ် ပို့ဆောင်မှု စတင်ရန် စည်းမျဉ်းတစ်ခု ပေါင်းထည့်ပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "Add rule"
+msgstr "စည်းမျဉ်း ပေါင်းထည့်ရန်"
+
+msgctxt "local-network-rules-feature"
+msgid "Any Wi-Fi or wired network"
+msgstr "မည်သည့် Wi-Fi သို့မဟုတ် ကြိုးသုံးကွန်ရက်မဆို"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: this system can’t tell at once when it is on another network"
+msgstr "အာမမခံပါ- ဤစနစ်သည် အခြားကွန်ရက်သို့ ရောက်နေကြောင်း ချက်ချင်း မသိနိုင်ပါ"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: with several cables, one that is moved is not noticed"
+msgstr "အာမမခံပါ- ကေဘယ်ကြိုးများစွာ ရှိပါက တစ်ခုကို ရွှေ့လိုက်သည်ကို မသိနိုင်ပါ"
+
+msgctxt "local-network-rules-feature"
+msgid "Bypass while connected"
+msgstr "ချိတ်ဆက်ထားစဉ် ကျော်ဖြတ်ရန်"
+
+msgctxt "local-network-rules-feature"
+msgid "Check the name, local addresses and Wi-Fi names."
+msgstr "အမည်၊ လိုကယ် လိပ်စာများနှင့် Wi-Fi အမည်များကို စစ်ဆေးပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "Conditions met"
+msgstr "အခြေအနေများ ပြည့်မီသည်"
+
+msgctxt "local-network-rules-feature"
+msgid "Connected to a different Wi-Fi"
+msgstr "အခြား Wi-Fi သို့ ချိတ်ဆက်ထားသည်"
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Delete it."
+msgstr "ပျက်စီးနေသဖြင့် ပိတ်ထားပါသည်။ ၎င်းကို ဖျက်ပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Edit or delete it."
+msgstr "ပျက်စီးနေသဖြင့် ပိတ်ထားပါသည်။ ၎င်းကို တည်းဖြတ်ပါ သို့မဟုတ် ဖျက်ပါ။"
+
+msgctxt "local-network-rules-feature"
 msgid "Delete"
 msgstr "ဖျက်ရန်"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete rule?"
+msgstr "စည်းမျဉ်းကို ဖျက်မလား။"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete “%(name)s”?"
+msgstr "\"%(name)s\" ကို ဖျက်မလား။"
 
 msgctxt "local-network-rules-feature"
 msgid "Discard"
@@ -105,16 +264,252 @@ msgid "Edit"
 msgstr "တည်းဖြတ်ရန်"
 
 msgctxt "local-network-rules-feature"
+msgid "Edit rule"
+msgstr "စည်းမျဉ်းကို တည်းဖြတ်ရန်"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable a rule to start local delivery."
+msgstr "လိုကယ် ပို့ဆောင်မှု စတင်ရန် စည်းမျဉ်းတစ်ခုကို ဖွင့်ပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable local network rules?"
+msgstr "လိုကယ် ကွန်ရက် စည်းမျဉ်းများကို ဖွင့်မလား။"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable rule"
+msgstr "စည်းမျဉ်းကို ဖွင့်ရန်"
+
+msgctxt "local-network-rules-feature"
+msgid "Excluded apps skip local rules"
+msgstr "ဖယ်ထုတ်ထားသည့် အက်ပ်များသည် လိုကယ် စည်းမျဉ်းများကို ကျော်သွားသည်"
+
+msgctxt "local-network-rules-feature"
+msgid "Forwarding"
+msgstr "လွှဲပို့နေသည်"
+
+msgctxt "local-network-rules-feature"
 msgid "How it works"
 msgstr "အလုပ်လုပ်ပုံ"
+
+msgctxt "local-network-rules-feature"
+msgid "Keep editing"
+msgstr "ဆက်လက် တည်းဖြတ်ရန်"
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect."
+msgstr "အခြေအနေများ ပြည့်မီပြီး လိုကယ် ကွန်ရက် ရရှိနိုင်သောအခါ Krtek သည် ဖွင့်ထားသည့် စည်းမျဉ်းများရှိ လိပ်စာများသို့ ပို့ဆောင်ပါသည်။ Mullvad ချိတ်ဆက်နေစဉ်၊ ပြန်လည် ချိတ်ဆက်နေစဉ် သို့မဟုတ် ချိတ်ဆက်၍ မရစဉ် လိုကယ် ပို့ဆောင်မှု ဆက်ရှိနေပါသည်။"
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek’s service does not answer. This may not be saved."
+msgstr "Krtek ၏ ဝန်ဆောင်မှုက မတုံ့ပြန်ပါ။ ဤအရာကို မသိမ်းရသေးခြင်း ဖြစ်နိုင်ပါသည်။"
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off."
+msgstr "လိုကယ် ပို့ဆောင်မှု ပိတ်နေပါသည်။"
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off. Turn on local network rules to use enabled rules."
+msgstr "လိုကယ် ပို့ဆောင်မှု ပိတ်နေပါသည်။ ဖွင့်ထားသည့် စည်းမျဉ်းများကို သုံးရန် လိုကယ် ကွန်ရက် စည်းမျဉ်းများကို ဖွင့်ပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is paused. Connect or disconnect Mullvad to resume."
+msgstr "လိုကယ် ပို့ဆောင်မှုကို ခေတ္တရပ်ထားပါသည်။ ဆက်လုပ်ရန် Mullvad ကို ချိတ်ဆက်ပါ သို့မဟုတ် ချိတ်ဆက်မှုဖြုတ်ပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is unavailable. Change a rule or reconnect Mullvad to try again."
+msgstr "လိုကယ် ပို့ဆောင်မှု မရရှိနိုင်ပါ။ ထပ်ကြိုးစားရန် စည်းမျဉ်းတစ်ခုကို ပြောင်းပါ သို့မဟုတ် Mullvad ကို ပြန်လည် ချိတ်ဆက်ပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "Local forwarding is not available in this version yet."
+msgstr "ဤဗားရှင်းတွင် လိုကယ် လွှဲပို့ခြင်း မရရှိနိုင်သေးပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules"
+msgstr "လိုကယ် ကွန်ရက် စည်းမျဉ်းများ"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules are off"
+msgstr "လိုကယ် ကွန်ရက် စည်းမျဉ်းများ ပိတ်နေသည်"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network status is unavailable"
+msgstr "လိုကယ် ကွန်ရက် အခြေအနေ မရရှိနိုင်ပါ"
+
+msgctxt "local-network-rules-feature"
+msgid "Local range"
+msgstr "လိုကယ် အပိုင်းအခြား"
+
+msgctxt "local-network-rules-feature"
+msgid "Local rules are ready, even while Mullvad connects or cannot connect. Traffic is delivered only when a rule’s conditions are met and the local network is available."
+msgstr "Mullvad ချိတ်ဆက်နေစဉ် သို့မဟုတ် ချိတ်ဆက်၍ မရသည့်အခါတွင်ပင် လိုကယ် စည်းမျဉ်းများ အသင့်ရှိပါသည်။ စည်းမျဉ်း၏ အခြေအနေများ ပြည့်မီပြီး လိုကယ် ကွန်ရက် ရရှိနိုင်မှသာ ကူးလူးမှုကို ပို့ဆောင်ပါသည်။"
+
+msgctxt "local-network-rules-feature"
+msgid "Match names exactly, including spaces. Leave empty for any network."
+msgstr "နေရာလွတ်များအပါအဝင် အမည်များ အတိအကျ ကိုက်ညီရပါမည်။ မည်သည့် ကွန်ရက်အတွက်မဆို ဗလာထားပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "More than one Wi-Fi is connected"
+msgstr "Wi-Fi တစ်ခုထက်ပို၍ ချိတ်ဆက်ထားသည်"
+
+msgctxt "local-network-rules-feature"
+msgid "More than one network matches"
+msgstr "ကွန်ရက်တစ်ခုထက်ပို၍ ကိုက်ညီနေသည်"
 
 msgctxt "local-network-rules-feature"
 msgid "Name"
 msgstr "အမည်"
 
 msgctxt "local-network-rules-feature"
+msgid "Needs local network access"
+msgstr "လိုကယ် ကွန်ရက် အသုံးပြုခွင့် လိုအပ်သည်"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs location access all the time"
+msgstr "တည်နေရာကို အမြဲတမ်း အသုံးပြုခွင့် လိုအပ်သည်"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs precise location access"
+msgstr "တည်နေရာအတိအကျ အသုံးပြုခွင့် လိုအပ်သည်"
+
+msgctxt "local-network-rules-feature"
+msgid "No matching local network"
+msgstr "ကိုက်ညီသည့် လိုကယ် ကွန်ရက် မရှိပါ"
+
+msgctxt "local-network-rules-feature"
+msgid "Not connected to Wi-Fi"
+msgstr "Wi-Fi သို့ ချိတ်ဆက်မထားပါ"
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved. The settings from before still apply."
+msgstr "မသိမ်းခဲ့ပါ။ ယခင် ဆက်တင်များ ဆက်လက် အသက်ဝင်ပါသည်။"
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk can’t be written to. The settings from before still apply."
+msgstr "မသိမ်းခဲ့ပါ- ဒစ်ခ်တွင် ရေး၍ မရနိုင်ပါ။ ယခင် ဆက်တင်များ ဆက်လက် အသက်ဝင်ပါသည်။"
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk is full. The settings from before still apply."
+msgstr "မသိမ်းခဲ့ပါ- ဒစ်ခ် ပြည့်နေပါသည်။ ယခင် ဆက်တင်များ ဆက်လက် အသက်ဝင်ပါသည်။"
+
+msgctxt "local-network-rules-feature"
+msgid "On: Excluded apps skip local rules and the WireGuard tunnel. Off: They can use both while Mullvad is disconnected. Changing this setting or the Mullvad connection can close open connections."
+msgstr "ဖွင့်- ဖယ်ထုတ်ထားသည့် အက်ပ်များသည် လိုကယ် စည်းမျဉ်းများနှင့် WireGuard Tunnel ကို ကျော်သွားပါသည်။ ပိတ်- Mullvad ချိတ်ဆက်မှု ဖြုတ်ထားစဉ် ၎င်းတို့သည် နှစ်ခုလုံးကို သုံးနိုင်ပါသည်။ ဤဆက်တင် သို့မဟုတ် Mullvad ချိတ်ဆက်မှုကို ပြောင်းလဲပါက ဖွင့်ထားသော ချိတ်ဆက်မှုများ ပိတ်သွားနိုင်ပါသည်။"
+
+msgctxt "local-network-rules-feature"
 msgid "Private IP ranges"
 msgstr "သီးသန့် IP အပိုင်းအခြားများ"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove Wi-Fi name"
+msgstr "Wi-Fi အမည်ကို ဖယ်ရှားရန်"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove a Wi-Fi name before adding another."
+msgstr "အခြားတစ်ခု မပေါင်းထည့်မီ Wi-Fi အမည်တစ်ခုကို ဖယ်ရှားပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "Rule is off"
+msgstr "စည်းမျဉ်း ပိတ်နေသည်"
+
+msgctxt "local-network-rules-feature"
+msgid "Save local addresses, optionally for a specific Wi-Fi."
+msgstr "လိုကယ် လိပ်စာများကို သိမ်းပါ၊ လိုအပ်ပါက သတ်မှတ်ထားသော Wi-Fi အတွက်သာ သိမ်းနိုင်ပါသည်။"
+
+msgctxt "local-network-rules-feature"
+msgid "Save rule"
+msgstr "စည်းမျဉ်းကို သိမ်းမည်"
+
+msgctxt "local-network-rules-feature"
+msgid "Sharing while connected"
+msgstr "ချိတ်ဆက်ထားစဉ် ဝေမျှခြင်း"
+
+msgctxt "local-network-rules-feature"
+msgid "The Wi-Fi name is not available yet. You can type it in."
+msgstr "Wi-Fi အမည် မရရှိနိုင်သေးပါ။ သင် ရိုက်ထည့်နိုင်ပါသည်။"
+
+msgctxt "local-network-rules-feature"
+msgid "The connected bypass allows local multicast and broadcast traffic, and traffic to and from private IP ranges, to bypass the Mullvad tunnel."
+msgstr "ချိတ်ဆက်ထားစဉ် ကျော်ဖြတ်ခြင်းသည် လိုကယ် မာလ်တီကာစ်နှင့် ဘရော့ဒ်ကာစ် ကူးလူးမှုများအပြင် သီးသန့် IP အပိုင်းအခြားများသို့ အသွားအပြန် ကူးလူးမှုများကို Mullvad Tunnel အား ကျော်ဖြတ်ခွင့်ပြုပါသည်။"
+
+msgctxt "local-network-rules-feature"
+msgid "The system refused Krtek’s firewall rules. Until they are in place, traffic to your WireGuard and local ranges can go out directly."
+msgstr "စနစ်က Krtek ၏ Firewall စည်းမျဉ်းများကို ငြင်းပယ်ခဲ့ပါသည်။ ၎င်းတို့ အသက်မဝင်မချင်း သင့် WireGuard နှင့် လိုကယ် အပိုင်းအခြားများသို့ ကူးလူးမှုများ တိုက်ရိုက် ထွက်သွားနိုင်ပါသည်။"
+
+msgctxt "local-network-rules-feature"
+msgid "This version of Krtek can’t read your saved WireGuard and local settings. They have not been changed. Update Krtek."
+msgstr "ဤ Krtek ဗားရှင်းသည် သင် သိမ်းထားသော WireGuard နှင့် လိုကယ် ဆက်တင်များကို ဖတ်၍ မရနိုင်ပါ။ ၎င်းတို့ကို မပြောင်းလဲထားပါ။ Krtek ကို အပ်ဒိတ်လုပ်ပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "This was also changed somewhere else. Your changes are still here. Save replaces the other change."
+msgstr "ဤအရာကို အခြားနေရာတွင်လည်း ပြောင်းလဲခဲ့ပါသည်။ သင့် အပြောင်းအလဲများ ဤနေရာတွင် ရှိနေဆဲဖြစ်ပါသည်။ သိမ်းဆည်းပါက အခြား အပြောင်းအလဲကို အစားထိုးပါမည်။"
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location"
+msgstr "တည်နေရာကို ဖွင့်ရန်"
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location to read the Wi-Fi name."
+msgstr "Wi-Fi အမည်ကို ဖတ်ရန် တည်နေရာကို ဖွင့်ပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "Unnamed rule"
+msgstr "အမည်မရှိ စည်းမျဉ်း"
+
+msgctxt "local-network-rules-feature"
+msgid "Use %(range)s instead."
+msgstr "ယင်းအစား %(range)s ကို သုံးပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "Use connected Wi-Fi"
+msgstr "ချိတ်ဆက်ထားသည့် Wi-Fi ကို သုံးရန်"
+
+msgctxt "local-network-rules-feature"
+msgid "Use local file sharing, printing, media streaming and device discovery while connected to Mullvad."
+msgstr "Mullvad သို့ ချိတ်ဆက်ထားစဉ် လိုကယ် ဖိုင်ဝေမျှခြင်း၊ ပုံနှိပ်ခြင်း၊ မီဒီယာ ထုတ်လွှင့်ခြင်းနှင့် စက်ရှာဖွေခြင်းတို့ကို သုံးပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "Use local ranges such as 192.168.1.0/24. Separate ranges with commas."
+msgstr "192.168.1.0/24 ကဲ့သို့သော လိုကယ် အပိုင်းအခြားများကို သုံးပါ။ အပိုင်းအခြားများကို ကော်မာဖြင့် ခွဲခြားပါ။"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for network details"
+msgstr "ကွန်ရက် အသေးစိတ်ကို စောင့်နေသည်"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for rule status"
+msgstr "စည်းမျဉ်း အခြေအနေကို စောင့်နေသည်"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for the Wi-Fi name"
+msgstr "Wi-Fi အမည်ကို စောင့်နေသည်"
+
+msgctxt "local-network-rules-feature"
+msgid "While Mullvad is disconnected, other connections are blocked with Lockdown mode on, and sent normally with it off."
+msgstr "Mullvad ချိတ်ဆက်မှု ဖြုတ်ထားစဉ် လော့ခ်ဒေါင်းစနစ် ဖွင့်ထားပါက အခြား ချိတ်ဆက်မှုများကို ပိတ်ဆို့ပြီး ပိတ်ထားပါက ပုံမှန်အတိုင်း ပို့ပါသည်။"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name"
+msgstr "Wi-Fi အမည်"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name is unavailable"
+msgstr "Wi-Fi အမည် မရရှိနိုင်ပါ"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi names (optional)"
+msgstr "Wi-Fi အမည်များ (မဖြစ်မနေ မဟုတ်)"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi: %(names)s"
+msgstr "Wi-Fi- %(names)s"
+
+msgctxt "local-network-rules-feature"
+msgid "You can add rules now. Local forwarding is not available in this version yet."
+msgstr "ယခု စည်းမျဉ်းများ ပေါင်းထည့်နိုင်ပါသည်။ ဤဗားရှင်းတွင် လိုကယ် လွှဲပို့ခြင်း မရရှိနိုင်သေးပါ။"
+
+msgctxt "notifications"
+msgid "Private ranges are not protected. The system refused Krtek’s firewall rules."
+msgstr "သီးသန့် အပိုင်းအခြားများကို ကာကွယ်မထားပါ။ စနစ်က Krtek ၏ Firewall စည်းမျဉ်းများကို ငြင်းပယ်ခဲ့ပါသည်။"
 
 msgctxt "notifications"
 msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
@@ -133,8 +528,36 @@ msgid "Unable to start tunnel connection. You can report this on GitHub."
 msgstr "Tunnel ချိတ်ဆက်မှုကို စတင်၍ မရနိုင်ပါ။ ဤအရာကို GitHub တွင် ရီပို့တ်လုပ်နိုင်ပါသည်။"
 
 msgctxt "privacy-policy-view"
+msgid "Krtek does not track how you use the app and does not automatically upload crash reports or logs. It keeps your settings and diagnostic logs on your computer."
+msgstr "Krtek သည် သင် အက်ပ်ကို မည်သို့သုံးသည်ကို ခြေရာမခံပါ၊ ပျက်စီးမှု ရီပို့တ်များ သို့မဟုတ် မှတ်တမ်းများကိုလည်း အလိုအလျောက် အပ်လုဒ်မလုပ်ပါ။ သင့်ဆက်တင်များနှင့် ရောဂါရှာဖွေရေး မှတ်တမ်းများသည် သင့်ကွန်ပျူတာတွင်သာ ရှိနေပါသည်။"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek is open source. Its code is on GitHub."
+msgstr "Krtek သည် အိုးပန်းဆို့စ် ဖြစ်ပါသည်။ ၎င်း၏ ကုဒ်သည် GitHub တွင် ရှိပါသည်။"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek on GitHub"
+msgstr "GitHub ရှိ Krtek"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek saves your Mullvad account number on this computer and sends it to Mullvad to sign in and renew access. Krtek also contacts Mullvad to register this device, fetch the server list, and look up your public IP and approximate location. The IP lookup can run while Mullvad is disconnected."
+msgstr "Krtek သည် သင့် Mullvad အကောင့်နံပါတ်ကို ဤကွန်ပျူတာတွင် သိမ်းပြီး ဝင်ရောက်ရန်နှင့် အသုံးပြုခွင့်ကို သက်တမ်းတိုးရန် Mullvad သို့ ပို့ပါသည်။ Krtek သည် ဤစက်ကို မှတ်ပုံတင်ရန်၊ ဆာဗာစာရင်းကို ရယူရန်နှင့် သင့် အများသုံး IP နှင့် ခန့်မှန်းတည်နေရာကို ရှာဖွေရန်လည်း Mullvad ကို ဆက်သွယ်ပါသည်။ Mullvad ချိတ်ဆက်မှု ဖြုတ်ထားစဉ် IP ရှာဖွေမှု လုပ်ဆောင်နိုင်ပါသည်။"
+
+msgctxt "privacy-policy-view"
+msgid "Mullvad’s privacy policy"
+msgstr "Mullvad ၏ ကိုယ်ရေးလုံခြုံမှု မူဝါဒ"
+
+msgctxt "privacy-policy-view"
 msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
 msgstr "\"ပြဿနာကို ရီပို့(တ်)လုပ်ရန်\" စာမျက်နှာရှိ GitHub လင့်ခ်သည် Krtek ၏ အများမြင် ပြဿနာစာရင်းကို သင့်ဘရောက်ဇာတွင် ဖွင့်ပေးပါသည်။ Krtek သည် ရီပို့တ်ကို မဖြည့်ပေးပါ၊ သင့်မှတ်တမ်းများကိုလည်း အပ်လုဒ်မလုပ်ပါ။"
+
+msgctxt "privacy-policy-view"
+msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS."
+msgstr "\"Mullvad မှတစ်ဆင့် လမ်းကြောင်းပေးရန်\" ကို မသုံးပါက WireGuard Tunnel သည် သင် သတ်မှတ်ထားသော ဆာဗာသို့ တိုက်ရိုက် ချိတ်ဆက်ပြီး ဟို့စ်အမည်ကို သင့်လက်ရှိကွန်ရက်၏ DNS ဖြင့် ရှာဖွေပါသည်။ သုံးပါက ချိတ်ဆက်မှုနှင့် ရှာဖွေမှု နှစ်ခုလုံးသည် Mullvad ၏ Tunnel ကို ဖြတ်ပြီး ထို Tunnel ၏ DNS ကို သုံးပါသည်။ Split DNS ဖွင့်ထားပါက ကိုက်ညီသည့် အမည်များကို သင် ရွေးထားသော Split DNS ဆာဗာသို့သာ ပို့ပြီး ၎င်းကို ဆက်သွယ်၍ မရပါက မအောင်မြင်ပါ။ အခြားအမည်များသည် သင့်ပုံမှန် DNS ကို သုံးပါသည်။"
+
+msgctxt "select-location-view"
+msgid "Click “...“ on a location to add it to a list"
+msgstr "တည်နေရာတစ်ခုကို စာရင်းသို့ ပေါင်းထည့်ရန် ၎င်းရှိ \"...\" ကို နှိပ်ပါ"
 
 msgctxt "settings-import"
 msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
@@ -148,9 +571,157 @@ msgctxt "settings-import"
 msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
 msgstr "ဤသည်ကို ရှောင်လွှဲရန် Mullvad ၏ အကူအညီပေးရေးအဖွဲ့မှ ပေးထားသော တည်နေရာ ရွေးရန် ပြသမှုအတွင်းရှိ ဆာဗာများ၏ ပုံသေ လိပ်စာများကို ကျော်လွန် ပယ်ဖျက်သည့် IP လိပ်စာအသစ်များဖြင့် ဖိုင် သို့မဟုတ် စာသားကို သင် ထည့်သွင်းနိုင်ပါသည်။"
 
+msgctxt "settings-view"
+msgid "Application"
+msgstr "အပလီကေးရှင်း"
+
+msgctxt "settings-view"
+msgid "Mullvad settings"
+msgstr "Mullvad ဆက်တင်"
+
+msgctxt "settings-view"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "settings-view"
+msgid "Tools"
+msgstr "ကိရိယာများ"
+
+msgctxt "settings-view"
+msgid "VPN"
+msgstr "VPN"
+
+msgctxt "settings-view"
+msgid "WireGuard settings"
+msgstr "WireGuard ဆက်တင်"
+
+msgctxt "split-dns-feature"
+msgid "Add at least one domain."
+msgstr "အနည်းဆုံး ဒိုမိန်းတစ်ခု ပေါင်းထည့်ပါ။"
+
+msgctxt "split-dns-feature"
+msgid "Add domain"
+msgstr "ဒိုမိန်း ပေါင်းထည့်ရန်"
+
+msgctxt "split-dns-feature"
+msgid "Add local network rule"
+msgstr "လိုကယ် ကွန်ရက် စည်းမျဉ်း ပေါင်းထည့်ရန်"
+
+msgctxt "split-dns-feature"
+msgid "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn it off to use it."
+msgstr "ကိုယ်ပိုင် လုံခြုံသော DNS ရှိသည့် အက်ပ်များ (ဥပမာ Chrome) သည် Split DNS ကို ကျော်သွားပါသည်။ Split DNS ကို သုံးရန် အက်ပ်ရှိ လုံခြုံသော DNS ကို ပိတ်ပါ။"
+
 msgctxt "split-dns-feature"
 msgid "Automatic"
 msgstr "အလိုအလျောက်"
+
+msgctxt "split-dns-feature"
+msgid "Changing"
+msgstr "ပြောင်းလဲနေသည်"
+
+msgctxt "split-dns-feature"
+msgid "Check the domains, DNS server IP and network."
+msgstr "ဒိုမိန်းများ၊ DNS ဆာဗာ IP နှင့် ကွန်ရက်ကို စစ်ဆေးပါ။"
+
+msgctxt "split-dns-feature"
+msgid "Choose a WireGuard tunnel."
+msgstr "WireGuard Tunnel တစ်ခု ရွေးပါ။"
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network"
+msgstr "လိုကယ် ကွန်ရက်တစ်ခု ရွေးရန်"
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network."
+msgstr "လိုကယ် ကွန်ရက်တစ်ခု ရွေးပါ။"
+
+msgctxt "split-dns-feature"
+msgid "Choose one DNS path."
+msgstr "DNS လမ်းကြောင်းတစ်ခု ရွေးပါ။"
+
+msgctxt "split-dns-feature"
+msgid "Connection"
+msgstr "ချိတ်ဆက်မှု"
+
+msgctxt "split-dns-feature"
+msgid "DNS answers do not add local network rules. Use full names, like nas.lan; bare names are not expanded."
+msgstr "DNS အဖြေများသည် လိုကယ် ကွန်ရက် စည်းမျဉ်းများကို မပေါင်းထည့်ပါ။ nas.lan ကဲ့သို့ အမည်အပြည့်အစုံကို သုံးပါ။ အမည်တိုများကို ဖြည့်မပေးပါ။"
+
+msgctxt "split-dns-feature"
+msgid "DNS server"
+msgstr "DNS ဆာဗာ"
+
+msgctxt "split-dns-feature"
+msgid "DNS server IP"
+msgstr "DNS ဆာဗာ IP"
+
+msgctxt "split-dns-feature"
+msgid "Domain"
+msgstr "ဒိုမိန်း"
+
+msgctxt "split-dns-feature"
+msgid "Domains"
+msgstr "ဒိုမိန်းများ"
+
+msgctxt "split-dns-feature"
+msgid "Edit Split DNS"
+msgstr "Split DNS ကို တည်းဖြတ်ရန်"
+
+msgctxt "split-dns-feature"
+msgid "Edit local rules"
+msgstr "လိုကယ် စည်းမျဉ်းများကို တည်းဖြတ်ရန်"
+
+msgctxt "split-dns-feature"
+msgid "Enter a DNS server IP, like 192.168.1.1."
+msgstr "192.168.1.1 ကဲ့သို့သော DNS ဆာဗာ IP ကို ထည့်သွင်းပါ။"
+
+msgctxt "split-dns-feature"
+msgid "Enter a domain, like home.arpa."
+msgstr "home.arpa ကဲ့သို့သော ဒိုမိန်းကို ထည့်သွင်းပါ။"
+
+msgctxt "split-dns-feature"
+msgid "Enter the DNS server IP to find a local rule."
+msgstr "လိုကယ် စည်းမျဉ်းကို ရှာရန် DNS ဆာဗာ IP ကို ထည့်သွင်းပါ။"
+
+msgctxt "split-dns-feature"
+msgid "Enter the IP address of your router or DNS server."
+msgstr "သင့် ရောက်တာ သို့မဟုတ် DNS ဆာဗာ၏ IP လိပ်စာကို ထည့်သွင်းပါ။"
+
+msgctxt "split-dns-feature"
+msgid "Failed, trying again. The log says why"
+msgstr "မအောင်မြင်ပါ၊ ထပ်ကြိုးစားနေပါသည်။ အကြောင်းရင်းကို မှတ်တမ်းတွင် ကြည့်ပါ"
+
+msgctxt "split-dns-feature"
+msgid "From your WireGuard profile."
+msgstr "သင့် WireGuard ပရိုဖိုင်မှ ဖြစ်ပါသည်။"
+
+msgctxt "split-dns-feature"
+msgid "If the server can’t be reached, Krtek won’t ask another DNS server."
+msgstr "ဆာဗာကို ဆက်သွယ်၍ မရပါက Krtek သည် အခြား DNS ဆာဗာကို မမေးပါ။"
+
+msgctxt "split-dns-feature"
+msgid "Import WireGuard tunnel"
+msgstr "WireGuard Tunnel ထည့်သွင်းရန်"
+
+msgctxt "split-dns-feature"
+msgid "Includes subdomains, like nas.%(domain)s."
+msgstr "nas.%(domain)s ကဲ့သို့သော ဒိုမိန်းခွဲများ ပါဝင်ပါသည်။"
+
+msgctxt "split-dns-feature"
+msgid "Local network"
+msgstr "လိုကယ် ကွန်ရက်"
+
+msgctxt "split-dns-feature"
+msgid "Local network directly"
+msgstr "လိုကယ် ကွန်ရက် တိုက်ရိုက်"
+
+msgctxt "split-dns-feature"
+msgid "Needs attention"
+msgstr "စစ်ဆေးရန် လိုအပ်သည်"
+
+msgctxt "split-dns-feature"
+msgid "No local rule includes this IP."
+msgstr "ဤ IP ပါဝင်သည့် လိုကယ် စည်းမျဉ်း မရှိပါ။"
 
 msgctxt "split-dns-feature"
 msgid "Off"
@@ -161,8 +732,108 @@ msgid "On"
 msgstr "ဖွင့်"
 
 msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked for two minutes: earlier lookups could still reach it"
+msgstr "ဖွင့်ထားသော်လည်း DNS ဆာဗာတစ်ခုကို နှစ်မိနစ် ပိတ်ဆို့ထားသည်- ယခင် ရှာဖွေမှုများ ၎င်းသို့ ရောက်နိုင်ပါသေးသည်"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would send it \"%(name)s\""
+msgstr "ဖွင့်ထားသော်လည်း DNS ဆာဗာတစ်ခုကို ပိတ်ဆို့ထားသည်- ResolveUnicastSingleLabel=yes က ၎င်းသို့ \"%(name)s\" ကို ပို့ပါမည်"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: it is also set for %(domain)s"
+msgstr "ဖွင့်ထားသော်လည်း DNS ဆာဗာတစ်ခုကို ပိတ်ဆို့ထားသည်- ၎င်းကို %(domain)s အတွက်လည်း သတ်မှတ်ထားပါသည်"
+
+msgctxt "split-dns-feature"
+msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
+msgstr "ဖွင့်ထားသော်လည်း ဤကွန်ပျူတာရှိ အခြား DNS ဆာဗာတစ်ခုက ပေါ့တ် 53 ကို သုံးနေသဖြင့် စနစ် DNS မပြောင်းလဲပါ"
+
+msgctxt "split-dns-feature"
+msgid "Remove domain %(position)d"
+msgstr "ဒိုမိန်း %(position)d ကို ဖယ်ရှားရန်"
+
+msgctxt "split-dns-feature"
 msgid "Save"
 msgstr "သိမ်းမည်"
+
+msgctxt "split-dns-feature"
+msgid "Save turns on Split DNS."
+msgstr "သိမ်းဆည်းပါက Split DNS ပွင့်သွားပါမည်။"
+
+msgctxt "split-dns-feature"
+msgid "Saving adds the local network rule and updates Split DNS together."
+msgstr "သိမ်းဆည်းပါက လိုကယ် ကွန်ရက် စည်းမျဉ်းကို ပေါင်းထည့်ပြီး Split DNS ကိုပါ တစ်ပြိုင်နက် အပ်ဒိတ်လုပ်ပါမည်။"
+
+msgctxt "split-dns-feature"
+msgid "Set up a connection"
+msgstr "ချိတ်ဆက်မှုတစ်ခု သတ်မှတ်ရန်"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS needs a WireGuard tunnel or a local network rule first."
+msgstr "Split DNS အတွက် WireGuard Tunnel သို့မဟုတ် လိုကယ် ကွန်ရက် စည်းမျဉ်းတစ်ခု ဦးစွာ လိုအပ်ပါသည်။"
+
+msgctxt "split-dns-feature"
+msgid "The saved split DNS settings are invalid. Edit them to fix this."
+msgstr "သိမ်းထားသော Split DNS ဆက်တင်များ မမှန်ကန်ပါ။ ပြင်ဆင်ရန် ၎င်းတို့ကို တည်းဖြတ်ပါ။"
+
+msgctxt "split-dns-feature"
+msgid "The selected local rule doesn’t include this IP."
+msgstr "ရွေးထားသော လိုကယ် စည်းမျဉ်းတွင် ဤ IP မပါဝင်ပါ။"
+
+msgctxt "split-dns-feature"
+msgid "This domain is already listed."
+msgstr "ဤဒိုမိန်းသည် စာရင်းတွင် ရှိပြီးသား ဖြစ်ပါသည်။"
+
+msgctxt "split-dns-feature"
+msgid "This local rule is off."
+msgstr "ဤလိုကယ် စည်းမျဉ်း ပိတ်နေပါသည်။"
+
+msgctxt "split-dns-feature"
+msgid "This tunnel can’t reach that DNS server. Check the IP or AllowedIPs."
+msgstr "ဤ Tunnel သည် ထို DNS ဆာဗာကို ဆက်သွယ်၍ မရနိုင်ပါ။ IP သို့မဟုတ် AllowedIPs ကို စစ်ဆေးပါ။"
+
+msgctxt "split-dns-feature"
+msgid "Use Split DNS"
+msgstr "Split DNS ကို သုံးရန်"
+
+msgctxt "split-dns-feature"
+msgid "Use WireGuard for these domains, even at home."
+msgstr "အိမ်တွင်ပင် ဤဒိုမိန်းများအတွက် WireGuard ကို သုံးပါ။"
+
+msgctxt "split-dns-feature"
+msgid "Use the local network at home and WireGuard when away."
+msgstr "အိမ်တွင် လိုကယ် ကွန်ရက်ကို သုံးပြီး အပြင်တွင် WireGuard ကို သုံးပါ။"
+
+msgctxt "split-dns-feature"
+msgid "Use this rule wherever it applies, otherwise use WireGuard."
+msgstr "ဤစည်းမျဉ်း အသက်ဝင်သည့် နေရာတွင် ၎င်းကို သုံးပြီး အခြားနေရာတွင် WireGuard ကို သုံးပါ။"
+
+msgctxt "split-dns-feature"
+msgid "Use your local network only when this rule applies."
+msgstr "ဤစည်းမျဉ်း အသက်ဝင်မှသာ သင့် လိုကယ် ကွန်ရက်ကို သုံးပါ။"
+
+msgctxt "split-dns-feature"
+msgid "Used on %(network)s"
+msgstr "%(network)s တွင် သုံးသည်"
+
+msgctxt "split-dns-feature"
+msgid "Used on any Wi-Fi or wired network"
+msgstr "မည်သည့် Wi-Fi သို့မဟုတ် ကြိုးသုံးကွန်ရက်တွင်မဆို သုံးသည်"
+
+msgctxt "split-dns-feature"
+msgid "WireGuard is off."
+msgstr "WireGuard ပိတ်နေပါသည်။"
+
+msgctxt "split-dns-feature"
+msgid "WireGuard tunnel"
+msgstr "WireGuard Tunnel"
+
+msgctxt "split-dns-feature"
+msgid "Your saved Split DNS settings need a connection."
+msgstr "သင် သိမ်းထားသော Split DNS ဆက်တင်များသည် ချိတ်ဆက်မှုတစ်ခု လိုအပ်ပါသည်။"
 
 msgctxt "split-tunneling-view"
 msgid "Try again or report this on GitHub."
@@ -202,12 +873,236 @@ msgid_plural "%(count)d more sent while the network changed, not counted"
 msgstr[0] "ကွန်ရက် ပြောင်းနေစဉ် နောက်ထပ် %(count)d ခု ပို့ခဲ့ပြီး ထည့်မရေတွက်ပါ"
 
 msgctxt "tools-feature"
+msgid "%(number)s ms"
+msgstr "%(number)s မီလီစက္ကန့်"
+
+msgctxt "tools-feature"
+msgid "%(sent)d sent / %(received)d received / %(loss)d%% loss"
+msgstr "%(sent)d ပို့ပြီး / %(received)d လက်ခံရရှိ / %(loss)d%% ဆုံးရှုံး"
+
+msgctxt "tools-feature"
+msgid "0 sent"
+msgstr "0 ပို့ပြီး"
+
+msgctxt "tools-feature"
+msgid "A (IPv4)"
+msgstr "A (IPv4)"
+
+msgctxt "tools-feature"
+msgid "AAAA (IPv6)"
+msgstr "AAAA (IPv6)"
+
+msgctxt "tools-feature"
+msgid "Answers"
+msgstr "အဖြေများ"
+
+msgctxt "tools-feature"
+msgid "Blocked"
+msgstr "ပိတ်ဆို့ထားသည်"
+
+msgctxt "tools-feature"
+msgid "Cellular: %(network)s"
+msgstr "မိုဘိုင်း ကွန်ရက်- %(network)s"
+
+msgctxt "tools-feature"
+msgid "Check"
+msgstr "စစ်ဆေးရန်"
+
+msgctxt "tools-feature"
+msgid "Could not resolve the hostname."
+msgstr "ဟို့စ်အမည်ကို ရှာဖွေ၍ မရခဲ့ပါ။"
+
+msgctxt "tools-feature"
+msgid "DNS check"
+msgstr "DNS စစ်ဆေးခြင်း"
+
+msgctxt "tools-feature"
+msgid "DNS check unavailable."
+msgstr "DNS စစ်ဆေးခြင်း မရရှိနိုင်ပါ။"
+
+msgctxt "tools-feature"
+msgid "DNS response code %(code)d"
+msgstr "DNS တုံ့ပြန်မှုကုဒ် %(code)d"
+
+msgctxt "tools-feature"
+msgid "DNS server used"
+msgstr "သုံးခဲ့သည့် DNS ဆာဗာ"
+
+msgctxt "tools-feature"
+msgid "Direct (no VPN)"
+msgstr "တိုက်ရိုက် (VPN မပါ)"
+
+msgctxt "tools-feature"
+msgid "Domain name"
+msgstr "ဒိုမိန်းအမည်"
+
+msgctxt "tools-feature"
+msgid "Domain not found."
+msgstr "ဒိုမိန်းကို ရှာမတွေ့ပါ။"
+
+msgctxt "tools-feature"
+msgid "Enter a domain name."
+msgstr "ဒိုမိန်းအမည်တစ်ခု ထည့်သွင်းပါ။"
+
+msgctxt "tools-feature"
+msgid "Enter an IP address or hostname."
+msgstr "IP လိပ်စာ သို့မဟုတ် ဟို့စ်အမည်တစ်ခု ထည့်သွင်းပါ။"
+
+msgctxt "tools-feature"
+msgid "Ethernet: %(network)s"
+msgstr "အီသာနက်- %(network)s"
+
+msgctxt "tools-feature"
+msgid "Finding route..."
+msgstr "လမ်းကြောင်း ရှာနေဆဲ..."
+
+msgctxt "tools-feature"
+msgid "IP address or hostname"
+msgstr "IP လိပ်စာ သို့မဟုတ် ဟို့စ်အမည်"
+
+msgctxt "tools-feature"
+msgid "Interface unavailable"
+msgstr "အင်တာဖေ့စ် မရရှိနိုင်ပါ"
+
+msgctxt "tools-feature"
+msgid "Latency"
+msgstr "ကြာချိန်"
+
+msgctxt "tools-feature"
+msgid "Local network (direct)"
+msgstr "လိုကယ် ကွန်ရက် (တိုက်ရိုက်)"
+
+msgctxt "tools-feature"
+msgid "Local network sharing forwards TCP and UDP only (ICMP ping is not supported over local rules)."
+msgstr "လိုကယ် ကွန်ရက် ဝေမျှမှုသည် TCP နှင့် UDP ကိုသာ လွှဲပို့ပါသည် (လိုကယ် စည်းမျဉ်းများတွင် ICMP ping ကို မပံ့ပိုးပါ)။"
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN"
+msgstr "Mullvad VPN"
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN DNS"
+msgstr "Mullvad VPN ၏ DNS"
+
+msgctxt "tools-feature"
+msgid "No ping sent"
+msgstr "Ping မပို့ထားပါ"
+
+msgctxt "tools-feature"
+msgid "No probe yet"
+msgstr "တိုင်းတာမှု မရှိသေးပါ"
+
+msgctxt "tools-feature"
+msgid "No records"
+msgstr "မှတ်တမ်း မရှိပါ"
+
+msgctxt "tools-feature"
+msgid "No replies"
+msgstr "ပြန်စာ မရှိပါ"
+
+msgctxt "tools-feature"
+msgid "No reply from the server."
+msgstr "ဆာဗာမှ ပြန်စာ မရပါ။"
+
+msgctxt "tools-feature"
+msgid "No route to the split DNS server."
+msgstr "Split DNS ဆာဗာသို့ လမ်းကြောင်း မရှိပါ။"
+
+msgctxt "tools-feature"
+msgid "None - no query sent"
+msgstr "မရှိ - မေးမြန်းမှု မပို့ခဲ့ပါ"
+
+msgctxt "tools-feature"
+msgid "Not reported"
+msgstr "မဖော်ပြထားပါ"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Kill switch is on."
+msgstr "မည်သည့်အရာမျှ မပို့ခဲ့ပါ။ Kill Switch ဖွင့်ထားပါသည်။"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is blocked."
+msgstr "မည်သည့်အရာမျှ မပို့ခဲ့ပါ။ Mullvad ကို ပိတ်ဆို့ထားပါသည်။"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is connecting."
+msgstr "မည်သည့်အရာမျှ မပို့ခဲ့ပါ။ Mullvad ချိတ်ဆက်နေပါသည်။"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Not in the Allowed IPs of the tunnel."
+msgstr "မည်သည့်အရာမျှ မပို့ခဲ့ပါ။ Tunnel ၏ ခွင့်ပြုထားသည့် IP များတွင် မပါပါ။"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Waiting for Mullvad."
+msgstr "မည်သည့်အရာမျှ မပို့ခဲ့ပါ။ Mullvad ကို စောင့်နေပါသည်။"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is off."
+msgstr "မည်သည့်အရာမျှ မပို့ခဲ့ပါ။ WireGuard ပိတ်နေပါသည်။"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is unavailable."
+msgstr "မည်သည့်အရာမျှ မပို့ခဲ့ပါ။ WireGuard မရရှိနိုင်ပါ။"
+
+msgctxt "tools-feature"
+msgid "Ping"
+msgstr "Ping"
+
+msgctxt "tools-feature"
+msgid "Relay: %(relay)s"
+msgstr "ရီလေး- %(relay)s"
+
+msgctxt "tools-feature"
+msgid "Resolved IP"
+msgstr "ရှာတွေ့သည့် IP"
+
+msgctxt "tools-feature"
+msgid "Results"
+msgstr "ရလဒ်များ"
+
+msgctxt "tools-feature"
+msgid "Route out of device"
+msgstr "စက်မှ ထွက်သည့် လမ်းကြောင်း"
+
+msgctxt "tools-feature"
+msgid "Route unknown"
+msgstr "လမ်းကြောင်း မသိရပါ"
+
+msgctxt "tools-feature"
+msgid "Routed range: %(range)s"
+msgstr "လမ်းကြောင်း IP- %(range)s"
+
+msgctxt "tools-feature"
+msgid "Rule: %(rule)s"
+msgstr "စည်းမျဉ်း- %(rule)s"
+
+msgctxt "tools-feature"
+msgid "Split DNS matched %(domain)s. Neither the local network nor WireGuard is active."
+msgstr "Split DNS သည် %(domain)s နှင့် ကိုက်ညီပါသည်။ လိုကယ် ကွန်ရက်ရော WireGuard ပါ အသက်မဝင်ပါ။"
+
+msgctxt "tools-feature"
+msgid "Split DNS: %(domain)s"
+msgstr "Split DNS- %(domain)s"
+
+msgctxt "tools-feature"
+msgid "Stop"
+msgstr "ရပ်ရန်"
+
+msgctxt "tools-feature"
+msgid "System DNS (direct)"
+msgstr "စနစ် DNS (တိုက်ရိုက်)"
+
+msgctxt "tools-feature"
 msgid "The DNS server did not answer."
 msgstr "DNS ဆာဗာက မတုံ့ပြန်ခဲ့ပါ။"
 
 msgctxt "tools-feature"
 msgid "The DNS server doesn’t know this name."
 msgstr "DNS ဆာဗာသည် ဤအမည်ကို မသိပါ။"
+
+msgctxt "tools-feature"
+msgid "The device did not report the route."
+msgstr "စက်က လမ်းကြောင်းကို မဖော်ပြခဲ့ပါ။"
 
 msgctxt "tools-feature"
 msgid "The network changed: %(route)s"
@@ -226,8 +1121,52 @@ msgid "The program “ping” is not installed."
 msgstr "\"ping\" ပရိုဂရမ်ကို ထည့်သွင်းမထားပါ။"
 
 msgctxt "tools-feature"
+msgid "The server could not answer."
+msgstr "ဆာဗာက မဖြေနိုင်ခဲ့ပါ။"
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS."
+msgstr "စနစ်သည် ကုဒ်ဝှက်ထားသော DNS လိုအပ်ပါသည်။"
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS. Enter an IP address to ping."
+msgstr "စနစ်သည် ကုဒ်ဝှက်ထားသော DNS လိုအပ်ပါသည်။ Ping ရန် IP လိပ်စာကို ထည့်သွင်းပါ။"
+
+msgctxt "tools-feature"
+msgid "This is not available in this version yet."
+msgstr "ဤဗားရှင်းတွင် မရရှိနိုင်သေးပါ။"
+
+msgctxt "tools-feature"
 msgid "This name has no address."
 msgstr "ဤအမည်တွင် လိပ်စာ မရှိပါ။"
+
+msgctxt "tools-feature"
+msgid "Timeout"
+msgstr "အချိန်ကုန်သွားသည်"
+
+msgctxt "tools-feature"
+msgid "Unreachable"
+msgstr "ဆက်သွယ်၍ မရနိုင်ပါ"
+
+msgctxt "tools-feature"
+msgid "Via Mullvad: %(relay)s"
+msgstr "Mullvad မှတစ်ဆင့်- %(relay)s"
+
+msgctxt "tools-feature"
+msgid "Wi-Fi: %(network)s"
+msgstr "Wi-Fi- %(network)s"
+
+msgctxt "tools-feature"
+msgid "WireGuard tunnel"
+msgstr "WireGuard Tunnel"
+
+msgctxt "tools-feature"
+msgid "avg %(time)s"
+msgstr "ပျမ်းမျှ %(time)s"
+
+msgctxt "tools-feature"
+msgid "seq=%(number)d"
+msgstr "seq=%(number)d"
 
 msgctxt "troubleshoot"
 msgid "If these steps don't work, you can report the problem on GitHub."
@@ -238,12 +1177,89 @@ msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use mul
 msgstr "Mullvad ၏ ဆာဗာအားလုံးတွင် %(daita)s ကိုဖွင့်ထားခြင်းမရှိပါ။ ထို့ကြောင့် ကျွန်ုပ်တို့သည် မည်သည့်ဆာဗာနှင့်မဆို %(daita)s ကိုဖွင့်ရန် မာလ်တီဟော့ပ်ကို အလိုအလျောက်အသုံးပြုပါသည်။"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "%(count)d condition"
+msgid_plural "%(count)d conditions"
+msgstr[0] "အခြေအနေ %(count)d ခု"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s has a wrong value."
+msgstr "%(setting)s ၏ တန်ဖိုး မှားနေပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is missing."
+msgstr "%(setting)s မရှိပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is there twice."
+msgstr "%(setting)s နှစ်ကြိမ် ပါနေပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A damaged setting keeps this tunnel off. Check its ranges and conditions."
+msgstr "ပျက်စီးနေသော ဆက်တင်တစ်ခုက ဤ Tunnel ကို ပိတ်ထားစေပါသည်။ ၎င်း၏ အပိုင်းအခြားများနှင့် အခြေအနေများကို စစ်ဆေးပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A routed range is already used by a local network rule."
+msgstr "လမ်းကြောင်း IP တစ်ခုကို လိုကယ် ကွန်ရက် စည်းမျဉ်းတစ်ခုက သုံးထားပြီး ဖြစ်ပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Active / %(conditions)s"
+msgstr "ဖွင့် / %(conditions)s"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Add a group."
 msgstr "အုပ်စုတစ်ခု ပေါင်းထည့်ပါ။"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi"
+msgstr "လက်ရှိ Wi-Fi ပေါင်းထည့်ရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi (%(network)s)"
+msgstr "လက်ရှိ Wi-Fi (%(network)s) ပေါင်းထည့်ရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet"
+msgstr "လက်ရှိ ဆပ်ဘ်နက် ပေါင်းထည့်ရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet (%(range)s)"
+msgstr "ဆပ်ဘ်နက် (%(range)s) ပေါင်းထည့်ရန်"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Add group"
 msgstr "အုပ်စု ပေါင်းထည့်ရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add range"
+msgstr "အပိုင်းအခြား ပေါင်းထည့်ရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: Waiting for Mullvad"
+msgstr "သိမ်းပြီးနောက်- Mullvad ကို စောင့်ပါမည်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard can connect through Mullvad"
+msgstr "သိမ်းပြီးနောက်- WireGuard သည် Mullvad မှတစ်ဆင့် ချိတ်ဆက်နိုင်ပါသည်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will connect"
+msgstr "သိမ်းပြီးနောက်- WireGuard ချိတ်ဆက်ပါမည်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will pause"
+msgstr "သိမ်းပြီးနောက်- WireGuard ခေတ္တရပ်ပါမည်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Allowed IPs"
+msgstr "ခွင့်ပြုထားသည့် IP များ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Already added"
+msgstr "ပေါင်းထည့်ပြီးပါပြီ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Amnezia Premium and Free keys aren’t supported."
+msgstr "Amnezia Premium နှင့် Free ကီးများကို မပံ့ပိုးပါ။"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Any Wi-Fi"
@@ -254,36 +1270,204 @@ msgid "Any network"
 msgstr "ကွန်ရက်အားလုံး"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch WireGuard"
+msgstr "WireGuard အလိုအလျောက်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch conditions"
+msgstr "အခြေအနေများ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Can’t start the tunnel. Krtek keeps trying."
+msgstr "Tunnel ကို စတင်၍ မရနိုင်ပါ။ Krtek သည် ဆက်လက် ကြိုးစားနေပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose .conf or .vpn file"
+msgstr ".conf သို့မဟုတ် .vpn ဖိုင် ရွေးရန်"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Choose a network or enter an IP range for each group."
 msgstr "အုပ်စုတစ်ခုစီအတွက် ကွန်ရက်တစ်ခု ရွေးပါ သို့မဟုတ် IP အပိုင်းအခြားကို ထည့်သွင်းပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose another file"
+msgstr "အခြားဖိုင် ရွေးရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Configuration or Amnezia link"
+msgstr "ကွန်ဖစ်ဂါရေးရှင်း သို့မဟုတ် Amnezia လင့်ခ်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connect only on matching networks"
+msgstr "ကိုက်ညီသည့် ကွန်ရက်များတွင်သာ ချိတ်ဆက်ရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(hours)d h ago"
+msgstr "ချိတ်ဆက်ပြီး၊ %(hours)d နာရီက ဟန်းရှိတ်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(minutes)d min ago"
+msgstr "ချိတ်ဆက်ပြီး၊ %(minutes)d မိနစ်က ဟန်းရှိတ်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(seconds)d s ago"
+msgstr "ချိတ်ဆက်ပြီး၊ %(seconds)d စက္ကန့်က ဟန်းရှိတ်"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Connecting..."
 msgstr "ချိတ်ဆက်နေဆဲ..."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Could not check this network"
+msgstr "ဤကွန်ရက်ကို စစ်ဆေး၍ မရခဲ့ပါ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Could not save changes. Try again."
+msgstr "အပြောင်းအလဲများကို သိမ်း၍ မရခဲ့ပါ။ ထပ်ကြိုးစားပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Couldn’t import the WireGuard tunnel. Try again."
+msgstr "WireGuard Tunnel ကို ထည့်သွင်း၍ မရခဲ့ပါ။ ထပ်ကြိုးစားပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s"
+msgstr "လက်ရှိ ကွန်ရက်- %(network)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s (%(address)s)"
+msgstr "လက်ရှိ ကွန်ရက်- %(network)s (%(address)s)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "DNS (optional)"
+msgstr "DNS (မဖြစ်မနေ မဟုတ်)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Default routes can’t be selected. Choose specific ranges."
+msgstr "ပုံသေ လမ်းကြောင်းများကို ရွေး၍ မရနိုင်ပါ။ သတ်မှတ်ထားသော အပိုင်းအခြားများကို ရွေးပါ။"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Delete"
 msgstr "ဖျက်ရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete WireGuard tunnel?"
+msgstr "WireGuard Tunnel ကို ဖျက်မလား။"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Edit"
 msgstr "တည်းဖြတ်ရန်"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Edit routed ranges"
+msgstr "လမ်းကြောင်း IP တည်းဖြတ်ရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enable conditional switching"
+msgstr "အခြေအနေအလိုက် ပြောင်းခြင်းကို ဖွင့်ရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a Wi-Fi name of 1 to 32 bytes."
+msgstr "1 မှ 32 ဘိုက်အထိ ရှိသော Wi-Fi အမည်ကို ထည့်သွင်းပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a network and prefix length, like 192.168.1.0/24."
+msgstr "192.168.1.0/24 ကဲ့သို့ ကွန်ရက်နှင့် ရှေ့ဆက်အရှည်ကို ထည့်သွင်းပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter an IP range like 192.168.1.0/24."
+msgstr "192.168.1.0/24 ကဲ့သို့သော IP အပိုင်းအခြားကို ထည့်သွင်းပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter manually"
+msgstr "ကိုယ်တိုင် ထည့်သွင်းရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Ethernet"
+msgstr "အီသာနက်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "From the profile. Default routes can’t be selected."
+msgstr "ပရိုဖိုင်မှ ဖြစ်ပါသည်။ ပုံသေ လမ်းကြောင်းများကို ရွေး၍ မရနိုင်ပါ။"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Group %(number)d"
 msgstr "အုပ်စု %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "IP range"
+msgstr "IP အပိုင်းအခြား"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "If the WireGuard tunnel is off or unavailable, its traffic is blocked."
+msgstr "WireGuard Tunnel ပိတ်နေပါက သို့မဟုတ် မရရှိနိုင်ပါက ၎င်း၏ ကူးလူးမှုကို ပိတ်ဆို့ထားပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Import WireGuard"
+msgstr "WireGuard ထည့်သွင်းရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Imported DNS"
+msgstr "ထည့်သွင်းထားသည့် DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Keys are hidden."
+msgstr "ကီးများကို ဝှက်ထားပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Krtek’s service does not answer. The tunnel may not be deleted."
+msgstr "Krtek ၏ ဝန်ဆောင်မှုက မတုံ့ပြန်ပါ။ Tunnel ကို မဖျက်ရသေးခြင်း ဖြစ်နိုင်ပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "MTU (optional)"
+msgstr "MTU (မဖြစ်မနေ မဟုတ်)"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Matches now"
 msgstr "ယခု ကိုက်ညီသည်"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Matching conditions"
+msgstr "အခြေအနေများ"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Network"
 msgstr "ကွန်ရက်"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "No WireGuard tunnel yet. Add one from a configuration file, an Amnezia link, a QR code, or by hand."
+msgstr "WireGuard Tunnel မရှိသေးပါ။ ကွန်ဖစ်ဂါရေးရှင်းဖိုင်၊ Amnezia လင့်ခ်၊ QR ကုဒ် သို့မဟုတ် ကိုယ်တိုင် ထည့်သွင်း၍ တစ်ခု ပေါင်းထည့်ပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No answer from the server. Krtek keeps trying."
+msgstr "ဆာဗာမှ အဖြေ မရပါ။ Krtek သည် ဆက်လက် ကြိုးစားနေပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No match"
+msgstr "မကိုက်ညီပါ"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "None"
 msgstr "မရှိ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk can’t be written to."
+msgstr "မဖျက်ခဲ့ပါ- ဒစ်ခ်တွင် ရေး၍ မရနိုင်ပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk is full."
+msgstr "မဖျက်ခဲ့ပါ- ဒစ်ခ် ပြည့်နေပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s"
+msgstr "Tunnel ၏ ခွင့်ပြုထားသည့် IP များတွင် မပါသဖြင့် ပိတ်ဆို့ရုံသာ ပိတ်ဆို့ထားသည်- %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected"
+msgstr "ကာကွယ်မထားပါ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected: traffic to these ranges can go out directly."
+msgstr "ကာကွယ်မထားပါ- ဤအပိုင်းအခြားများသို့ ကူးလူးမှုများ တိုက်ရိုက် ထွက်သွားနိုင်ပါသည်။"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Off"
@@ -294,17 +1478,269 @@ msgid "One group is enough, but everything in it has to match."
 msgstr "အုပ်စုတစ်ခု ကိုက်ညီလျှင် လုံလောက်ပါသည်၊ သို့သော် ၎င်းအတွင်းရှိ အရာအားလုံး ကိုက်ညီရပါမည်။"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Or a picture of a QR code"
+msgstr "သို့မဟုတ် QR ကုဒ်၏ ပုံ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paste configuration or link"
+msgstr "စာသား သို့မဟုတ် လင့်ခ် ကူးထည့်ရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause WireGuard here and connect everywhere else."
+msgstr "ဤနေရာတွင် WireGuard ကို ခေတ္တရပ်ပြီး အခြားနေရာအားလုံးတွင် ချိတ်ဆက်ပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause on matching networks"
+msgstr "ကိုက်ညီသည့် ကွန်ရက်များတွင် ခေတ္တရပ်ရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paused on %(network)s"
+msgstr "%(network)s တွင် ခေတ္တရပ်ထားသည်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer endpoint"
+msgstr "တစ်ဖက်စက်၏ အဆုံးမှတ်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer public key"
+msgstr "တစ်ဖက်စက်၏ အများသုံးကီး"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Persistent keepalive (optional)"
+msgstr "အမြဲတမ်း Keepalive (မဖြစ်မနေ မဟုတ်)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Preshared key (optional)"
+msgstr "ကြိုတင်မျှဝေထားသည့် ကီး (မဖြစ်မနေ မဟုတ်)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Private key"
+msgstr "ကိုယ်ပိုင်ကီး"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Protocol"
+msgstr "ပရိုတိုကော"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Public addresses stay blocked: %(ranges)s"
 msgstr "အများသုံး လိပ်စာများကို ဆက်လက် ပိတ်ဆို့ထားပါသည်- %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Reading configuration..."
+msgstr "ကွန်ဖစ်ဂါရေးရှင်းကို ဖတ်နေဆဲ..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove %(name)s"
+msgstr "%(name)s ကို ဖယ်ရှားရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove range %(position)d"
+msgstr "အပိုင်းအခြား %(position)d ကို ဖယ်ရှားရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove the duplicate routed range."
+msgstr "ထပ်နေသည့် လမ်းကြောင်း IP ကို ဖယ်ရှားပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Review configuration"
+msgstr "ကွန်ဖစ်ဂါရေးရှင်းကို စစ်ဆေးရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Route through Mullvad"
+msgstr "Mullvad မှတစ်ဆင့် လမ်းကြောင်းပေးရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed range"
+msgstr "လမ်းကြောင်း IP"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed ranges"
+msgstr "လမ်းကြောင်း IP များ"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Run WireGuard only on a matching network."
 msgstr "ကိုက်ညီသည့် ကွန်ရက်တွင်သာ WireGuard ကို အသုံးပြုပါ။"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Save ranges"
+msgstr "အပိုင်းအခြားများကို သိမ်းမည်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Saving will update your Split DNS settings."
+msgstr "သိမ်းဆည်းပါက သင့် Split DNS ဆက်တင်များကို အပ်ဒိတ်လုပ်ပါမည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Send WireGuard traffic inside Mullvad. Pauses while Mullvad is off."
+msgstr "WireGuard ကူးလူးမှုကို Mullvad အတွင်း ပို့ပါ။ Mullvad ပိတ်ထားစဉ် ခေတ္တရပ်ပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS uses the WireGuard tunnel. Change the split DNS path or turn off split DNS before deleting the tunnel."
+msgstr "Split DNS သည် WireGuard Tunnel ကို သုံးနေပါသည်။ Tunnel ကို မဖျက်မီ Split DNS လမ်းကြောင်းကို ပြောင်းပါ သို့မဟုတ် Split DNS ကို ပိတ်ပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Suggested from your tunnel address"
+msgstr "သင့် Tunnel လိပ်စာမှ အကြံပြုထားသည်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The WireGuard tunnel or local settings changed. Review your settings and try again."
+msgstr "WireGuard Tunnel သို့မဟုတ် လိုကယ် ဆက်တင်များ ပြောင်းလဲသွားပါသည်။ သင့် ဆက်တင်များကို စစ်ဆေးပြီး ထပ်ကြိုးစားပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel are gone or damaged. Import the configuration again."
+msgstr "ဤ Tunnel ၏ ကီးများ ပျောက်ဆုံးနေသည် သို့မဟုတ် ပျက်စီးနေပါသည်။ ကွန်ဖစ်ဂါရေးရှင်းကို ထပ်မံ ထည့်သွင်းပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel can’t be read now. Krtek keeps trying."
+msgstr "ဤ Tunnel ၏ ကီးများကို ယခု ဖတ်၍ မရနိုင်ပါ။ Krtek သည် ဆက်လက် ကြိုးစားနေပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The server’s name was not found. Krtek keeps trying."
+msgstr "ဆာဗာ၏ အမည်ကို ရှာမတွေ့ပါ။ Krtek သည် ဆက်လက် ကြိုးစားနေပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The system refused the tunnel. Krtek keeps trying."
+msgstr "စနစ်က Tunnel ကို ငြင်းပယ်ခဲ့ပါသည်။ Krtek သည် ဆက်လက် ကြိုးစားနေပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The tunnel was not deleted."
+msgstr "Tunnel ကို မဖျက်ခဲ့ပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no QR code in this picture."
+msgstr "ဤပုံတွင် QR ကုဒ် မရှိပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no network. Krtek keeps trying."
+msgstr "ကွန်ရက် မရှိပါ။ Krtek သည် ဆက်လက် ကြိုးစားနေပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "These settings are ignored."
+msgstr "ဤဆက်တင်များကို လျစ်လျူရှုထားပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration can’t be used here. Krtek keeps trying."
+msgstr "ဤကွန်ဖစ်ဂါရေးရှင်းကို ဤနေရာတွင် သုံး၍ မရနိုင်ပါ။ Krtek သည် ဆက်လက် ကြိုးစားနေပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration is too large."
+msgstr "ဤကွန်ဖစ်ဂါရေးရှင်းသည် ကြီးလွန်းပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This file can’t be opened."
+msgstr "ဤဖိုင်ကို ဖွင့်၍ မရနိုင်ပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not a WireGuard or AmneziaWG configuration."
+msgstr "ဤသည်မှာ WireGuard သို့မဟုတ် AmneziaWG ကွန်ဖစ်ဂါရေးရှင်း မဟုတ်ပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not available in this version yet."
+msgstr "ဤဗားရှင်းတွင် မရရှိနိုင်သေးပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link gives full access to a server. Share a connection instead."
+msgstr "ဤလင့်ခ်သည် ဆာဗာတစ်ခုသို့ အပြည့်အဝ ဝင်ရောက်ခွင့် ပေးပါသည်။ ယင်းအစား ချိတ်ဆက်မှုတစ်ခုကို ဝေမျှပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has no connection to import."
+msgstr "ဤလင့်ခ်တွင် ထည့်သွင်းရန် ချိတ်ဆက်မှု မရှိပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has several connections. Share just one."
+msgstr "ဤလင့်ခ်တွင် ချိတ်ဆက်မှုများစွာ ပါရှိပါသည်။ တစ်ခုတည်းကိုသာ ဝေမျှပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link is cut off or changed. Copy the whole link again."
+msgstr "ဤလင့်ခ်သည် ပြတ်နေသည် သို့မဟုတ် ပြောင်းလဲထားပါသည်။ လင့်ခ်တစ်ခုလုံးကို ထပ်မံ ကူးယူပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link uses a protocol Krtek doesn’t support."
+msgstr "ဤလင့်ခ်သည် Krtek မပံ့ပိုးသော ပရိုတိုကောကို သုံးထားပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link was made by a newer Amnezia version."
+msgstr "ဤလင့်ခ်ကို ပိုသစ်သော Amnezia ဗားရှင်းဖြင့် ပြုလုပ်ထားပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This picture is too large."
+msgstr "ဤပုံသည် ကြီးလွန်းပါသည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This removes the WireGuard tunnel configuration and its keys."
+msgstr "ဤသည်က WireGuard Tunnel ၏ ကွန်ဖစ်ဂါရေးရှင်းနှင့် ကီးများကို ဖယ်ရှားပါမည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This review expired. Cancel and import the configuration again."
+msgstr "ဤစစ်ဆေးမှု သက်တမ်းကုန်သွားပါပြီ။ ပယ်ဖျက်ပြီး ကွန်ဖစ်ဂါရေးရှင်းကို ထပ်မံ ထည့်သွင်းပါ။"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
 msgstr "ဤအပိုင်းအခြားများသို့ ကူးလူးမှုသည် WireGuard ကို မဖြတ်ဘဲ ဤကွန်ရက်မှ တိုက်ရိုက် သွားပါသည်။"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Tunnel addresses"
+msgstr "Tunnel လိပ်စာများ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Unsupported settings"
+msgstr "မပံ့ပိုးသည့် ဆက်တင်များ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use WireGuard tunnel"
+msgstr "WireGuard Tunnel ကို သုံးရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use for Split DNS"
+msgstr "Split DNS အတွက် သုံးရန်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for Mullvad"
+msgstr "Mullvad ကို စောင့်နေသည်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for network"
+msgstr "ကွန်ရက်ကို စောင့်နေသည်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting. Conditions are not available yet."
+msgstr "စောင့်နေပါသည်။ အခြေအနေများ မရရှိနိုင်သေးပါ။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi name"
+msgstr "Wi-Fi အမည်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard active"
+msgstr "WireGuard အသက်ဝင်နေသည်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard off"
+msgstr "WireGuard ပိတ်ထားသည်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard paused"
+msgstr "WireGuard ခေတ္တရပ်ထားသည်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard stays off until you turn it on."
+msgstr "သင် ဖွင့်သည်အထိ WireGuard ပိတ်နေပါမည်။"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "cellular"
+msgstr "မိုဘိုင်း ကွန်ရက်"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "or"
 msgstr "သို့မဟုတ်"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "this network"
+msgstr "ဤကွန်ရက်"

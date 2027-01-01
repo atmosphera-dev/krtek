@@ -123,11 +123,13 @@ programs can compare pictures too.
 The texts and translations are those of `desktop/packages/mullvad-vpn/locales`. C++ writes
 `catalog.text(translatable("home-view", "Connected"))`, QML `Tr.now.text("home-view", "Connected")`,
 each with the context and the text of `messages.pot`. `check-texts.py` fails for any other text. New
-wording goes into `tests/new-texts.txt` until it is approved, and its translations into
-`locales/<language>/krtek.po`, for every language. The app looks there first, then in the shared files,
-and shows English for a text that neither has.
-`check-translations.py` compares these translations with the English text: placeholders, names, plural
-forms, quotation marks. Words that are the same in both go into `tests/same-as-english.txt`.
+wording goes into `tests/new-texts.txt` until it is approved.
+
+Texts that the shared files have no translation for have one in `locales/<language>/krtek.po`. The app
+looks there first, then in the shared files, and shows English for a text that neither has. Write a new
+text into the files of all languages, or `check-texts.py` fails. `check-translations.py` compares them with
+the English text: placeholders, names, plural forms, quotation marks. Words that are the same in both go
+into `tests/same-as-english.txt`. "What's new" is only in English.
 
 ## Tests
 

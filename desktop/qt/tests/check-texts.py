@@ -4,8 +4,9 @@
 
 C++ makes a text with translatable(context, id) or translatablePlural(context, one, many), QML with
 Tr.now.text, Tr.now.plural or Tr.now.styled. Context and text have to be written out there.
-new-texts.txt has one text per line, with a tab between context, text and plural. Its texts have a
-translation in every file of locales/, and these files have nothing that the program doesn't use.
+new-texts.txt has one text per line, with a tab between context, text and plural.
+Every text has a translation in every language, in the shared catalog or in the app's own one in
+locales/, which has nothing that the program doesn't use.
 """
 import re
 import sys
@@ -149,13 +150,14 @@ def read_new_texts(path):
     return texts
 
 
-def check_translations(own, new, used):
-    """`own` has the translations of the app itself, for each language."""
+def check_translations(own, shared, used):
+    """`own` and `shared` have the translations of each language."""
     problems, keys = [], {text[:2] for text in used}
     for language, translated in sorted(own.items()):
         name = f"locales/{language}/krtek.po"
-        problems += [f"{name}: has no translation: {shown(text)}"
-                     for text in sorted(new, key=shown) if not any(translated.get(text[:2], ()))]
+        others = shared[language]
+        problems += [f"{name}: has no translation: {shown(text)}" for text in sorted(used, key=shown)
+                     if not any(translated.get(text[:2], ())) and not any(others.get(text[:2], ()))]
         problems += [f"{name}: is not used: {shown(key)}" for key in sorted(translated.keys() - keys)]
     return problems
 
@@ -164,7 +166,7 @@ def shown(text):
     return " | ".join(part.replace("\n", "\\n") for part in text if part is not None)
 
 
-def check(root, known, new, own):
+def check(root, known, new, own, shared):
     used, problems = set(), []
     for path in sorted(path for folder in PROGRAM for path in (root / folder).rglob("*")
                        if path.suffix in (".cpp", ".h", ".qml")):
@@ -184,7 +186,7 @@ def check(root, known, new, own):
                          for line, text in untranslated(source)]
     problems += [f"new-texts.txt: is in messages.pot: {shown(text)}" for text in new & known]
     problems += [f"new-texts.txt: is not used: {shown(text)}" for text in new - used]
-    return problems + check_translations(own, new, used)
+    return problems + check_translations(own, shared, used)
 
 
 def self_test():
@@ -206,14 +208,17 @@ def self_test():
     assert texts('Tr.now.text("a", on ? "b" : "c")', True) == [None]
     assert texts("text: Tr.now.text('', 'Can' + \"cel\")", True) == [("", "Cancel", None)]
 
-    new, used = {("a", "b", None), ("", "c", "d")}, {("a", "b", None), ("", "c", "d"), ("", "e", None)}
+    used = {("a", "b", None), ("", "c", "d"), ("", "e", None)}
+    shared = {"de": {("", "e"): ["E"]}, "pl": {("", "e"): ["E"]}}
     whole = {("a", "b"): ["B"], ("", "c"): ["C", "D"]}
-    assert not check_translations({"de": whole}, new, used)
-    assert check_translations({"de": whole, "pl": {("a", "b"): ["B"]}}, new, used) == [
+    assert not check_translations({"de": whole}, shared, used)
+    assert check_translations({"de": whole, "pl": {("a", "b"): ["B"]}}, shared, used) == [
         "locales/pl/krtek.po: has no translation:  | c | d"]
-    assert check_translations({"de": whole | {("a", "b"): [""]}}, new, used) == [
+    assert check_translations({"de": whole | {("a", "b"): [""]}}, shared, used) == [
         "locales/de/krtek.po: has no translation: a | b"]
-    assert check_translations({"de": whole | {("a", "x"): ["X"]}}, new, used) == [
+    assert check_translations({"de": whole}, {"de": {}}, used) == [
+        "locales/de/krtek.po: has no translation:  | e"]
+    assert check_translations({"de": whole | {("a", "x"): ["X"]}}, shared, used) == [
         "locales/de/krtek.po: is not used: a | x"]
 
     def shown_as_they_are(source):
@@ -243,10 +248,12 @@ if __name__ == "__main__":
         self_test()
     else:
         directory = Path(sys.argv[1])
-        shared = directory / "../packages/mullvad-vpn/locales"
-        own = {language: read_translations(directory / "locales" / language / "krtek.po")
-               for language in languages(shared)}
-        found = check(directory, read_po((shared / "messages.pot").read_text()),
-                      read_new_texts(directory / "tests/new-texts.txt"), own)
+        locales = directory / "../packages/mullvad-vpn/locales"
+        found = check(directory, read_po((locales / "messages.pot").read_text()),
+                      read_new_texts(directory / "tests/new-texts.txt"),
+                      {language: read_translations(directory / "locales" / language / "krtek.po")
+                       for language in languages(locales)},
+                      {language: read_translations(locales / language / "messages.po")
+                       for language in languages(locales)})
         print("\n".join(found))
         sys.exit(1 if found else 0)

@@ -27,6 +27,9 @@ msgstr "Вибрати все"
 msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
 msgstr "Дякуємо, що ви є частиною спільноти Mullvad.\\nУсі мають право на конфіденційність!"
 
+msgid "The API did not answer, so the account may already be deleted"
+msgstr "API не відповів, тому обліковий запис, можливо, уже видалено"
+
 msgid "Unable to verify account number, please contact Mullvad's support"
 msgstr "Не вдалося перевірити номер облікового запису, зверніться до служби підтримки Mullvad"
 
@@ -35,6 +38,10 @@ msgstr "Невідомо"
 
 msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
 msgstr "Під час використання методу «Проксі через зашифрований DNS» застосунок взаємодіятиме з API Mullvad через адресу проксі-сервера. Він отримує адресу із сервера DNS over HTTPS (DoH), а потім використовує її для доступу до API-серверів Mullvad."
+
+msgctxt "account-view"
+msgid "You will lose your remaining time."
+msgstr "Ви втратите час, що залишився."
 
 msgctxt "api-access-methods-view"
 msgid "Failed to open method"
@@ -64,13 +71,97 @@ msgctxt "connect-view"
 msgid "Either buy credit on Mullvad's website or redeem a voucher."
 msgstr "Поповніть баланс на вебсайті Mullvad або використайте ваучер."
 
+msgctxt "connection-info"
+msgid "Out %(ipVersion)s"
+msgstr "Вихідний %(ipVersion)s"
+
+msgctxt "home-view"
+msgid "%(wireguard)s settings"
+msgstr "Налаштування %(wireguard)s"
+
+msgctxt "home-view"
+msgid "Add %(wireguard)s tunnel"
+msgstr "Додати тунель %(wireguard)s"
+
 msgctxt "home-view"
 msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
 msgstr "Інша програма захопила таблицю брандмауера Krtek, тому нічого не блокується. Krtek знову блокуватиме, коли ця програма її звільнить."
 
 msgctxt "home-view"
+msgid "Blocked"
+msgstr "Заблоковано"
+
+msgctxt "home-view"
+msgid "Internet blocked while connecting"
+msgstr "Інтернет заблоковано під час підключення"
+
+msgctxt "home-view"
+msgid "Internet traffic waits until Mullvad is up."
+msgstr "Інтернет-трафік очікує підключення Mullvad."
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may not have reconnected."
+msgstr "Служба Krtek не відповідає. Можливо, Mullvad не підключився повторно."
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be off."
+msgstr "Служба Krtek не відповідає. Можливо, Mullvad ще вимкнено."
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be on."
+msgstr "Служба Krtek не відповідає. Можливо, Mullvad ще ввімкнено."
+
+msgctxt "home-view"
+msgid "Location"
+msgstr "Розташування"
+
+msgctxt "home-view"
+msgid "Not protected"
+msgstr "Не захищено"
+
+msgctxt "home-view"
+msgid "Other traffic goes out directly."
+msgstr "Решта трафіку йде безпосередньо."
+
+msgctxt "home-view"
+msgid "Other traffic is blocked: Lockdown mode is on."
+msgstr "Решту трафіку заблоковано: увімкнено режим блокування."
+
+msgctxt "home-view"
+msgid "Paused"
+msgstr "Призупинено"
+
+msgctxt "home-view"
+msgid "Private ranges are not protected"
+msgstr "Діапазони не захищено"
+
+msgctxt "home-view"
+msgid "Routed ranges"
+msgstr "Діапазони тунелю"
+
+msgctxt "home-view"
 msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
 msgstr "Система відхилила правила брандмауера, тому нічого не блокується. Krtek продовжує спроби."
+
+msgctxt "home-view"
+msgid "Waiting for Mullvad"
+msgstr "Очікування Mullvad"
+
+msgctxt "home-view"
+msgid "Waiting for network"
+msgstr "Очікування мережі"
+
+msgctxt "in-app-notifications"
+msgid "The selected %(wireGuard)s port is not supported, please <a>change it under Mullvad settings.</a>"
+msgstr "Вибраний порт %(wireGuard)s не підтримується, <a>змініть його в налаштуваннях Mullvad.</a>"
+
+msgctxt "in-app-notifications"
+msgid "Turn off <a>%(lockdownModeSettingName)s</a>, or log in and turn on Mullvad, to unblock the internet."
+msgstr "Щоб розблокувати Інтернет, вимкніть <a>%(lockdownModeSettingName)s</a> або ввійдіть в обліковий запис і ввімкніть Mullvad."
+
+msgctxt "in-app-notifications"
+msgid "Turn on Mullvad, or turn off <a>%(lockdownModeSettingName)s</a>, to unblock the internet."
+msgstr "Щоб розблокувати Інтернет, увімкніть Mullvad або вимкніть <a>%(lockdownModeSettingName)s</a>."
 
 msgctxt "launch-view"
 msgid "If these steps don't work, you can report the problem on GitHub."
@@ -81,6 +172,10 @@ msgid "Krtek’s system service can’t be started. The network can stay blocked
 msgstr "Не вдається запустити системну службу Krtek. Мережа може залишатися заблокованою, доки служба не запрацює знову. Щоб дізнатися причину:"
 
 msgctxt "launch-view"
+msgid "Krtek’s system service is off. To turn it on:"
+msgstr "Системну службу Krtek вимкнено. Щоб увімкнути її:"
+
+msgctxt "launch-view"
 msgid "To get back online without Krtek:"
 msgstr "Щоб повернутися в мережу без Krtek:"
 
@@ -89,8 +184,72 @@ msgid "Unable to contact the Krtek system service. Your connection may not be se
 msgstr "Не вдалося зв’язатись із системною службою Krtek. Імовірно, ваше підключення не захищене. Натисніть «Докладніше», щоб усунути неполадки або повідомити про проблему."
 
 msgctxt "local-network-rules-feature"
+msgid "<b>It can reduce your anonymity</b> by making your device visible to others. Avoid it on public or untrusted networks."
+msgstr "<b>Це може знизити вашу анонімність</b>, адже пристрій стане видимим для інших. Уникайте цього в загальнодоступних або ненадійних мережах."
+
+msgctxt "local-network-rules-feature"
+msgid "Add Wi-Fi name"
+msgstr "Додати ім’я Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to choose local addresses."
+msgstr "Додайте правило, щоб вибрати локальні адреси."
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to start local delivery."
+msgstr "Додайте правило, щоб запустити локальну доставку."
+
+msgctxt "local-network-rules-feature"
+msgid "Add rule"
+msgstr "Додати правило"
+
+msgctxt "local-network-rules-feature"
+msgid "Any Wi-Fi or wired network"
+msgstr "Будь-яка мережа Wi-Fi або дротова мережа"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: this system can’t tell at once when it is on another network"
+msgstr "Без гарантії: ця система не може одразу визначити, що перебуває в іншій мережі"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: with several cables, one that is moved is not noticed"
+msgstr "Без гарантії: якщо кабелів кілька, перемикання одного з них залишиться непоміченим"
+
+msgctxt "local-network-rules-feature"
+msgid "Bypass while connected"
+msgstr "Обхід під час підключення"
+
+msgctxt "local-network-rules-feature"
+msgid "Check the name, local addresses and Wi-Fi names."
+msgstr "Перевірте ім’я, локальні адреси та імена Wi-Fi."
+
+msgctxt "local-network-rules-feature"
+msgid "Conditions met"
+msgstr "Умови виконано"
+
+msgctxt "local-network-rules-feature"
+msgid "Connected to a different Wi-Fi"
+msgstr "Підключено іншу мережу Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Delete it."
+msgstr "Пошкоджено, тому вимкнено. Видаліть його."
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Edit or delete it."
+msgstr "Пошкоджено, тому вимкнено. Змініть або видаліть його."
+
+msgctxt "local-network-rules-feature"
 msgid "Delete"
 msgstr "Видалити"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete rule?"
+msgstr "Видалити правило?"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete “%(name)s”?"
+msgstr "Видалити «%(name)s»?"
 
 msgctxt "local-network-rules-feature"
 msgid "Discard"
@@ -105,16 +264,252 @@ msgid "Edit"
 msgstr "Редагувати"
 
 msgctxt "local-network-rules-feature"
+msgid "Edit rule"
+msgstr "Редагувати правило"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable a rule to start local delivery."
+msgstr "Увімкніть правило, щоб запустити локальну доставку."
+
+msgctxt "local-network-rules-feature"
+msgid "Enable local network rules?"
+msgstr "Увімкнути правила локальної мережі?"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable rule"
+msgstr "Увімкнути правило"
+
+msgctxt "local-network-rules-feature"
+msgid "Excluded apps skip local rules"
+msgstr "Виключені застосунки оминають локальні правила"
+
+msgctxt "local-network-rules-feature"
+msgid "Forwarding"
+msgstr "Переспрямування"
+
+msgctxt "local-network-rules-feature"
 msgid "How it works"
 msgstr "Як це працює"
+
+msgctxt "local-network-rules-feature"
+msgid "Keep editing"
+msgstr "Продовжити редагування"
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect."
+msgstr "Krtek доставляє трафік на адреси з увімкнених правил, якщо виконано їхні умови й доступна локальна мережа. Локальна доставка триває, коли Mullvad підключається, перепідключається або не може підключитися."
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek’s service does not answer. This may not be saved."
+msgstr "Служба Krtek не відповідає. Можливо, це не збережено."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off."
+msgstr "Локальну доставку вимкнено."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off. Turn on local network rules to use enabled rules."
+msgstr "Локальну доставку вимкнено. Увімкніть правила локальної мережі, щоб використовувати ввімкнені правила."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is paused. Connect or disconnect Mullvad to resume."
+msgstr "Локальну доставку призупинено. Підключіть або відключіть Mullvad, щоб відновити її."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is unavailable. Change a rule or reconnect Mullvad to try again."
+msgstr "Локальна доставка недоступна. Змініть правило або перепідключіть Mullvad, щоб повторити спробу."
+
+msgctxt "local-network-rules-feature"
+msgid "Local forwarding is not available in this version yet."
+msgstr "Локальне переспрямування в цій версії поки що недоступне."
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules"
+msgstr "Правила локальної мережі"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules are off"
+msgstr "Правила локальної мережі вимкнено"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network status is unavailable"
+msgstr "Стан локальної мережі недоступний"
+
+msgctxt "local-network-rules-feature"
+msgid "Local range"
+msgstr "Локальний діапазон"
+
+msgctxt "local-network-rules-feature"
+msgid "Local rules are ready, even while Mullvad connects or cannot connect. Traffic is delivered only when a rule’s conditions are met and the local network is available."
+msgstr "Локальні правила готові, навіть коли Mullvad підключається або не може підключитися. Трафік доставляється, лише якщо виконано умови правила й доступна локальна мережа."
+
+msgctxt "local-network-rules-feature"
+msgid "Match names exactly, including spaces. Leave empty for any network."
+msgstr "Імена мають збігатися точно, включно з пробілами. Залиште порожнім для будь-якої мережі."
+
+msgctxt "local-network-rules-feature"
+msgid "More than one Wi-Fi is connected"
+msgstr "Підключено кілька мереж Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "More than one network matches"
+msgstr "Збігається кілька мереж"
 
 msgctxt "local-network-rules-feature"
 msgid "Name"
 msgstr "Ім’я"
 
 msgctxt "local-network-rules-feature"
+msgid "Needs local network access"
+msgstr "Потрібен доступ до локальної мережі"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs location access all the time"
+msgstr "Потрібен постійний доступ до місцезнаходження"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs precise location access"
+msgstr "Потрібен доступ до точного місцезнаходження"
+
+msgctxt "local-network-rules-feature"
+msgid "No matching local network"
+msgstr "Немає відповідної локальної мережі"
+
+msgctxt "local-network-rules-feature"
+msgid "Not connected to Wi-Fi"
+msgstr "Немає підключення до Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved. The settings from before still apply."
+msgstr "Не збережено. Попередні налаштування й далі діють."
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk can’t be written to. The settings from before still apply."
+msgstr "Не збережено: запис на диск неможливий. Попередні налаштування й далі діють."
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk is full. The settings from before still apply."
+msgstr "Не збережено: диск заповнено. Попередні налаштування й далі діють."
+
+msgctxt "local-network-rules-feature"
+msgid "On: Excluded apps skip local rules and the WireGuard tunnel. Off: They can use both while Mullvad is disconnected. Changing this setting or the Mullvad connection can close open connections."
+msgstr "Увімк.: виключені застосунки оминають локальні правила й тунель WireGuard. Вимк.: вони можуть використовувати і те, і інше, поки Mullvad відключено. Зміна цього налаштування або підключення Mullvad може закрити відкриті з’єднання."
+
+msgctxt "local-network-rules-feature"
 msgid "Private IP ranges"
 msgstr "Діапазони приватних IP-адрес"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove Wi-Fi name"
+msgstr "Вилучити ім’я Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove a Wi-Fi name before adding another."
+msgstr "Вилучіть ім’я Wi-Fi, перш ніж додавати інше."
+
+msgctxt "local-network-rules-feature"
+msgid "Rule is off"
+msgstr "Правило вимкнено"
+
+msgctxt "local-network-rules-feature"
+msgid "Save local addresses, optionally for a specific Wi-Fi."
+msgstr "Збережіть локальні адреси, за бажання для певної мережі Wi-Fi."
+
+msgctxt "local-network-rules-feature"
+msgid "Save rule"
+msgstr "Зберегти правило"
+
+msgctxt "local-network-rules-feature"
+msgid "Sharing while connected"
+msgstr "Обмін даними під час підключення"
+
+msgctxt "local-network-rules-feature"
+msgid "The Wi-Fi name is not available yet. You can type it in."
+msgstr "Ім’я Wi-Fi поки що недоступне. Ви можете ввести його."
+
+msgctxt "local-network-rules-feature"
+msgid "The connected bypass allows local multicast and broadcast traffic, and traffic to and from private IP ranges, to bypass the Mullvad tunnel."
+msgstr "Обхід під час підключення дозволяє локальному багатоадресному та широкомовному трафіку, а також трафіку до приватних діапазонів IP-адрес і з них обходити тунель Mullvad."
+
+msgctxt "local-network-rules-feature"
+msgid "The system refused Krtek’s firewall rules. Until they are in place, traffic to your WireGuard and local ranges can go out directly."
+msgstr "Система відхилила правила брандмауера Krtek. Поки вони не діють, трафік до діапазонів WireGuard і локальних діапазонів може йти безпосередньо."
+
+msgctxt "local-network-rules-feature"
+msgid "This version of Krtek can’t read your saved WireGuard and local settings. They have not been changed. Update Krtek."
+msgstr "Ця версія Krtek не може прочитати збережені налаштування WireGuard і локальні налаштування. Їх не було змінено. Оновіть Krtek."
+
+msgctxt "local-network-rules-feature"
+msgid "This was also changed somewhere else. Your changes are still here. Save replaces the other change."
+msgstr "Це також було змінено в іншому місці. Ваші зміни залишилися тут. Під час збереження іншу зміну буде замінено."
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location"
+msgstr "Увімкнути визначення місцезнаходження"
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location to read the Wi-Fi name."
+msgstr "Увімкніть визначення місцезнаходження, щоб прочитати ім’я Wi-Fi."
+
+msgctxt "local-network-rules-feature"
+msgid "Unnamed rule"
+msgstr "Правило без імені"
+
+msgctxt "local-network-rules-feature"
+msgid "Use %(range)s instead."
+msgstr "Використовуйте натомість %(range)s."
+
+msgctxt "local-network-rules-feature"
+msgid "Use connected Wi-Fi"
+msgstr "Використати підключену мережу Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Use local file sharing, printing, media streaming and device discovery while connected to Mullvad."
+msgstr "Користуйтеся локальними файлами, друком, потоковим мультимедіа та виявленням пристроїв під час підключення до Mullvad."
+
+msgctxt "local-network-rules-feature"
+msgid "Use local ranges such as 192.168.1.0/24. Separate ranges with commas."
+msgstr "Використовуйте локальні діапазони, наприклад 192.168.1.0/24. Розділяйте діапазони комами."
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for network details"
+msgstr "Очікування відомостей про мережу"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for rule status"
+msgstr "Очікування стану правила"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for the Wi-Fi name"
+msgstr "Очікування імені Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "While Mullvad is disconnected, other connections are blocked with Lockdown mode on, and sent normally with it off."
+msgstr "Поки Mullvad відключено, інші з’єднання блокуються, якщо режим блокування ввімкнено, і надсилаються як зазвичай, якщо його вимкнено."
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name"
+msgstr "Ім’я Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name is unavailable"
+msgstr "Ім’я Wi-Fi недоступне"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi names (optional)"
+msgstr "Імена Wi-Fi (необов’язково)"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi: %(names)s"
+msgstr "Wi-Fi: %(names)s"
+
+msgctxt "local-network-rules-feature"
+msgid "You can add rules now. Local forwarding is not available in this version yet."
+msgstr "Ви вже можете додавати правила. Локальне переспрямування в цій версії поки що недоступне."
+
+msgctxt "notifications"
+msgid "Private ranges are not protected. The system refused Krtek’s firewall rules."
+msgstr "Приватні діапазони не захищено. Система відхилила правила брандмауера Krtek."
 
 msgctxt "notifications"
 msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
@@ -133,8 +528,36 @@ msgid "Unable to start tunnel connection. You can report this on GitHub."
 msgstr "Не вдалося запустити тунельне з’єднання. Ви можете повідомити про це на GitHub."
 
 msgctxt "privacy-policy-view"
+msgid "Krtek does not track how you use the app and does not automatically upload crash reports or logs. It keeps your settings and diagnostic logs on your computer."
+msgstr "Krtek не відстежує, як ви користуєтеся застосунком, і не надсилає автоматично звіти про збої чи журнали. Налаштування та діагностичні журнали зберігаються на вашому комп’ютері."
+
+msgctxt "privacy-policy-view"
+msgid "Krtek is open source. Its code is on GitHub."
+msgstr "Krtek має відкритий вихідний код. Код розміщено на GitHub."
+
+msgctxt "privacy-policy-view"
+msgid "Krtek on GitHub"
+msgstr "Krtek на GitHub"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek saves your Mullvad account number on this computer and sends it to Mullvad to sign in and renew access. Krtek also contacts Mullvad to register this device, fetch the server list, and look up your public IP and approximate location. The IP lookup can run while Mullvad is disconnected."
+msgstr "Krtek зберігає номер вашого облікового запису Mullvad на цьому комп’ютері й надсилає його до Mullvad, щоб виконати вхід і поновити доступ. Krtek також звертається до Mullvad, щоб зареєструвати цей пристрій, отримати список серверів і дізнатися вашу публічну IP-адресу та приблизне місцезнаходження. Запит IP-адреси може виконуватися, коли Mullvad відключено."
+
+msgctxt "privacy-policy-view"
+msgid "Mullvad’s privacy policy"
+msgstr "Політика конфіденційності Mullvad"
+
+msgctxt "privacy-policy-view"
 msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
 msgstr "Посилання на GitHub на сторінці «Повідомити про проблему» відкриває у браузері загальнодоступний список звернень Krtek. Krtek не заповнює звіт і не надсилає ваші журнали."
+
+msgctxt "privacy-policy-view"
+msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS."
+msgstr "Без налаштування «Спрямовувати через Mullvad» тунель WireGuard підключається безпосередньо до вказаного вами сервера, а ім’я хоста визначається через DNS поточної мережі. З ним і підключення, і запит проходять через тунель Mullvad та використовують його DNS. Якщо Split DNS увімкнено, відповідні імена надсилаються лише на вибраний вами сервер Split DNS, а якщо він недоступний, запит не виконується; для інших імен використовується звичайний DNS."
+
+msgctxt "select-location-view"
+msgid "Click “...“ on a location to add it to a list"
+msgstr "Натисніть «...» поруч із розташуванням, щоб додати його до списку"
 
 msgctxt "settings-import"
 msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
@@ -148,9 +571,157 @@ msgctxt "settings-import"
 msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
 msgstr "Щоб обійти це, ви можете імпортувати файл або текст, наданий службою підтримки Mullvad, з новими IP-адресами, які перевизначать адреси серверів за замовчуванням у розділі «Вибір розташування»."
 
+msgctxt "settings-view"
+msgid "Application"
+msgstr "Застосунок"
+
+msgctxt "settings-view"
+msgid "Mullvad settings"
+msgstr "Налаштування Mullvad"
+
+msgctxt "settings-view"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "settings-view"
+msgid "Tools"
+msgstr "Інструменти"
+
+msgctxt "settings-view"
+msgid "VPN"
+msgstr "VPN"
+
+msgctxt "settings-view"
+msgid "WireGuard settings"
+msgstr "Налаштування WireGuard"
+
+msgctxt "split-dns-feature"
+msgid "Add at least one domain."
+msgstr "Додайте принаймні один домен."
+
+msgctxt "split-dns-feature"
+msgid "Add domain"
+msgstr "Додати домен"
+
+msgctxt "split-dns-feature"
+msgid "Add local network rule"
+msgstr "Додати правило локальної мережі"
+
+msgctxt "split-dns-feature"
+msgid "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn it off to use it."
+msgstr "Застосунки з власним захищеним DNS (наприклад, Chrome) оминають Split DNS. Вимкніть його, щоб використовувати Split DNS."
+
 msgctxt "split-dns-feature"
 msgid "Automatic"
 msgstr "Автоматично"
+
+msgctxt "split-dns-feature"
+msgid "Changing"
+msgstr "Змінюється"
+
+msgctxt "split-dns-feature"
+msgid "Check the domains, DNS server IP and network."
+msgstr "Перевірте домени, IP-адресу DNS-сервера та мережу."
+
+msgctxt "split-dns-feature"
+msgid "Choose a WireGuard tunnel."
+msgstr "Виберіть тунель WireGuard."
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network"
+msgstr "Вибрати локальну мережу"
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network."
+msgstr "Виберіть локальну мережу."
+
+msgctxt "split-dns-feature"
+msgid "Choose one DNS path."
+msgstr "Виберіть один шлях DNS."
+
+msgctxt "split-dns-feature"
+msgid "Connection"
+msgstr "Підключення"
+
+msgctxt "split-dns-feature"
+msgid "DNS answers do not add local network rules. Use full names, like nas.lan; bare names are not expanded."
+msgstr "Відповіді DNS не додають правила локальної мережі. Використовуйте повні імена, наприклад nas.lan; короткі імена не доповнюються."
+
+msgctxt "split-dns-feature"
+msgid "DNS server"
+msgstr "DNS-сервер"
+
+msgctxt "split-dns-feature"
+msgid "DNS server IP"
+msgstr "IP-адреса DNS-сервера"
+
+msgctxt "split-dns-feature"
+msgid "Domain"
+msgstr "Домен"
+
+msgctxt "split-dns-feature"
+msgid "Domains"
+msgstr "Домени"
+
+msgctxt "split-dns-feature"
+msgid "Edit Split DNS"
+msgstr "Редагувати Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Edit local rules"
+msgstr "Редагувати локальні правила"
+
+msgctxt "split-dns-feature"
+msgid "Enter a DNS server IP, like 192.168.1.1."
+msgstr "Введіть IP-адресу DNS-сервера, наприклад 192.168.1.1."
+
+msgctxt "split-dns-feature"
+msgid "Enter a domain, like home.arpa."
+msgstr "Введіть домен, наприклад home.arpa."
+
+msgctxt "split-dns-feature"
+msgid "Enter the DNS server IP to find a local rule."
+msgstr "Введіть IP-адресу DNS-сервера, щоб знайти локальне правило."
+
+msgctxt "split-dns-feature"
+msgid "Enter the IP address of your router or DNS server."
+msgstr "Введіть IP-адресу роутера або DNS-сервера."
+
+msgctxt "split-dns-feature"
+msgid "Failed, trying again. The log says why"
+msgstr "Помилка, виконується повторна спроба. Причину вказано в журналі"
+
+msgctxt "split-dns-feature"
+msgid "From your WireGuard profile."
+msgstr "З вашого профілю WireGuard."
+
+msgctxt "split-dns-feature"
+msgid "If the server can’t be reached, Krtek won’t ask another DNS server."
+msgstr "Якщо сервер недоступний, Krtek не звертатиметься до іншого DNS-сервера."
+
+msgctxt "split-dns-feature"
+msgid "Import WireGuard tunnel"
+msgstr "Імпортувати тунель WireGuard"
+
+msgctxt "split-dns-feature"
+msgid "Includes subdomains, like nas.%(domain)s."
+msgstr "Включно з піддоменами, наприклад nas.%(domain)s."
+
+msgctxt "split-dns-feature"
+msgid "Local network"
+msgstr "Локальна мережа"
+
+msgctxt "split-dns-feature"
+msgid "Local network directly"
+msgstr "Локальна мережа безпосередньо"
+
+msgctxt "split-dns-feature"
+msgid "Needs attention"
+msgstr "Потребує уваги"
+
+msgctxt "split-dns-feature"
+msgid "No local rule includes this IP."
+msgstr "Жодне локальне правило не містить цієї IP-адреси."
 
 msgctxt "split-dns-feature"
 msgid "Off"
@@ -161,8 +732,108 @@ msgid "On"
 msgstr "Увімк."
 
 msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked for two minutes: earlier lookups could still reach it"
+msgstr "Увімк., але DNS-сервер заблоковано на дві хвилини: до нього ще можуть дійти попередні запити"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would send it \"%(name)s\""
+msgstr "Увімк., але DNS-сервер заблоковано: ResolveUnicastSingleLabel=yes надішле йому «%(name)s»"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: it is also set for %(domain)s"
+msgstr "Увімк., але DNS-сервер заблоковано: його також указано для %(domain)s"
+
+msgctxt "split-dns-feature"
+msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
+msgstr "Увімк., але інший DNS-сервер на цьому комп’ютері використовує порт 53, тому системний DNS не змінено"
+
+msgctxt "split-dns-feature"
+msgid "Remove domain %(position)d"
+msgstr "Вилучити домен %(position)d"
+
+msgctxt "split-dns-feature"
 msgid "Save"
 msgstr "Зберегти"
+
+msgctxt "split-dns-feature"
+msgid "Save turns on Split DNS."
+msgstr "Під час збереження Split DNS увімкнеться."
+
+msgctxt "split-dns-feature"
+msgid "Saving adds the local network rule and updates Split DNS together."
+msgstr "Під час збереження буде додано правило локальної мережі й одночасно оновлено Split DNS."
+
+msgctxt "split-dns-feature"
+msgid "Set up a connection"
+msgstr "Налаштувати підключення"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS needs a WireGuard tunnel or a local network rule first."
+msgstr "Для Split DNS спершу потрібен тунель WireGuard або правило локальної мережі."
+
+msgctxt "split-dns-feature"
+msgid "The saved split DNS settings are invalid. Edit them to fix this."
+msgstr "Збережені налаштування Split DNS недійсні. Змініть їх, щоб виправити це."
+
+msgctxt "split-dns-feature"
+msgid "The selected local rule doesn’t include this IP."
+msgstr "Вибране локальне правило не містить цієї IP-адреси."
+
+msgctxt "split-dns-feature"
+msgid "This domain is already listed."
+msgstr "Цей домен уже є у списку."
+
+msgctxt "split-dns-feature"
+msgid "This local rule is off."
+msgstr "Це локальне правило вимкнено."
+
+msgctxt "split-dns-feature"
+msgid "This tunnel can’t reach that DNS server. Check the IP or AllowedIPs."
+msgstr "Через цей тунель DNS-сервер недоступний. Перевірте IP-адресу або AllowedIPs."
+
+msgctxt "split-dns-feature"
+msgid "Use Split DNS"
+msgstr "Використовувати Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Use WireGuard for these domains, even at home."
+msgstr "Використовувати WireGuard для цих доменів, навіть удома."
+
+msgctxt "split-dns-feature"
+msgid "Use the local network at home and WireGuard when away."
+msgstr "Використовувати вдома локальну мережу, а поза домом - WireGuard."
+
+msgctxt "split-dns-feature"
+msgid "Use this rule wherever it applies, otherwise use WireGuard."
+msgstr "Використовувати це правило там, де воно діє, а в інших випадках - WireGuard."
+
+msgctxt "split-dns-feature"
+msgid "Use your local network only when this rule applies."
+msgstr "Використовувати локальну мережу, лише коли діє це правило."
+
+msgctxt "split-dns-feature"
+msgid "Used on %(network)s"
+msgstr "Використовується в %(network)s"
+
+msgctxt "split-dns-feature"
+msgid "Used on any Wi-Fi or wired network"
+msgstr "Використовується в будь-якій мережі Wi-Fi або дротовій мережі"
+
+msgctxt "split-dns-feature"
+msgid "WireGuard is off."
+msgstr "WireGuard вимкнено."
+
+msgctxt "split-dns-feature"
+msgid "WireGuard tunnel"
+msgstr "Тунель WireGuard"
+
+msgctxt "split-dns-feature"
+msgid "Your saved Split DNS settings need a connection."
+msgstr "Для збережених налаштувань Split DNS потрібне підключення."
 
 msgctxt "split-tunneling-view"
 msgid "Try again or report this on GitHub."
@@ -205,12 +876,236 @@ msgstr[2] "Ще %(count)d надіслано під час зміни мереж
 msgstr[3] "Ще %(count)d надіслано під час зміни мережі, не враховано"
 
 msgctxt "tools-feature"
+msgid "%(number)s ms"
+msgstr "%(number)s мс"
+
+msgctxt "tools-feature"
+msgid "%(sent)d sent / %(received)d received / %(loss)d%% loss"
+msgstr "%(sent)d надіслано / %(received)d отримано / %(loss)d%% втрачено"
+
+msgctxt "tools-feature"
+msgid "0 sent"
+msgstr "0 надіслано"
+
+msgctxt "tools-feature"
+msgid "A (IPv4)"
+msgstr "A (IPv4)"
+
+msgctxt "tools-feature"
+msgid "AAAA (IPv6)"
+msgstr "AAAA (IPv6)"
+
+msgctxt "tools-feature"
+msgid "Answers"
+msgstr "Відповіді"
+
+msgctxt "tools-feature"
+msgid "Blocked"
+msgstr "Заблоковано"
+
+msgctxt "tools-feature"
+msgid "Cellular: %(network)s"
+msgstr "Мобільна мережа: %(network)s"
+
+msgctxt "tools-feature"
+msgid "Check"
+msgstr "Перевірити"
+
+msgctxt "tools-feature"
+msgid "Could not resolve the hostname."
+msgstr "Не вдалося визначити адресу за іменем хоста."
+
+msgctxt "tools-feature"
+msgid "DNS check"
+msgstr "Перевірка DNS"
+
+msgctxt "tools-feature"
+msgid "DNS check unavailable."
+msgstr "Перевірка DNS недоступна."
+
+msgctxt "tools-feature"
+msgid "DNS response code %(code)d"
+msgstr "Код відповіді DNS %(code)d"
+
+msgctxt "tools-feature"
+msgid "DNS server used"
+msgstr "Використаний DNS-сервер"
+
+msgctxt "tools-feature"
+msgid "Direct (no VPN)"
+msgstr "Безпосередньо (без VPN)"
+
+msgctxt "tools-feature"
+msgid "Domain name"
+msgstr "Доменне ім’я"
+
+msgctxt "tools-feature"
+msgid "Domain not found."
+msgstr "Домен не знайдено."
+
+msgctxt "tools-feature"
+msgid "Enter a domain name."
+msgstr "Введіть доменне ім’я."
+
+msgctxt "tools-feature"
+msgid "Enter an IP address or hostname."
+msgstr "Введіть IP-адресу або ім’я хоста."
+
+msgctxt "tools-feature"
+msgid "Ethernet: %(network)s"
+msgstr "Ethernet: %(network)s"
+
+msgctxt "tools-feature"
+msgid "Finding route..."
+msgstr "Пошук маршруту..."
+
+msgctxt "tools-feature"
+msgid "IP address or hostname"
+msgstr "IP-адреса або ім’я хоста"
+
+msgctxt "tools-feature"
+msgid "Interface unavailable"
+msgstr "Інтерфейс недоступний"
+
+msgctxt "tools-feature"
+msgid "Latency"
+msgstr "Затримка"
+
+msgctxt "tools-feature"
+msgid "Local network (direct)"
+msgstr "Локальна мережа (безпосередньо)"
+
+msgctxt "tools-feature"
+msgid "Local network sharing forwards TCP and UDP only (ICMP ping is not supported over local rules)."
+msgstr "Під час обміну даними в локальній мережі пересилаються лише TCP та UDP (пінг ICMP не підтримується локальними правилами)."
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN"
+msgstr "Mullvad VPN"
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN DNS"
+msgstr "DNS Mullvad VPN"
+
+msgctxt "tools-feature"
+msgid "No ping sent"
+msgstr "Пінг не надіслано"
+
+msgctxt "tools-feature"
+msgid "No probe yet"
+msgstr "Вимірювань ще немає"
+
+msgctxt "tools-feature"
+msgid "No records"
+msgstr "Немає записів"
+
+msgctxt "tools-feature"
+msgid "No replies"
+msgstr "Немає відповідей"
+
+msgctxt "tools-feature"
+msgid "No reply from the server."
+msgstr "Сервер не відповідає."
+
+msgctxt "tools-feature"
+msgid "No route to the split DNS server."
+msgstr "Немає маршруту до сервера Split DNS."
+
+msgctxt "tools-feature"
+msgid "None - no query sent"
+msgstr "Немає - запит не надіслано"
+
+msgctxt "tools-feature"
+msgid "Not reported"
+msgstr "Не повідомлено"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Kill switch is on."
+msgstr "Нічого не надіслано. Аварійний вимикач увімкнено."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is blocked."
+msgstr "Нічого не надіслано. Mullvad заблоковано."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is connecting."
+msgstr "Нічого не надіслано. Mullvad підключається."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Not in the Allowed IPs of the tunnel."
+msgstr "Нічого не надіслано. Немає в дозволених IP-адресах тунелю."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Waiting for Mullvad."
+msgstr "Нічого не надіслано. Очікування Mullvad."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is off."
+msgstr "Нічого не надіслано. WireGuard вимкнено."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is unavailable."
+msgstr "Нічого не надіслано. WireGuard недоступний."
+
+msgctxt "tools-feature"
+msgid "Ping"
+msgstr "Пінг"
+
+msgctxt "tools-feature"
+msgid "Relay: %(relay)s"
+msgstr "Ретранслятор: %(relay)s"
+
+msgctxt "tools-feature"
+msgid "Resolved IP"
+msgstr "Знайдена IP-адреса"
+
+msgctxt "tools-feature"
+msgid "Results"
+msgstr "Результати"
+
+msgctxt "tools-feature"
+msgid "Route out of device"
+msgstr "Маршрут із пристрою"
+
+msgctxt "tools-feature"
+msgid "Route unknown"
+msgstr "Маршрут невідомий"
+
+msgctxt "tools-feature"
+msgid "Routed range: %(range)s"
+msgstr "Діапазон тунелю: %(range)s"
+
+msgctxt "tools-feature"
+msgid "Rule: %(rule)s"
+msgstr "Правило: %(rule)s"
+
+msgctxt "tools-feature"
+msgid "Split DNS matched %(domain)s. Neither the local network nor WireGuard is active."
+msgstr "Split DNS збігся з %(domain)s. Ні локальна мережа, ні WireGuard не активні."
+
+msgctxt "tools-feature"
+msgid "Split DNS: %(domain)s"
+msgstr "Split DNS: %(domain)s"
+
+msgctxt "tools-feature"
+msgid "Stop"
+msgstr "Зупинити"
+
+msgctxt "tools-feature"
+msgid "System DNS (direct)"
+msgstr "Системний DNS (безпосередньо)"
+
+msgctxt "tools-feature"
 msgid "The DNS server did not answer."
 msgstr "DNS-сервер не відповів."
 
 msgctxt "tools-feature"
 msgid "The DNS server doesn’t know this name."
 msgstr "DNS-сервер не знає цього імені."
+
+msgctxt "tools-feature"
+msgid "The device did not report the route."
+msgstr "Пристрій не повідомив маршрут."
 
 msgctxt "tools-feature"
 msgid "The network changed: %(route)s"
@@ -229,8 +1124,52 @@ msgid "The program “ping” is not installed."
 msgstr "Програму «ping» не встановлено."
 
 msgctxt "tools-feature"
+msgid "The server could not answer."
+msgstr "Сервер не зміг відповісти."
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS."
+msgstr "Система вимагає зашифрований DNS."
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS. Enter an IP address to ping."
+msgstr "Система вимагає зашифрований DNS. Введіть IP-адресу для пінгу."
+
+msgctxt "tools-feature"
+msgid "This is not available in this version yet."
+msgstr "У цій версії це поки що недоступно."
+
+msgctxt "tools-feature"
 msgid "This name has no address."
 msgstr "Це ім’я не має адреси."
+
+msgctxt "tools-feature"
+msgid "Timeout"
+msgstr "Час очікування минув"
+
+msgctxt "tools-feature"
+msgid "Unreachable"
+msgstr "Недоступно"
+
+msgctxt "tools-feature"
+msgid "Via Mullvad: %(relay)s"
+msgstr "Через Mullvad: %(relay)s"
+
+msgctxt "tools-feature"
+msgid "Wi-Fi: %(network)s"
+msgstr "Wi-Fi: %(network)s"
+
+msgctxt "tools-feature"
+msgid "WireGuard tunnel"
+msgstr "Тунель WireGuard"
+
+msgctxt "tools-feature"
+msgid "avg %(time)s"
+msgstr "сер. %(time)s"
+
+msgctxt "tools-feature"
+msgid "seq=%(number)d"
+msgstr "seq=%(number)d"
 
 msgctxt "troubleshoot"
 msgid "If these steps don't work, you can report the problem on GitHub."
@@ -241,12 +1180,92 @@ msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use mul
 msgstr "Не всі сервери Mullvad підтримують %(daita)s. Тому ми автоматично використовуємо подвійний VPN, щоб функція %(daita)s працювала з будь-яким сервером."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "%(count)d condition"
+msgid_plural "%(count)d conditions"
+msgstr[0] "%(count)d умова"
+msgstr[1] "%(count)d умови"
+msgstr[2] "%(count)d умов"
+msgstr[3] "%(count)d умови"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s has a wrong value."
+msgstr "Неправильне значення %(setting)s."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is missing."
+msgstr "Немає %(setting)s."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is there twice."
+msgstr "%(setting)s вказано двічі."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A damaged setting keeps this tunnel off. Check its ranges and conditions."
+msgstr "Тунель вимкнено через пошкоджене налаштування. Перевірте його діапазони й умови."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A routed range is already used by a local network rule."
+msgstr "Діапазон тунелю вже використовується правилом локальної мережі."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Active / %(conditions)s"
+msgstr "Активно / %(conditions)s"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Add a group."
 msgstr "Додайте групу."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi"
+msgstr "Додати поточну мережу Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi (%(network)s)"
+msgstr "Додати поточну мережу Wi-Fi (%(network)s)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet"
+msgstr "Додати поточну підмережу"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet (%(range)s)"
+msgstr "Додати підмережу (%(range)s)"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Add group"
 msgstr "Додати групу"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add range"
+msgstr "Додати діапазон"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: Waiting for Mullvad"
+msgstr "Після збереження: очікування Mullvad"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard can connect through Mullvad"
+msgstr "Після збереження: WireGuard зможе підключитися через Mullvad"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will connect"
+msgstr "Після збереження: WireGuard підключиться"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will pause"
+msgstr "Після збереження: WireGuard буде призупинено"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Allowed IPs"
+msgstr "Дозволені IP-адреси"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Already added"
+msgstr "Уже додано"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Amnezia Premium and Free keys aren’t supported."
+msgstr "Ключі Amnezia Premium і Free не підтримуються."
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Any Wi-Fi"
@@ -257,36 +1276,204 @@ msgid "Any network"
 msgstr "Усі мережі"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch WireGuard"
+msgstr "Авторежим WireGuard"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch conditions"
+msgstr "Умови"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Can’t start the tunnel. Krtek keeps trying."
+msgstr "Не вдається запустити тунель. Krtek продовжує спроби."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose .conf or .vpn file"
+msgstr "Вибрати файл .conf або .vpn"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Choose a network or enter an IP range for each group."
 msgstr "Виберіть мережу або вкажіть діапазон IP-адрес для кожної групи."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose another file"
+msgstr "Вибрати інший файл"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Configuration or Amnezia link"
+msgstr "Конфігурація або посилання Amnezia"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connect only on matching networks"
+msgstr "Підключатися лише у відповідних мережах"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(hours)d h ago"
+msgstr "Підключено, відгук %(hours)d год тому"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(minutes)d min ago"
+msgstr "Підключено, відгук %(minutes)d хв тому"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(seconds)d s ago"
+msgstr "Підключено, відгук %(seconds)d с тому"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Connecting..."
 msgstr "Підключення..."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Could not check this network"
+msgstr "Не вдалося перевірити цю мережу"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Could not save changes. Try again."
+msgstr "Не вдалося зберегти зміни. Повторіть спробу."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Couldn’t import the WireGuard tunnel. Try again."
+msgstr "Не вдалося імпортувати тунель WireGuard. Повторіть спробу."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s"
+msgstr "Зараз: %(network)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s (%(address)s)"
+msgstr "Зараз: %(network)s (%(address)s)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "DNS (optional)"
+msgstr "DNS (необов’язково)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Default routes can’t be selected. Choose specific ranges."
+msgstr "Маршрути за замовчуванням вибрати не можна. Виберіть конкретні діапазони."
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Delete"
 msgstr "Видалити"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete WireGuard tunnel?"
+msgstr "Видалити тунель WireGuard?"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Edit"
 msgstr "Редагувати"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Edit routed ranges"
+msgstr "Редагувати діапазони"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enable conditional switching"
+msgstr "Увімкнути перемикання за умовами"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a Wi-Fi name of 1 to 32 bytes."
+msgstr "Введіть ім’я Wi-Fi довжиною від 1 до 32 байтів."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a network and prefix length, like 192.168.1.0/24."
+msgstr "Введіть мережу й довжину префікса, наприклад 192.168.1.0/24."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter an IP range like 192.168.1.0/24."
+msgstr "Введіть діапазон IP-адрес, наприклад 192.168.1.0/24."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter manually"
+msgstr "Ввести вручну"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Ethernet"
+msgstr "Ethernet"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "From the profile. Default routes can’t be selected."
+msgstr "З профілю. Маршрути за замовчуванням вибрати не можна."
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Group %(number)d"
 msgstr "Група %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "IP range"
+msgstr "Діапазон IP-адрес"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "If the WireGuard tunnel is off or unavailable, its traffic is blocked."
+msgstr "Якщо тунель WireGuard вимкнено або він недоступний, його трафік блокується."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Import WireGuard"
+msgstr "Імпорт WireGuard"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Imported DNS"
+msgstr "Імпортований DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Keys are hidden."
+msgstr "Ключі приховано."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Krtek’s service does not answer. The tunnel may not be deleted."
+msgstr "Служба Krtek не відповідає. Можливо, тунель не видалено."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "MTU (optional)"
+msgstr "MTU (необов’язково)"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Matches now"
 msgstr "Зараз збігається"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Matching conditions"
+msgstr "Умови"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Network"
 msgstr "Мережа"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "No WireGuard tunnel yet. Add one from a configuration file, an Amnezia link, a QR code, or by hand."
+msgstr "Тунелю WireGuard ще немає. Додайте його з файлу конфігурації, за посиланням Amnezia, за допомогою QR-коду або вручну."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No answer from the server. Krtek keeps trying."
+msgstr "Сервер не відповідає. Krtek продовжує спроби."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No match"
+msgstr "Не збігається"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "None"
 msgstr "Немає"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk can’t be written to."
+msgstr "Не видалено: запис на диск неможливий."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk is full."
+msgstr "Не видалено: диск заповнено."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s"
+msgstr "Немає в дозволених IP-адресах тунелю, тому лише заблоковано: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected"
+msgstr "Не захищено"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected: traffic to these ranges can go out directly."
+msgstr "Не захищено: трафік до цих діапазонів може йти безпосередньо."
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Off"
@@ -297,17 +1484,269 @@ msgid "One group is enough, but everything in it has to match."
 msgstr "Достатньо однієї групи, але в ній має збігатися все."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Or a picture of a QR code"
+msgstr "Або зображення QR-коду"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paste configuration or link"
+msgstr "Вставити текст або посилання"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause WireGuard here and connect everywhere else."
+msgstr "Призупиняти WireGuard тут і підключатися в усіх інших місцях."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause on matching networks"
+msgstr "Призупиняти у відповідних мережах"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paused on %(network)s"
+msgstr "Призупинено: %(network)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer endpoint"
+msgstr "Кінцева точка вузла"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer public key"
+msgstr "Відкритий ключ вузла"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Persistent keepalive (optional)"
+msgstr "Постійний keepalive (необов’язково)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Preshared key (optional)"
+msgstr "Спільний ключ (необов’язково)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Private key"
+msgstr "Закритий ключ"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Protocol"
+msgstr "Протокол"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Public addresses stay blocked: %(ranges)s"
 msgstr "Публічні адреси залишаються заблокованими: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Reading configuration..."
+msgstr "Читання конфігурації..."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove %(name)s"
+msgstr "Вилучити %(name)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove range %(position)d"
+msgstr "Вилучити діапазон %(position)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove the duplicate routed range."
+msgstr "Вилучіть повторюваний діапазон тунелю."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Review configuration"
+msgstr "Перевірити конфігурацію"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Route through Mullvad"
+msgstr "Спрямовувати через Mullvad"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed range"
+msgstr "Діапазон тунелю"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed ranges"
+msgstr "Діапазони тунелю"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Run WireGuard only on a matching network."
 msgstr "Використовувати WireGuard лише у відповідній мережі."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Save ranges"
+msgstr "Зберегти діапазони"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Saving will update your Split DNS settings."
+msgstr "Під час збереження налаштування Split DNS буде оновлено."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Send WireGuard traffic inside Mullvad. Pauses while Mullvad is off."
+msgstr "Надсилати трафік WireGuard усередині Mullvad. Призупиняється, поки Mullvad вимкнено."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS uses the WireGuard tunnel. Change the split DNS path or turn off split DNS before deleting the tunnel."
+msgstr "Split DNS використовує тунель WireGuard. Змініть шлях Split DNS або вимкніть Split DNS, перш ніж видаляти тунель."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Suggested from your tunnel address"
+msgstr "Запропоновано на основі адреси тунелю"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The WireGuard tunnel or local settings changed. Review your settings and try again."
+msgstr "Тунель WireGuard або локальні налаштування змінилися. Перевірте налаштування й повторіть спробу."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel are gone or damaged. Import the configuration again."
+msgstr "Ключі цього тунелю відсутні або пошкоджені. Імпортуйте конфігурацію ще раз."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel can’t be read now. Krtek keeps trying."
+msgstr "Зараз не вдається прочитати ключі цього тунелю. Krtek продовжує спроби."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The server’s name was not found. Krtek keeps trying."
+msgstr "Ім’я сервера не знайдено. Krtek продовжує спроби."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The system refused the tunnel. Krtek keeps trying."
+msgstr "Система відхилила тунель. Krtek продовжує спроби."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The tunnel was not deleted."
+msgstr "Тунель не було видалено."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no QR code in this picture."
+msgstr "На цьому зображенні немає QR-коду."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no network. Krtek keeps trying."
+msgstr "Немає мережі. Krtek продовжує спроби."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "These settings are ignored."
+msgstr "Ці налаштування ігноруються."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration can’t be used here. Krtek keeps trying."
+msgstr "Цю конфігурацію не можна використати тут. Krtek продовжує спроби."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration is too large."
+msgstr "Ця конфігурація завелика."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This file can’t be opened."
+msgstr "Не вдається відкрити цей файл."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not a WireGuard or AmneziaWG configuration."
+msgstr "Це не конфігурація WireGuard або AmneziaWG."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not available in this version yet."
+msgstr "У цій версії це поки що недоступно."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link gives full access to a server. Share a connection instead."
+msgstr "Це посилання надає повний доступ до сервера. Поділіться натомість підключенням."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has no connection to import."
+msgstr "У цьому посиланні немає підключення для імпорту."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has several connections. Share just one."
+msgstr "У цьому посиланні кілька підключень. Поділіться лише одним."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link is cut off or changed. Copy the whole link again."
+msgstr "Це посилання обрізане або змінене. Скопіюйте все посилання ще раз."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link uses a protocol Krtek doesn’t support."
+msgstr "У цьому посиланні використовується протокол, який Krtek не підтримує."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link was made by a newer Amnezia version."
+msgstr "Це посилання створено в новішій версії Amnezia."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This picture is too large."
+msgstr "Це зображення завелике."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This removes the WireGuard tunnel configuration and its keys."
+msgstr "Конфігурацію тунелю WireGuard і його ключі буде видалено."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This review expired. Cancel and import the configuration again."
+msgstr "Термін перевірки минув. Скасуйте її та імпортуйте конфігурацію ще раз."
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
 msgstr "Трафік до цих діапазонів іде безпосередньо через цю мережу, а не через WireGuard."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Tunnel addresses"
+msgstr "Адреси тунелю"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Unsupported settings"
+msgstr "Непідтримувані налаштування"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use WireGuard tunnel"
+msgstr "Тунель WireGuard"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use for Split DNS"
+msgstr "Використовувати для Split DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for Mullvad"
+msgstr "Очікування Mullvad"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for network"
+msgstr "Очікування мережі"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting. Conditions are not available yet."
+msgstr "Очікування. Умови поки що недоступні."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi name"
+msgstr "Ім’я Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard active"
+msgstr "WireGuard активний"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard off"
+msgstr "WireGuard вимкнено"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard paused"
+msgstr "WireGuard призупинено"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard stays off until you turn it on."
+msgstr "WireGuard залишиться вимкненим, доки ви його не ввімкнете."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "cellular"
+msgstr "мобільна мережа"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "or"
 msgstr "або"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "this network"
+msgstr "ця мережа"

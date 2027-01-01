@@ -27,6 +27,9 @@ msgstr "全选"
 msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
 msgstr "感谢您加入 Mullvad 的社区。\\n每个人都有隐私权！"
 
+msgid "The API did not answer, so the account may already be deleted"
+msgstr "API 没有响应，因此帐户可能已被删除"
+
 msgid "Unable to verify account number, please contact Mullvad's support"
 msgstr "无法验证帐号，请联系 Mullvad 的支持团队"
 
@@ -35,6 +38,10 @@ msgstr "未知"
 
 msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
 msgstr "利用“加密 DNS 代理”方法，应用将通过代理地址与 Mullvad API 进行通信。通信时，应用从 DNS over HTTPS (DoH) 服务器获取地址，然后使用该地址连接 Mullvad 的 API 服务器。"
+
+msgctxt "account-view"
+msgid "You will lose your remaining time."
+msgstr "您将失去剩余时间。"
 
 msgctxt "api-access-methods-view"
 msgid "Failed to open method"
@@ -64,13 +71,97 @@ msgctxt "connect-view"
 msgid "Either buy credit on Mullvad's website or redeem a voucher."
 msgstr "在 Mullvad 的网站上购买额度或兑换优惠券。"
 
+msgctxt "connection-info"
+msgid "Out %(ipVersion)s"
+msgstr "外部 %(ipVersion)s"
+
+msgctxt "home-view"
+msgid "%(wireguard)s settings"
+msgstr "%(wireguard)s 设置"
+
+msgctxt "home-view"
+msgid "Add %(wireguard)s tunnel"
+msgstr "添加 %(wireguard)s 隧道"
+
 msgctxt "home-view"
 msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
 msgstr "另一个程序占用了 Krtek 的防火墙表，因此未阻止任何内容。该程序释放后，Krtek 会恢复阻止。"
 
 msgctxt "home-view"
+msgid "Blocked"
+msgstr "已阻止"
+
+msgctxt "home-view"
+msgid "Internet blocked while connecting"
+msgstr "连接期间网络被阻止"
+
+msgctxt "home-view"
+msgid "Internet traffic waits until Mullvad is up."
+msgstr "互联网流量将等待 Mullvad 连接成功。"
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may not have reconnected."
+msgstr "Krtek 的服务没有响应。Mullvad 可能尚未重新连接。"
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be off."
+msgstr "Krtek 的服务没有响应。Mullvad 可能仍处于关闭状态。"
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be on."
+msgstr "Krtek 的服务没有响应。Mullvad 可能仍处于开启状态。"
+
+msgctxt "home-view"
+msgid "Location"
+msgstr "位置"
+
+msgctxt "home-view"
+msgid "Not protected"
+msgstr "未受保护"
+
+msgctxt "home-view"
+msgid "Other traffic goes out directly."
+msgstr "其他流量直接传出。"
+
+msgctxt "home-view"
+msgid "Other traffic is blocked: Lockdown mode is on."
+msgstr "其他流量已被阻止：锁定模式已开启。"
+
+msgctxt "home-view"
+msgid "Paused"
+msgstr "已暂停"
+
+msgctxt "home-view"
+msgid "Private ranges are not protected"
+msgstr "私有范围未受保护"
+
+msgctxt "home-view"
+msgid "Routed ranges"
+msgstr "路由范围"
+
+msgctxt "home-view"
 msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
 msgstr "系统拒绝了防火墙，因此未阻止任何内容。Krtek 会继续尝试。"
+
+msgctxt "home-view"
+msgid "Waiting for Mullvad"
+msgstr "正在等待 Mullvad"
+
+msgctxt "home-view"
+msgid "Waiting for network"
+msgstr "正在等待网络"
+
+msgctxt "in-app-notifications"
+msgid "The selected %(wireGuard)s port is not supported, please <a>change it under Mullvad settings.</a>"
+msgstr "不支持所选的 %(wireGuard)s 端口，请<a>在 Mullvad 设置中更改。</a>"
+
+msgctxt "in-app-notifications"
+msgid "Turn off <a>%(lockdownModeSettingName)s</a>, or log in and turn on Mullvad, to unblock the internet."
+msgstr "要解除网络阻止，请关闭<a>%(lockdownModeSettingName)s</a>，或登录并开启 Mullvad。"
+
+msgctxt "in-app-notifications"
+msgid "Turn on Mullvad, or turn off <a>%(lockdownModeSettingName)s</a>, to unblock the internet."
+msgstr "要解除网络阻止，请开启 Mullvad 或关闭<a>%(lockdownModeSettingName)s</a>。"
 
 msgctxt "launch-view"
 msgid "If these steps don't work, you can report the problem on GitHub."
@@ -81,6 +172,10 @@ msgid "Krtek’s system service can’t be started. The network can stay blocked
 msgstr "无法启动 Krtek 的系统服务。在服务恢复运行之前，网络可能会一直被阻止。要查看失败原因："
 
 msgctxt "launch-view"
+msgid "Krtek’s system service is off. To turn it on:"
+msgstr "Krtek 的系统服务已关闭。要将其开启："
+
+msgctxt "launch-view"
 msgid "To get back online without Krtek:"
 msgstr "要在不使用 Krtek 的情况下恢复联网："
 
@@ -89,8 +184,72 @@ msgid "Unable to contact the Krtek system service. Your connection may not be se
 msgstr "无法联系 Krtek 系统服务。您的连接可能不安全。请选择“了解详情”以排除故障或报告问题。"
 
 msgctxt "local-network-rules-feature"
+msgid "<b>It can reduce your anonymity</b> by making your device visible to others. Avoid it on public or untrusted networks."
+msgstr "<b>这可能会降低您的匿名性</b>，因为您的设备会对他人可见。请避免在公共或不受信任的网络上使用。"
+
+msgctxt "local-network-rules-feature"
+msgid "Add Wi-Fi name"
+msgstr "添加 Wi-Fi 名称"
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to choose local addresses."
+msgstr "添加规则以选择本地地址。"
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to start local delivery."
+msgstr "添加规则以开始本地传送。"
+
+msgctxt "local-network-rules-feature"
+msgid "Add rule"
+msgstr "添加规则"
+
+msgctxt "local-network-rules-feature"
+msgid "Any Wi-Fi or wired network"
+msgstr "任何 Wi-Fi 或有线网络"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: this system can’t tell at once when it is on another network"
+msgstr "不作保证：此系统无法立即判断自己已处于其他网络"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: with several cables, one that is moved is not noticed"
+msgstr "不作保证：有多条网线时，移动其中一条不会被察觉"
+
+msgctxt "local-network-rules-feature"
+msgid "Bypass while connected"
+msgstr "连接时绕过"
+
+msgctxt "local-network-rules-feature"
+msgid "Check the name, local addresses and Wi-Fi names."
+msgstr "请检查名称、本地地址和 Wi-Fi 名称。"
+
+msgctxt "local-network-rules-feature"
+msgid "Conditions met"
+msgstr "条件已满足"
+
+msgctxt "local-network-rules-feature"
+msgid "Connected to a different Wi-Fi"
+msgstr "已连接到其他 Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Delete it."
+msgstr "已损坏，因此已关闭。请将其删除。"
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Edit or delete it."
+msgstr "已损坏，因此已关闭。请编辑或删除。"
+
+msgctxt "local-network-rules-feature"
 msgid "Delete"
 msgstr "删除"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete rule?"
+msgstr "删除规则？"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete “%(name)s”?"
+msgstr "删除“%(name)s”？"
 
 msgctxt "local-network-rules-feature"
 msgid "Discard"
@@ -105,16 +264,252 @@ msgid "Edit"
 msgstr "编辑"
 
 msgctxt "local-network-rules-feature"
+msgid "Edit rule"
+msgstr "编辑规则"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable a rule to start local delivery."
+msgstr "启用规则以开始本地传送。"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable local network rules?"
+msgstr "启用本地网络规则？"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable rule"
+msgstr "启用规则"
+
+msgctxt "local-network-rules-feature"
+msgid "Excluded apps skip local rules"
+msgstr "排除的应用跳过本地规则"
+
+msgctxt "local-network-rules-feature"
+msgid "Forwarding"
+msgstr "正在转发"
+
+msgctxt "local-network-rules-feature"
 msgid "How it works"
 msgstr "运作方式"
+
+msgctxt "local-network-rules-feature"
+msgid "Keep editing"
+msgstr "继续编辑"
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect."
+msgstr "当条件满足且本地网络可用时，Krtek 会将流量传送到已启用规则中的地址。在 Mullvad 连接、重新连接或无法连接期间，本地传送会继续。"
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek’s service does not answer. This may not be saved."
+msgstr "Krtek 的服务没有响应。此内容可能未保存。"
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off."
+msgstr "本地传送已关闭。"
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off. Turn on local network rules to use enabled rules."
+msgstr "本地传送已关闭。请开启本地网络规则以使用已启用的规则。"
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is paused. Connect or disconnect Mullvad to resume."
+msgstr "本地传送已暂停。请连接或断开 Mullvad 以恢复。"
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is unavailable. Change a rule or reconnect Mullvad to try again."
+msgstr "本地传送不可用。请更改规则或重新连接 Mullvad 以重试。"
+
+msgctxt "local-network-rules-feature"
+msgid "Local forwarding is not available in this version yet."
+msgstr "此版本尚不支持本地转发。"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules"
+msgstr "本地网络规则"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules are off"
+msgstr "本地网络规则已关闭"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network status is unavailable"
+msgstr "本地网络状态不可用"
+
+msgctxt "local-network-rules-feature"
+msgid "Local range"
+msgstr "本地范围"
+
+msgctxt "local-network-rules-feature"
+msgid "Local rules are ready, even while Mullvad connects or cannot connect. Traffic is delivered only when a rule’s conditions are met and the local network is available."
+msgstr "即使 Mullvad 正在连接或无法连接，本地规则也已就绪。只有在满足规则条件且本地网络可用时，才会传送流量。"
+
+msgctxt "local-network-rules-feature"
+msgid "Match names exactly, including spaces. Leave empty for any network."
+msgstr "名称必须完全匹配，包括空格。留空表示任何网络。"
+
+msgctxt "local-network-rules-feature"
+msgid "More than one Wi-Fi is connected"
+msgstr "已连接多个 Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "More than one network matches"
+msgstr "有多个网络匹配"
 
 msgctxt "local-network-rules-feature"
 msgid "Name"
 msgstr "名称"
 
 msgctxt "local-network-rules-feature"
+msgid "Needs local network access"
+msgstr "需要本地网络访问权限"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs location access all the time"
+msgstr "需要始终允许的位置访问权限"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs precise location access"
+msgstr "需要精确位置访问权限"
+
+msgctxt "local-network-rules-feature"
+msgid "No matching local network"
+msgstr "没有匹配的本地网络"
+
+msgctxt "local-network-rules-feature"
+msgid "Not connected to Wi-Fi"
+msgstr "未连接到 Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved. The settings from before still apply."
+msgstr "未保存。之前的设置仍然有效。"
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk can’t be written to. The settings from before still apply."
+msgstr "未保存：无法写入磁盘。之前的设置仍然有效。"
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk is full. The settings from before still apply."
+msgstr "未保存：磁盘已满。之前的设置仍然有效。"
+
+msgctxt "local-network-rules-feature"
+msgid "On: Excluded apps skip local rules and the WireGuard tunnel. Off: They can use both while Mullvad is disconnected. Changing this setting or the Mullvad connection can close open connections."
+msgstr "开：排除的应用会跳过本地规则和 WireGuard 隧道。关：在 Mullvad 断开连接时，它们可以使用两者。更改此设置或 Mullvad 连接可能会关闭已打开的连接。"
+
+msgctxt "local-network-rules-feature"
 msgid "Private IP ranges"
 msgstr "私有 IP 范围"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove Wi-Fi name"
+msgstr "移除 Wi-Fi 名称"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove a Wi-Fi name before adding another."
+msgstr "请先移除一个 Wi-Fi 名称，再添加另一个。"
+
+msgctxt "local-network-rules-feature"
+msgid "Rule is off"
+msgstr "规则已关闭"
+
+msgctxt "local-network-rules-feature"
+msgid "Save local addresses, optionally for a specific Wi-Fi."
+msgstr "保存本地地址，可选择仅用于特定 Wi-Fi。"
+
+msgctxt "local-network-rules-feature"
+msgid "Save rule"
+msgstr "保存规则"
+
+msgctxt "local-network-rules-feature"
+msgid "Sharing while connected"
+msgstr "连接时共享"
+
+msgctxt "local-network-rules-feature"
+msgid "The Wi-Fi name is not available yet. You can type it in."
+msgstr "Wi-Fi 名称尚不可用。您可以手动输入。"
+
+msgctxt "local-network-rules-feature"
+msgid "The connected bypass allows local multicast and broadcast traffic, and traffic to and from private IP ranges, to bypass the Mullvad tunnel."
+msgstr "连接时绕过允许本地多播和广播流量以及进出私有 IP 范围的流量绕过 Mullvad 隧道。"
+
+msgctxt "local-network-rules-feature"
+msgid "The system refused Krtek’s firewall rules. Until they are in place, traffic to your WireGuard and local ranges can go out directly."
+msgstr "系统拒绝了 Krtek 的防火墙规则。在规则生效之前，发往您的 WireGuard 范围和本地范围的流量可能会直接传出。"
+
+msgctxt "local-network-rules-feature"
+msgid "This version of Krtek can’t read your saved WireGuard and local settings. They have not been changed. Update Krtek."
+msgstr "此版本的 Krtek 无法读取您保存的 WireGuard 设置和本地设置。这些设置未被更改。请更新 Krtek。"
+
+msgctxt "local-network-rules-feature"
+msgid "This was also changed somewhere else. Your changes are still here. Save replaces the other change."
+msgstr "此内容在其他地方也被更改了。您的更改仍在这里。保存将替换另一处更改。"
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location"
+msgstr "开启位置信息"
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location to read the Wi-Fi name."
+msgstr "请开启位置信息以读取 Wi-Fi 名称。"
+
+msgctxt "local-network-rules-feature"
+msgid "Unnamed rule"
+msgstr "未命名规则"
+
+msgctxt "local-network-rules-feature"
+msgid "Use %(range)s instead."
+msgstr "请改用 %(range)s。"
+
+msgctxt "local-network-rules-feature"
+msgid "Use connected Wi-Fi"
+msgstr "使用已连接的 Wi-Fi"
+
+msgctxt "local-network-rules-feature"
+msgid "Use local file sharing, printing, media streaming and device discovery while connected to Mullvad."
+msgstr "在连接到 Mullvad 时使用本地文件共享、打印、媒体流和设备发现。"
+
+msgctxt "local-network-rules-feature"
+msgid "Use local ranges such as 192.168.1.0/24. Separate ranges with commas."
+msgstr "请使用本地范围，例如 192.168.1.0/24。用逗号分隔多个范围。"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for network details"
+msgstr "正在等待网络详情"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for rule status"
+msgstr "正在等待规则状态"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for the Wi-Fi name"
+msgstr "正在等待 Wi-Fi 名称"
+
+msgctxt "local-network-rules-feature"
+msgid "While Mullvad is disconnected, other connections are blocked with Lockdown mode on, and sent normally with it off."
+msgstr "当 Mullvad 断开连接时，如果锁定模式开启，其他连接会被阻止；如果关闭，则正常发送。"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name"
+msgstr "Wi-Fi 名称"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name is unavailable"
+msgstr "Wi-Fi 名称不可用"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi names (optional)"
+msgstr "Wi-Fi 名称（可选）"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi: %(names)s"
+msgstr "Wi-Fi：%(names)s"
+
+msgctxt "local-network-rules-feature"
+msgid "You can add rules now. Local forwarding is not available in this version yet."
+msgstr "您现在可以添加规则。此版本尚不支持本地转发。"
+
+msgctxt "notifications"
+msgid "Private ranges are not protected. The system refused Krtek’s firewall rules."
+msgstr "私有范围未受保护。系统拒绝了 Krtek 的防火墙规则。"
 
 msgctxt "notifications"
 msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
@@ -133,8 +528,36 @@ msgid "Unable to start tunnel connection. You can report this on GitHub."
 msgstr "无法启动隧道连接。您可以在 GitHub 上报告此问题。"
 
 msgctxt "privacy-policy-view"
+msgid "Krtek does not track how you use the app and does not automatically upload crash reports or logs. It keeps your settings and diagnostic logs on your computer."
+msgstr "Krtek 不会跟踪您如何使用应用，也不会自动上传崩溃报告或日志。您的设置和诊断日志会保留在您的计算机上。"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek is open source. Its code is on GitHub."
+msgstr "Krtek 是开源软件。其代码在 GitHub 上。"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek on GitHub"
+msgstr "GitHub 上的 Krtek"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek saves your Mullvad account number on this computer and sends it to Mullvad to sign in and renew access. Krtek also contacts Mullvad to register this device, fetch the server list, and look up your public IP and approximate location. The IP lookup can run while Mullvad is disconnected."
+msgstr "Krtek 会将您的 Mullvad 帐号保存在此计算机上，并将其发送给 Mullvad 以登录和续订访问权限。Krtek 还会联系 Mullvad 以注册此设备、获取服务器列表，以及查询您的公共 IP 和大致位置。IP 查询可能会在 Mullvad 断开连接时运行。"
+
+msgctxt "privacy-policy-view"
+msgid "Mullvad’s privacy policy"
+msgstr "Mullvad 的隐私政策"
+
+msgctxt "privacy-policy-view"
 msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
 msgstr "“报告问题”页面上的 GitHub 链接会在您的浏览器中打开 Krtek 的公开议题。Krtek 不会填写报告，也不会上传您的日志。"
+
+msgctxt "privacy-policy-view"
+msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS."
+msgstr "未启用“通过 Mullvad 路由”时，WireGuard 隧道会直接连接到您设置的服务器，主机名使用当前网络的 DNS 查询。启用后，连接和查询都会经过 Mullvad 的隧道，并使用该隧道的 DNS。开启 Split DNS 后，匹配的名称只会发送到您选择的 Split DNS 服务器，如果无法访问该服务器，则查询失败；其他名称使用您平常的 DNS。"
+
+msgctxt "select-location-view"
+msgid "Click “...“ on a location to add it to a list"
+msgstr "点击位置上的“...”可将其添加到列表"
 
 msgctxt "settings-import"
 msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
@@ -148,9 +571,157 @@ msgctxt "settings-import"
 msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
 msgstr "为了避免这种情况，您可以导入由Mullvad 的支持团队提供的文件或文本，其中的新 IP 地址会覆盖“选择位置”视图中服务器的默认地址。"
 
+msgctxt "settings-view"
+msgid "Application"
+msgstr "应用程序"
+
+msgctxt "settings-view"
+msgid "Mullvad settings"
+msgstr "Mullvad 设置"
+
+msgctxt "settings-view"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "settings-view"
+msgid "Tools"
+msgstr "工具"
+
+msgctxt "settings-view"
+msgid "VPN"
+msgstr "VPN"
+
+msgctxt "settings-view"
+msgid "WireGuard settings"
+msgstr "WireGuard 设置"
+
+msgctxt "split-dns-feature"
+msgid "Add at least one domain."
+msgstr "请至少添加一个域。"
+
+msgctxt "split-dns-feature"
+msgid "Add domain"
+msgstr "添加域"
+
+msgctxt "split-dns-feature"
+msgid "Add local network rule"
+msgstr "添加本地网络规则"
+
+msgctxt "split-dns-feature"
+msgid "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn it off to use it."
+msgstr "自带安全 DNS 的应用（例如 Chrome）会跳过 Split DNS。要使用 Split DNS，请关闭应用自带的安全 DNS。"
+
 msgctxt "split-dns-feature"
 msgid "Automatic"
 msgstr "自动"
+
+msgctxt "split-dns-feature"
+msgid "Changing"
+msgstr "正在更改"
+
+msgctxt "split-dns-feature"
+msgid "Check the domains, DNS server IP and network."
+msgstr "请检查域、DNS 服务器 IP 和网络。"
+
+msgctxt "split-dns-feature"
+msgid "Choose a WireGuard tunnel."
+msgstr "请选择 WireGuard 隧道。"
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network"
+msgstr "选择本地网络"
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network."
+msgstr "请选择本地网络。"
+
+msgctxt "split-dns-feature"
+msgid "Choose one DNS path."
+msgstr "请选择一条 DNS 路径。"
+
+msgctxt "split-dns-feature"
+msgid "Connection"
+msgstr "连接"
+
+msgctxt "split-dns-feature"
+msgid "DNS answers do not add local network rules. Use full names, like nas.lan; bare names are not expanded."
+msgstr "DNS 应答不会添加本地网络规则。请使用完整名称，例如 nas.lan；短名称不会被补全。"
+
+msgctxt "split-dns-feature"
+msgid "DNS server"
+msgstr "DNS 服务器"
+
+msgctxt "split-dns-feature"
+msgid "DNS server IP"
+msgstr "DNS 服务器 IP"
+
+msgctxt "split-dns-feature"
+msgid "Domain"
+msgstr "域"
+
+msgctxt "split-dns-feature"
+msgid "Domains"
+msgstr "域"
+
+msgctxt "split-dns-feature"
+msgid "Edit Split DNS"
+msgstr "编辑 Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Edit local rules"
+msgstr "编辑本地规则"
+
+msgctxt "split-dns-feature"
+msgid "Enter a DNS server IP, like 192.168.1.1."
+msgstr "请输入 DNS 服务器 IP，例如 192.168.1.1。"
+
+msgctxt "split-dns-feature"
+msgid "Enter a domain, like home.arpa."
+msgstr "请输入域，例如 home.arpa。"
+
+msgctxt "split-dns-feature"
+msgid "Enter the DNS server IP to find a local rule."
+msgstr "输入 DNS 服务器 IP 以查找本地规则。"
+
+msgctxt "split-dns-feature"
+msgid "Enter the IP address of your router or DNS server."
+msgstr "请输入路由器或 DNS 服务器的 IP 地址。"
+
+msgctxt "split-dns-feature"
+msgid "Failed, trying again. The log says why"
+msgstr "失败，正在重试。日志中有原因说明"
+
+msgctxt "split-dns-feature"
+msgid "From your WireGuard profile."
+msgstr "来自您的 WireGuard 配置文件。"
+
+msgctxt "split-dns-feature"
+msgid "If the server can’t be reached, Krtek won’t ask another DNS server."
+msgstr "如果无法访问该服务器，Krtek 不会询问其他 DNS 服务器。"
+
+msgctxt "split-dns-feature"
+msgid "Import WireGuard tunnel"
+msgstr "导入 WireGuard 隧道"
+
+msgctxt "split-dns-feature"
+msgid "Includes subdomains, like nas.%(domain)s."
+msgstr "包括子域，例如 nas.%(domain)s。"
+
+msgctxt "split-dns-feature"
+msgid "Local network"
+msgstr "本地网络"
+
+msgctxt "split-dns-feature"
+msgid "Local network directly"
+msgstr "直接使用本地网络"
+
+msgctxt "split-dns-feature"
+msgid "Needs attention"
+msgstr "需要注意"
+
+msgctxt "split-dns-feature"
+msgid "No local rule includes this IP."
+msgstr "没有本地规则包含此 IP。"
 
 msgctxt "split-dns-feature"
 msgid "Off"
@@ -161,8 +732,108 @@ msgid "On"
 msgstr "开"
 
 msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked for two minutes: earlier lookups could still reach it"
+msgstr "已开启，但有一个 DNS 服务器被阻止两分钟：之前的查询仍可能到达该服务器"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would send it \"%(name)s\""
+msgstr "已开启，但有一个 DNS 服务器被阻止：ResolveUnicastSingleLabel=yes 会向其发送“%(name)s”"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: it is also set for %(domain)s"
+msgstr "已开启，但有一个 DNS 服务器被阻止：它也被设置用于 %(domain)s"
+
+msgctxt "split-dns-feature"
+msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
+msgstr "已开启，但此计算机上的另一个 DNS 服务器占用了端口 53，因此系统 DNS 未更改"
+
+msgctxt "split-dns-feature"
+msgid "Remove domain %(position)d"
+msgstr "移除域 %(position)d"
+
+msgctxt "split-dns-feature"
 msgid "Save"
 msgstr "保存"
+
+msgctxt "split-dns-feature"
+msgid "Save turns on Split DNS."
+msgstr "保存会开启 Split DNS。"
+
+msgctxt "split-dns-feature"
+msgid "Saving adds the local network rule and updates Split DNS together."
+msgstr "保存会同时添加本地网络规则并更新 Split DNS。"
+
+msgctxt "split-dns-feature"
+msgid "Set up a connection"
+msgstr "设置连接"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS needs a WireGuard tunnel or a local network rule first."
+msgstr "Split DNS 需要先有 WireGuard 隧道或本地网络规则。"
+
+msgctxt "split-dns-feature"
+msgid "The saved split DNS settings are invalid. Edit them to fix this."
+msgstr "保存的 Split DNS 设置无效。请编辑设置以解决此问题。"
+
+msgctxt "split-dns-feature"
+msgid "The selected local rule doesn’t include this IP."
+msgstr "所选的本地规则不包含此 IP。"
+
+msgctxt "split-dns-feature"
+msgid "This domain is already listed."
+msgstr "此域已在列表中。"
+
+msgctxt "split-dns-feature"
+msgid "This local rule is off."
+msgstr "此本地规则已关闭。"
+
+msgctxt "split-dns-feature"
+msgid "This tunnel can’t reach that DNS server. Check the IP or AllowedIPs."
+msgstr "此隧道无法访问该 DNS 服务器。请检查 IP 或 AllowedIPs。"
+
+msgctxt "split-dns-feature"
+msgid "Use Split DNS"
+msgstr "使用 Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Use WireGuard for these domains, even at home."
+msgstr "对这些域使用 WireGuard，即使在家也是如此。"
+
+msgctxt "split-dns-feature"
+msgid "Use the local network at home and WireGuard when away."
+msgstr "在家使用本地网络，外出时使用 WireGuard。"
+
+msgctxt "split-dns-feature"
+msgid "Use this rule wherever it applies, otherwise use WireGuard."
+msgstr "在此规则适用时使用此规则，否则使用 WireGuard。"
+
+msgctxt "split-dns-feature"
+msgid "Use your local network only when this rule applies."
+msgstr "仅在此规则适用时使用本地网络。"
+
+msgctxt "split-dns-feature"
+msgid "Used on %(network)s"
+msgstr "用于 %(network)s"
+
+msgctxt "split-dns-feature"
+msgid "Used on any Wi-Fi or wired network"
+msgstr "用于任何 Wi-Fi 或有线网络"
+
+msgctxt "split-dns-feature"
+msgid "WireGuard is off."
+msgstr "WireGuard 已关闭。"
+
+msgctxt "split-dns-feature"
+msgid "WireGuard tunnel"
+msgstr "WireGuard 隧道"
+
+msgctxt "split-dns-feature"
+msgid "Your saved Split DNS settings need a connection."
+msgstr "您保存的 Split DNS 设置需要一个连接。"
 
 msgctxt "split-tunneling-view"
 msgid "Try again or report this on GitHub."
@@ -202,12 +873,236 @@ msgid_plural "%(count)d more sent while the network changed, not counted"
 msgstr[0] "网络更改期间另外发送了 %(count)d 个，未计入"
 
 msgctxt "tools-feature"
+msgid "%(number)s ms"
+msgstr "%(number)s 毫秒"
+
+msgctxt "tools-feature"
+msgid "%(sent)d sent / %(received)d received / %(loss)d%% loss"
+msgstr "已发送 %(sent)d / 已接收 %(received)d / 丢失 %(loss)d%%"
+
+msgctxt "tools-feature"
+msgid "0 sent"
+msgstr "已发送 0 个"
+
+msgctxt "tools-feature"
+msgid "A (IPv4)"
+msgstr "A (IPv4)"
+
+msgctxt "tools-feature"
+msgid "AAAA (IPv6)"
+msgstr "AAAA (IPv6)"
+
+msgctxt "tools-feature"
+msgid "Answers"
+msgstr "应答"
+
+msgctxt "tools-feature"
+msgid "Blocked"
+msgstr "已阻止"
+
+msgctxt "tools-feature"
+msgid "Cellular: %(network)s"
+msgstr "移动网络：%(network)s"
+
+msgctxt "tools-feature"
+msgid "Check"
+msgstr "检查"
+
+msgctxt "tools-feature"
+msgid "Could not resolve the hostname."
+msgstr "无法解析主机名。"
+
+msgctxt "tools-feature"
+msgid "DNS check"
+msgstr "DNS 检查"
+
+msgctxt "tools-feature"
+msgid "DNS check unavailable."
+msgstr "DNS 检查不可用。"
+
+msgctxt "tools-feature"
+msgid "DNS response code %(code)d"
+msgstr "DNS 响应代码 %(code)d"
+
+msgctxt "tools-feature"
+msgid "DNS server used"
+msgstr "使用的 DNS 服务器"
+
+msgctxt "tools-feature"
+msgid "Direct (no VPN)"
+msgstr "直接（无 VPN）"
+
+msgctxt "tools-feature"
+msgid "Domain name"
+msgstr "域名"
+
+msgctxt "tools-feature"
+msgid "Domain not found."
+msgstr "找不到域。"
+
+msgctxt "tools-feature"
+msgid "Enter a domain name."
+msgstr "请输入域名。"
+
+msgctxt "tools-feature"
+msgid "Enter an IP address or hostname."
+msgstr "请输入 IP 地址或主机名。"
+
+msgctxt "tools-feature"
+msgid "Ethernet: %(network)s"
+msgstr "以太网：%(network)s"
+
+msgctxt "tools-feature"
+msgid "Finding route..."
+msgstr "正在查找路由…"
+
+msgctxt "tools-feature"
+msgid "IP address or hostname"
+msgstr "IP 地址或主机名"
+
+msgctxt "tools-feature"
+msgid "Interface unavailable"
+msgstr "接口不可用"
+
+msgctxt "tools-feature"
+msgid "Latency"
+msgstr "延迟"
+
+msgctxt "tools-feature"
+msgid "Local network (direct)"
+msgstr "本地网络（直接）"
+
+msgctxt "tools-feature"
+msgid "Local network sharing forwards TCP and UDP only (ICMP ping is not supported over local rules)."
+msgstr "本地网络共享仅转发 TCP 和 UDP（本地规则不支持 ICMP ping）。"
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN"
+msgstr "Mullvad VPN"
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN DNS"
+msgstr "Mullvad VPN 的 DNS"
+
+msgctxt "tools-feature"
+msgid "No ping sent"
+msgstr "未发送 ping"
+
+msgctxt "tools-feature"
+msgid "No probe yet"
+msgstr "尚无测量结果"
+
+msgctxt "tools-feature"
+msgid "No records"
+msgstr "没有记录"
+
+msgctxt "tools-feature"
+msgid "No replies"
+msgstr "没有回复"
+
+msgctxt "tools-feature"
+msgid "No reply from the server."
+msgstr "服务器没有回复。"
+
+msgctxt "tools-feature"
+msgid "No route to the split DNS server."
+msgstr "没有通往 Split DNS 服务器的路由。"
+
+msgctxt "tools-feature"
+msgid "None - no query sent"
+msgstr "无 - 未发送查询"
+
+msgctxt "tools-feature"
+msgid "Not reported"
+msgstr "未报告"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Kill switch is on."
+msgstr "未发送任何内容。终止开关已开启。"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is blocked."
+msgstr "未发送任何内容。Mullvad 已被阻止。"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is connecting."
+msgstr "未发送任何内容。Mullvad 正在连接。"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Not in the Allowed IPs of the tunnel."
+msgstr "未发送任何内容。不在隧道的允许 IP 中。"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Waiting for Mullvad."
+msgstr "未发送任何内容。正在等待 Mullvad。"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is off."
+msgstr "未发送任何内容。WireGuard 已关闭。"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is unavailable."
+msgstr "未发送任何内容。WireGuard 不可用。"
+
+msgctxt "tools-feature"
+msgid "Ping"
+msgstr "Ping"
+
+msgctxt "tools-feature"
+msgid "Relay: %(relay)s"
+msgstr "中继：%(relay)s"
+
+msgctxt "tools-feature"
+msgid "Resolved IP"
+msgstr "解析出的 IP"
+
+msgctxt "tools-feature"
+msgid "Results"
+msgstr "结果"
+
+msgctxt "tools-feature"
+msgid "Route out of device"
+msgstr "设备出口路由"
+
+msgctxt "tools-feature"
+msgid "Route unknown"
+msgstr "路由未知"
+
+msgctxt "tools-feature"
+msgid "Routed range: %(range)s"
+msgstr "路由范围：%(range)s"
+
+msgctxt "tools-feature"
+msgid "Rule: %(rule)s"
+msgstr "规则：%(rule)s"
+
+msgctxt "tools-feature"
+msgid "Split DNS matched %(domain)s. Neither the local network nor WireGuard is active."
+msgstr "Split DNS 匹配到 %(domain)s。本地网络和 WireGuard 均未启用。"
+
+msgctxt "tools-feature"
+msgid "Split DNS: %(domain)s"
+msgstr "Split DNS：%(domain)s"
+
+msgctxt "tools-feature"
+msgid "Stop"
+msgstr "停止"
+
+msgctxt "tools-feature"
+msgid "System DNS (direct)"
+msgstr "系统 DNS（直接）"
+
+msgctxt "tools-feature"
 msgid "The DNS server did not answer."
 msgstr "DNS 服务器没有响应。"
 
 msgctxt "tools-feature"
 msgid "The DNS server doesn’t know this name."
 msgstr "DNS 服务器不认识此名称。"
+
+msgctxt "tools-feature"
+msgid "The device did not report the route."
+msgstr "设备未报告路由。"
 
 msgctxt "tools-feature"
 msgid "The network changed: %(route)s"
@@ -226,8 +1121,52 @@ msgid "The program “ping” is not installed."
 msgstr "未安装“ping”程序。"
 
 msgctxt "tools-feature"
+msgid "The server could not answer."
+msgstr "服务器无法应答。"
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS."
+msgstr "系统要求使用加密 DNS。"
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS. Enter an IP address to ping."
+msgstr "系统要求使用加密 DNS。请输入要 ping 的 IP 地址。"
+
+msgctxt "tools-feature"
+msgid "This is not available in this version yet."
+msgstr "此版本尚不支持此功能。"
+
+msgctxt "tools-feature"
 msgid "This name has no address."
 msgstr "此名称没有地址。"
+
+msgctxt "tools-feature"
+msgid "Timeout"
+msgstr "超时"
+
+msgctxt "tools-feature"
+msgid "Unreachable"
+msgstr "无法访问"
+
+msgctxt "tools-feature"
+msgid "Via Mullvad: %(relay)s"
+msgstr "通过 Mullvad：%(relay)s"
+
+msgctxt "tools-feature"
+msgid "Wi-Fi: %(network)s"
+msgstr "Wi-Fi：%(network)s"
+
+msgctxt "tools-feature"
+msgid "WireGuard tunnel"
+msgstr "WireGuard 隧道"
+
+msgctxt "tools-feature"
+msgid "avg %(time)s"
+msgstr "平均 %(time)s"
+
+msgctxt "tools-feature"
+msgid "seq=%(number)d"
+msgstr "seq=%(number)d"
 
 msgctxt "troubleshoot"
 msgid "If these steps don't work, you can report the problem on GitHub."
@@ -238,12 +1177,89 @@ msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use mul
 msgstr "Mullvad 的部分服务器未启用 %(daita)s。因此，我们使用多跳自动为任何服务器启用 %(daita)s。"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "%(count)d condition"
+msgid_plural "%(count)d conditions"
+msgstr[0] "%(count)d 个条件"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s has a wrong value."
+msgstr "%(setting)s 的值有误。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is missing."
+msgstr "缺少 %(setting)s。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is there twice."
+msgstr "%(setting)s 出现了两次。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A damaged setting keeps this tunnel off. Check its ranges and conditions."
+msgstr "某项已损坏的设置使此隧道保持关闭。请检查其范围和条件。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A routed range is already used by a local network rule."
+msgstr "某个路由范围已被本地网络规则使用。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Active / %(conditions)s"
+msgstr "已启用 / %(conditions)s"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Add a group."
 msgstr "请添加组。"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi"
+msgstr "添加当前 Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi (%(network)s)"
+msgstr "添加当前 Wi-Fi（%(network)s）"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet"
+msgstr "添加当前子网"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet (%(range)s)"
+msgstr "添加当前子网（%(range)s）"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Add group"
 msgstr "添加组"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add range"
+msgstr "添加范围"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: Waiting for Mullvad"
+msgstr "保存后：等待 Mullvad"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard can connect through Mullvad"
+msgstr "保存后：WireGuard 可通过 Mullvad 连接"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will connect"
+msgstr "保存后：WireGuard 将连接"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will pause"
+msgstr "保存后：WireGuard 将暂停"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Allowed IPs"
+msgstr "允许的 IP"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Already added"
+msgstr "已添加"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Amnezia Premium and Free keys aren’t supported."
+msgstr "不支持 Amnezia Premium 和 Free 密钥。"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Any Wi-Fi"
@@ -254,36 +1270,204 @@ msgid "Any network"
 msgstr "任何网络"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch WireGuard"
+msgstr "自动切换 WireGuard"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch conditions"
+msgstr "自动切换条件"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Can’t start the tunnel. Krtek keeps trying."
+msgstr "无法启动隧道。Krtek 会继续尝试。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose .conf or .vpn file"
+msgstr "选择 .conf 或 .vpn 文件"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Choose a network or enter an IP range for each group."
 msgstr "请为每个组选择网络或输入 IP 范围。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose another file"
+msgstr "选择其他文件"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Configuration or Amnezia link"
+msgstr "配置或 Amnezia 链接"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connect only on matching networks"
+msgstr "仅在匹配的网络上连接"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(hours)d h ago"
+msgstr "已连接。上次握手：%(hours)d 小时前"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(minutes)d min ago"
+msgstr "已连接。上次握手：%(minutes)d 分钟前"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(seconds)d s ago"
+msgstr "已连接。上次握手：%(seconds)d 秒前"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Connecting..."
 msgstr "正在连接…"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Could not check this network"
+msgstr "无法检查此网络"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Could not save changes. Try again."
+msgstr "无法保存更改。请重试。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Couldn’t import the WireGuard tunnel. Try again."
+msgstr "无法导入 WireGuard 隧道。请重试。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s"
+msgstr "当前网络：%(network)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s (%(address)s)"
+msgstr "当前网络：%(network)s（%(address)s）"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "DNS (optional)"
+msgstr "DNS（可选）"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Default routes can’t be selected. Choose specific ranges."
+msgstr "无法选择默认路由。请选择具体范围。"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Delete"
 msgstr "删除"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete WireGuard tunnel?"
+msgstr "删除 WireGuard 隧道？"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Edit"
 msgstr "编辑"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Edit routed ranges"
+msgstr "编辑路由范围"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enable conditional switching"
+msgstr "启用按条件切换"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a Wi-Fi name of 1 to 32 bytes."
+msgstr "请输入 1 到 32 字节的 Wi-Fi 名称。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a network and prefix length, like 192.168.1.0/24."
+msgstr "请输入网络和前缀长度，例如 192.168.1.0/24。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter an IP range like 192.168.1.0/24."
+msgstr "请输入 IP 范围，例如 192.168.1.0/24。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter manually"
+msgstr "手动输入"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Ethernet"
+msgstr "以太网"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "From the profile. Default routes can’t be selected."
+msgstr "来自配置文件。无法选择默认路由。"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Group %(number)d"
 msgstr "组 %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "IP range"
+msgstr "IP 范围"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "If the WireGuard tunnel is off or unavailable, its traffic is blocked."
+msgstr "如果 WireGuard 隧道关闭或不可用，其流量会被阻止。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Import WireGuard"
+msgstr "导入 WireGuard"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Imported DNS"
+msgstr "导入的 DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Keys are hidden."
+msgstr "密钥已隐藏。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Krtek’s service does not answer. The tunnel may not be deleted."
+msgstr "Krtek 的服务没有响应。隧道可能未被删除。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "MTU (optional)"
+msgstr "MTU（可选）"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Matches now"
 msgstr "当前匹配"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Matching conditions"
+msgstr "条件"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Network"
 msgstr "网络"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "No WireGuard tunnel yet. Add one from a configuration file, an Amnezia link, a QR code, or by hand."
+msgstr "还没有 WireGuard 隧道。请通过配置文件、Amnezia 链接、二维码或手动添加一个。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No answer from the server. Krtek keeps trying."
+msgstr "服务器没有应答。Krtek 会继续尝试。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No match"
+msgstr "不匹配"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "None"
 msgstr "无"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk can’t be written to."
+msgstr "未删除：无法写入磁盘。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk is full."
+msgstr "未删除：磁盘已满。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s"
+msgstr "不在隧道的允许 IP 中，因此仅被阻止：%(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected"
+msgstr "未受保护"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected: traffic to these ranges can go out directly."
+msgstr "未受保护：发往这些范围的流量可能会直接传出。"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Off"
@@ -294,17 +1478,269 @@ msgid "One group is enough, but everything in it has to match."
 msgstr "只需一个组匹配即可，但组内的所有条件都必须匹配。"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Or a picture of a QR code"
+msgstr "或二维码图片"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paste configuration or link"
+msgstr "粘贴配置或链接"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause WireGuard here and connect everywhere else."
+msgstr "在此处暂停 WireGuard，在其他任何地方连接。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause on matching networks"
+msgstr "在匹配的网络上暂停"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paused on %(network)s"
+msgstr "已在 %(network)s 上暂停"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer endpoint"
+msgstr "对等方端点"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer public key"
+msgstr "对等方公钥"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Persistent keepalive (optional)"
+msgstr "持久保持连接（可选）"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Preshared key (optional)"
+msgstr "预共享密钥（可选）"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Private key"
+msgstr "私钥"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Protocol"
+msgstr "协议"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Public addresses stay blocked: %(ranges)s"
 msgstr "公共地址仍被阻止：%(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Reading configuration..."
+msgstr "正在读取配置…"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove %(name)s"
+msgstr "移除 %(name)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove range %(position)d"
+msgstr "移除范围 %(position)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove the duplicate routed range."
+msgstr "请移除重复的路由范围。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Review configuration"
+msgstr "检查配置"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Route through Mullvad"
+msgstr "通过 Mullvad 路由"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed range"
+msgstr "路由范围"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed ranges"
+msgstr "路由范围"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Run WireGuard only on a matching network."
 msgstr "仅在匹配的网络上使用 WireGuard。"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Save ranges"
+msgstr "保存范围"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Saving will update your Split DNS settings."
+msgstr "保存将更新您的 Split DNS 设置。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Send WireGuard traffic inside Mullvad. Pauses while Mullvad is off."
+msgstr "在 Mullvad 内发送 WireGuard 流量。Mullvad 关闭时暂停。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS uses the WireGuard tunnel. Change the split DNS path or turn off split DNS before deleting the tunnel."
+msgstr "Split DNS 正在使用 WireGuard 隧道。请先更改 Split DNS 路径或关闭 Split DNS，再删除隧道。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Suggested from your tunnel address"
+msgstr "根据您的隧道地址建议"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The WireGuard tunnel or local settings changed. Review your settings and try again."
+msgstr "WireGuard 隧道或本地设置已更改。请检查您的设置并重试。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel are gone or damaged. Import the configuration again."
+msgstr "此隧道的密钥丢失或已损坏。请重新导入配置。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel can’t be read now. Krtek keeps trying."
+msgstr "目前无法读取此隧道的密钥。Krtek 会继续尝试。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The server’s name was not found. Krtek keeps trying."
+msgstr "找不到服务器名称。Krtek 会继续尝试。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The system refused the tunnel. Krtek keeps trying."
+msgstr "系统拒绝了隧道。Krtek 会继续尝试。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The tunnel was not deleted."
+msgstr "隧道未被删除。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no QR code in this picture."
+msgstr "此图片中没有二维码。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no network. Krtek keeps trying."
+msgstr "没有网络。Krtek 会继续尝试。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "These settings are ignored."
+msgstr "这些设置会被忽略。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration can’t be used here. Krtek keeps trying."
+msgstr "无法在此处使用此配置。Krtek 会继续尝试。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration is too large."
+msgstr "此配置过大。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This file can’t be opened."
+msgstr "无法打开此文件。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not a WireGuard or AmneziaWG configuration."
+msgstr "这不是 WireGuard 或 AmneziaWG 配置。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not available in this version yet."
+msgstr "此版本尚不支持此功能。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link gives full access to a server. Share a connection instead."
+msgstr "此链接提供对服务器的完全访问权限。请改为共享一个连接。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has no connection to import."
+msgstr "此链接中没有可导入的连接。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has several connections. Share just one."
+msgstr "此链接包含多个连接。请只共享一个。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link is cut off or changed. Copy the whole link again."
+msgstr "此链接不完整或已被更改。请重新复制整个链接。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link uses a protocol Krtek doesn’t support."
+msgstr "此链接使用了 Krtek 不支持的协议。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link was made by a newer Amnezia version."
+msgstr "此链接由较新版本的 Amnezia 创建。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This picture is too large."
+msgstr "此图片过大。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This removes the WireGuard tunnel configuration and its keys."
+msgstr "这将移除 WireGuard 隧道的配置及其密钥。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This review expired. Cancel and import the configuration again."
+msgstr "此次检查已过期。请取消并重新导入配置。"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
 msgstr "发往这些范围的流量直接经由此网络传输，而不经过 WireGuard。"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Tunnel addresses"
+msgstr "隧道地址"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Unsupported settings"
+msgstr "不支持的设置"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use WireGuard tunnel"
+msgstr "使用 WireGuard 隧道"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use for Split DNS"
+msgstr "用于 Split DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for Mullvad"
+msgstr "正在等待 Mullvad"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for network"
+msgstr "正在等待网络"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting. Conditions are not available yet."
+msgstr "正在等待。条件尚不可用。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi name"
+msgstr "Wi-Fi 名称"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard active"
+msgstr "WireGuard 已启用"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard off"
+msgstr "WireGuard 已关闭"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard paused"
+msgstr "WireGuard 已暂停"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard stays off until you turn it on."
+msgstr "在您开启之前，WireGuard 将保持关闭。"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "cellular"
+msgstr "移动网络"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "or"
 msgstr "或"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "this network"
+msgstr "此网络"

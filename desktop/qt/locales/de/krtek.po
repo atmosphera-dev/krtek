@@ -27,6 +27,9 @@ msgstr "Alles auswählen"
 msgid "Thanks for being part of Mullvad's community.\\nPrivacy is for the people!"
 msgstr "Danke, dass Sie Teil der Mullvad-Gemeinschaft sind.\\nDie Privatsphäre gehört den Menschen!"
 
+msgid "The API did not answer, so the account may already be deleted"
+msgstr "Die API hat nicht geantwortet, daher ist das Konto möglicherweise bereits gelöscht"
+
 msgid "Unable to verify account number, please contact Mullvad's support"
 msgstr "Die Kontonummer kann nicht verifiziert werden. Wenden Sie sich bitte an den Support von Mullvad"
 
@@ -35,6 +38,10 @@ msgstr "Unbekannt"
 
 msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
 msgstr "Mit der Methode „Verschlüsseltes-DNS-Proxy“ kommuniziert die App mit der Mullvad-API über eine Proxy-Adresse. Sie tut dies, indem sie eine Adresse von einem DNS-over-HTTPS-Server (DoH) abruft und dann diese verwendet, um die API-Server von Mullvad zu erreichen."
+
+msgctxt "account-view"
+msgid "You will lose your remaining time."
+msgstr "Sie verlieren Ihre verbleibende Zeit."
 
 msgctxt "api-access-methods-view"
 msgid "Failed to open method"
@@ -64,13 +71,97 @@ msgctxt "connect-view"
 msgid "Either buy credit on Mullvad's website or redeem a voucher."
 msgstr "Kaufen Sie entweder Guthaben über die Website von Mullvad oder lösen Sie einen Gutschein ein."
 
+msgctxt "connection-info"
+msgid "Out %(ipVersion)s"
+msgstr "Ausgehend %(ipVersion)s"
+
+msgctxt "home-view"
+msgid "%(wireguard)s settings"
+msgstr "%(wireguard)s-Einstellungen"
+
+msgctxt "home-view"
+msgid "Add %(wireguard)s tunnel"
+msgstr "%(wireguard)s-Tunnel hinzufügen"
+
 msgctxt "home-view"
 msgid "Another program has taken over Krtek’s firewall table, so nothing is blocked. Krtek blocks again when that program lets it go."
 msgstr "Ein anderes Programm hat die Firewall-Tabelle von Krtek übernommen, daher ist nichts blockiert. Krtek blockiert wieder, sobald dieses Programm sie freigibt."
 
 msgctxt "home-view"
+msgid "Blocked"
+msgstr "Blockiert"
+
+msgctxt "home-view"
+msgid "Internet blocked while connecting"
+msgstr "Internet während des Verbindens blockiert"
+
+msgctxt "home-view"
+msgid "Internet traffic waits until Mullvad is up."
+msgstr "Internet-Traffic wartet, bis Mullvad verbunden ist."
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may not have reconnected."
+msgstr "Der Krtek-Dienst antwortet nicht. Mullvad hat sich möglicherweise nicht neu verbunden."
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be off."
+msgstr "Der Krtek-Dienst antwortet nicht. Mullvad ist möglicherweise noch aus."
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be on."
+msgstr "Der Krtek-Dienst antwortet nicht. Mullvad ist möglicherweise noch ein."
+
+msgctxt "home-view"
+msgid "Location"
+msgstr "Ort"
+
+msgctxt "home-view"
+msgid "Not protected"
+msgstr "Nicht geschützt"
+
+msgctxt "home-view"
+msgid "Other traffic goes out directly."
+msgstr "Anderer Traffic geht direkt hinaus."
+
+msgctxt "home-view"
+msgid "Other traffic is blocked: Lockdown mode is on."
+msgstr "Anderer Traffic ist blockiert: Der Sperrmodus ist aktiviert."
+
+msgctxt "home-view"
+msgid "Paused"
+msgstr "Pausiert"
+
+msgctxt "home-view"
+msgid "Private ranges are not protected"
+msgstr "Private Bereiche ungeschützt"
+
+msgctxt "home-view"
+msgid "Routed ranges"
+msgstr "Geroutete Bereiche"
+
+msgctxt "home-view"
 msgid "The system refused the firewall, so nothing is blocked. Krtek keeps trying."
 msgstr "Das System hat die Firewall abgelehnt, daher ist nichts blockiert. Krtek versucht es weiter."
+
+msgctxt "home-view"
+msgid "Waiting for Mullvad"
+msgstr "Warten auf Mullvad"
+
+msgctxt "home-view"
+msgid "Waiting for network"
+msgstr "Warten auf Netzwerk"
+
+msgctxt "in-app-notifications"
+msgid "The selected %(wireGuard)s port is not supported, please <a>change it under Mullvad settings.</a>"
+msgstr "Der ausgewählte %(wireGuard)s-Port wird nicht unterstützt. Bitte <a>ändern Sie ihn in den Mullvad-Einstellungen.</a>"
+
+msgctxt "in-app-notifications"
+msgid "Turn off <a>%(lockdownModeSettingName)s</a>, or log in and turn on Mullvad, to unblock the internet."
+msgstr "Schalten Sie <a>%(lockdownModeSettingName)s</a> aus oder melden Sie sich an und schalten Sie Mullvad ein, um das Internet zu entsperren."
+
+msgctxt "in-app-notifications"
+msgid "Turn on Mullvad, or turn off <a>%(lockdownModeSettingName)s</a>, to unblock the internet."
+msgstr "Schalten Sie Mullvad ein oder <a>%(lockdownModeSettingName)s</a> aus, um das Internet zu entsperren."
 
 msgctxt "launch-view"
 msgid "If these steps don't work, you can report the problem on GitHub."
@@ -81,6 +172,10 @@ msgid "Krtek’s system service can’t be started. The network can stay blocked
 msgstr "Der Krtek-Systemdienst kann nicht gestartet werden. Das Netzwerk kann blockiert bleiben, bis er wieder läuft. So sehen Sie, warum er nicht startet:"
 
 msgctxt "launch-view"
+msgid "Krtek’s system service is off. To turn it on:"
+msgstr "Der Krtek-Systemdienst ist aus. So schalten Sie ihn ein:"
+
+msgctxt "launch-view"
 msgid "To get back online without Krtek:"
 msgstr "So kommen Sie ohne Krtek wieder online:"
 
@@ -89,8 +184,72 @@ msgid "Unable to contact the Krtek system service. Your connection may not be se
 msgstr "Der Krtek-Systemdienst ist nicht erreichbar. Ihre Verbindung ist möglicherweise unsicher. Wählen Sie „Mehr erfahren“, um das Problem zu beheben oder zu melden."
 
 msgctxt "local-network-rules-feature"
+msgid "<b>It can reduce your anonymity</b> by making your device visible to others. Avoid it on public or untrusted networks."
+msgstr "<b>Dies kann Ihre Anonymität beeinträchtigen</b>, weil Ihr Gerät für andere sichtbar wird. Vermeiden Sie es in öffentlichen oder nicht vertrauenswürdigen Netzwerken."
+
+msgctxt "local-network-rules-feature"
+msgid "Add Wi-Fi name"
+msgstr "WLAN-Namen hinzufügen"
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to choose local addresses."
+msgstr "Fügen Sie eine Regel hinzu, um lokale Adressen auszuwählen."
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to start local delivery."
+msgstr "Fügen Sie eine Regel hinzu, um die lokale Zustellung zu starten."
+
+msgctxt "local-network-rules-feature"
+msgid "Add rule"
+msgstr "Regel hinzufügen"
+
+msgctxt "local-network-rules-feature"
+msgid "Any Wi-Fi or wired network"
+msgstr "Jedes WLAN oder kabelgebundene Netzwerk"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: this system can’t tell at once when it is on another network"
+msgstr "Ohne Gewähr: Dieses System erkennt nicht sofort, wenn es in einem anderen Netzwerk ist"
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: with several cables, one that is moved is not noticed"
+msgstr "Ohne Gewähr: Bei mehreren Kabeln wird nicht bemerkt, wenn eines umgesteckt wird"
+
+msgctxt "local-network-rules-feature"
+msgid "Bypass while connected"
+msgstr "Umgehung bei bestehender Verbindung"
+
+msgctxt "local-network-rules-feature"
+msgid "Check the name, local addresses and Wi-Fi names."
+msgstr "Prüfen Sie den Namen, die lokalen Adressen und die WLAN-Namen."
+
+msgctxt "local-network-rules-feature"
+msgid "Conditions met"
+msgstr "Bedingungen erfüllt"
+
+msgctxt "local-network-rules-feature"
+msgid "Connected to a different Wi-Fi"
+msgstr "Mit einem anderen WLAN verbunden"
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Delete it."
+msgstr "Beschädigt, daher aus. Löschen Sie sie."
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Edit or delete it."
+msgstr "Beschädigt, daher aus. Bearbeiten oder löschen Sie sie."
+
+msgctxt "local-network-rules-feature"
 msgid "Delete"
 msgstr "Löschen"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete rule?"
+msgstr "Regel löschen?"
+
+msgctxt "local-network-rules-feature"
+msgid "Delete “%(name)s”?"
+msgstr "„%(name)s“ löschen?"
 
 msgctxt "local-network-rules-feature"
 msgid "Discard"
@@ -105,16 +264,252 @@ msgid "Edit"
 msgstr "Bearbeiten"
 
 msgctxt "local-network-rules-feature"
+msgid "Edit rule"
+msgstr "Regel bearbeiten"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable a rule to start local delivery."
+msgstr "Aktivieren Sie eine Regel, um die lokale Zustellung zu starten."
+
+msgctxt "local-network-rules-feature"
+msgid "Enable local network rules?"
+msgstr "Regeln für das lokale Netzwerk aktivieren?"
+
+msgctxt "local-network-rules-feature"
+msgid "Enable rule"
+msgstr "Regel aktivieren"
+
+msgctxt "local-network-rules-feature"
+msgid "Excluded apps skip local rules"
+msgstr "Ausgeschlossene Apps umgehen lokale Regeln"
+
+msgctxt "local-network-rules-feature"
+msgid "Forwarding"
+msgstr "Weiterleitung aktiv"
+
+msgctxt "local-network-rules-feature"
 msgid "How it works"
 msgstr "So funktioniert es"
+
+msgctxt "local-network-rules-feature"
+msgid "Keep editing"
+msgstr "Weiter bearbeiten"
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect."
+msgstr "Krtek stellt Adressen in aktivierten Regeln zu, wenn deren Bedingungen erfüllt sind und das lokale Netzwerk verfügbar ist. Die lokale Zustellung läuft weiter, während Mullvad verbindet, neu verbindet oder keine Verbindung herstellen kann."
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek’s service does not answer. This may not be saved."
+msgstr "Der Krtek-Dienst antwortet nicht. Dies ist möglicherweise nicht gespeichert."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off."
+msgstr "Die lokale Zustellung ist aus."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is off. Turn on local network rules to use enabled rules."
+msgstr "Die lokale Zustellung ist aus. Schalten Sie Regeln für das lokale Netzwerk ein, um aktivierte Regeln zu verwenden."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is paused. Connect or disconnect Mullvad to resume."
+msgstr "Die lokale Zustellung ist pausiert. Verbinden oder trennen Sie Mullvad, um fortzufahren."
+
+msgctxt "local-network-rules-feature"
+msgid "Local delivery is unavailable. Change a rule or reconnect Mullvad to try again."
+msgstr "Die lokale Zustellung ist nicht verfügbar. Ändern Sie eine Regel oder verbinden Sie Mullvad neu, um es noch einmal zu versuchen."
+
+msgctxt "local-network-rules-feature"
+msgid "Local forwarding is not available in this version yet."
+msgstr "Lokale Weiterleitung ist in dieser Version noch nicht verfügbar."
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules"
+msgstr "Regeln für das lokale Netzwerk"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network rules are off"
+msgstr "Regeln für das lokale Netzwerk sind aus"
+
+msgctxt "local-network-rules-feature"
+msgid "Local network status is unavailable"
+msgstr "Status des lokalen Netzwerks ist nicht verfügbar"
+
+msgctxt "local-network-rules-feature"
+msgid "Local range"
+msgstr "Lokaler Bereich"
+
+msgctxt "local-network-rules-feature"
+msgid "Local rules are ready, even while Mullvad connects or cannot connect. Traffic is delivered only when a rule’s conditions are met and the local network is available."
+msgstr "Lokale Regeln sind bereit, auch während Mullvad verbindet oder keine Verbindung herstellen kann. Traffic wird nur zugestellt, wenn die Bedingungen einer Regel erfüllt sind und das lokale Netzwerk verfügbar ist."
+
+msgctxt "local-network-rules-feature"
+msgid "Match names exactly, including spaces. Leave empty for any network."
+msgstr "Namen müssen genau übereinstimmen, auch Leerzeichen. Leer lassen für jedes Netzwerk."
+
+msgctxt "local-network-rules-feature"
+msgid "More than one Wi-Fi is connected"
+msgstr "Mehr als ein WLAN ist verbunden"
+
+msgctxt "local-network-rules-feature"
+msgid "More than one network matches"
+msgstr "Mehr als ein Netzwerk passt"
 
 msgctxt "local-network-rules-feature"
 msgid "Name"
 msgstr "Name"
 
 msgctxt "local-network-rules-feature"
+msgid "Needs local network access"
+msgstr "Benötigt Zugriff auf das lokale Netzwerk"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs location access all the time"
+msgstr "Benötigt jederzeit Zugriff auf den Standort"
+
+msgctxt "local-network-rules-feature"
+msgid "Needs precise location access"
+msgstr "Benötigt Zugriff auf den genauen Standort"
+
+msgctxt "local-network-rules-feature"
+msgid "No matching local network"
+msgstr "Kein passendes lokales Netzwerk"
+
+msgctxt "local-network-rules-feature"
+msgid "Not connected to Wi-Fi"
+msgstr "Nicht mit einem WLAN verbunden"
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved. The settings from before still apply."
+msgstr "Nicht gespeichert. Die bisherigen Einstellungen gelten weiter."
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk can’t be written to. The settings from before still apply."
+msgstr "Nicht gespeichert: Auf den Datenträger kann nicht geschrieben werden. Die bisherigen Einstellungen gelten weiter."
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk is full. The settings from before still apply."
+msgstr "Nicht gespeichert: Der Datenträger ist voll. Die bisherigen Einstellungen gelten weiter."
+
+msgctxt "local-network-rules-feature"
+msgid "On: Excluded apps skip local rules and the WireGuard tunnel. Off: They can use both while Mullvad is disconnected. Changing this setting or the Mullvad connection can close open connections."
+msgstr "Ein: Ausgeschlossene Apps umgehen lokale Regeln und den WireGuard-Tunnel. Aus: Sie können beides nutzen, solange Mullvad getrennt ist. Wenn Sie diese Einstellung oder die Mullvad-Verbindung ändern, können offene Verbindungen beendet werden."
+
+msgctxt "local-network-rules-feature"
 msgid "Private IP ranges"
 msgstr "Private IP-Bereiche"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove Wi-Fi name"
+msgstr "WLAN-Namen entfernen"
+
+msgctxt "local-network-rules-feature"
+msgid "Remove a Wi-Fi name before adding another."
+msgstr "Entfernen Sie einen WLAN-Namen, bevor Sie einen weiteren hinzufügen."
+
+msgctxt "local-network-rules-feature"
+msgid "Rule is off"
+msgstr "Regel ist aus"
+
+msgctxt "local-network-rules-feature"
+msgid "Save local addresses, optionally for a specific Wi-Fi."
+msgstr "Speichern Sie lokale Adressen, auf Wunsch für ein bestimmtes WLAN."
+
+msgctxt "local-network-rules-feature"
+msgid "Save rule"
+msgstr "Regel speichern"
+
+msgctxt "local-network-rules-feature"
+msgid "Sharing while connected"
+msgstr "Teilen bei bestehender Verbindung"
+
+msgctxt "local-network-rules-feature"
+msgid "The Wi-Fi name is not available yet. You can type it in."
+msgstr "Der WLAN-Name ist noch nicht verfügbar. Sie können ihn eintippen."
+
+msgctxt "local-network-rules-feature"
+msgid "The connected bypass allows local multicast and broadcast traffic, and traffic to and from private IP ranges, to bypass the Mullvad tunnel."
+msgstr "Die Umgehung bei bestehender Verbindung lässt lokalen Multicast- und Broadcast-Traffic sowie Traffic zu und von privaten IP-Bereichen am Mullvad-Tunnel vorbei."
+
+msgctxt "local-network-rules-feature"
+msgid "The system refused Krtek’s firewall rules. Until they are in place, traffic to your WireGuard and local ranges can go out directly."
+msgstr "Das System hat die Firewallregeln von Krtek abgelehnt. Bis sie aktiv sind, kann Traffic zu Ihren WireGuard- und lokalen Bereichen direkt hinausgehen."
+
+msgctxt "local-network-rules-feature"
+msgid "This version of Krtek can’t read your saved WireGuard and local settings. They have not been changed. Update Krtek."
+msgstr "Diese Version von Krtek kann Ihre gespeicherten WireGuard- und lokalen Einstellungen nicht lesen. Sie wurden nicht geändert. Aktualisieren Sie Krtek."
+
+msgctxt "local-network-rules-feature"
+msgid "This was also changed somewhere else. Your changes are still here. Save replaces the other change."
+msgstr "Dies wurde auch an anderer Stelle geändert. Ihre Änderungen sind noch hier. Speichern ersetzt die andere Änderung."
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location"
+msgstr "Standort einschalten"
+
+msgctxt "local-network-rules-feature"
+msgid "Turn on Location to read the Wi-Fi name."
+msgstr "Schalten Sie den Standort ein, um den WLAN-Namen zu lesen."
+
+msgctxt "local-network-rules-feature"
+msgid "Unnamed rule"
+msgstr "Unbenannte Regel"
+
+msgctxt "local-network-rules-feature"
+msgid "Use %(range)s instead."
+msgstr "Verwenden Sie stattdessen %(range)s."
+
+msgctxt "local-network-rules-feature"
+msgid "Use connected Wi-Fi"
+msgstr "Verbundenes WLAN verwenden"
+
+msgctxt "local-network-rules-feature"
+msgid "Use local file sharing, printing, media streaming and device discovery while connected to Mullvad."
+msgstr "Nutzen Sie lokale Dateifreigaben, Drucker, Medienstreaming und Geräteerkennung, während Sie mit Mullvad verbunden sind."
+
+msgctxt "local-network-rules-feature"
+msgid "Use local ranges such as 192.168.1.0/24. Separate ranges with commas."
+msgstr "Verwenden Sie lokale Bereiche wie 192.168.1.0/24. Trennen Sie Bereiche durch Kommas."
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for network details"
+msgstr "Warten auf Netzwerkdetails"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for rule status"
+msgstr "Warten auf Regelstatus"
+
+msgctxt "local-network-rules-feature"
+msgid "Waiting for the Wi-Fi name"
+msgstr "Warten auf den WLAN-Namen"
+
+msgctxt "local-network-rules-feature"
+msgid "While Mullvad is disconnected, other connections are blocked with Lockdown mode on, and sent normally with it off."
+msgstr "Solange Mullvad getrennt ist, werden andere Verbindungen bei aktiviertem Sperrmodus blockiert und sonst normal gesendet."
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name"
+msgstr "WLAN-Name"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name is unavailable"
+msgstr "WLAN-Name ist nicht verfügbar"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi names (optional)"
+msgstr "WLAN-Namen (optional)"
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi: %(names)s"
+msgstr "WLAN: %(names)s"
+
+msgctxt "local-network-rules-feature"
+msgid "You can add rules now. Local forwarding is not available in this version yet."
+msgstr "Sie können jetzt Regeln hinzufügen. Lokale Weiterleitung ist in dieser Version noch nicht verfügbar."
+
+msgctxt "notifications"
+msgid "Private ranges are not protected. The system refused Krtek’s firewall rules."
+msgstr "Private Bereiche sind nicht geschützt. Das System hat die Firewallregeln von Krtek abgelehnt."
 
 msgctxt "notifications"
 msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
@@ -133,8 +528,36 @@ msgid "Unable to start tunnel connection. You can report this on GitHub."
 msgstr "Die Tunnelverbindung konnte nicht gestartet werden. Sie können dies auf GitHub melden."
 
 msgctxt "privacy-policy-view"
+msgid "Krtek does not track how you use the app and does not automatically upload crash reports or logs. It keeps your settings and diagnostic logs on your computer."
+msgstr "Krtek verfolgt nicht, wie Sie die App nutzen, und lädt Absturzberichte oder Protokolle nicht automatisch hoch. Ihre Einstellungen und Diagnoseprotokolle bleiben auf Ihrem Computer."
+
+msgctxt "privacy-policy-view"
+msgid "Krtek is open source. Its code is on GitHub."
+msgstr "Krtek ist Open Source. Der Code ist auf GitHub."
+
+msgctxt "privacy-policy-view"
+msgid "Krtek on GitHub"
+msgstr "Krtek auf GitHub"
+
+msgctxt "privacy-policy-view"
+msgid "Krtek saves your Mullvad account number on this computer and sends it to Mullvad to sign in and renew access. Krtek also contacts Mullvad to register this device, fetch the server list, and look up your public IP and approximate location. The IP lookup can run while Mullvad is disconnected."
+msgstr "Krtek speichert Ihre Mullvad-Kontonummer auf diesem Computer und sendet sie an Mullvad, um Sie anzumelden und den Zugang zu erneuern. Krtek kontaktiert Mullvad auch, um dieses Gerät zu registrieren, die Serverliste abzurufen und Ihre öffentliche IP und Ihren ungefähren Standort zu ermitteln. Die IP-Abfrage kann auch laufen, während Mullvad getrennt ist."
+
+msgctxt "privacy-policy-view"
+msgid "Mullvad’s privacy policy"
+msgstr "Datenschutzrichtlinie von Mullvad"
+
+msgctxt "privacy-policy-view"
 msgid "The GitHub link on the Report a problem page opens Krtek's public issues in your browser. Krtek doesn't fill in a report or upload your logs."
 msgstr "Der GitHub-Link auf der Seite „Problem melden“ öffnet die öffentlichen Issues von Krtek in Ihrem Browser. Krtek füllt keinen Bericht aus und lädt Ihre Protokolle nicht hoch."
+
+msgctxt "privacy-policy-view"
+msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS."
+msgstr "Ohne „Über Mullvad leiten“ verbindet sich ein WireGuard-Tunnel direkt mit dem von Ihnen eingestellten Server, und ein Hostname wird über das DNS Ihres aktuellen Netzwerks aufgelöst. Mit dieser Option laufen Verbindung und Abfrage durch den Mullvad-Tunnel und verwenden dessen DNS. Bei eingeschaltetem Split DNS werden passende Namen nur an den Server gesendet, den Sie für Split DNS gewählt haben, und schlagen fehl, wenn er nicht erreichbar ist; andere Namen verwenden Ihr übliches DNS."
+
+msgctxt "select-location-view"
+msgid "Click “...“ on a location to add it to a list"
+msgstr "Klicken Sie bei einem Ort auf „...“, um ihn zu einer Liste hinzuzufügen"
 
 msgctxt "settings-import"
 msgid "If you are having issues connecting to VPN servers, please contact Mullvad's support."
@@ -148,9 +571,157 @@ msgctxt "settings-import"
 msgid "To circumvent this you can import a file or a text, provided by Mullvad's support team, with new IP addresses that override the default addresses of the servers in the Select location view."
 msgstr "Um dies zu umgehen, können Sie eine Datei oder einen von dem Support-Team von Mullvad bereitgestellten Text mit neuen IP-Adressen importieren, die die Standardadressen der Server in der Ortsauswahl außer Kraft setzen."
 
+msgctxt "settings-view"
+msgid "Application"
+msgstr "Anwendung"
+
+msgctxt "settings-view"
+msgid "Mullvad settings"
+msgstr "Mullvad-Einstellungen"
+
+msgctxt "settings-view"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "settings-view"
+msgid "Tools"
+msgstr "Werkzeuge"
+
+msgctxt "settings-view"
+msgid "VPN"
+msgstr "VPN"
+
+msgctxt "settings-view"
+msgid "WireGuard settings"
+msgstr "WireGuard-Einstellungen"
+
+msgctxt "split-dns-feature"
+msgid "Add at least one domain."
+msgstr "Fügen Sie mindestens eine Domain hinzu."
+
+msgctxt "split-dns-feature"
+msgid "Add domain"
+msgstr "Domain hinzufügen"
+
+msgctxt "split-dns-feature"
+msgid "Add local network rule"
+msgstr "Regel für lokales Netzwerk hinzufügen"
+
+msgctxt "split-dns-feature"
+msgid "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn it off to use it."
+msgstr "Apps mit eigenem sicheren DNS (zum Beispiel Chrome) umgehen Split DNS. Schalten Sie es dort aus, um Split DNS zu nutzen."
+
 msgctxt "split-dns-feature"
 msgid "Automatic"
 msgstr "Automatisch"
+
+msgctxt "split-dns-feature"
+msgid "Changing"
+msgstr "Wird geändert"
+
+msgctxt "split-dns-feature"
+msgid "Check the domains, DNS server IP and network."
+msgstr "Prüfen Sie die Domains, die IP des DNS-Servers und das Netzwerk."
+
+msgctxt "split-dns-feature"
+msgid "Choose a WireGuard tunnel."
+msgstr "Wählen Sie einen WireGuard-Tunnel."
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network"
+msgstr "Lokales Netzwerk wählen"
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network."
+msgstr "Wählen Sie ein lokales Netzwerk."
+
+msgctxt "split-dns-feature"
+msgid "Choose one DNS path."
+msgstr "Wählen Sie einen DNS-Weg."
+
+msgctxt "split-dns-feature"
+msgid "Connection"
+msgstr "Verbindung"
+
+msgctxt "split-dns-feature"
+msgid "DNS answers do not add local network rules. Use full names, like nas.lan; bare names are not expanded."
+msgstr "DNS-Antworten fügen keine Regeln für das lokale Netzwerk hinzu. Verwenden Sie vollständige Namen wie nas.lan; kurze Namen werden nicht ergänzt."
+
+msgctxt "split-dns-feature"
+msgid "DNS server"
+msgstr "DNS-Server"
+
+msgctxt "split-dns-feature"
+msgid "DNS server IP"
+msgstr "IP des DNS-Servers"
+
+msgctxt "split-dns-feature"
+msgid "Domain"
+msgstr "Domain"
+
+msgctxt "split-dns-feature"
+msgid "Domains"
+msgstr "Domains"
+
+msgctxt "split-dns-feature"
+msgid "Edit Split DNS"
+msgstr "Split DNS bearbeiten"
+
+msgctxt "split-dns-feature"
+msgid "Edit local rules"
+msgstr "Lokale Regeln bearbeiten"
+
+msgctxt "split-dns-feature"
+msgid "Enter a DNS server IP, like 192.168.1.1."
+msgstr "Geben Sie die IP eines DNS-Servers ein, zum Beispiel 192.168.1.1."
+
+msgctxt "split-dns-feature"
+msgid "Enter a domain, like home.arpa."
+msgstr "Geben Sie eine Domain ein, zum Beispiel home.arpa."
+
+msgctxt "split-dns-feature"
+msgid "Enter the DNS server IP to find a local rule."
+msgstr "Geben Sie die IP des DNS-Servers ein, um eine lokale Regel zu finden."
+
+msgctxt "split-dns-feature"
+msgid "Enter the IP address of your router or DNS server."
+msgstr "Geben Sie die IP-Adresse Ihres Routers oder DNS-Servers ein."
+
+msgctxt "split-dns-feature"
+msgid "Failed, trying again. The log says why"
+msgstr "Fehlgeschlagen, wird erneut versucht. Der Grund steht im Protokoll"
+
+msgctxt "split-dns-feature"
+msgid "From your WireGuard profile."
+msgstr "Aus Ihrem WireGuard-Profil."
+
+msgctxt "split-dns-feature"
+msgid "If the server can’t be reached, Krtek won’t ask another DNS server."
+msgstr "Wenn der Server nicht erreichbar ist, fragt Krtek keinen anderen DNS-Server."
+
+msgctxt "split-dns-feature"
+msgid "Import WireGuard tunnel"
+msgstr "WireGuard-Tunnel importieren"
+
+msgctxt "split-dns-feature"
+msgid "Includes subdomains, like nas.%(domain)s."
+msgstr "Enthält Subdomains wie nas.%(domain)s."
+
+msgctxt "split-dns-feature"
+msgid "Local network"
+msgstr "Lokales Netzwerk"
+
+msgctxt "split-dns-feature"
+msgid "Local network directly"
+msgstr "Lokales Netzwerk direkt"
+
+msgctxt "split-dns-feature"
+msgid "Needs attention"
+msgstr "Benötigt Aufmerksamkeit"
+
+msgctxt "split-dns-feature"
+msgid "No local rule includes this IP."
+msgstr "Keine lokale Regel enthält diese IP."
 
 msgctxt "split-dns-feature"
 msgid "Off"
@@ -161,8 +732,108 @@ msgid "On"
 msgstr "Ein"
 
 msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked for two minutes: earlier lookups could still reach it"
+msgstr "Ein, aber ein DNS-Server ist zwei Minuten lang blockiert: Frühere Abfragen könnten ihn noch erreichen"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would send it \"%(name)s\""
+msgstr "Ein, aber ein DNS-Server ist blockiert: ResolveUnicastSingleLabel=yes würde ihm „%(name)s“ senden"
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: it is also set for %(domain)s"
+msgstr "Ein, aber ein DNS-Server ist blockiert: Er ist auch für %(domain)s eingestellt"
+
+msgctxt "split-dns-feature"
+msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
+msgstr "Ein, aber ein anderer DNS-Server auf diesem Computer verwendet Port 53, daher bleibt das System-DNS unverändert"
+
+msgctxt "split-dns-feature"
+msgid "Remove domain %(position)d"
+msgstr "Domain %(position)d entfernen"
+
+msgctxt "split-dns-feature"
 msgid "Save"
 msgstr "Speichern"
+
+msgctxt "split-dns-feature"
+msgid "Save turns on Split DNS."
+msgstr "Speichern schaltet Split DNS ein."
+
+msgctxt "split-dns-feature"
+msgid "Saving adds the local network rule and updates Split DNS together."
+msgstr "Speichern fügt die Regel für das lokale Netzwerk hinzu und aktualisiert zugleich Split DNS."
+
+msgctxt "split-dns-feature"
+msgid "Set up a connection"
+msgstr "Verbindung einrichten"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "split-dns-feature"
+msgid "Split DNS needs a WireGuard tunnel or a local network rule first."
+msgstr "Split DNS benötigt zuerst einen WireGuard-Tunnel oder eine Regel für das lokale Netzwerk."
+
+msgctxt "split-dns-feature"
+msgid "The saved split DNS settings are invalid. Edit them to fix this."
+msgstr "Die gespeicherten Einstellungen für Split DNS sind ungültig. Bearbeiten Sie sie, um dies zu beheben."
+
+msgctxt "split-dns-feature"
+msgid "The selected local rule doesn’t include this IP."
+msgstr "Die ausgewählte lokale Regel enthält diese IP nicht."
+
+msgctxt "split-dns-feature"
+msgid "This domain is already listed."
+msgstr "Diese Domain ist bereits aufgeführt."
+
+msgctxt "split-dns-feature"
+msgid "This local rule is off."
+msgstr "Diese lokale Regel ist aus."
+
+msgctxt "split-dns-feature"
+msgid "This tunnel can’t reach that DNS server. Check the IP or AllowedIPs."
+msgstr "Dieser Tunnel kann diesen DNS-Server nicht erreichen. Prüfen Sie die IP oder AllowedIPs."
+
+msgctxt "split-dns-feature"
+msgid "Use Split DNS"
+msgstr "Split DNS verwenden"
+
+msgctxt "split-dns-feature"
+msgid "Use WireGuard for these domains, even at home."
+msgstr "WireGuard für diese Domains verwenden, auch zu Hause."
+
+msgctxt "split-dns-feature"
+msgid "Use the local network at home and WireGuard when away."
+msgstr "Zu Hause das lokale Netzwerk und unterwegs WireGuard verwenden."
+
+msgctxt "split-dns-feature"
+msgid "Use this rule wherever it applies, otherwise use WireGuard."
+msgstr "Diese Regel verwenden, wo sie zutrifft, sonst WireGuard."
+
+msgctxt "split-dns-feature"
+msgid "Use your local network only when this rule applies."
+msgstr "Ihr lokales Netzwerk nur verwenden, wenn diese Regel zutrifft."
+
+msgctxt "split-dns-feature"
+msgid "Used on %(network)s"
+msgstr "Verwendet in %(network)s"
+
+msgctxt "split-dns-feature"
+msgid "Used on any Wi-Fi or wired network"
+msgstr "In jedem WLAN oder kabelgebundenen Netzwerk verwendet"
+
+msgctxt "split-dns-feature"
+msgid "WireGuard is off."
+msgstr "WireGuard ist aus."
+
+msgctxt "split-dns-feature"
+msgid "WireGuard tunnel"
+msgstr "WireGuard-Tunnel"
+
+msgctxt "split-dns-feature"
+msgid "Your saved Split DNS settings need a connection."
+msgstr "Ihre gespeicherten Einstellungen für Split DNS benötigen eine Verbindung."
 
 msgctxt "split-tunneling-view"
 msgid "Try again or report this on GitHub."
@@ -203,12 +874,236 @@ msgstr[0] "%(count)d weiteres während des Netzwerkwechsels gesendet, nicht gez�
 msgstr[1] "%(count)d weitere während des Netzwerkwechsels gesendet, nicht gezählt"
 
 msgctxt "tools-feature"
+msgid "%(number)s ms"
+msgstr "%(number)s ms"
+
+msgctxt "tools-feature"
+msgid "%(sent)d sent / %(received)d received / %(loss)d%% loss"
+msgstr "%(sent)d gesendet / %(received)d empfangen / %(loss)d%% Verlust"
+
+msgctxt "tools-feature"
+msgid "0 sent"
+msgstr "0 gesendet"
+
+msgctxt "tools-feature"
+msgid "A (IPv4)"
+msgstr "A (IPv4)"
+
+msgctxt "tools-feature"
+msgid "AAAA (IPv6)"
+msgstr "AAAA (IPv6)"
+
+msgctxt "tools-feature"
+msgid "Answers"
+msgstr "Antworten"
+
+msgctxt "tools-feature"
+msgid "Blocked"
+msgstr "Blockiert"
+
+msgctxt "tools-feature"
+msgid "Cellular: %(network)s"
+msgstr "Mobilfunk: %(network)s"
+
+msgctxt "tools-feature"
+msgid "Check"
+msgstr "Prüfen"
+
+msgctxt "tools-feature"
+msgid "Could not resolve the hostname."
+msgstr "Der Hostname konnte nicht aufgelöst werden."
+
+msgctxt "tools-feature"
+msgid "DNS check"
+msgstr "DNS-Prüfung"
+
+msgctxt "tools-feature"
+msgid "DNS check unavailable."
+msgstr "DNS-Prüfung nicht verfügbar."
+
+msgctxt "tools-feature"
+msgid "DNS response code %(code)d"
+msgstr "DNS-Antwortcode %(code)d"
+
+msgctxt "tools-feature"
+msgid "DNS server used"
+msgstr "Verwendeter DNS-Server"
+
+msgctxt "tools-feature"
+msgid "Direct (no VPN)"
+msgstr "Direkt (kein VPN)"
+
+msgctxt "tools-feature"
+msgid "Domain name"
+msgstr "Domainname"
+
+msgctxt "tools-feature"
+msgid "Domain not found."
+msgstr "Domain nicht gefunden."
+
+msgctxt "tools-feature"
+msgid "Enter a domain name."
+msgstr "Geben Sie einen Domainnamen ein."
+
+msgctxt "tools-feature"
+msgid "Enter an IP address or hostname."
+msgstr "Geben Sie eine IP-Adresse oder einen Hostnamen ein."
+
+msgctxt "tools-feature"
+msgid "Ethernet: %(network)s"
+msgstr "Ethernet: %(network)s"
+
+msgctxt "tools-feature"
+msgid "Finding route..."
+msgstr "Route wird ermittelt …"
+
+msgctxt "tools-feature"
+msgid "IP address or hostname"
+msgstr "IP-Adresse oder Hostname"
+
+msgctxt "tools-feature"
+msgid "Interface unavailable"
+msgstr "Schnittstelle nicht verfügbar"
+
+msgctxt "tools-feature"
+msgid "Latency"
+msgstr "Latenz"
+
+msgctxt "tools-feature"
+msgid "Local network (direct)"
+msgstr "Lokales Netzwerk (direkt)"
+
+msgctxt "tools-feature"
+msgid "Local network sharing forwards TCP and UDP only (ICMP ping is not supported over local rules)."
+msgstr "Teilen im lokalen Netzwerk leitet nur TCP und UDP weiter (ICMP-Ping wird über lokale Regeln nicht unterstützt)."
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN"
+msgstr "Mullvad VPN"
+
+msgctxt "tools-feature"
+msgid "Mullvad VPN DNS"
+msgstr "Mullvad-VPN-DNS"
+
+msgctxt "tools-feature"
+msgid "No ping sent"
+msgstr "Kein Ping gesendet"
+
+msgctxt "tools-feature"
+msgid "No probe yet"
+msgstr "Noch keine Messung"
+
+msgctxt "tools-feature"
+msgid "No records"
+msgstr "Keine Einträge"
+
+msgctxt "tools-feature"
+msgid "No replies"
+msgstr "Keine Antworten"
+
+msgctxt "tools-feature"
+msgid "No reply from the server."
+msgstr "Keine Antwort vom Server."
+
+msgctxt "tools-feature"
+msgid "No route to the split DNS server."
+msgstr "Keine Route zum Server für Split DNS."
+
+msgctxt "tools-feature"
+msgid "None - no query sent"
+msgstr "Keiner - keine Anfrage gesendet"
+
+msgctxt "tools-feature"
+msgid "Not reported"
+msgstr "Nicht gemeldet"
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Kill switch is on."
+msgstr "Nichts gesendet. Der Killswitch ist ein."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is blocked."
+msgstr "Nichts gesendet. Mullvad ist blockiert."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Mullvad is connecting."
+msgstr "Nichts gesendet. Mullvad verbindet sich."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Not in the Allowed IPs of the tunnel."
+msgstr "Nichts gesendet. Nicht in den erlaubten IPs des Tunnels."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. Waiting for Mullvad."
+msgstr "Nichts gesendet. Warten auf Mullvad."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is off."
+msgstr "Nichts gesendet. WireGuard ist aus."
+
+msgctxt "tools-feature"
+msgid "Nothing sent. WireGuard is unavailable."
+msgstr "Nichts gesendet. WireGuard ist nicht verfügbar."
+
+msgctxt "tools-feature"
+msgid "Ping"
+msgstr "Ping"
+
+msgctxt "tools-feature"
+msgid "Relay: %(relay)s"
+msgstr "Relay: %(relay)s"
+
+msgctxt "tools-feature"
+msgid "Resolved IP"
+msgstr "Aufgelöste IP"
+
+msgctxt "tools-feature"
+msgid "Results"
+msgstr "Ergebnisse"
+
+msgctxt "tools-feature"
+msgid "Route out of device"
+msgstr "Route aus dem Gerät"
+
+msgctxt "tools-feature"
+msgid "Route unknown"
+msgstr "Route unbekannt"
+
+msgctxt "tools-feature"
+msgid "Routed range: %(range)s"
+msgstr "Gerouteter Bereich: %(range)s"
+
+msgctxt "tools-feature"
+msgid "Rule: %(rule)s"
+msgstr "Regel: %(rule)s"
+
+msgctxt "tools-feature"
+msgid "Split DNS matched %(domain)s. Neither the local network nor WireGuard is active."
+msgstr "Split DNS passt zu %(domain)s. Weder das lokale Netzwerk noch WireGuard ist aktiv."
+
+msgctxt "tools-feature"
+msgid "Split DNS: %(domain)s"
+msgstr "Split DNS: %(domain)s"
+
+msgctxt "tools-feature"
+msgid "Stop"
+msgstr "Stopp"
+
+msgctxt "tools-feature"
+msgid "System DNS (direct)"
+msgstr "System-DNS (direkt)"
+
+msgctxt "tools-feature"
 msgid "The DNS server did not answer."
 msgstr "Der DNS-Server hat nicht geantwortet."
 
 msgctxt "tools-feature"
 msgid "The DNS server doesn’t know this name."
 msgstr "Der DNS-Server kennt diesen Namen nicht."
+
+msgctxt "tools-feature"
+msgid "The device did not report the route."
+msgstr "Das Gerät hat die Route nicht gemeldet."
 
 msgctxt "tools-feature"
 msgid "The network changed: %(route)s"
@@ -227,8 +1122,52 @@ msgid "The program “ping” is not installed."
 msgstr "Das Programm „ping“ ist nicht installiert."
 
 msgctxt "tools-feature"
+msgid "The server could not answer."
+msgstr "Der Server konnte nicht antworten."
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS."
+msgstr "Das System verlangt verschlüsseltes DNS."
+
+msgctxt "tools-feature"
+msgid "The system requires encrypted DNS. Enter an IP address to ping."
+msgstr "Das System verlangt verschlüsseltes DNS. Geben Sie zum Pingen eine IP-Adresse ein."
+
+msgctxt "tools-feature"
+msgid "This is not available in this version yet."
+msgstr "Dies ist in dieser Version noch nicht verfügbar."
+
+msgctxt "tools-feature"
 msgid "This name has no address."
 msgstr "Dieser Name hat keine Adresse."
+
+msgctxt "tools-feature"
+msgid "Timeout"
+msgstr "Zeitüberschreitung"
+
+msgctxt "tools-feature"
+msgid "Unreachable"
+msgstr "Nicht erreichbar"
+
+msgctxt "tools-feature"
+msgid "Via Mullvad: %(relay)s"
+msgstr "Über Mullvad: %(relay)s"
+
+msgctxt "tools-feature"
+msgid "Wi-Fi: %(network)s"
+msgstr "WLAN: %(network)s"
+
+msgctxt "tools-feature"
+msgid "WireGuard tunnel"
+msgstr "WireGuard-Tunnel"
+
+msgctxt "tools-feature"
+msgid "avg %(time)s"
+msgstr "Ø %(time)s"
+
+msgctxt "tools-feature"
+msgid "seq=%(number)d"
+msgstr "seq=%(number)d"
 
 msgctxt "troubleshoot"
 msgid "If these steps don't work, you can report the problem on GitHub."
@@ -239,12 +1178,90 @@ msgid "Not all of Mullvad's servers are %(daita)s-enabled. Therefore, we use mul
 msgstr "Nicht alle Server von Mullvad sind %(daita)s-fähig. Daher verwenden wir automatisch Multihop, um %(daita)s mit jedem Server zu aktivieren."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "%(count)d condition"
+msgid_plural "%(count)d conditions"
+msgstr[0] "%(count)d Bedingung"
+msgstr[1] "%(count)d Bedingungen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s has a wrong value."
+msgstr "%(setting)s hat einen falschen Wert."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is missing."
+msgstr "%(setting)s fehlt."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is there twice."
+msgstr "%(setting)s ist doppelt vorhanden."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A damaged setting keeps this tunnel off. Check its ranges and conditions."
+msgstr "Eine beschädigte Einstellung hält diesen Tunnel ausgeschaltet. Prüfen Sie seine Bereiche und Bedingungen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A routed range is already used by a local network rule."
+msgstr "Ein gerouteter Bereich wird bereits von einer Regel für das lokale Netzwerk verwendet."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Active / %(conditions)s"
+msgstr "Aktiv / %(conditions)s"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Add a group."
 msgstr "Fügen Sie eine Gruppe hinzu."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi"
+msgstr "Aktuelles WLAN hinzufügen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi (%(network)s)"
+msgstr "Aktuelles WLAN hinzufügen (%(network)s)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet"
+msgstr "Aktuelles Subnetz hinzufügen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet (%(range)s)"
+msgstr "Subnetz hinzufügen (%(range)s)"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Add group"
 msgstr "Gruppe hinzufügen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add range"
+msgstr "Bereich hinzufügen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: Waiting for Mullvad"
+msgstr "Nach dem Speichern: Warten auf Mullvad"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard can connect through Mullvad"
+msgstr "Nach dem Speichern: WireGuard kann sich über Mullvad verbinden"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will connect"
+msgstr "Nach dem Speichern: WireGuard wird verbunden"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "After saving: WireGuard will pause"
+msgstr "Nach dem Speichern: WireGuard wird pausiert"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Allowed IPs"
+msgstr "Erlaubte IPs"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Already added"
+msgstr "Bereits hinzugefügt"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Amnezia Premium and Free keys aren’t supported."
+msgstr "Schlüssel von Amnezia Premium und Free werden nicht unterstützt."
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Any Wi-Fi"
@@ -255,36 +1272,204 @@ msgid "Any network"
 msgstr "Jedes Netzwerk"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch WireGuard"
+msgstr "WireGuard-Automatik"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch conditions"
+msgstr "Bedingungen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Can’t start the tunnel. Krtek keeps trying."
+msgstr "Der Tunnel kann nicht gestartet werden. Krtek versucht es weiter."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose .conf or .vpn file"
+msgstr ".conf- oder .vpn-Datei wählen"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Choose a network or enter an IP range for each group."
 msgstr "Wählen Sie für jede Gruppe ein Netzwerk oder geben Sie einen IP-Bereich ein."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose another file"
+msgstr "Andere Datei wählen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Configuration or Amnezia link"
+msgstr "Konfiguration oder Amnezia-Link"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connect only on matching networks"
+msgstr "Nur in passenden Netzwerken verbinden"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(hours)d h ago"
+msgstr "Verbunden. Handshake vor %(hours)d Std."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(minutes)d min ago"
+msgstr "Verbunden. Handshake vor %(minutes)d Min."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connected. Last handshake %(seconds)d s ago"
+msgstr "Verbunden. Handshake vor %(seconds)d Sek."
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Connecting..."
 msgstr "Verbinden …"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Could not check this network"
+msgstr "Dieses Netzwerk konnte nicht geprüft werden"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Could not save changes. Try again."
+msgstr "Änderungen konnten nicht gespeichert werden. Versuchen Sie es erneut."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Couldn’t import the WireGuard tunnel. Try again."
+msgstr "Der WireGuard-Tunnel konnte nicht importiert werden. Versuchen Sie es erneut."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s"
+msgstr "Aktuell: %(network)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Currently on %(network)s (%(address)s)"
+msgstr "Aktuell: %(network)s (%(address)s)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "DNS (optional)"
+msgstr "DNS (optional)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Default routes can’t be selected. Choose specific ranges."
+msgstr "Standardrouten können nicht ausgewählt werden. Wählen Sie bestimmte Bereiche."
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Delete"
 msgstr "Löschen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete WireGuard tunnel?"
+msgstr "WireGuard-Tunnel löschen?"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Edit"
 msgstr "Bearbeiten"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Edit routed ranges"
+msgstr "Geroutete Bereiche bearbeiten"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enable conditional switching"
+msgstr "Umschalten nach Bedingungen aktivieren"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a Wi-Fi name of 1 to 32 bytes."
+msgstr "Geben Sie einen WLAN-Namen mit 1 bis 32 Byte ein."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter a network and prefix length, like 192.168.1.0/24."
+msgstr "Geben Sie ein Netzwerk mit Präfixlänge ein, zum Beispiel 192.168.1.0/24."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter an IP range like 192.168.1.0/24."
+msgstr "Geben Sie einen IP-Bereich wie 192.168.1.0/24 ein."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enter manually"
+msgstr "Manuell eingeben"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Ethernet"
+msgstr "Ethernet"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "From the profile. Default routes can’t be selected."
+msgstr "Aus dem Profil. Standardrouten können nicht ausgewählt werden."
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Group %(number)d"
 msgstr "Gruppe %(number)d"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "IP range"
+msgstr "IP-Bereich"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "If the WireGuard tunnel is off or unavailable, its traffic is blocked."
+msgstr "Wenn der WireGuard-Tunnel aus oder nicht verfügbar ist, wird sein Traffic blockiert."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Import WireGuard"
+msgstr "WireGuard importieren"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Imported DNS"
+msgstr "Importiertes DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Keys are hidden."
+msgstr "Schlüssel sind ausgeblendet."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Krtek’s service does not answer. The tunnel may not be deleted."
+msgstr "Der Krtek-Dienst antwortet nicht. Der Tunnel ist möglicherweise nicht gelöscht."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "MTU (optional)"
+msgstr "MTU (optional)"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Matches now"
 msgstr "Trifft jetzt zu"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Matching conditions"
+msgstr "Bedingungen"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Network"
 msgstr "Netzwerk"
 
 msgctxt "wireguard-tunnel-feature"
+msgid "No WireGuard tunnel yet. Add one from a configuration file, an Amnezia link, a QR code, or by hand."
+msgstr "Noch kein WireGuard-Tunnel. Fügen Sie einen aus einer Konfigurationsdatei, einem Amnezia-Link, einem QR-Code oder von Hand hinzu."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No answer from the server. Krtek keeps trying."
+msgstr "Keine Antwort vom Server. Krtek versucht es weiter."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No match"
+msgstr "Trifft nicht zu"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "None"
 msgstr "Keine"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk can’t be written to."
+msgstr "Nicht gelöscht: Auf den Datenträger kann nicht geschrieben werden."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk is full."
+msgstr "Nicht gelöscht: Der Datenträger ist voll."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s"
+msgstr "Nicht in den erlaubten IPs des Tunnels, daher nur blockiert: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected"
+msgstr "Nicht geschützt"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected: traffic to these ranges can go out directly."
+msgstr "Nicht geschützt: Traffic zu diesen Bereichen kann direkt hinausgehen."
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Off"
@@ -295,17 +1480,269 @@ msgid "One group is enough, but everything in it has to match."
 msgstr "Eine Gruppe genügt, aber darin muss alles zutreffen."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Or a picture of a QR code"
+msgstr "Oder ein Bild eines QR-Codes"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paste configuration or link"
+msgstr "Konfiguration oder Link einfügen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause WireGuard here and connect everywhere else."
+msgstr "WireGuard hier pausieren und überall sonst verbinden."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause on matching networks"
+msgstr "In passenden Netzwerken pausieren"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paused on %(network)s"
+msgstr "Pausiert: %(network)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer endpoint"
+msgstr "Endpunkt der Gegenstelle"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer public key"
+msgstr "Öffentlicher Schlüssel der Gegenstelle"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Persistent keepalive (optional)"
+msgstr "Persistentes Keepalive (optional)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Preshared key (optional)"
+msgstr "Vorab geteilter Schlüssel (optional)"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Private key"
+msgstr "Privater Schlüssel"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Protocol"
+msgstr "Protokoll"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Public addresses stay blocked: %(ranges)s"
 msgstr "Öffentliche Adressen bleiben blockiert: %(ranges)s"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Reading configuration..."
+msgstr "Konfiguration wird gelesen …"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove %(name)s"
+msgstr "%(name)s entfernen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove range %(position)d"
+msgstr "Bereich %(position)d entfernen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove the duplicate routed range."
+msgstr "Entfernen Sie den doppelten gerouteten Bereich."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Review configuration"
+msgstr "Konfiguration prüfen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Route through Mullvad"
+msgstr "Über Mullvad leiten"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed range"
+msgstr "Gerouteter Bereich"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed ranges"
+msgstr "Geroutete Bereiche"
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Run WireGuard only on a matching network."
 msgstr "WireGuard nur in einem passenden Netzwerk ausführen."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Save ranges"
+msgstr "Bereiche speichern"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Saving will update your Split DNS settings."
+msgstr "Beim Speichern werden Ihre Einstellungen für Split DNS aktualisiert."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Send WireGuard traffic inside Mullvad. Pauses while Mullvad is off."
+msgstr "WireGuard-Traffic innerhalb von Mullvad senden. Pausiert, solange Mullvad aus ist."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS"
+msgstr "Split DNS"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS uses the WireGuard tunnel. Change the split DNS path or turn off split DNS before deleting the tunnel."
+msgstr "Split DNS verwendet den WireGuard-Tunnel. Ändern Sie den Weg für Split DNS oder schalten Sie Split DNS aus, bevor Sie den Tunnel löschen."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Suggested from your tunnel address"
+msgstr "Vorschlag aus Ihrer Tunneladresse"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The WireGuard tunnel or local settings changed. Review your settings and try again."
+msgstr "Der WireGuard-Tunnel oder die lokalen Einstellungen haben sich geändert. Prüfen Sie Ihre Einstellungen und versuchen Sie es erneut."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel are gone or damaged. Import the configuration again."
+msgstr "Die Schlüssel dieses Tunnels fehlen oder sind beschädigt. Importieren Sie die Konfiguration noch einmal."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel can’t be read now. Krtek keeps trying."
+msgstr "Die Schlüssel dieses Tunnels können gerade nicht gelesen werden. Krtek versucht es weiter."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The server’s name was not found. Krtek keeps trying."
+msgstr "Der Name des Servers wurde nicht gefunden. Krtek versucht es weiter."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The system refused the tunnel. Krtek keeps trying."
+msgstr "Das System hat den Tunnel abgelehnt. Krtek versucht es weiter."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The tunnel was not deleted."
+msgstr "Der Tunnel wurde nicht gelöscht."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no QR code in this picture."
+msgstr "In diesem Bild ist kein QR-Code."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no network. Krtek keeps trying."
+msgstr "Es gibt kein Netzwerk. Krtek versucht es weiter."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "These settings are ignored."
+msgstr "Diese Einstellungen werden ignoriert."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration can’t be used here. Krtek keeps trying."
+msgstr "Diese Konfiguration kann hier nicht verwendet werden. Krtek versucht es weiter."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This configuration is too large."
+msgstr "Diese Konfiguration ist zu groß."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This file can’t be opened."
+msgstr "Diese Datei kann nicht geöffnet werden."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not a WireGuard or AmneziaWG configuration."
+msgstr "Das ist keine WireGuard- oder AmneziaWG-Konfiguration."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not available in this version yet."
+msgstr "Dies ist in dieser Version noch nicht verfügbar."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link gives full access to a server. Share a connection instead."
+msgstr "Dieser Link gibt vollen Zugriff auf einen Server. Teilen Sie stattdessen eine Verbindung."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has no connection to import."
+msgstr "Dieser Link enthält keine Verbindung zum Importieren."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has several connections. Share just one."
+msgstr "Dieser Link enthält mehrere Verbindungen. Teilen Sie nur eine."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link is cut off or changed. Copy the whole link again."
+msgstr "Dieser Link ist abgeschnitten oder verändert. Kopieren Sie den ganzen Link noch einmal."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link uses a protocol Krtek doesn’t support."
+msgstr "Dieser Link verwendet ein Protokoll, das Krtek nicht unterstützt."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link was made by a newer Amnezia version."
+msgstr "Dieser Link wurde mit einer neueren Amnezia-Version erstellt."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This picture is too large."
+msgstr "Dieses Bild ist zu groß."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This removes the WireGuard tunnel configuration and its keys."
+msgstr "Dies entfernt die Konfiguration des WireGuard-Tunnels und seine Schlüssel."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This review expired. Cancel and import the configuration again."
+msgstr "Diese Prüfung ist abgelaufen. Brechen Sie ab und importieren Sie die Konfiguration noch einmal."
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Traffic to these ranges goes directly over this network, not through WireGuard."
 msgstr "Der Traffic zu diesen Bereichen läuft direkt über dieses Netzwerk, nicht über WireGuard."
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Tunnel addresses"
+msgstr "Tunneladressen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Unsupported settings"
+msgstr "Nicht unterstützte Einstellungen"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use WireGuard tunnel"
+msgstr "WireGuard-Tunnel verwenden"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use for Split DNS"
+msgstr "Für Split DNS verwenden"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for Mullvad"
+msgstr "Warten auf Mullvad"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting for network"
+msgstr "Warten auf Netzwerk"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Waiting. Conditions are not available yet."
+msgstr "Warten. Bedingungen sind noch nicht verfügbar."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi"
+msgstr "WLAN"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi name"
+msgstr "WLAN-Name"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard active"
+msgstr "WireGuard aktiv"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard off"
+msgstr "WireGuard aus"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard paused"
+msgstr "WireGuard pausiert"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard stays off until you turn it on."
+msgstr "WireGuard bleibt aus, bis Sie es einschalten."
+
+msgctxt "wireguard-tunnel-feature"
+msgid "cellular"
+msgstr "Mobilfunk"
+
+msgctxt "wireguard-tunnel-feature"
 msgid "or"
 msgstr "oder"
+
+msgctxt "wireguard-tunnel-feature"
+msgid "this network"
+msgstr "diesem Netzwerk"
