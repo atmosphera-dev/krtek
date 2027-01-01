@@ -254,6 +254,48 @@ fn it_closes_its_connections_before_their_address_is_gone() {
     });
 }
 
+/// The port belongs to another connection that the kernel still knows.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn what_the_firewall_refuses_is_asked_again_from_another_port() {
+    in_namespace(async || {
+        sh("ip addr add 192.0.2.1/32 dev lo");
+        // The first of each three questions passes, and that is not where it begins.
+        sh("nft add table inet ports
+            nft 'add chain inet ports out { type filter hook output priority 0; }'
+            nft 'add rule inet ports out ip daddr 192.0.2.1 udp dport 53 numgen inc mod 3 != 2 drop'");
+        let server = UdpSocket::bind("192.0.2.1:53").await.unwrap();
+        let forwarder = start_forwarder().await;
+        let upstream = Upstream {
+            server: "192.0.2.1".parse().unwrap(),
+            way: Way::Tunnel("lo".to_owned()),
+        };
+        let listed = SuffixMatcher::compile(["test"]).unwrap();
+        for plan in [
+            DnsPlan {
+                other_servers: vec![upstream.clone()],
+                ..DnsPlan::default()
+            },
+            DnsPlan {
+                listed: Arc::new(listed),
+                listed_by: Listed::Only(vec![upstream]),
+                ..DnsPlan::default()
+            },
+        ] {
+            forwarder.set_plan(plan);
+            let asked = tokio::spawn(ask_over_udp(SYSTEM));
+            let mut buffer = [0; 512];
+            let question =
+                tokio::time::timeout(Duration::from_secs(10), server.recv_from(&mut buffer));
+            let (length, client) = question.await.expect("it arrives").unwrap();
+            // An answer that is none for a listed name would be a failure here, too.
+            buffer[2..4].copy_from_slice(&[0x81, 0x83]);
+            server.send_to(&buffer[..length], client).await.unwrap();
+            assert_eq!(asked.await.unwrap()[3] & 0xf, 3, "no such name");
+        }
+    });
+}
+
 /// A tunnel is turned off, whose address the client has.
 #[test]
 #[ignore = "needs root in a disposable machine"]

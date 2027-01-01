@@ -14,6 +14,7 @@ use mullvad_types::settings::local_network_access::split_dns::SuffixMatcher;
 use std::{
     fmt,
     future::pending,
+    io,
     net::{IpAddr, SocketAddr},
     sync::Arc,
 };
@@ -321,6 +322,33 @@ pub(crate) async fn exchange_whole<P: RuntimeProvider>(
     Ok(reply)
 }
 
+/// The kernel remembers the question of an app that was redirected here, with its port. If the forwarder
+/// gets the same port for the same server, the firewall takes its question for the one of the app and
+/// refuses it. Each new socket has another port.
+async fn from_a_free_port<T, F>(ask: impl Fn() -> F) -> Result<T, ExchangeError>
+where
+    F: Future<Output = Result<T, ExchangeError>>,
+{
+    const PORTS: usize = 4;
+    for _ in 1..PORTS {
+        match ask().await {
+            Err(error) if is_refused_here(&error) => (),
+            result => return result,
+        }
+    }
+    ask().await
+}
+
+/// By this machine, before anything was sent.
+fn is_refused_here(error: &ExchangeError) -> bool {
+    let error = match error {
+        ExchangeError::Io(error) => error,
+        ExchangeError::Transport(hickory_net::NetError::Io(error)) => error,
+        _ => return false,
+    };
+    error.kind() == io::ErrorKind::PermissionDenied
+}
+
 async fn ask_listed<P: RuntimeProvider>(
     request: &Message,
     protocol: Protocol,
@@ -332,7 +360,8 @@ async fn ask_listed<P: RuntimeProvider>(
             Ok(reply.as_buffer().to_vec())
         }
         Protocol::Udp => {
-            let reply = exchange_whole(sockets, server, request.clone()).await?;
+            let ask = || exchange_whole(sockets.clone(), server, request.clone());
+            let reply = from_a_free_port(ask).await?;
             fit(reply, request.max_payload())
         }
     }
@@ -366,8 +395,11 @@ async fn ask_in_order<P: RuntimeProvider>(
     bytes: &[u8],
     servers: impl Iterator<Item = (P, SocketAddr)>,
 ) -> Result<Vec<u8>, ExchangeError> {
-    let ask =
-        |(sockets, server)| exchange_wire(sockets, server, protocol, None, bytes.to_vec(), request);
+    let ask = async |(sockets, server): (P, SocketAddr)| {
+        let bytes = || bytes.to_vec();
+        let ask = || exchange_wire(sockets.clone(), server, protocol, None, bytes(), request);
+        from_a_free_port(ask).await
+    };
     let reply = ordered_exchange(servers, || true, ask).await?;
     let reply = reply.ok_or(ExchangeError::Closed)?;
     Ok(reply.as_buffer().to_vec())
