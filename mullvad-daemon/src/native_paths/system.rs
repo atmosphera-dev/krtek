@@ -2,7 +2,7 @@
 //! the WireGuard engine. System DNS is in [`forwarder`].
 
 use super::{
-    split_dns::{answers, dns_plan, dns_redirect, hides_dns_of_network},
+    split_dns::{answers, apps_need_forwarder, dns_plan, dns_redirect},
     system_plan::{Mullvad, or_off, system_plan},
 };
 use crate::settings::home_tunnel::into_runtime;
@@ -195,14 +195,14 @@ impl State {
             .is_some_and(|spec| spec.generation == generation)
     }
 
-    /// Whether apps can't reach the network's DNS server, with every range open that is permitted. A
-    /// range that is about to open is blocked for a moment, and the forwarder is not for that: apps
-    /// would lose questions each time it comes and goes.
-    fn hides_dns_of_network(&self) -> bool {
+    /// Whether apps can't reach the network's DNS server without the forwarder. `next` is what the
+    /// system is about to be.
+    fn apps_need_forwarder(&self, next: &SystemPlan) -> bool {
         let (link, apps) = (self.link.as_ref(), self.excluded_apps);
         let networks = Some(&self.networks);
         let opened = system_plan(0, &self.plan, link, networks, &self.mullvad, apps);
-        !self.stopped && hides_dns_of_network(&opened, &self.networks)
+        let has_forwarder = self.dns.has_forwarder();
+        !self.stopped && apps_need_forwarder(has_forwarder, &opened, next, &self.networks)
     }
 
     /// Returns whether the system has to do anything else than before.
@@ -226,7 +226,7 @@ impl State {
             });
             return self.replace(next);
         }
-        let is_wanted = self.wants_split_dns() || self.hides_dns_of_network();
+        let is_wanted = self.wants_split_dns() || self.apps_need_forwarder(&next);
         let names = self.claimed_names();
         self.dns.want(is_wanted, names);
         if self.dns.is_redirecting() {

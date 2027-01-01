@@ -62,11 +62,12 @@ pub async fn ask(
 
 /// Answers the queries that are redirected to it, and on [`DNS_ADDRESS`] once that was asked for.
 ///
-/// Dropping it ends it at once, and removes its link. When the process is killed the link stays, and
+/// Dropping it ends it at once, and removes its link. Who waits for an answer or has a connection is
+/// not told, and may wait for many seconds: see [`Self::end`]. When the process is killed the link stays, and
 /// what DNS managers have attached to it: then nobody answers, but nobody else is asked either.
 pub struct DnsForwarder {
     plan: watch::Sender<DnsPlan>,
-    _redirected: Server,
+    redirected: Server,
     /// What the system itself asks.
     system: Option<Server>,
     link: Link,
@@ -89,10 +90,31 @@ impl DnsForwarder {
         link.add_addresses().map_err(Error::DnsLink)?;
         Ok(DnsForwarder {
             plan,
-            _redirected: redirected,
+            redirected,
             system: None,
             link,
         })
+    }
+
+    /// Take no more questions, and wait until those that are here have their answer. Nothing may be
+    /// redirected to it any more. Can be dropped.
+    pub async fn finish(&mut self) {
+        let system = async {
+            if let Some(system) = &mut self.system {
+                system.finish().await;
+            }
+        };
+        tokio::join!(self.redirected.finish(), system);
+    }
+
+    /// End it, and close its connections before their address is gone. Afterwards nothing could tell
+    /// the other side, and systemd-resolved sends every question of the next ten seconds there.
+    pub async fn end(self) {
+        self.redirected.end().await;
+        if let Some(system) = self.system {
+            system.end().await;
+        }
+        drop(self.link);
     }
 
     /// End it like a kill does: what is attached to its link has no answer until there is another one,

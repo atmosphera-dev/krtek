@@ -203,6 +203,57 @@ fn a_server_is_not_asked_on_another_way() {
     });
 }
 
+/// systemd-resolved waits ten seconds for an answer that was lost.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn it_finishes_once_every_question_has_its_answer() {
+    in_namespace(async || {
+        sh("ip addr add 192.0.2.1/32 dev lo");
+        let server = UdpSocket::bind("192.0.2.1:53").await.unwrap();
+        let mut forwarder = start_forwarder().await;
+        forwarder.set_plan(DnsPlan {
+            other_servers: vec![Upstream {
+                server: "192.0.2.1".parse().unwrap(),
+                way: Way::Tunnel("lo".to_owned()),
+            }],
+            ..DnsPlan::default()
+        });
+        let asked = tokio::spawn(ask_over_udp(SYSTEM));
+        let mut buffer = [0; 512];
+        let (_, client) = server.recv_from(&mut buffer).await.unwrap();
+        let soon = Duration::from_millis(50);
+        let finished = tokio::time::timeout(soon, forwarder.finish()).await;
+        assert!(finished.is_err(), "there is no answer yet");
+        server.send_to(SERVFAIL, client).await.unwrap();
+        forwarder.finish().await;
+        forwarder.end().await;
+        assert_eq!(asked.await.unwrap(), SERVFAIL);
+    });
+}
+
+/// Without that, nothing could tell the other side any more: systemd-resolved sends its questions of
+/// the next ten seconds there.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn it_closes_its_connections_before_their_address_is_gone() {
+    in_namespace(async || {
+        let forwarder = start_forwarder().await;
+        let mut connections = vec![];
+        for address in addresses() {
+            connections.push(TcpStream::connect(address).await.unwrap());
+            // So that it has accepted the first one.
+            assert_eq!(ask_over_tcp(address).await, [SERVFAIL; 2], "{address}");
+        }
+        forwarder.end().await;
+        assert!(!sh("ip addr").contains(&DNS_REDIRECT_ADDRESS4.to_string()));
+        for mut connection in connections {
+            let end = connection.read_u8();
+            let end = tokio::time::timeout(Duration::from_secs(10), end).await;
+            assert!(end.expect("it is told").is_err());
+        }
+    });
+}
+
 /// More questions than are handled at the same time, all for a server that never answers.
 #[test]
 #[ignore = "needs root in a disposable machine"]

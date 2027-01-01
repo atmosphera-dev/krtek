@@ -395,15 +395,28 @@ impl Shared {
         }
     }
 
-    /// In the opposite order, so that names have an answer until the end.
+    /// In the opposite order, so that names have an answer until the end. Before that, the ways are
+    /// opened that apps take without it.
     async fn turn_dns_off(&self, forwarder: &mut Option<DnsForwarder>) -> Result<(), Problem> {
+        if !self.lock().stopped {
+            self.settle().await.map_err(Problem::Redirection)?;
+        }
         let system = self.hooks.set_forwarder(None).await;
         system.map_err(Problem::System)?;
         self.lock().dns.claims = Claims::default();
         self.redirect_dns(None);
         // Until then, questions may still be redirected to it.
         self.settle().await.map_err(Problem::Redirection)?;
-        *forwarder = None;
+        if let Some(mut forwarder) = forwarder.take() {
+            let is_stopped = self.lock().stopped;
+            tokio::select! {
+                () = forwarder.finish(), if !is_stopped => (),
+                // Something else is wanted now, which is not kept waiting.
+                () = self.dns_wanted.notified(), if !is_stopped => self.dns_wanted.notify_one(),
+                else => (),
+            }
+            forwarder.end().await;
+        }
         Ok(())
     }
 

@@ -344,7 +344,12 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   split DNS. That needs one of the user's own ranges, blocked, sent through WireGuard, or
   sent into another network by a Local rule: home and a cafe can have the same range. Apps
   can't reach the cafe's router then, and get no opening for it. The forwarder asks it for
-  them, with no listed names. A server with any other private address is asked as always.
+  them, with no listed names. A server with any other private address is asked as always. It comes for
+  what lasts, and only goes once apps reach their server without it (`apps_need_forwarder`).
+- **The forwarder ends in order.** First the ways are opened that apps take without it. Then it takes no
+  more questions, answers those that it has, and closes its connections before it gives up their
+  address. Otherwise systemd-resolved would wait ten seconds for an answer that does not come, and send
+  other questions into the same dead connection.
 - **After a crash**, and while an update replaces the service, `krtek-names` and its claims stay
   with systemd-resolved: listed names have no answer, and it goes on with all others. While Mullvad
   is on, the link claims every name, so none has an answer then. The link
