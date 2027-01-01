@@ -6,13 +6,14 @@ mod snapshot;
 
 use super::{
     Error, Result,
-    guard::{Demand, Guard},
+    guard::{Counted, Demand, Guard},
     lookup::interface_with_mark,
     netlink::Connection,
     routing::has_ipv6,
     wifi::{Family, Wifi, WifiInterfaces},
 };
 use crate::{
+    InterfaceIndex,
     names::DNS_DIRECT_MARK,
     networks::{Confirmed, Network, Networks, Transport},
 };
@@ -275,8 +276,7 @@ impl Reader {
         for network in &mut networks.list {
             let counted = counted.as_ref();
             network.count = counted.and_then(|counted| counted.count(network.interface));
-            network.awaits_count =
-                counted.is_some_and(|counted| counted.is_awaited(network.interface));
+            network.awaits_count = awaits_count(counted, is_needed, network.interface);
         }
         if !networks.vpns.is_empty() {
             // A kernel without IPv6 can't even be asked.
@@ -359,6 +359,12 @@ impl<T> List<T> {
     }
 }
 
+/// Whether the kernel may still come to count on `interface`. Nothing counts yet while its programs are
+/// loaded for the first time. Where nobody needs them it never will, and that is no reason to wait.
+fn awaits_count(counted: Option<&Counted>, is_needed: bool, interface: InterfaceIndex) -> bool {
+    counted.map_or(is_needed, |counted| counted.is_awaited(interface))
+}
+
 /// Something changed while it was read. Looking again helps.
 fn is_change(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::Interrupted
@@ -416,5 +422,19 @@ impl Changes {
             _ = self.routing.receive() => (),
             _ = self.wifi.receive() => (),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_network_waits_for_the_guard_only_where_that_is_needed() {
+        let interface = InterfaceIndex(3);
+        assert!(awaits_count(None, true, interface), "it is being loaded");
+        assert!(!awaits_count(None, false, interface));
+        // It is loaded, and has said all that it will about a cable.
+        assert!(!awaits_count(Some(&Counted::default()), true, interface));
     }
 }
