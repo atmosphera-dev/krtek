@@ -340,7 +340,9 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   ten seconds, and other programs show it. So while the system is brought to a plan, a network has just
   changed, or Mullvad connects or disconnects (`DnsPlan::is_changing`), the forwarder keeps such a
   question and asks again with each new plan and at the end, where the name belongs by then. It waits
-  no longer than for a silent server.
+  no longer than for a silent server. Listed names have two seconds in all, and others five as soon as
+  they are asked again. Without an end, questions to a server that never answers would live on from one
+  change to the next, until they take up all places and nobody else gets an answer.
 - **On a network whose DNS server is out of reach that way** the forwarder also runs without
   split DNS. That needs one of the user's own ranges, blocked, sent through WireGuard, or
   sent into another network by a Local rule: home and a cafe can have the same range. Apps

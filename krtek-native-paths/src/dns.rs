@@ -216,7 +216,8 @@ impl DnsPlan {
 /// `connect` gives what sends to a server on its way, and the server's address. When the plan
 /// changes and another server is responsible for the name, the question is asked again there, and
 /// what the first one says no longer counts. It is also asked again when a change is over in which
-/// it or its answer may have been lost.
+/// it or its answer may have been lost. All that ends when nobody waits for the answer any more: each
+/// question takes up a place, and changes can follow each other for ever.
 pub(crate) async fn answer<P: RuntimeProvider>(
     mut plan: watch::Receiver<DnsPlan>,
     protocol: Protocol,
@@ -227,6 +228,8 @@ pub(crate) async fn answer<P: RuntimeProvider>(
     let request = decode_message(bytes).ok()?;
     let deadline = HomeDeadline::new();
     let others_deadline = Instant::now() + SYSTEM_DEADLINE;
+    // The first time, each server has that long.
+    let mut until = None;
     loop {
         let decide = |plan: &DnsPlan| plan.decide(&request, protocol, sent_to);
         let (decision, mut is_changing) = {
@@ -251,26 +254,43 @@ pub(crate) async fn answer<P: RuntimeProvider>(
                         }
                         asked.push((sockets, address));
                     }
-                    Some(ask_in_order(&request, protocol, bytes, asked.into_iter()).await)
+                    let answer = ask_in_order(&request, protocol, bytes, asked.into_iter());
+                    Some(answer_until(until, answer).await)
                 }
             }
         };
         let answer = tokio::select! {
             biased;
-            () = replaced(&mut plan, &decision, &mut is_changing, decide) => continue,
+            () = replaced(&mut plan, &decision, &mut is_changing, decide) => {
+                until = Some(others_deadline);
+                continue;
+            }
             answer = ask => answer?,
         };
         if let Ok(answer) = answer {
             return Some(answer);
         }
-        let until = match &decision {
+        let give_up = match &decision {
             Decision::Listed(_) => deadline.instant(),
             _ => others_deadline,
         };
         let changed = next_plan(&mut plan, is_changing);
-        if timeout_at(until, changed).await != Ok(true) {
+        if timeout_at(give_up, changed).await != Ok(true) {
             return no_answer(&request).ok();
         }
+        until = Some(others_deadline);
+    }
+}
+
+async fn answer_until(
+    deadline: Option<Instant>,
+    answer: impl Future<Output = Result<Vec<u8>, ExchangeError>>,
+) -> Result<Vec<u8>, ExchangeError> {
+    match deadline {
+        Some(deadline) => timeout_at(deadline, answer)
+            .await
+            .unwrap_or(Err(ExchangeError::Closed)),
+        None => answer.await,
     }
 }
 

@@ -487,6 +487,30 @@ async fn a_change_without_an_end_keeps_nobody_waiting_for_ever() {
     }
 }
 
+/// After each of them it is asked again. If that went on, such questions would take up all places.
+#[tokio::test(start_paused = true)]
+async fn changes_that_follow_each_other_keep_nobody_waiting_for_ever() {
+    let servers = Servers::new(false).await;
+    let plan = watch::Sender::new(plan(Some(SILENT), &[SILENT]));
+    for name in [LISTED, OTHER] {
+        let changes = async {
+            for _ in 0..4 {
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                plan.send_modify(|plan| plan.is_changing = true);
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                plan.send_modify(|plan| plan.is_changing = false);
+            }
+        };
+        let question = question(name);
+        let answer = tokio::select! {
+            answer = servers.answer(&plan, Protocol::Udp, &question) => answer,
+            () = changes => panic!("{name} still waits after four changes"),
+        };
+        let code = answer.unwrap().metadata.response_code;
+        assert_eq!(code, ResponseCode::ServFail);
+    }
+}
+
 /// Something else in the plan changes all the time.
 #[tokio::test]
 async fn a_change_that_does_not_concern_the_name_does_not_ask_again() {
