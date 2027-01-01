@@ -9,6 +9,7 @@ use self::{
     entries::{Key, Repair, Saved, Settings, Stay, Wanted, repairs, settings, wanted},
     orders::{Order, carry_out},
     rules::{Ending, Entry, Id, Input, Output, pause_after},
+    writers::{Writers, Writing},
 };
 use crate::cmds::status::connections::{self, Line};
 use anyhow::{Result, bail};
@@ -40,6 +41,7 @@ mod bus;
 mod entries;
 mod orders;
 mod rules;
+mod writers;
 
 /// systemd is told this often that the loop still goes round.
 const ALIVE: Duration = Duration::from_secs(20);
@@ -111,6 +113,7 @@ struct Program {
     /// How NetworkManager has understood what this program wrote.
     written: HashMap<Key, Settings>,
     look: Look,
+    writers: Writers,
     is_repairing: bool,
     is_repair_paused: bool,
     repair_tries: u32,
@@ -213,6 +216,7 @@ impl Program {
             saved: vec![],
             written: HashMap::new(),
             look: Look::default(),
+            writers: Writers::default(),
             is_repairing: false,
             is_repair_paused: false,
             repair_tries: 0,
@@ -576,9 +580,9 @@ impl Program {
         self.later(pause_after(self.repair_tries), Event::MayRepair);
         self.repair_tries += 1;
         let (events, names) = (self.events.clone(), self.names());
-        tokio::spawn(async move {
+        self.writers.start(|writing| async move {
             let run = network_manager.run;
-            let written = repair_all(&network_manager, repairs, &names).await;
+            let written = repair_all(&network_manager, &writing, repairs, &names).await;
             let _ = events.send(Event::Repaired(run, written));
         });
     }
@@ -675,13 +679,14 @@ impl Program {
     }
 
     /// Nobody would keep the entries up to date any more.
-    async fn delete_all(&self) {
-        let Some(network_manager) = &self.network_manager else {
+    async fn delete_all(self) {
+        let Some(network_manager) = self.network_manager else {
             return;
         };
         let delete = async {
+            let writing = self.writers.finish().await;
             for saved in network_manager.saved().await.unwrap_or_default() {
-                let _ = network_manager.delete(&saved.path).await;
+                let _ = network_manager.delete(&writing, &saved.path).await;
             }
         };
         if timeout(LAST_ENDS, delete).await.is_err() {
@@ -693,6 +698,7 @@ impl Program {
 /// What NetworkManager made of the settings that were written.
 async fn repair_all(
     network_manager: &NetworkManager,
+    writing: &Writing,
     repairs: Vec<Repair>,
     names: &HashMap<Key, (String, Stay)>,
 ) -> Vec<(Key, Settings)> {
@@ -704,14 +710,14 @@ async fn repair_all(
     for repair in repairs {
         let result = match repair {
             Repair::Add(key) => {
-                let added = network_manager.add(&right(&key)).await;
+                let added = network_manager.add(writing, &right(&key)).await;
                 added.map(|_| changed.push(key))
             }
             Repair::Update(key, path) => {
-                let updated = network_manager.update(&path, &right(&key)).await;
+                let updated = network_manager.update(writing, &path, &right(&key)).await;
                 updated.map(|()| changed.push(key))
             }
-            Repair::Delete(path) => network_manager.delete(&path).await,
+            Repair::Delete(path) => network_manager.delete(writing, &path).await,
         };
         if let Err(error) = result {
             eprintln!("NetworkManager refuses a change of an entry: {error}");

@@ -6,6 +6,7 @@ use std::process::Stdio;
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
     process::{Child, Command},
+    sync::watch,
 };
 
 const RUN: u32 = 3;
@@ -43,6 +44,49 @@ impl Stage {
 
     pub(in super::super) fn owner(&self) -> String {
         self.network_manager.unique_name().unwrap().to_string()
+    }
+
+    /// The stand-in keeps saved connections. It tells how many were added, and how many there are.
+    pub(in super::super) fn keep_saved(&self) -> watch::Receiver<(usize, usize)> {
+        let connection = self.network_manager.clone();
+        let mut messages = MessageStream::from(&connection);
+        let (numbers, received) = watch::channel((0, 0));
+        tokio::spawn(async move {
+            let (mut added, mut saved) = (0, HashMap::<String, Settings>::new());
+            while let Some(Ok(message)) = messages.next().await {
+                let header = message.header();
+                let path = header.path().map(|path| path.to_string());
+                let path = path.unwrap_or_default();
+                let nothing = HashMap::<&str, Value<'_>>::new();
+                let answered = match header.member().map(|member| member.as_str()) {
+                    Some("AddConnection2") => {
+                        let body = message.body();
+                        let (settings, ..): (Settings, u32, HashMap<String, OwnedValue>) =
+                            body.deserialize().unwrap();
+                        added += 1;
+                        let path = format!("{SAVED}/{added}");
+                        saved.insert(path.clone(), settings);
+                        let path = ObjectPath::try_from(path).unwrap();
+                        connection.reply(&header, &(path, nothing)).await
+                    }
+                    Some("ListConnections") => {
+                        let paths = saved.keys().map(|path| ObjectPath::try_from(path.as_str()));
+                        let paths: Vec<_> = paths.map(Result::unwrap).collect();
+                        connection.reply(&header, &paths).await
+                    }
+                    Some("GetSettings") => connection.reply(&header, &saved[&path]).await,
+                    Some("Get") => connection.reply(&header, &Value::from("")).await,
+                    Some("Delete") => {
+                        saved.remove(&path);
+                        connection.reply(&header, &()).await
+                    }
+                    _ => continue,
+                };
+                answered.unwrap();
+                numbers.send_replace((added, saved.len()));
+            }
+        });
+        received
     }
 
     /// The side of the program for the activation with this number, and what comes of it. The
