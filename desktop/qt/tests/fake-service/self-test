@@ -117,6 +117,23 @@ def check_paused_route():
           f"a tunnel that is paused elsewhere gives {route}")
 
 
+def check_public_route():
+    """A public address in the ranges never goes directly, and a private one only at home."""
+    fake = Service()
+    fake.show("tunnel-paused")
+    tunnel = fake.policy.home_tunnels[0]
+    tunnel.routed_prefixes[:] = ["8.8.8.0/24", "10.8.0.0/24"]
+    route = lambda text: fake._route_to(  # noqa: E731 pylint: disable=protected-access
+        ipaddress.ip_address(text))
+    for enabled, reason in ((True, "WIREGUARD_UNAVAILABLE"), (False, "WIREGUARD_OFF")):
+        tunnel.enabled = enabled
+        check(route("10.8.0.1")["kind"] == "LOCAL_WIFI_DIRECT", "a private address is blocked at home")
+        check(route("8.8.8.8") == {"kind": "BLOCKED", "block_reason": reason},
+              f"a public address goes {route('8.8.8.8')}")
+    fake.wifi = None
+    check(route("10.8.0.1")["kind"] == "BLOCKED", "a range goes past WireGuard while that is off")
+
+
 def check_conditions():
     """The groups that the service keeps, whatever form a client sends."""
     fake = Service()
@@ -238,6 +255,7 @@ if __name__ == "__main__":
     check_import()
     check_endpoint()
     check_paused_route()
+    check_public_route()
     check_conditions()
     check_old_form()
     check_capture()

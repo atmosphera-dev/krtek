@@ -787,14 +787,18 @@ class Service:
             return next((text for text in prefixes
                          if address in ipaddress.ip_interface(text).network), None)
         for tunnel in self.policy.home_tunnels:
-            prefix = is_inside(tunnel.routed_prefixes) if tunnel.enabled else None
-            if is_inside(tunnel.routed_prefixes) and self._ranges_are_direct():
-                return {"kind": "LOCAL_WIFI_DIRECT", "interface_name": "eth0",
-                        "range": is_inside(tunnel.routed_prefixes)}
-            if prefix and self.GetHomeTunnelStatus(None).HasField("paused_by_condition"):
+            prefix = is_inside(tunnel.routed_prefixes)
+            if prefix is None:
+                continue
+            # Never a public address, which the router would send past Mullvad.
+            if self._ranges_are_direct() and any(address in scope for scope in LOCAL_RANGES):
+                return {"kind": "LOCAL_WIFI_DIRECT", "interface_name": "eth0", "range": prefix}
+            # Otherwise it is WireGuard or nothing, also while that is off.
+            if not tunnel.enabled:
+                return {"kind": "BLOCKED", "block_reason": "WIREGUARD_OFF"}
+            if self.GetHomeTunnelStatus(None).HasField("paused_by_condition"):
                 return {"kind": "BLOCKED", "block_reason": "WIREGUARD_UNAVAILABLE"}
-            if prefix:
-                return {"kind": "WIREGUARD_TUNNEL", "range": prefix, "interface_name": "wg-krtek"}
+            return {"kind": "WIREGUARD_TUNNEL", "range": prefix, "interface_name": "wg-krtek"}
         for rule in self.policy.rules:
             prefix = is_inside(rule.cidrs)
             if prefix and self._rule_status(rule)["state"] == "FORWARDING":
