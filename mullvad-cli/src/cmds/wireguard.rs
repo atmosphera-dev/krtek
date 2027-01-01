@@ -712,7 +712,7 @@ async fn change_tunnel(change: impl FnOnce(&mut HomeTunnel)) -> Result<()> {
 }
 
 /// The daemon refuses the change if someone else has changed the settings meanwhile.
-pub(super) async fn change_policy(
+pub(crate) async fn change_policy(
     change: impl FnOnce(&mut LocalNetworkAccess) -> Result<()>,
 ) -> Result<()> {
     let mut rpc = MullvadProxyClient::new().await?;

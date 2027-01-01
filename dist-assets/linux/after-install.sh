@@ -15,6 +15,9 @@ function reload_network_managers {
 }
 reload_network_managers
 
+# Its new rules have to count before krtek-network-manager.service takes its names on the bus.
+busctl call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig > /dev/null 2>&1 || true
+
 # An upgrade keeps the services as they were. The first installation turns them on.
 UPGRADE_MARKER="/run/krtek-upgrade"
 WAS_RUNNING_MARKER="/run/krtek-daemon-was-running"

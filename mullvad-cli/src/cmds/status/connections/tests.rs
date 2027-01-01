@@ -1052,6 +1052,33 @@ async fn settings_that_change_during_the_first_questions_are_a_reason_to_ask_aga
     }
 }
 
+/// Of three tunnels one after the other, the third one comes during the question about the second.
+#[tokio::test(start_paused = true)]
+async fn settings_that_change_during_the_extra_question_are_a_reason_to_ask_again() {
+    for listen in [false, true] {
+        let stage = Stage::default();
+        let connection = stage.add_service();
+        let event = settings_event(saved(vec![numbered_tunnel(2, true)]));
+        connection.unbounded_send(event).unwrap();
+        let service = async {
+            sleep(Duration::from_millis(50)).await;
+            *stage.home_tunnel.borrow_mut() = Some(status(6, HomeTunnelState::Connecting));
+            let event = settings_event(saved(vec![numbered_tunnel(3, true)]));
+            connection.unbounded_send(event).unwrap();
+            seconds(1).await;
+            connection.close_channel();
+        };
+        let (result, ()) = futures::join!(stage.show(listen), service);
+        result.unwrap();
+        let tunnel = &stage.lines.borrow()[0].1["tunnels"][0];
+        let id = numbered_tunnel(3, true).id.to_string();
+        assert_eq!(tunnel["id"], id);
+        assert_eq!(tunnel["state"], "connecting");
+        let calls = ["connect", "events", "answers", "question", "question"];
+        assert_eq!(stage.calls.borrow()[..5], calls);
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_service_that_hangs_is_silent_until_it_answers() {
     let stage = Stage::default();

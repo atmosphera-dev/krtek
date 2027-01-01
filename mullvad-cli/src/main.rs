@@ -8,6 +8,8 @@ use nix::sys::signal::SigHandler;
 mod cmds;
 mod format;
 #[cfg(target_os = "linux")]
+mod network_manager;
+#[cfg(target_os = "linux")]
 mod service;
 use cmds::*;
 
@@ -245,6 +247,11 @@ enum Cli {
     /// Manage logs and tracing
     #[clap(subcommand)]
     Log(log::Log),
+
+    /// Show and switch Krtek in the menus of NetworkManager. Only its service runs this
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    NetworkManager,
 }
 
 #[tokio::main]
@@ -283,6 +290,8 @@ fn is_watched(command: &Cli) -> bool {
     match command {
         // Trying a way to Mullvad's servers keeps the service busy for longer than any other command.
         Cli::ApiAccess(_) => false,
+        // It goes on when the service is back.
+        Cli::NetworkManager => false,
         // It says so itself.
         Cli::Status { cmd, .. } => !matches!(cmd, Some(status::Status::Connections { .. })),
         _ => true,
@@ -322,6 +331,8 @@ async fn run(command: Cli) -> Result<()> {
         Cli::ImportSettings { file } => patch::import(file).await,
         Cli::ExportSettings { file } => patch::export(file).await,
         Cli::Log(cmd) => cmd.handle().await,
+        #[cfg(target_os = "linux")]
+        Cli::NetworkManager => network_manager::run().await,
 
         #[cfg(all(unix, not(target_os = "android")))]
         Cli::ShellCompletions { shell, dir } => {
@@ -340,6 +351,11 @@ async fn run(command: Cli) -> Result<()> {
 /// end it before that, with another code.
 #[cfg(unix)]
 fn notices_a_closed_pipe(command: &Cli) -> bool {
+    // A connection that the other side closes is no reason to end either.
+    #[cfg(target_os = "linux")]
+    if matches!(command, Cli::NetworkManager) {
+        return true;
+    }
     matches!(
         command,
         Cli::Status {
@@ -349,7 +365,7 @@ fn notices_a_closed_pipe(command: &Cli) -> bool {
     )
 }
 
-/// Every command but one uses the default signal handler for `SIGPIPE`.
+/// Every command but two uses the default signal handler for `SIGPIPE`.
 ///
 /// By default, Rust replaces it with an empty handler because reasons: <https://github.com/rust-lang/rust/issues/119980>
 #[cfg(unix)]
@@ -366,12 +382,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_connections_go_on_after_a_closed_pipe() {
+    fn two_commands_go_on_after_a_closed_pipe() {
         for (command, expected) in [
             ("krtek status", false),
             ("krtek status --json listen", false),
             ("krtek status --json connections", true),
             ("krtek status --json connections --listen", true),
+            ("krtek network-manager", true),
             ("krtek relay list", false),
         ] {
             let parsed = Cli::try_parse_from(command.split(' ')).unwrap();
@@ -380,7 +397,7 @@ mod tests {
     }
 
     #[test]
-    fn a_service_that_hangs_ends_every_command_but_two() {
+    fn a_service_that_hangs_ends_every_command_but_three() {
         for (command, expected) in [
             ("krtek status", true),
             ("krtek status --json listen", true),
@@ -388,6 +405,7 @@ mod tests {
             ("krtek status --json connections", false),
             ("krtek status --json connections --listen", false),
             ("krtek api-access get", false),
+            ("krtek network-manager", false),
         ] {
             let parsed = Cli::try_parse_from(command.split(' ')).unwrap();
             assert_eq!(is_watched(&parsed), expected, "{command}");

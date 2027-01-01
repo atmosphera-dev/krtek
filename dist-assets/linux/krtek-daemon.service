@@ -4,6 +4,7 @@
 Description=Krtek daemon
 Before=network-online.target
 After=krtek-early-boot-blocking.service network.target
+Wants=krtek-network-manager.service
 
 StartLimitBurst=5
 StartLimitIntervalSec=20

@@ -46,6 +46,8 @@ post_upgrade() {
   if [ -e "$_marker" ]; then
     rm -f "$_marker"
     systemctl daemon-reload
+    # pacman does this only after the service has started.
+    busctl call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig > /dev/null 2>&1 || true
     systemctl start krtek-daemon.service || echo "Failed to start krtek-daemon.service"
   fi
 }
