@@ -1,0 +1,7 @@
+# NetworkManager starts "program" for each connection and then waits for a name on the bus.
+# krtek-network-manager.service runs already and takes that name.
+[VPN Connection]
+name=krtek
+service=org.freedesktop.NetworkManager.krtek
+program=/usr/bin/true
+supports-multiple-connections=true
