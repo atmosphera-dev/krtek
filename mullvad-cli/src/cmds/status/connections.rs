@@ -3,7 +3,7 @@
 //! `docs/status-json.md` describes the format.
 
 use crate::cmds::wireguard::{is_damaged, wifi_name};
-use anyhow::{Result, anyhow};
+use anyhow::{Context, Result, anyhow};
 use futures::{Stream, StreamExt};
 use mullvad_management_interface::{
     Code, Error as RpcError, MullvadProxyClient,
@@ -47,22 +47,22 @@ const LONGEST_ABSENCE: Duration = Duration::from_secs(5 * 60);
 
 /// Never holds keys, account numbers, addresses of servers or whole settings.
 #[derive(Debug, PartialEq, Serialize)]
-struct Line {
-    format: u32,
-    service: Contact,
-    service_version: Option<String>,
-    same_version: Option<bool>,
-    login: Option<Login>,
-    lockdown_mode: Option<bool>,
-    nothing_blocked: Option<NothingBlocked>,
-    mullvad: Option<Mullvad>,
+pub(crate) struct Line {
+    pub(crate) format: u32,
+    pub(crate) service: Contact,
+    pub(crate) service_version: Option<String>,
+    pub(crate) same_version: Option<bool>,
+    pub(crate) login: Option<Login>,
+    pub(crate) lockdown_mode: Option<bool>,
+    pub(crate) nothing_blocked: Option<NothingBlocked>,
+    pub(crate) mullvad: Option<Mullvad>,
     /// Every one that is saved.
-    tunnels: Option<Vec<OwnTunnel>>,
+    pub(crate) tunnels: Option<Vec<OwnTunnel>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Contact {
+pub(crate) enum Contact {
     Connected,
     /// Nobody is there.
     Away,
@@ -72,7 +72,7 @@ enum Contact {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Login {
+pub(crate) enum Login {
     LoggedIn,
     LoggedOut,
     Revoked,
@@ -81,26 +81,26 @@ enum Login {
 /// Why nothing is blocked, although the state of Mullvad can say so.
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum NothingBlocked {
+pub(crate) enum NothingBlocked {
     Refused,
     OwnedByAnother,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
-struct Mullvad {
-    state: MullvadState,
-    reason: Option<&'static str>,
-    internet_blocked: bool,
-    country: Option<String>,
-    city: Option<String>,
-    hostname: Option<String>,
-    can_connect: bool,
-    can_disconnect: bool,
+pub(crate) struct Mullvad {
+    pub(crate) state: MullvadState,
+    pub(crate) reason: Option<&'static str>,
+    pub(crate) internet_blocked: bool,
+    pub(crate) country: Option<String>,
+    pub(crate) city: Option<String>,
+    pub(crate) hostname: Option<String>,
+    pub(crate) can_connect: bool,
+    pub(crate) can_disconnect: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum MullvadState {
+pub(crate) enum MullvadState {
     Disconnected,
     Connecting,
     Connected,
@@ -114,30 +114,30 @@ enum MullvadState {
 }
 
 #[derive(Debug, PartialEq, Serialize)]
-struct OwnTunnel {
-    id: String,
+pub(crate) struct OwnTunnel {
+    pub(crate) id: String,
     /// The one that the user has given it. The service has none yet.
-    name: Option<String>,
-    protocol: Protocol,
-    enabled: bool,
-    state: OwnTunnelState,
-    problem: Option<Problem>,
-    ranges: Ranges,
-    paused_on: Option<PausedOn>,
-    can_connect: bool,
-    can_disconnect: bool,
+    pub(crate) name: Option<String>,
+    pub(crate) protocol: Protocol,
+    pub(crate) enabled: bool,
+    pub(crate) state: OwnTunnelState,
+    pub(crate) problem: Option<Problem>,
+    pub(crate) ranges: Ranges,
+    pub(crate) paused_on: Option<PausedOn>,
+    pub(crate) can_connect: bool,
+    pub(crate) can_disconnect: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum Protocol {
+pub(crate) enum Protocol {
     WireGuard,
     AmneziaWg,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum OwnTunnelState {
+pub(crate) enum OwnTunnelState {
     /// The service has not said it.
     Unknown,
     Off,
@@ -153,7 +153,7 @@ enum OwnTunnelState {
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Problem {
+pub(crate) enum Problem {
     KeysUnreadable,
     ServerNotFound,
     NoNetwork,
@@ -166,7 +166,7 @@ enum Problem {
 /// Where packets for the ranges of the tunnel go.
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Ranges {
+pub(crate) enum Ranges {
     /// The service has not said it.
     Unknown,
     Tunnel,
@@ -177,15 +177,15 @@ enum Ranges {
 
 /// The group of the conditions that pauses the tunnel.
 #[derive(Debug, PartialEq, Serialize)]
-struct PausedOn {
-    network: Network,
-    wifi_name: Option<String>,
-    range: Option<String>,
+pub(crate) struct PausedOn {
+    pub(crate) network: Network,
+    pub(crate) wifi_name: Option<String>,
+    pub(crate) range: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Network {
+pub(crate) enum Network {
     Any,
     Wifi,
     Ethernet,
@@ -778,6 +778,13 @@ impl<W: Write> Receiver for Printer<W> {
     }
 }
 
+impl<F: FnMut(&Line)> Receiver for F {
+    fn receive(&mut self, line: &Line) -> Result<(), End> {
+        self(line);
+        Ok(())
+    }
+}
+
 struct Teller<R> {
     receiver: R,
     last: Option<Line>,
@@ -810,6 +817,41 @@ pub async fn handle(listen: bool) -> Result<()> {
     show(connect, listen, io::stdout()).await
 }
 
+/// For another part of this program that goes on, also when the service doesn't. Ends only when the
+/// service says something that this version can't read.
+pub(crate) async fn follow(receive: impl FnMut(&Line)) -> anyhow::Error {
+    let connect = async || MullvadProxyClient::new().await;
+    let mut teller = Teller::new(receive);
+    loop {
+        let mut end = tell_changes(&connect, &mut teller).await;
+        if let Ok(()) | Err(End::Away) = end {
+            end = teller.tell(connections_line(Contact::Away, &Reading::default()));
+        }
+        if let Err(end) = end {
+            return explain(end);
+        }
+        sleep(RETRY).await;
+    }
+}
+
+/// The present state, from a connection of its own.
+pub(crate) async fn read_now() -> Result<Line> {
+    let connect = async || MullvadProxyClient::new().await;
+    let connected = Connected::new(&connect).await.map_err(explain)?;
+    connected.line().context("The service has not said all")
+}
+
+fn explain(end: End) -> anyhow::Error {
+    match end {
+        End::Away => anyhow!("The service is not there"),
+        End::Unreadable(error) => {
+            anyhow!(error).context("This version can't read what the service says")
+        }
+        End::NobodyReads => anyhow!("Nobody reads the state any more"),
+        End::Output(error) => anyhow!(error).context("Failed to write the state"),
+    }
+}
+
 async fn show<S: Service>(
     connect: impl AsyncFn() -> RpcResult<S>,
     listen: bool,
@@ -825,10 +867,7 @@ async fn show<S: Service>(
     }
     match end {
         Ok(()) | Err(End::Away | End::NobodyReads) => Ok(()),
-        Err(End::Unreadable(error)) => {
-            Err(anyhow!(error).context("This version can't read what the service says"))
-        }
-        Err(End::Output(error)) => Err(anyhow!(error).context("Failed to write the state")),
+        Err(end) => Err(explain(end)),
     }
 }
 

@@ -245,6 +245,11 @@ enum Cli {
     /// Manage logs and tracing
     #[clap(subcommand)]
     Log(log::Log),
+
+    /// Show and switch Krtek in the menus of NetworkManager. Only its service runs this
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    NetworkManager,
 }
 
 #[tokio::main]
@@ -279,6 +284,8 @@ fn is_watched(command: &Cli) -> bool {
     match command {
         // Trying a way to Mullvad's servers keeps the service busy for longer than any other command.
         Cli::ApiAccess(_) => false,
+        // It goes on when the service is back.
+        Cli::NetworkManager => false,
         // It says so itself.
         Cli::Status { cmd, .. } => !matches!(cmd, Some(status::Status::Connections { .. })),
         _ => true,
@@ -318,6 +325,8 @@ async fn run(command: Cli) -> Result<()> {
         Cli::ImportSettings { file } => patch::import(file).await,
         Cli::ExportSettings { file } => patch::export(file).await,
         Cli::Log(cmd) => cmd.handle().await,
+        #[cfg(target_os = "linux")]
+        Cli::NetworkManager => network_manager::run().await,
 
         #[cfg(all(unix, not(target_os = "android")))]
         Cli::ShellCompletions { shell, dir } => {
@@ -349,7 +358,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_service_that_hangs_ends_every_command_but_two() {
+    fn a_service_that_hangs_ends_every_command_but_three() {
         for (command, expected) in [
             ("krtek status", true),
             ("krtek status --json listen", true),
@@ -357,6 +366,7 @@ mod tests {
             ("krtek status --json connections", false),
             ("krtek status --json connections --listen", false),
             ("krtek api-access get", false),
+            ("krtek network-manager", false),
         ] {
             let parsed = Cli::try_parse_from(command.split(' ')).unwrap();
             assert_eq!(is_watched(&parsed), expected, "{command}");
