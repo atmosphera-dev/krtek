@@ -118,10 +118,11 @@ impl Ranges {
         self.0.is_at_home()
     }
 
-    /// Whether a range is one of the tunnel's, or a part of one.
-    pub fn is_of_tunnel(&self, range: IpNetwork) -> bool {
+    /// Whether a range has addresses of the tunnel's ranges. One of [`Self::deliveries`] can be
+    /// wider than those, because a Local rule beside them has the same way.
+    pub fn overlaps_tunnel(&self, range: IpNetwork) -> bool {
         let mut tunnel = self.0.policy.selected_home_routes();
-        tunnel.any(|route| route.prefix() <= range.prefix() && route.contains(range.network()))
+        tunnel.any(|route| route == range || inside(route, range) || inside(range, route))
     }
 
     fn local_way(&self, destination: IpAddr) -> Option<LocalWay> {
@@ -454,6 +455,27 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_range_overlaps_the_tunnel_if_it_is_wider_equal_or_a_part() {
+        let ranges = Ranges::new(&PathInputs::new(&policy(
+            &["10.0.2.0/26", "fd00:1200::/64"],
+            &[],
+        )));
+        for (range, expected) in [
+            ("10.0.2.0/26", true),
+            ("10.0.2.0/25", true),
+            ("10.0.2.32/27", true),
+            ("10.0.2.64/26", false),
+            ("10.0.3.0/24", false),
+            ("fd00::/16", true),
+            ("fd00:1201::/64", false),
+            ("::/0", true),
+        ] {
+            let overlaps = ranges.overlaps_tunnel(range.parse().unwrap());
+            assert_eq!(overlaps, expected, "{range}");
         }
     }
 

@@ -131,7 +131,8 @@ pub struct LocalNetworkStatus {
     /// Concerns everything, not only these settings, in every state of Mullvad's tunnel. Only on Linux.
     pub mullvad_table: Option<MullvadTableProblem>,
     /// The ranges of the WireGuard tunnel go directly into the network of this machine, because the
-    /// conditions of the tunnel say that it is home. Also while the tunnel is off. Only on Linux.
+    /// conditions of the tunnel say that it is home. Also while the tunnel is off. Public addresses in
+    /// them stay blocked. Only on Linux.
     pub ranges_direct: bool,
 }
 

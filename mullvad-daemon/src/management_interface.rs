@@ -22,7 +22,7 @@ use mullvad_types::{
         ObfuscationSettings, RelayOverride, RelaySettings, allowed_ip::AllowedIps,
     },
     relay_list::RelayList,
-    settings::{DnsOptions, Settings, SettingsKeyList},
+    settings::{DnsOptions, Settings, SettingsKeyList, local_network_access::LocalNetworkAccess},
     states::{TargetState, TunnelState},
     version,
     wireguard::{RotationInterval, RotationIntervalError},
@@ -423,11 +423,10 @@ impl ManagementService for ManagementServiceImpl {
         {
             use crate::settings::home_tunnel::DeleteError;
 
-            let mut expected = request
+            let expected = request
                 .into_inner()
                 .expected
                 .ok_or_else(|| Status::invalid_argument("missing expected local network policy"))?;
-            self.keep_condition_groups([&mut expected]).await?;
             let expected = types::local_policy_for_compare_set(expected)?;
             let (tx, rx) = oneshot::channel();
             self.send_command_to_daemon(DaemonCommand::DeleteHomeTunnel(tx, expected))?;
@@ -476,16 +475,16 @@ impl ManagementService for ManagementServiceImpl {
         &self,
         request: Request<types::LocalNetworkPolicyUpdate>,
     ) -> ServiceResult<()> {
-        let mut update = request.into_inner();
-        let policies = update.policy.iter_mut().chain(&mut update.expected);
-        self.keep_condition_groups(policies).await?;
-        let policy = update
+        let update = request.into_inner();
+        let mut policy = update
             .policy
             .ok_or_else(|| Status::invalid_argument("missing local network policy"))?;
         let expected = update
             .expected
             .map(types::local_policy_for_compare_set)
             .transpose()?;
+        self.keep_condition_groups(&mut policy, expected.as_ref())
+            .await?;
         let policy = types::local_policy_replacement(policy, expected.as_ref())?;
         log::debug!("set_local_network_access");
         let (tx, rx) = oneshot::channel();
@@ -1587,18 +1586,25 @@ impl ManagementServiceImpl {
         rx.await.map_err(|_| Status::internal("sender was dropped"))
     }
 
-    /// For clients that don't know the groups. If the settings change before the policy arrives, the
-    /// expected one is no longer the saved one, so nothing is lost.
+    /// For clients that don't know the groups. Only for a new policy, never for an expected one: that
+    /// says what the client has seen, and nobody here knows whether it has seen these groups.
+    ///
+    /// The groups come from the expected policy, because nothing is saved unless that is still the
+    /// saved one. What is read here can change before that.
     async fn keep_condition_groups(
         &self,
-        policies: impl IntoIterator<Item = &mut types::LocalNetworkAccess>,
+        policy: &mut types::LocalNetworkAccess,
+        expected: Option<&LocalNetworkAccess>,
     ) -> Result<(), Status> {
+        if let Some(expected) = expected {
+            types::keep_condition_groups(policy, expected);
+            return Ok(());
+        }
+        // Without an expected policy, a tunnel can't be changed anyway.
         let (tx, rx) = oneshot::channel();
         self.send_command_to_daemon(DaemonCommand::GetSettings(tx))?;
         let saved = self.wait_for_result(rx).await?.local_network_access;
-        for policy in policies {
-            types::keep_condition_groups(policy, &saved);
-        }
+        types::keep_condition_groups(policy, &saved);
         Ok(())
     }
 

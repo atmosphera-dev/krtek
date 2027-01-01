@@ -4,7 +4,7 @@
 use super::*;
 use crate::{InternalDaemonEvent, settings::SettingsPersister};
 use mullvad_types::settings::local_network_access::{
-    LocalBypassRule, LocalNetworkAccess,
+    LocalBypassRule, LocalNetworkAccess, SsidIdentity,
     home_tunnel::{GroupNetwork, HomeAmnezia, HomeConditionGroup, HomeConditions, HomeTunnel},
     split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
 };
@@ -76,6 +76,25 @@ async fn set_through_grpc(
     settings: &mut SettingsPersister,
     update: types::LocalNetworkPolicyUpdate,
 ) -> Result<(), Status> {
+    through_grpc(settings, async |service| {
+        service.set_local_network_access(Request::new(update)).await
+    })
+    .await
+}
+
+async fn through_grpc(
+    settings: &mut SettingsPersister,
+    call: impl AsyncFnOnce(&ManagementServiceImpl) -> ServiceResult<()>,
+) -> Result<(), Status> {
+    through_grpc_while(settings, None, call).await
+}
+
+/// `read` is what somebody else has saved only for the moment in which the service reads the settings.
+async fn through_grpc_while(
+    settings: &mut SettingsPersister,
+    read: Option<&LocalNetworkAccess>,
+    call: impl AsyncFnOnce(&ManagementServiceImpl) -> ServiceResult<()>,
+) -> Result<(), Status> {
     let (daemon_tx, mut commands) = mpsc::unbounded();
     let service = ManagementServiceImpl {
         daemon_tx: DaemonCommandSender(Arc::new(daemon_tx)),
@@ -83,12 +102,7 @@ async fn set_through_grpc(
         app_upgrade_broadcast: tokio::sync::broadcast::channel(1).0,
         log_reload_handle: crate::logging::LogHandle::detached(),
     };
-    let call = async move {
-        service
-            .set_local_network_access(Request::new(update))
-            .await
-            .map(Response::into_inner)
-    };
+    let call = async move { call(&service).await.map(Response::into_inner) };
     let daemon = async {
         while let Some(event) = commands.next().await {
             let InternalDaemonEvent::Command(command) = event else {
@@ -96,11 +110,23 @@ async fn set_through_grpc(
             };
             let (tx, policy, expected) = match command {
                 DaemonCommand::GetSettings(tx) => {
-                    let _ = tx.send(settings.to_settings());
+                    let mut answer = settings.to_settings();
+                    if let Some(read) = read {
+                        answer.local_network_access = read.clone();
+                    }
+                    let _ = tx.send(answer);
                     continue;
                 }
                 DaemonCommand::SetLocalNetworkAccess(tx, policy, expected) => {
                     (tx, policy, expected)
+                }
+                // Without the vault.
+                #[cfg(any(target_os = "android", target_os = "linux"))]
+                DaemonCommand::DeleteHomeTunnel(tx, expected) => {
+                    let saved = &settings.local_network_access;
+                    let deletable = krtek_private_paths::deletable_profile(saved, &expected);
+                    let _ = tx.send(deletable.map(|_| ()).map_err(Into::into));
+                    continue;
                 }
                 _ => panic!("unexpected daemon command"),
             };
@@ -251,33 +277,107 @@ fn amnezia(policy: &mut LocalNetworkAccess) -> &mut HomeAmnezia {
     policy.home_tunnels[0].amnezia.as_mut().unwrap()
 }
 
-/// Such a client sends the old form of the groups, also in the policy that it expects.
-#[tokio::test]
-async fn a_client_that_does_not_know_groups_changes_another_setting_and_keeps_them() {
+/// A tunnel that pauses where one of these groups matches.
+fn with_groups(groups: &[(GroupNetwork, Option<&str>)]) -> LocalNetworkAccess {
+    let groups = groups.iter().map(|(network, cidr)| HomeConditionGroup {
+        network: network.clone(),
+        cidr: cidr.map(|cidr| cidr.parse().unwrap()),
+    });
     let mut saved = damaged(false);
+    saved.split_dns.enabled = false;
     saved.home_tunnels[0].amnezia = None;
     saved.home_tunnels[0].conditions = HomeConditions {
         enabled: true,
-        groups: vec![HomeConditionGroup {
-            network: GroupNetwork::Ethernet,
-            cidr: Some("10.4.0.0/16".parse().unwrap()),
-        }],
+        groups: groups.collect(),
         ..Default::default()
     };
+    saved
+}
+
+fn wifi(name: &str) -> GroupNetwork {
+    GroupNetwork::Wifi(SsidIdentity::from_bytes(name.into()).unwrap())
+}
+
+/// What a client sends that only knows the old form of the groups.
+fn without_groups(policy: &LocalNetworkAccess) -> types::LocalNetworkAccess {
+    let mut wire = types::LocalNetworkAccess::from(policy);
+    let conditions = wire.home_tunnels[0].conditions.as_mut().unwrap();
+    conditions.groups.clear();
+    wire
+}
+
+/// The Electron app returns the policy that it has read as it was, and makes the new one from what it
+/// knows. The Android app does that with both, and there the old form says all that is saved.
+#[tokio::test]
+async fn a_client_that_does_not_know_groups_changes_another_setting_and_keeps_them() {
+    const RANGE: Option<&str> = Some("10.4.0.0/16");
+    let of_electron = with_groups(&[(GroupNetwork::Ethernet, RANGE), (wifi("alpine"), RANGE)]);
+    let of_android = with_groups(&[(wifi("alpine"), None), (GroupNetwork::Any, RANGE)]);
+    for (saved, expected) in [
+        (&of_electron, (&of_electron).into()),
+        (&of_android, without_groups(&of_android)),
+    ] {
+        let mut loaded = Saved::load(saved.clone()).await;
+        let mut next = saved.clone();
+        next.home_tunnels[0].enabled = true;
+        let update = types::LocalNetworkPolicyUpdate {
+            policy: Some(without_groups(&next)),
+            expected: Some(expected),
+        };
+        let result = set_through_grpc(&mut loaded.settings, update).await;
+        assert!(result.is_ok(), "{result:?}");
+        assert!(loaded.on_disk().await == next);
+    }
+}
+
+/// The client has read the name alone. Then somebody has added a range, and the old form is the same.
+#[tokio::test]
+async fn a_client_that_has_not_seen_the_groups_can_not_overwrite_or_delete_them() {
+    let seen = with_groups(&[(wifi("alpine"), None)]);
+    let saved = with_groups(&[(wifi("alpine"), Some("10.4.0.0/16"))]);
     let mut loaded = Saved::load(saved.clone()).await;
-    let without_groups = |policy: &LocalNetworkAccess| {
-        let mut wire = types::LocalNetworkAccess::from(policy);
-        let conditions = wire.home_tunnels[0].conditions.as_mut().unwrap();
-        conditions.groups.clear();
-        wire
-    };
+    let mut renamed = with_groups(&[(wifi("office"), None)]);
+    renamed.home_tunnels[0].enabled = true;
+    for next in [renamed, seen.clone()] {
+        let update = types::LocalNetworkPolicyUpdate {
+            policy: Some(without_groups(&next)),
+            expected: Some(without_groups(&seen)),
+        };
+        let refused = set_through_grpc(&mut loaded.settings, update).await;
+        assert_eq!(refused.unwrap_err().code(), Code::Aborted);
+    }
+    // Only these systems can delete one.
+    #[cfg(any(target_os = "android", target_os = "linux"))]
+    for (expected, code) in [
+        (without_groups(&seen), Some(Code::Aborted)),
+        ((&saved).into(), None),
+    ] {
+        let request = types::DeleteHomeTunnelRequest {
+            expected: Some(expected),
+        };
+        let result = through_grpc(&mut loaded.settings, async |service| {
+            service.delete_home_tunnel(Request::new(request)).await
+        });
+        assert_eq!(result.await.err().map(|status| status.code()), code);
+    }
+    assert!(loaded.on_disk().await == saved);
+}
+
+/// Somebody adds a range and takes it away again while the service works on the request.
+#[tokio::test]
+async fn the_groups_that_are_kept_are_those_that_the_client_expects() {
+    let saved = with_groups(&[(wifi("alpine"), Some("10.4.0.0/16"))]);
+    let for_a_moment = with_groups(&[(wifi("alpine"), None)]);
     let mut next = saved.clone();
     next.home_tunnels[0].enabled = true;
     let update = types::LocalNetworkPolicyUpdate {
         policy: Some(without_groups(&next)),
-        expected: Some(without_groups(&saved)),
+        expected: Some((&saved).into()),
     };
-    let result = set_through_grpc(&mut loaded.settings, update).await;
-    assert!(result.is_ok(), "{result:?}");
+    let mut loaded = Saved::load(saved).await;
+    let result = through_grpc_while(&mut loaded.settings, Some(&for_a_moment), async |service| {
+        service.set_local_network_access(Request::new(update)).await
+    });
+    assert!(result.await.is_ok());
     assert!(loaded.on_disk().await == next);
 }

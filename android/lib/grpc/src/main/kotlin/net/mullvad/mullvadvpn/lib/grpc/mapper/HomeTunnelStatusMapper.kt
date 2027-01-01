@@ -49,14 +49,14 @@ private fun HomeConditionPause.toPauseReason(): HomePauseReason? =
         is HomeConditionPause.Reason.MatchingSsidHex ->
             homeSsidFromHex(reason.value)?.let { HomePauseReason.MatchingSsid(it) }
         is HomeConditionPause.Reason.MatchingCidr -> reason.value.toMatchingCidr()
-        is HomeConditionPause.Reason.MatchingGroup -> reason.value.toPauseReason()
+        is HomeConditionPause.Reason.MatchingGroup -> reason.value.toReasonOfGroup()
         is HomeConditionPause.Reason.NoMatch -> HomePauseReason.NoMatch
         is HomeConditionPause.Reason.Unknown -> HomePauseReason.Unknown
         null -> null
     }
 
 /** This app has no groups, so it names the part that says most. */
-private fun HomeConditionGroup.toPauseReason(): HomePauseReason? {
+private fun HomeConditionGroup.toReasonOfGroup(): HomePauseReason? {
     val range = cidr
     val name = ssid_hex
     return when {

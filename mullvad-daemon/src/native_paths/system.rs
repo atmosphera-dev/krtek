@@ -897,8 +897,9 @@ fn guard_of(status: &Status, plan: &SystemPlan, networks: &Networks) -> LocalGua
 fn has_direct_ranges(plan: &Plan, system: &SystemPlan) -> bool {
     let mut paths = system.paths.iter();
     plan.ranges.is_at_home()
-        && paths
-            .any(|(range, path)| matches!(path, Path::Local(_)) && plan.ranges.is_of_tunnel(*range))
+        && paths.any(|(range, path)| {
+            matches!(path, Path::Local(_)) && plan.ranges.overlaps_tunnel(*range)
+        })
 }
 
 /// Such as a bond, or a bridge with two cables. The kernel counts each cable for itself.
@@ -919,6 +920,8 @@ fn first_revision() -> u64 {
 mod home_tests;
 #[cfg(test)]
 mod lost_server_tests;
+#[cfg(test)]
+mod stripped_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1006,6 +1009,25 @@ mod tests {
             assert_eq!(has_direct_ranges(&plan, &open), is_home);
             assert!(!has_direct_ranges(&plan, &system(None)));
         }
+    }
+
+    /// Then both have one way, and are one path that is wider than the range of the tunnel.
+    #[test]
+    fn a_wider_rule_does_not_hide_that_the_ranges_go_directly() {
+        let mut saved = home_policy(&["192.168.7.0/26"]);
+        saved.enabled = true;
+        saved.rules = vec![local_rule("Wide", "192.168.7.0/24")];
+        saved.home_tunnels[0].conditions = condition("192.168.7.0/24");
+        assert!(saved.validate().is_ok());
+        let seen = networks(&[network(3, Transport::Cable, "192.168.7.5/24", None)]);
+        let policy = Policy::new(&saved);
+        let _ = policy.observe_networks(observed(Some(&seen)), |_| ());
+        let plan = policy.plan();
+        let system = system_plan(1, &plan, None, Some(&seen), &Mullvad::default(), None);
+        let of_tunnel = saved.home_tunnels[0].routed_prefixes[0];
+        let mut paths = system.paths.iter();
+        assert!(paths.all(|(range, _)| *range != of_tunnel), "they are one");
+        assert!(has_direct_ranges(&plan, &system));
     }
 
     /// The router is also the network's DNS server, as in most homes.
@@ -1097,6 +1119,24 @@ mod tests {
         use mullvad_types::settings::local_network_access::status::UnprotectedReason;
         use std::{io::Write, process::Stdio};
         in_namespace(async || {
+            // Nobody else can change a table that has an owner, so it has to be there before the
+            // one of Krtek. It goes when the owner does.
+            let mut owner = std::process::Command::new("nft")
+                .arg("-i")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap();
+            let command = b"add table inet krtek-private { flags owner; }\n";
+            owner.stdin.as_mut().unwrap().write_all(command).unwrap();
+            let is_there = async {
+                while !left().contains("krtek-private") {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            };
+            let is_there = tokio::time::timeout(Duration::from_secs(10), is_there).await;
+            assert!(is_there.is_ok(), "nft has not made the table");
+
             let mut saved = home_policy(&["10.0.0.0/8"]);
             saved.home_tunnels[0].enabled = false;
             let vault = Arc::new(FileVault::new(std::env::temp_dir()));
@@ -1104,18 +1144,6 @@ mod tests {
             runtime.block().await;
             let (target, phase) = (TargetState::Unsecured, TunnelPhase::Disconnected);
             runtime.update(&saved, target, phase).await;
-            assert_eq!(runtime.status().unprotected, None);
-
-            // Nobody else can change a table that has an owner. It goes when the owner does.
-            let mut owner = std::process::Command::new("nft")
-                .arg("-i")
-                .stdin(Stdio::piped())
-                .stdout(Stdio::null())
-                .spawn()
-                .unwrap();
-            let commands = b"delete table inet krtek-private; \
-                add table inet krtek-private { flags owner; }\n";
-            owner.stdin.as_mut().unwrap().write_all(commands).unwrap();
             for expected in [Some(UnprotectedReason::Interrupted), None] {
                 let changed = async {
                     while runtime.status().unprotected != expected {
