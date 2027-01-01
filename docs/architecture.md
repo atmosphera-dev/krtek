@@ -243,7 +243,8 @@ carrier, and the kernel's own count of such changes.
   the running kernel. `aya` can't attach to a module, and `libbpf` needs a C
   compiler for BPF. They are only loaded while `Guard::set_needed` says so.
 - **Only known devices.** The gate remembers which hardware addresses were told
-  since the last change, and lets packets through to those.
+  since the last change, and lets packets through to those. A device also tells its own when it
+  asks for that of this machine, for which the kernel has a function of its own (`neigh_event_ns`).
 - **"Best effort"** is what `LocalGuard` says when the kernel can't count: before
   Linux 6.6 (no gate either), without type information, with other names in its
   Wi-Fi code, or for a bond or a bridge with several cables. The status and

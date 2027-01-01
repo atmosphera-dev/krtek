@@ -297,6 +297,25 @@ fn an_outdated_look_opens_nothing() {
     });
 }
 
+/// The kernel then has the address and does not ask for it for some seconds, in which the device
+/// would be blocked.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_device_that_asks_first_is_known_at_once() {
+    in_namespace(async |lan, paths| {
+        let mut networks = watch_networks(&paths.guard()).unwrap();
+        let connection = confirmed(&mut networks, None).await;
+        paths.apply(plan(1, Some(connection))).await.unwrap();
+        assert!(!sh("ip neigh show dev lan").contains("192.168.7.20"));
+        lan.sh("sh -c 'ip neigh flush dev lan; ping -c 1 -W 1 192.168.7.100 || true'");
+        let known = sh("ip neigh show 192.168.7.20 dev lan");
+        let has_asked = known.contains("REACHABLE");
+        assert!(known.contains("lladdr") && !has_asked, "{known}");
+        assert_eq!(arriving(&lan)[0], 3);
+        assert_eq!(paths.guard().dropped(connection.interface), Some(0));
+    });
+}
+
 /// An address from another network. Here somebody else tells the kernel, as if it was still known.
 #[test]
 #[ignore = "needs root in a disposable machine"]
