@@ -52,6 +52,9 @@ const FIRST_WIFI_PAUSE: Duration = Duration::from_millis(100);
 const RETRY_PAUSE: Duration = Duration::from_secs(1);
 /// After a change, because its messages do not come all at once.
 const SETTLED: Duration = Duration::from_secs(1);
+/// How long a network may have a route and no address before it counts as it is. NetworkManager sets the
+/// address up to 0.2 s after the route.
+const LONGEST_WITHOUT_ADDRESS: Duration = Duration::from_secs(2);
 /// How often to start over in one look, when something changes during it.
 const ATTEMPTS: u32 = 10;
 const ATTEMPT_PAUSE: Duration = Duration::from_millis(10);
@@ -70,6 +73,7 @@ pub fn watch_networks(guard: &Guard) -> Result<watch::Receiver<Option<Networks>>
         networks: watch::Sender::default(),
         dns: DnsServers::default(),
         dns_files: DnsFiles::new().map_err(Error::Watch)?,
+        arrival: Arrival::default(),
     };
     let networks = watcher.networks.subscribe();
     tokio::spawn(watcher.run());
@@ -93,6 +97,7 @@ struct Watcher {
     networks: watch::Sender<Option<Networks>>,
     dns: DnsServers,
     dns_files: DnsFiles,
+    arrival: Arrival,
 }
 
 impl Watcher {
@@ -159,6 +164,11 @@ impl Watcher {
             next_look = Instant::now() + pause;
             let mut networks = networks.ok();
             if let Some(networks) = &mut networks {
+                let until = self
+                    .arrival
+                    .waits_until(networks.selected(), Instant::now());
+                networks.awaits_address = until.is_some();
+                next_look = until.map_or(next_look, |until| next_look.min(until));
                 self.dns_files.follow();
                 let before = self.networks.borrow();
                 self.dns.follow(before.as_ref(), networks, Instant::now());
@@ -206,6 +216,36 @@ impl Watcher {
             changed
         });
     }
+}
+
+/// How long the selected network has been there without an address.
+#[derive(Default)]
+struct Arrival {
+    without_address: Option<(InterfaceIndex, Instant)>,
+}
+
+impl Arrival {
+    /// Until when an address may still come. `None` if there is one, or if none has come for so long that
+    /// the link may borrow one for good.
+    fn waits_until(&mut self, selected: Option<&Network>, now: Instant) -> Option<Instant> {
+        let new = selected.filter(|network| !has_address(network));
+        let since = new.map(|network| match self.without_address {
+            Some((interface, since)) if interface == network.interface => (interface, since),
+            _ => (network.interface, now),
+        });
+        self.without_address = since;
+        let until = since?.1 + LONGEST_WITHOUT_ADDRESS;
+        (now < until).then_some(until)
+    }
+}
+
+/// With IPv6 every link has an address that gets no further, before a network gives any.
+fn has_address(network: &Network) -> bool {
+    let mut addresses = network.addresses.iter();
+    addresses.any(|address| match address.ip() {
+        IpAddr::V4(_) => true,
+        IpAddr::V6(address) => !address.is_unicast_link_local(),
+    })
 }
 
 /// Whether a Wi-Fi network is there of which it is not known yet which one it is.
@@ -428,6 +468,49 @@ impl Changes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn network(addresses: &[&str]) -> Network {
+        let addresses = addresses.iter().map(|one| one.parse().unwrap());
+        Network {
+            interface: InterfaceIndex(3),
+            transport: Transport::Cable,
+            addresses: addresses.collect(),
+            routes: vec![],
+            wifi: None,
+            dns_servers: vec![],
+            wifi_below: None,
+            carrier_losses: None,
+            count: None,
+            awaits_count: false,
+        }
+    }
+
+    #[test]
+    fn a_new_network_waits_for_its_address_but_not_for_ever() {
+        let (mut arrival, start) = (Arrival::default(), Instant::now());
+        let (ready, new) = (network(&["10.4.10.104/24"]), network(&["fe80::1/64"]));
+        let end = start + LONGEST_WITHOUT_ADDRESS;
+        assert_eq!(arrival.waits_until(None, start), None);
+        assert_eq!(arrival.waits_until(Some(&ready), start), None);
+        assert_eq!(arrival.waits_until(Some(&new), start), Some(end));
+        let later = start + Duration::from_millis(150);
+        assert_eq!(arrival.waits_until(Some(&new), later), Some(end));
+        assert_eq!(arrival.waits_until(Some(&ready), later), None);
+        // The next one has the whole time again.
+        let next = Some(later + LONGEST_WITHOUT_ADDRESS);
+        assert_eq!(arrival.waits_until(Some(&new), later), next);
+        // A link that borrows its address never gets one.
+        let after = later + LONGEST_WITHOUT_ADDRESS;
+        assert_eq!(arrival.waits_until(Some(&new), after), None);
+        assert_eq!(
+            arrival.waits_until(Some(&new), after + LONGEST_WITHOUT_ADDRESS),
+            None
+        );
+        // Another link has a time of its own.
+        let mut other = network(&[]);
+        other.interface = InterfaceIndex(4);
+        assert!(arrival.waits_until(Some(&other), after).is_some());
+    }
 
     #[test]
     fn a_network_waits_for_the_guard_only_where_that_is_needed() {

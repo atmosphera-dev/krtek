@@ -102,6 +102,7 @@ impl Listed {
             just_changed: vec![],
             with_old_servers: vec![],
             with_counts: false,
+            awaits_address: false,
         }
     }
 

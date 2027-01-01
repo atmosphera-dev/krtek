@@ -274,6 +274,9 @@ carrier, and the kernel's own count of such changes.
   together with the networks that it was made from, under the lock of the policy. So a
   range is only opened for the connection whose name and routes were looked at, and only
   from a look that asked the kernel for its counts (`Networks::with_counts`).
+- **No tunnel starts for a network without an address** (`Networks::awaits_address`). NetworkManager
+  sets the route up to 0.2 s before the address, and until then home looks like any other network. A
+  link that borrows its address never gets one, so nobody waits for more than two seconds.
 - **The state of a rule** follows from the decision for its own addresses
   (`Ranges::local_rules`), since a computer is often on several networks. It is in use
   only while something is open.

@@ -34,6 +34,9 @@ pub struct Networks {
     /// the kernel can't guard, unless it awaits one. Without this, nobody has asked, and none should be
     /// opened yet: it would stay unguarded for as long as it is open.
     pub with_counts: bool,
+    /// The selected network is new. It has a route and no address yet, so nobody can tell which one it is.
+    /// Not for long: there are links that never get an address of their own.
+    pub awaits_address: bool,
     /// DNS servers on this machine that the user has set up and the system asks, such as one that
     /// encrypts every question. Never Krtek's own.
     pub own_dns_servers: Vec<IpAddr>,
@@ -67,6 +70,7 @@ impl fmt::Debug for Networks {
             .field("unread_links", &self.unread_links)
             .field("vpns", &self.vpns)
             .field("with_counts", &self.with_counts)
+            .field("awaits_address", &self.awaits_address)
             .field("own_dns_server_count", &self.own_dns_servers.len())
             .field("is_dns_outdated", &self.is_dns_outdated)
             .finish_non_exhaustive()
