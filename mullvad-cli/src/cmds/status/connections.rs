@@ -1,0 +1,869 @@
+//! The state of Mullvad and of the user's own tunnels for other programs, as one line of JSON for
+//! each change.
+//! `docs/status-json.md` describes the format.
+
+use crate::cmds::wireguard::{is_damaged, wifi_name};
+use anyhow::{Result, anyhow};
+use futures::{Stream, StreamExt};
+use mullvad_management_interface::{
+    Code, Error as RpcError, MullvadProxyClient,
+    client::{DaemonEvent, Result as RpcResult},
+    types::{LocalPolicyRead, SettingsRead},
+};
+use mullvad_types::{
+    device::DeviceState,
+    location::GeoIpLocation,
+    settings::local_network_access::{
+        home_tunnel::{
+            GroupNetwork, HomeConditionGroup, HomePauseReason, HomeTunnelProblem, HomeTunnelState,
+            HomeTunnelStatus,
+        },
+        status::{LocalNetworkStatus, MullvadTableProblem},
+    },
+    states::TunnelState,
+};
+use serde::Serialize;
+use std::{
+    io::{self, Write},
+    pin::pin,
+    time::Duration,
+};
+use talpid_types::tunnel::{ActionAfterDisconnect, ErrorStateCause};
+use tokio::time::{Instant, sleep, sleep_until, timeout};
+
+/// Goes up when a field is removed or gets another meaning, not when one is added.
+const FORMAT: u32 = 1;
+
+/// The service is asked this often, as the app does, because one that hangs keeps its connections open.
+/// A line comes this often, too, so that whoever listens notices if this program itself hangs.
+const EVERY: Duration = Duration::from_secs(10);
+/// It can be busy for ten seconds, for example with one encrypted DNS question.
+const SILENT_AFTER: Duration = Duration::from_secs(30);
+/// Then a new connection is tried, if there was nothing to say yet.
+const FIRST_ANSWER: Duration = Duration::from_secs(10);
+const RETRY: Duration = Duration::from_secs(3);
+/// Then it ends, so that an old program doesn't wait for a new service.
+const LONGEST_ABSENCE: Duration = Duration::from_secs(5 * 60);
+
+/// Never holds keys, account numbers, addresses of servers or whole settings.
+#[derive(Debug, PartialEq, Serialize)]
+struct Line {
+    format: u32,
+    service: Contact,
+    service_version: Option<String>,
+    same_version: Option<bool>,
+    login: Option<Login>,
+    lockdown_mode: Option<bool>,
+    nothing_blocked: Option<NothingBlocked>,
+    mullvad: Option<Mullvad>,
+    /// Every one that is saved.
+    tunnels: Option<Vec<OwnTunnel>>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Contact {
+    Connected,
+    /// Nobody is there.
+    Away,
+    /// Somebody is there and doesn't answer.
+    Silent,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Login {
+    LoggedIn,
+    LoggedOut,
+    Revoked,
+}
+
+/// Why nothing is blocked, although the state of Mullvad can say so.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum NothingBlocked {
+    Refused,
+    OwnedByAnother,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+struct Mullvad {
+    state: MullvadState,
+    reason: Option<&'static str>,
+    internet_blocked: bool,
+    country: Option<String>,
+    city: Option<String>,
+    hostname: Option<String>,
+    can_connect: bool,
+    can_disconnect: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum MullvadState {
+    Disconnected,
+    Connecting,
+    Connected,
+    Disconnecting,
+    Reconnecting,
+    Blocking,
+    /// An error. Traffic is blocked.
+    Blocked,
+    /// An error, and not even blocking has worked.
+    Failed,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+struct OwnTunnel {
+    id: String,
+    /// The one that the user has given it. The service has none yet.
+    name: Option<String>,
+    protocol: Protocol,
+    enabled: bool,
+    state: OwnTunnelState,
+    problem: Option<Problem>,
+    ranges: Ranges,
+    paused_on: Option<PausedOn>,
+    can_connect: bool,
+    can_disconnect: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Protocol {
+    WireGuard,
+    AmneziaWg,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum OwnTunnelState {
+    /// The service has not said it.
+    Unknown,
+    Off,
+    Connecting,
+    Connected,
+    Paused,
+    WaitingForMullvad,
+    WaitingForNetwork,
+    NoKeys,
+    Failed,
+    Damaged,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Problem {
+    KeysUnreadable,
+    ServerNotFound,
+    NoNetwork,
+    NoAnswer,
+    SystemRefused,
+    ConfigurationUnusable,
+    MullvadNotConnected,
+}
+
+/// Where packets for the ranges of the tunnel go.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Ranges {
+    /// The service has not said it.
+    Unknown,
+    Tunnel,
+    Direct,
+    Blocked,
+    Unprotected,
+}
+
+/// The group of the conditions that pauses the tunnel.
+#[derive(Debug, PartialEq, Serialize)]
+struct PausedOn {
+    network: Network,
+    wifi_name: Option<String>,
+    range: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Network {
+    Any,
+    Wifi,
+    Ethernet,
+}
+
+/// What the service has said so far. Nothing else of its answers is kept.
+#[derive(Default)]
+struct Reading {
+    version: Option<String>,
+    tunnel: Option<TunnelState>,
+    login: Option<Login>,
+    settings: Option<Settings>,
+    home_tunnel: Option<HomeTunnelStatus>,
+    local: Option<LocalNetworkStatus>,
+}
+
+#[derive(Debug, PartialEq)]
+struct Settings {
+    lockdown_mode: bool,
+    tunnels: Vec<SavedTunnel>,
+    /// Not if this version can't read all that is saved about them.
+    can_change_tunnels: bool,
+}
+
+#[derive(Debug, PartialEq)]
+struct SavedTunnel {
+    id: String,
+    protocol: Protocol,
+    enabled: bool,
+    is_damaged: bool,
+}
+
+/// The answers to the questions that are asked once.
+struct Answers {
+    version: String,
+    tunnel: TunnelState,
+    device: DeviceState,
+    settings: SettingsRead,
+    home_tunnel: HomeTunnelStatus,
+    local: LocalNetworkStatus,
+}
+
+/// Nothing if the service is there and not everything has been read. Without the service nothing that
+/// it has said counts any more.
+fn connections_line(contact: Contact, reading: &Reading) -> Option<Line> {
+    if contact != Contact::Connected {
+        return Some(Line {
+            format: FORMAT,
+            service: contact,
+            service_version: None,
+            same_version: None,
+            login: None,
+            lockdown_mode: None,
+            nothing_blocked: None,
+            mullvad: None,
+            tunnels: None,
+        });
+    }
+    let version = reading.version.as_ref()?;
+    let login = reading.login?;
+    let settings = reading.settings.as_ref()?;
+    let local = reading.local.as_ref()?;
+    let home_tunnel = reading.home_tunnel.as_ref()?;
+    Some(Line {
+        format: FORMAT,
+        service: contact,
+        service_version: Some(version.clone()),
+        same_version: Some(version == mullvad_version::VERSION),
+        login: Some(login),
+        lockdown_mode: Some(settings.lockdown_mode),
+        nothing_blocked: local.mullvad_table.map(|problem| match problem {
+            MullvadTableProblem::Refused => NothingBlocked::Refused,
+            MullvadTableProblem::OwnedByAnother => NothingBlocked::OwnedByAnother,
+        }),
+        mullvad: Some(mullvad(reading.tunnel.as_ref()?, login)),
+        tunnels: Some(own_tunnels(settings, home_tunnel, local)),
+    })
+}
+
+fn mullvad(tunnel: &TunnelState, login: Login) -> Mullvad {
+    let state = mullvad_state(tunnel);
+    // Without Mullvad, the service says where this computer is.
+    let server = match tunnel {
+        TunnelState::Connecting { location, .. } | TunnelState::Connected { location, .. } => {
+            location.as_ref()
+        }
+        _ => None,
+    };
+    let reason = match tunnel {
+        TunnelState::Error(error) => Some(reason(error.cause())),
+        _ => None,
+    };
+    let is_locked_down = matches!(
+        tunnel,
+        TunnelState::Disconnected {
+            locked_down: true,
+            ..
+        }
+    );
+    Mullvad {
+        state,
+        reason,
+        internet_blocked: is_locked_down || state == MullvadState::Blocked,
+        country: server.map(|server| server.country.clone()),
+        city: server.and_then(|server| server.city.clone()),
+        hostname: server.and_then(|server: &GeoIpLocation| server.hostname.clone()),
+        can_connect: can_connect(state, login),
+        can_disconnect: can_disconnect(state),
+    }
+}
+
+fn mullvad_state(tunnel: &TunnelState) -> MullvadState {
+    match tunnel {
+        TunnelState::Disconnected { .. } => MullvadState::Disconnected,
+        TunnelState::Connecting { .. } => MullvadState::Connecting,
+        TunnelState::Connected { .. } => MullvadState::Connected,
+        TunnelState::Disconnecting(ActionAfterDisconnect::Nothing) => MullvadState::Disconnecting,
+        TunnelState::Disconnecting(ActionAfterDisconnect::Reconnect) => MullvadState::Reconnecting,
+        TunnelState::Disconnecting(ActionAfterDisconnect::Block) => MullvadState::Blocking,
+        TunnelState::Error(error) if error.is_blocking() => MullvadState::Blocked,
+        TunnelState::Error(_) => MullvadState::Failed,
+    }
+}
+
+/// The rule of the app. Without a login, connecting would only block the internet.
+fn can_connect(state: MullvadState, login: Login) -> bool {
+    use MullvadState::*;
+    let is_off = match state {
+        Disconnected | Disconnecting | Blocking | Blocked | Failed => true,
+        Connecting | Connected | Reconnecting => false,
+    };
+    is_off && login == Login::LoggedIn
+}
+
+/// The rule of the app. It needs no login, because an error can block the internet without one.
+fn can_disconnect(state: MullvadState) -> bool {
+    use MullvadState::*;
+    match state {
+        Connecting | Connected | Reconnecting | Blocked | Failed => true,
+        Disconnected | Disconnecting | Blocking => false,
+    }
+}
+
+/// Only the kind of error. Its details can name programs and addresses.
+fn reason(cause: &ErrorStateCause) -> &'static str {
+    match cause {
+        ErrorStateCause::AuthFailed(_) => "auth_failed",
+        ErrorStateCause::Ipv6Unavailable => "ipv6_unavailable",
+        ErrorStateCause::SetFirewallPolicyError(_) => "set_firewall_policy_error",
+        ErrorStateCause::SetDnsError => "set_dns_error",
+        #[cfg(windows)]
+        ErrorStateCause::CreateTunnelDevice { .. } => "create_tunnel_device",
+        ErrorStateCause::StartTunnelError => "start_tunnel_error",
+        ErrorStateCause::TunnelParameterError(_) => "tunnel_parameter_error",
+        ErrorStateCause::IsOffline => "is_offline",
+        #[cfg(any(windows, target_os = "macos"))]
+        ErrorStateCause::SplitTunnelError => "split_tunnel_error",
+        #[cfg(target_os = "macos")]
+        ErrorStateCause::NeedFullDiskPermissions => "need_full_disk_permissions",
+    }
+}
+
+/// The service reports one state, and doesn't say whose. The commands don't take the id of a tunnel yet
+/// either. So both are only for a tunnel that is the only one.
+fn own_tunnels(
+    settings: &Settings,
+    status: &HomeTunnelStatus,
+    local: &LocalNetworkStatus,
+) -> Vec<OwnTunnel> {
+    let is_only_one = settings.tunnels.len() == 1;
+    let status = is_only_one.then_some(status);
+    let can_change = is_only_one && settings.can_change_tunnels;
+    let tunnels = settings.tunnels.iter();
+    tunnels
+        .map(|tunnel| own_tunnel(tunnel, status, local, can_change))
+        .collect()
+}
+
+fn own_tunnel(
+    tunnel: &SavedTunnel,
+    status: Option<&HomeTunnelStatus>,
+    local: &LocalNetworkStatus,
+    can_change: bool,
+) -> OwnTunnel {
+    let state = own_tunnel_state(tunnel, status);
+    let is_trying = matches!(state, OwnTunnelState::Connecting | OwnTunnelState::Failed);
+    let problem = status.and_then(|status| status.problem);
+    let paused_on = match status.map(|status| &status.state) {
+        Some(HomeTunnelState::PausedByCondition {
+            reason: HomePauseReason::MatchingGroup(group),
+        }) if state == OwnTunnelState::Paused => Some(paused_on(group)),
+        _ => None,
+    };
+    let can_run = !matches!(state, OwnTunnelState::NoKeys | OwnTunnelState::Damaged);
+    OwnTunnel {
+        id: tunnel.id.clone(),
+        name: None,
+        protocol: tunnel.protocol,
+        enabled: tunnel.enabled,
+        state,
+        problem: problem.filter(|_| is_trying).map(problem_word),
+        ranges: ranges(state, local),
+        paused_on,
+        // The rule of the app. The service refuses to turn a damaged one on.
+        can_connect: can_change && !tunnel.enabled && can_run,
+        can_disconnect: can_change && tunnel.enabled,
+    }
+}
+
+/// A tunnel that was just switched off can still report what it did last. That its keys are gone is
+/// said for one that is off, too.
+fn own_tunnel_state(tunnel: &SavedTunnel, status: Option<&HomeTunnelStatus>) -> OwnTunnelState {
+    if tunnel.is_damaged {
+        return OwnTunnelState::Damaged;
+    }
+    let Some(status) = status else {
+        return OwnTunnelState::Unknown;
+    };
+    match status.state {
+        HomeTunnelState::CredentialsUnavailable => OwnTunnelState::NoKeys,
+        _ if !tunnel.enabled => OwnTunnelState::Off,
+        HomeTunnelState::Inactive => OwnTunnelState::Off,
+        HomeTunnelState::Connecting => OwnTunnelState::Connecting,
+        HomeTunnelState::Connected { .. } => OwnTunnelState::Connected,
+        HomeTunnelState::CarrierFailed => OwnTunnelState::Failed,
+        HomeTunnelState::WaitingForMullvad => OwnTunnelState::WaitingForMullvad,
+        HomeTunnelState::WaitingForNetwork => OwnTunnelState::WaitingForNetwork,
+        HomeTunnelState::PausedByCondition { .. } => OwnTunnelState::Paused,
+    }
+}
+
+/// In doubt the one that protects less.
+fn ranges(state: OwnTunnelState, local: &LocalNetworkStatus) -> Ranges {
+    if local.unprotected.is_some() {
+        Ranges::Unprotected
+    } else if state == OwnTunnelState::Unknown {
+        Ranges::Unknown
+    } else if local.ranges_direct {
+        Ranges::Direct
+    } else if state == OwnTunnelState::Connected {
+        Ranges::Tunnel
+    } else {
+        Ranges::Blocked
+    }
+}
+
+fn problem_word(problem: HomeTunnelProblem) -> Problem {
+    match problem {
+        HomeTunnelProblem::KeysUnreadable => Problem::KeysUnreadable,
+        HomeTunnelProblem::ServerNotFound => Problem::ServerNotFound,
+        HomeTunnelProblem::NoNetwork => Problem::NoNetwork,
+        HomeTunnelProblem::NoAnswer => Problem::NoAnswer,
+        HomeTunnelProblem::SystemRefused => Problem::SystemRefused,
+        HomeTunnelProblem::ConfigurationUnusable => Problem::ConfigurationUnusable,
+        HomeTunnelProblem::MullvadNotConnected => Problem::MullvadNotConnected,
+    }
+}
+
+fn paused_on(group: &HomeConditionGroup) -> PausedOn {
+    let (network, name) = match &group.network {
+        GroupNetwork::Any => (Network::Any, None),
+        GroupNetwork::AnyWifi => (Network::Wifi, None),
+        GroupNetwork::Wifi(name) => (Network::Wifi, Some(wifi_name(name))),
+        GroupNetwork::Ethernet => (Network::Ethernet, None),
+    };
+    PausedOn {
+        network,
+        wifi_name: name,
+        range: group.cidr.map(|range| range.to_string()),
+    }
+}
+
+impl From<&DeviceState> for Login {
+    fn from(device: &DeviceState) -> Self {
+        match device {
+            DeviceState::LoggedIn(_) => Login::LoggedIn,
+            DeviceState::LoggedOut => Login::LoggedOut,
+            DeviceState::Revoked => Login::Revoked,
+        }
+    }
+}
+
+impl From<&SettingsRead> for Settings {
+    fn from(settings: &SettingsRead) -> Self {
+        let saved = &settings.local_network_access;
+        Settings {
+            lockdown_mode: settings.lockdown_mode,
+            tunnels: saved_tunnels(saved),
+            can_change_tunnels: saved.policy.is_some(),
+        }
+    }
+}
+
+fn saved_tunnels(saved: &LocalPolicyRead) -> Vec<SavedTunnel> {
+    let protocol = |has_amnezia| match has_amnezia {
+        true => Protocol::AmneziaWg,
+        false => Protocol::WireGuard,
+    };
+    if let Some(policy) = &saved.policy {
+        // Several are not damage of any of them.
+        let is_damaged = policy.home_tunnels.len() == 1 && is_damaged(policy);
+        let tunnels = policy.home_tunnels.iter().map(|tunnel| SavedTunnel {
+            id: tunnel.id.to_string(),
+            protocol: protocol(tunnel.amnezia.is_some()),
+            enabled: tunnel.enabled,
+            is_damaged,
+        });
+        return tunnels.collect();
+    }
+    let tunnels = saved.raw().map_or(&[][..], |raw| &raw.home_tunnels);
+    let tunnels = tunnels.iter().map(|tunnel| SavedTunnel {
+        id: tunnel.id.clone(),
+        protocol: protocol(tunnel.amnezia.is_some()),
+        enabled: tunnel.enabled,
+        is_damaged: false,
+    });
+    tunnels.collect()
+}
+
+/// Why it ends.
+#[derive(Debug)]
+enum End {
+    /// There is no service, or it has gone.
+    Away,
+    /// The service says something that this version doesn't know. The state before that is an old one.
+    Unreadable(RpcError),
+    NobodyReads,
+    Output(io::Error),
+}
+
+impl From<RpcError> for End {
+    fn from(error: RpcError) -> Self {
+        match error {
+            RpcError::InvalidResponse(_) | RpcError::MissingDaemonEvent => End::Unreadable(error),
+            RpcError::Rpc(status) if status.code() == Code::Unimplemented => {
+                End::Unreadable(RpcError::Rpc(status))
+            }
+            _ => End::Away,
+        }
+    }
+}
+
+impl Reading {
+    /// Events and answers come on different ways, so either can be the newer one. Only the two states
+    /// with a revision tell. For the others the event counts: a newer one is on its way then.
+    fn take_answers(&mut self, answers: Answers) {
+        self.version.get_or_insert(answers.version);
+        self.tunnel.get_or_insert(answers.tunnel);
+        self.login.get_or_insert(Login::from(&answers.device));
+        self.settings
+            .get_or_insert_with(|| Settings::from(&answers.settings));
+        let is_newer = |known: &LocalNetworkStatus| answers.local.revision > known.revision;
+        if self.local.as_ref().is_none_or(is_newer) {
+            self.local = Some(answers.local);
+        }
+        self.take_home_tunnel(answers.home_tunnel);
+    }
+
+    fn take_event(&mut self, event: DaemonEvent) -> Result<(), End> {
+        match event {
+            DaemonEvent::TunnelState(tunnel) => self.tunnel = Some(tunnel),
+            DaemonEvent::Settings(settings) => self.settings = Some(Settings::from(&*settings)),
+            DaemonEvent::Device(device) => self.login = Some(Login::from(&device.new_state)),
+            DaemonEvent::HomeTunnelStatus(status) => self.take_home_tunnel(status),
+            DaemonEvent::LocalNetworkStatus(status) => {
+                // The service repeats a revision when only details have changed.
+                let is_old = |known: &LocalNetworkStatus| status.revision < known.revision;
+                if !self.local.as_ref().is_some_and(is_old) {
+                    self.local = Some(status);
+                }
+            }
+            DaemonEvent::HomeTunnelStatusUnavailable
+            | DaemonEvent::LocalNetworkStatusUnavailable => {
+                return Err(End::Unreadable(RpcError::MissingDaemonEvent));
+            }
+            DaemonEvent::RelayList(_)
+            | DaemonEvent::AppVersionInfo(_)
+            | DaemonEvent::RemoveDevice(_)
+            | DaemonEvent::NewAccessMethod(_)
+            | DaemonEvent::LeakDetected(_) => {}
+        }
+        Ok(())
+    }
+
+    fn take_home_tunnel(&mut self, status: HomeTunnelStatus) {
+        let is_newer = |known: &HomeTunnelStatus| status.revision > known.revision;
+        if self.home_tunnel.as_ref().is_none_or(is_newer) {
+            self.home_tunnel = Some(status);
+        }
+    }
+}
+
+/// The part of the service that this needs.
+trait Service {
+    type Events: Stream<Item = RpcResult<DaemonEvent>> + Unpin;
+
+    async fn events(&mut self) -> RpcResult<Self::Events>;
+    async fn answers(&mut self) -> RpcResult<Answers>;
+    /// This question goes through all of the service, and leaves nothing in its log.
+    async fn home_tunnel_status(&mut self) -> RpcResult<HomeTunnelStatus>;
+}
+
+impl Service for MullvadProxyClient {
+    type Events = futures::stream::BoxStream<'static, RpcResult<DaemonEvent>>;
+
+    async fn events(&mut self) -> RpcResult<Self::Events> {
+        Ok(self.events_listen().await?.boxed())
+    }
+
+    async fn answers(&mut self) -> RpcResult<Answers> {
+        Ok(Answers {
+            version: self.get_current_version().await?,
+            tunnel: self.get_tunnel_state().await?,
+            device: self.get_device().await?,
+            settings: self.get_settings().await?,
+            home_tunnel: self.get_home_tunnel_status().await?,
+            local: self.get_local_network_status().await?,
+        })
+    }
+
+    async fn home_tunnel_status(&mut self) -> RpcResult<HomeTunnelStatus> {
+        self.get_home_tunnel_status().await
+    }
+}
+
+async fn next_event(
+    events: &mut (impl Stream<Item = RpcResult<DaemonEvent>> + Unpin),
+) -> Result<DaemonEvent, End> {
+    Ok(events.next().await.ok_or(End::Away)??)
+}
+
+/// A connection, and what it has said. Subscribes first, so that no change is missed in between.
+struct Connected<S: Service> {
+    service: S,
+    events: S::Events,
+    reading: Reading,
+}
+
+impl<S: Service> Connected<S> {
+    async fn new(connect: &impl AsyncFn() -> RpcResult<S>) -> Result<Self, End> {
+        let mut service = connect().await?;
+        let mut events = service.events().await?;
+        let mut reading = Reading::default();
+        let has_new_settings;
+        {
+            let mut answers = pin!(service.answers());
+            loop {
+                tokio::select! {
+                    biased;
+                    event = next_event(&mut events) => reading.take_event(event?)?,
+                    answers = &mut answers => {
+                        let answers = answers?;
+                        has_new_settings = reading.settings.is_some();
+                        reading.take_answers(answers);
+                        break;
+                    }
+                }
+            }
+        }
+        if has_new_settings {
+            // The answer about the tunnel can be from before them.
+            reading.take_home_tunnel(service.home_tunnel_status().await?);
+        }
+        Ok(Connected {
+            service,
+            events,
+            reading,
+        })
+    }
+
+    fn line(&self) -> Option<Line> {
+        connections_line(Contact::Connected, &self.reading)
+    }
+
+    /// Prints each change until the connection is lost. While the service is silent, events change
+    /// nothing in that: only an answer shows that all of it is back.
+    ///
+    /// New settings can be about another tunnel than the last status. The service uses them before it
+    /// tells them, so it is asked at once, and nothing is said before the answer.
+    async fn follow(mut self, printer: &mut Printer<impl Write>) -> Result<(), End> {
+        loop {
+            printer.print(self.line())?;
+            let mut silent_at = Instant::now() + SILENT_AFTER;
+            let mut is_silent = false;
+            let mut has_new_settings = false;
+            let mut pause = EVERY;
+            let status = 'answered: loop {
+                let question = sleep(pause);
+                let service = &mut self.service;
+                let mut answer = pin!(async {
+                    question.await;
+                    service.home_tunnel_status().await
+                });
+                loop {
+                    tokio::select! {
+                        biased;
+                        event = next_event(&mut self.events) => {
+                            let event = event?;
+                            let is_about_settings = matches!(event, DaemonEvent::Settings(_));
+                            self.reading.take_event(event)?;
+                            if is_about_settings {
+                                has_new_settings = true;
+                                pause = Duration::ZERO;
+                                // A question that is on its way can get an answer from before them.
+                                break;
+                            }
+                            if !is_silent && !has_new_settings {
+                                let line = connections_line(Contact::Connected, &self.reading);
+                                printer.print_change(line)?;
+                            }
+                        }
+                        status = &mut answer => break 'answered status?,
+                        () = sleep_until(silent_at) => {
+                            is_silent = true;
+                            silent_at += EVERY;
+                            printer.print(connections_line(Contact::Silent, &self.reading))?;
+                        }
+                    }
+                }
+            };
+            self.reading.take_home_tunnel(status);
+        }
+    }
+}
+
+/// How long there has been no connection, and what is said about it.
+#[derive(Clone, Copy)]
+struct Absence {
+    contact: Contact,
+    since: Instant,
+    next_line: Instant,
+}
+
+impl Absence {
+    fn silent(since: Instant) -> Self {
+        Absence {
+            contact: Contact::Silent,
+            since,
+            next_line: since + SILENT_AFTER,
+        }
+    }
+
+    fn away(since: Instant) -> Self {
+        Absence {
+            contact: Contact::Away,
+            since,
+            next_line: since,
+        }
+    }
+
+    /// After another try with this result. The same absence goes on.
+    fn after(self, result: Self) -> Self {
+        match self.contact == result.contact {
+            true => self,
+            false => result,
+        }
+    }
+
+    fn is_too_long(&self) -> bool {
+        self.contact == Contact::Away && self.since.elapsed() >= LONGEST_ABSENCE
+    }
+}
+
+/// Tries until there is a connection, and says meanwhile that there is none. Nothing if the service has
+/// been away for too long.
+async fn wait_for_service<S: Service>(
+    connect: &impl AsyncFn() -> RpcResult<S>,
+    printer: &mut Printer<impl Write>,
+) -> Result<Option<Connected<S>>, End> {
+    let mut absence = Absence::silent(Instant::now());
+    let mut next_try = Instant::now();
+    while !absence.is_too_long() {
+        let started = next_try;
+        let mut attempt = pin!(async {
+            sleep_until(started).await;
+            timeout(FIRST_ANSWER, Connected::new(connect)).await
+        });
+        let result = loop {
+            tokio::select! {
+                biased;
+                result = &mut attempt => break result,
+                () = sleep_until(absence.next_line) => {
+                    absence.next_line += EVERY;
+                    printer.print(connections_line(absence.contact, &Reading::default()))?;
+                }
+            }
+        };
+        let now = Instant::now();
+        (absence, next_try) = match result {
+            Ok(Ok(connected)) => return Ok(Some(connected)),
+            Ok(Err(End::Away)) => (absence.after(Absence::away(now)), now + RETRY),
+            Ok(Err(end)) => return Err(end),
+            Err(_) => (absence.after(Absence::silent(started)), now),
+        };
+    }
+    Ok(None)
+}
+
+struct Printer<W> {
+    output: W,
+    last: Option<Line>,
+}
+
+impl<W: Write> Printer<W> {
+    fn new(output: W) -> Self {
+        Printer { output, last: None }
+    }
+
+    /// Not if it is the same line as before. Many events are about something else.
+    fn print_change(&mut self, line: Option<Line>) -> Result<(), End> {
+        match line == self.last {
+            true => Ok(()),
+            false => self.print(line),
+        }
+    }
+
+    fn print(&mut self, line: Option<Line>) -> Result<(), End> {
+        if line.is_none() {
+            return Ok(());
+        }
+        let text = serde_json::to_string(&line).map_err(|error| End::Output(error.into()))?;
+        let written = writeln!(self.output, "{text}").and_then(|()| self.output.flush());
+        self.last = line;
+        written.map_err(|error| match error.kind() {
+            io::ErrorKind::BrokenPipe => End::NobodyReads,
+            _ => End::Output(error),
+        })
+    }
+}
+
+pub async fn handle(listen: bool) -> Result<()> {
+    let connect = async || MullvadProxyClient::new().await;
+    show(connect, listen, io::stdout()).await
+}
+
+async fn show<S: Service>(
+    connect: impl AsyncFn() -> RpcResult<S>,
+    listen: bool,
+    output: impl Write,
+) -> Result<()> {
+    let mut printer = Printer::new(output);
+    let mut end = match listen {
+        true => print_changes(&connect, &mut printer).await,
+        false => print_once(&connect, &mut printer).await,
+    };
+    if let Err(End::Away) = end {
+        end = printer.print(connections_line(Contact::Away, &Reading::default()));
+    }
+    match end {
+        Ok(()) | Err(End::Away | End::NobodyReads) => Ok(()),
+        Err(End::Unreadable(error)) => {
+            Err(anyhow!(error).context("This version can't read what the service says"))
+        }
+        Err(End::Output(error)) => Err(anyhow!(error).context("Failed to write the state")),
+    }
+}
+
+async fn print_once<S: Service>(
+    connect: &impl AsyncFn() -> RpcResult<S>,
+    printer: &mut Printer<impl Write>,
+) -> Result<(), End> {
+    match timeout(FIRST_ANSWER, Connected::new(connect)).await {
+        Ok(connected) => printer.print(connected?.line()),
+        Err(_) => printer.print(connections_line(Contact::Silent, &Reading::default())),
+    }
+}
+
+/// Ends with the connection. Whoever listens starts this again then, and gets the version that is
+/// installed now.
+async fn print_changes<S: Service>(
+    connect: &impl AsyncFn() -> RpcResult<S>,
+    printer: &mut Printer<impl Write>,
+) -> Result<(), End> {
+    match wait_for_service(connect, printer).await? {
+        Some(connected) => connected.follow(printer).await,
+        None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests;

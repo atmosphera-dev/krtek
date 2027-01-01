@@ -330,7 +330,7 @@ const DAMAGED: &str = "Something in the settings of this tunnel is damaged, so i
                        ranges and conditions again, or import it again";
 
 /// Damaged AmneziaWG settings are in the status, as keys that can't be used.
-fn is_damaged(policy: &LocalNetworkAccess) -> bool {
+pub(super) fn is_damaged(policy: &LocalNetworkAccess) -> bool {
     policy
         .tunnel_fault()
         .is_some_and(|fault| fault != TunnelFault::InvalidAmnezia)
