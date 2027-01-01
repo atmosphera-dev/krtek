@@ -216,6 +216,30 @@ private slots:
                  changeTo(with(off, [](auto &policy) { policy.rules.removeFirst(); })));
     }
 
+    // It looks like the one that split DNS uses, but the service can't use it.
+    void leavesSplitDnsNoDamagedRule() {
+        const auto damaged =
+            with(rule, [](auto &rule) { rule.ranges = QStringList(33, rule.ranges.first()); });
+        const auto used = [](const QList<LocalRule> &rules) {
+            return policyWith(rules, {}, splitDns);
+        };
+        const auto withoutFirst = [](Policy policy) {
+            policy.rules.removeFirst();
+            return policy;
+        };
+        const auto remove = [](const Policy &policy, const LocalRule &rule) {
+            return prepareRuleDeletion(policy, rule, copiesOf(policy.rules, rule));
+        };
+        const Policy policy = used({rule, damaged});
+        QCOMPARE(remove(policy, rule), refused(EditorProblem::InvalidRule));
+        QCOMPARE(remove(policy, damaged), changeTo(used({rule})));
+        // One that works as well may take its place, and so may any after a damaged one.
+        QCOMPARE(remove(used({rule, rule}), rule), changeTo(used({rule})));
+        QCOMPARE(remove(used({damaged, rule}), damaged), changeTo(used({rule})));
+        QCOMPARE(remove(used({damaged, damaged}), damaged),
+                 changeTo(withoutFirst(used({damaged, damaged}))));
+    }
+
     // The doubles are all that is wrong with it.
     void repairsARuleWithTooManyDoubles() {
         const auto damaged =

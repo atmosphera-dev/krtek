@@ -21,10 +21,21 @@ PreparedChange changeTo(const Policy &policy, const Policy &saved) {
     return {.kind = Kind::Change, .policy = policy};
 }
 
-// Split DNS uses the first rule with the id. Without it, another one would take its place that nobody has chosen.
+// What is wrong with the first rule with this id.
+std::optional<PolicyFault> faultOfRule(const Policy &policy, const QString &id) {
+    const auto place = std::ranges::find(policy.rules, id, &LocalRule::id);
+    return place == policy.rules.end() ? std::nullopt
+                                       : ruleFault(policy.rules, place - policy.rules.begin());
+}
+
+// Split DNS uses the first rule with the id. Without it, another one would take its place that nobody has
+// chosen, or that looks the same and is damaged, so that the service can't use it.
 bool movesSplitDns(const Policy &policy, const Policy &changed, const QString &ruleId) {
-    return policy.splitDns.enabled && policy.splitDns.localRuleId == ruleId &&
-           ruleOf(changed, ruleId) && !sameRule(ruleOf(policy, ruleId), ruleOf(changed, ruleId));
+    if (!policy.splitDns.enabled || policy.splitDns.localRuleId != ruleId ||
+        !ruleOf(changed, ruleId))
+        return false;
+    return !sameRule(ruleOf(policy, ruleId), ruleOf(changed, ruleId)) ||
+           (!faultOfRule(policy, ruleId) && faultOfRule(changed, ruleId));
 }
 
 // A damaged rule can have so many doubles that they are what is wrong with it.
