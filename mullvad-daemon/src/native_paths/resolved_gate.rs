@@ -167,6 +167,18 @@ impl Claims {
         self.start = Start::Over;
     }
 
+    #[cfg(test)]
+    pub fn let_time_pass(&mut self) {
+        let contested = self.contested.iter_mut().map(|one| &mut one.at);
+        let missing = self.missing.iter_mut().map(|missing| &mut missing.at);
+        for at in contested.chain(missing) {
+            *at -= LONGEST_LOOKUP;
+        }
+        if let Start::Ending { until } = &mut self.start {
+            *until -= LONGEST_ATTEMPT;
+        }
+    }
+
     /// To be called with every new look at the networks.
     pub fn observe(&mut self, listed: &SuffixMatcher, networks: &Networks, now: Instant) {
         let resolved = match &networks.dns_manager {

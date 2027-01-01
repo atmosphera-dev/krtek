@@ -326,11 +326,8 @@ impl Shared {
             {
                 let is_too_early = matches!(problem, Problem::TooEarly);
                 self.report_dns((!is_too_early).then_some(&problem));
-                // Without hope for the names, nothing waits for them.
-                let has_changed = self.restrict_to_state(&mut self.lock());
-                if has_changed {
-                    self.settle_and_report().await;
-                }
+                // What was refused for a while can open again, however long this fails.
+                self.look_at_claims_again().await;
                 if self.lock().stopped {
                     break;
                 }
@@ -639,12 +636,20 @@ async fn addresses(name: &Name, kind: RecordType, server: &Upstream) -> Option<V
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{
+        super::{LinuxPaths, tests::in_namespace},
+        *,
+    };
+    use crate::{
+        native_paths::{fixtures::split_dns_through_wireguard, policy::Policy},
+        settings::file_vault::FileVault,
+    };
+    use krtek_private_paths::PrivatePaths;
+    use talpid_dns::{Endpoint, Resolved, Scope};
 
     /// It could not be started, or is still to come.
     #[test]
     fn nobody_answers_listed_names_without_a_forwarder() {
-        use crate::native_paths::fixtures::split_dns_through_wireguard;
         let saved = split_dns_through_wireguard(&["192.168.50.0/24"], "192.168.50.53");
         let mut state = super::super::tests::state(&saved, Networks::default());
         assert!(!state.answers_listed_names());
@@ -654,6 +659,62 @@ mod tests {
         assert!(state.answers_listed_names());
         state.stopped = true;
         assert!(!state.answers_listed_names());
+    }
+
+    /// Of systemd-resolved, with a server that has these claims.
+    fn resolved(claims: &[&str]) -> DnsManager {
+        let server = Endpoint {
+            address: "192.0.2.1:853".parse().unwrap(),
+            is_encrypted: true,
+        };
+        DnsManager::Resolved(Resolved {
+            user: 990,
+            run: None,
+            scopes: vec![Scope {
+                domains: claims.iter().map(|one| (*one).to_owned()).collect(),
+                endpoints: vec![server],
+                ..Scope::default()
+            }],
+            asks_all_for_one_label: false,
+        })
+    }
+
+    /// Mullvad's state machine does not run here, so the system never gets Krtek's names.
+    #[test]
+    #[ignore = "needs root in a disposable machine"]
+    fn a_server_is_open_again_in_time_while_the_system_can_not_be_told() {
+        in_namespace(async || {
+            let saved = split_dns_through_wireguard(&["192.168.50.0/24"], "192.168.50.53");
+            let vault = Arc::new(FileVault::new(std::env::temp_dir()));
+            let plan = Policy::new(&saved).plan();
+            let mut paths = LinuxPaths::new(plan.clone(), vault).unwrap();
+            let shared = paths.shared();
+            for claims in [&["home"][..], &[]] {
+                let networks = Networks {
+                    dns_manager: resolved(claims),
+                    ..Networks::default()
+                };
+                shared.restrict_on(&plan, &networks);
+            }
+            paths.block().await;
+            let closed = || {
+                let state = shared.lock();
+                let dns = state.system.dns.as_ref().unwrap();
+                dns.resolved.as_ref().unwrap().closed_to.len()
+            };
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            assert_eq!(closed(), 1, "a lookup from before can go on");
+            shared.lock().dns.claims.let_time_pass();
+            let opens = async {
+                while closed() > 0 {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+            };
+            let opens = tokio::time::timeout(Duration::from_secs(10), opens).await;
+            assert!(opens.is_ok(), "it stays closed");
+            assert_eq!(paths.split_dns_state(), SplitDnsState::Changing);
+            paths.shutdown().await.unwrap();
+        });
     }
 
     /// The forwarder would end before its last answers, and systemd-resolved wait five seconds for them.
