@@ -146,7 +146,7 @@ fn answers() -> Answers {
         version: mullvad_version::VERSION.into(),
         tunnel: connected(),
         device: logged_in(),
-        settings: saved(vec![numbered_tunnel(1, true)]),
+        settings: Settings::from(&saved(vec![numbered_tunnel(1, true)])),
         home_tunnel: status(5, handshake()),
         local: local(),
     }
@@ -165,7 +165,7 @@ fn json_of(line: Option<Line>) -> Value {
 /// What is said about the tunnels with these settings and this report.
 fn tunnels_of(settings: SettingsRead, state: HomeTunnelState) -> Value {
     line_of(Answers {
-        settings,
+        settings: Settings::from(&settings),
         home_tunnel: status(5, state),
         ..answers()
     })["tunnels"]
@@ -406,7 +406,7 @@ fn the_place_is_the_one_of_the_server_and_never_the_users_own() {
 fn lockdown_mode_and_a_missing_firewall_are_said() {
     let locked = settings_with(Default::default(), true);
     let line = line_of(Answers {
-        settings: locked,
+        settings: Settings::from(&locked),
         ..answers()
     });
     assert_eq!(line["lockdown_mode"], true);
@@ -516,7 +516,7 @@ fn of_several_tunnels_nothing_is_claimed_that_the_service_has_not_said() {
         assert_eq!(tunnels.as_array().unwrap().len(), 2);
     }
     let mut answers = Answers {
-        settings: settings(),
+        settings: Settings::from(&settings()),
         ..answers()
     };
     answers.local.unprotected = Some(UnprotectedReason::Interrupted);
@@ -618,7 +618,7 @@ fn a_problem_is_said_only_while_the_tunnel_tries() {
     use HomeTunnelProblem::*;
     let of = |problem, state, enabled| {
         let mut answers = answers();
-        answers.settings = saved(vec![numbered_tunnel(1, enabled)]);
+        answers.settings = Settings::from(&saved(vec![numbered_tunnel(1, enabled)]));
         answers.home_tunnel = HomeTunnelStatus {
             problem: Some(problem),
             ..status(5, state)
@@ -723,6 +723,12 @@ fn device_event(new_state: DeviceState) -> DaemonEvent {
     })
 }
 
+/// The state of the tunnel is asked for between two looks at the settings.
+const BOTH: [&str; 3] = ["settings", "question", "settings"];
+const FIRST_CALLS: [&str; 6] = [
+    "connect", "events", "version", "settings", "question", "settings",
+];
+
 type Events = UnboundedSender<RpcResult<DaemonEvent>>;
 
 /// A service that does what the test tells it to.
@@ -732,7 +738,8 @@ struct Stage {
     tries: RefCell<VecDeque<Try>>,
     calls: RefCell<Vec<&'static str>>,
     is_frozen: Cell<bool>,
-    /// The next answer to the question that is asked again and again.
+    /// The settings and the state of the tunnel after a change.
+    settings: RefCell<Option<SettingsRead>>,
     home_tunnel: RefCell<Option<HomeTunnelStatus>>,
     lines: RefCell<Vec<(u64, Value)>>,
 }
@@ -771,6 +778,30 @@ impl Stage {
                 events: Some(events),
             }),
         }
+    }
+
+    /// The service has this tunnel now, and its state is a new one.
+    fn change_tunnel(&self, tunnel: HomeTunnel) -> RpcResult<DaemonEvent> {
+        *self.home_tunnel.borrow_mut() = Some(status(6, HomeTunnelState::Connecting));
+        self.change_settings(tunnel)
+    }
+
+    /// The event can come later than the answers to questions after the change.
+    fn change_settings(&self, tunnel: HomeTunnel) -> RpcResult<DaemonEvent> {
+        let settings = saved(vec![tunnel]);
+        *self.settings.borrow_mut() = Some(settings.clone());
+        Ok(DaemonEvent::Settings(Box::new(settings)))
+    }
+
+    /// Number and state of the tunnel in each line.
+    fn tunnels(&self) -> Vec<(u128, String)> {
+        let lines = self.lines.borrow();
+        let tunnels = lines.iter().filter_map(|(_, line)| line["tunnels"].get(0));
+        let tunnels = tunnels.map(|tunnel| {
+            let id: uuid::Uuid = tunnel["id"].as_str().unwrap().parse().unwrap();
+            (id.as_u128(), tunnel["state"].as_str().unwrap().to_owned())
+        });
+        tunnels.collect()
     }
 
     async fn show(&self, listen: bool) -> Result<()> {
@@ -816,10 +847,29 @@ impl Service for Fake<'_> {
         Ok(self.events.take().expect("subscribed once"))
     }
 
-    async fn answers(&mut self) -> RpcResult<Answers> {
-        self.stage.calls.borrow_mut().push("answers");
+    async fn version(&mut self) -> RpcResult<String> {
+        self.stage.calls.borrow_mut().push("version");
         self.thawed().await;
-        Ok(answers())
+        Ok(answers().version)
+    }
+
+    async fn tunnel_state(&mut self) -> RpcResult<TunnelState> {
+        Ok(answers().tunnel)
+    }
+
+    async fn device(&mut self) -> RpcResult<DeviceState> {
+        Ok(answers().device)
+    }
+
+    async fn settings(&mut self) -> RpcResult<SettingsRead> {
+        self.stage.calls.borrow_mut().push("settings");
+        self.thawed().await;
+        let changed = self.stage.settings.borrow().clone();
+        Ok(changed.unwrap_or_else(|| saved(vec![numbered_tunnel(1, true)])))
+    }
+
+    async fn local_network_status(&mut self) -> RpcResult<LocalNetworkStatus> {
+        Ok(answers().local)
     }
 
     async fn home_tunnel_status(&mut self) -> RpcResult<HomeTunnelStatus> {
@@ -827,8 +877,8 @@ impl Service for Fake<'_> {
         self.thawed().await;
         // The answer takes its time.
         sleep(Duration::from_millis(100)).await;
-        let next = self.stage.home_tunnel.borrow_mut().take();
-        Ok(next.unwrap_or(answers().home_tunnel))
+        let changed = self.stage.home_tunnel.borrow().clone();
+        Ok(changed.unwrap_or_else(|| answers().home_tunnel))
     }
 }
 
@@ -869,10 +919,6 @@ fn tunnel_event(state: TunnelState) -> RpcResult<DaemonEvent> {
     Ok(DaemonEvent::TunnelState(state))
 }
 
-fn settings_event(settings: SettingsRead) -> RpcResult<DaemonEvent> {
-    Ok(DaemonEvent::Settings(Box::new(settings)))
-}
-
 /// The clock of these tests goes forward by itself whenever nothing else is left to do. So the seconds
 /// tell what comes after what, and say nothing about speed.
 fn at<const N: usize>(lines: [(u64, &str); N]) -> Vec<(u64, String)> {
@@ -885,7 +931,7 @@ async fn without_listening_there_is_one_line() {
     let _connection = stage.add_service();
     stage.show(false).await.unwrap();
     assert_eq!(stage.lines(), at([(0, "connected")]));
-    assert_eq!(*stage.calls.borrow(), ["connect", "events", "answers"]);
+    assert_eq!(*stage.calls.borrow(), FIRST_CALLS);
 }
 
 #[tokio::test(start_paused = true)]
@@ -962,7 +1008,8 @@ async fn a_quiet_service_is_asked_and_the_line_repeated() {
     let lines = stage.lines.borrow();
     let own = |index: usize| lines[index].1["tunnels"][0]["state"].as_str().unwrap();
     assert_eq!([own(1), own(2)], ["connected", "connecting"]);
-    let calls = ["connect", "events", "answers", "question", "question"];
+    // With a new state the settings are asked for, too.
+    let calls = [&FIRST_CALLS[..], &["question"], &["question"], &BOTH].concat();
     assert_eq!(*stage.calls.borrow(), calls);
 }
 
@@ -980,8 +1027,7 @@ async fn a_tunnel_never_has_the_state_of_the_one_before() {
         let id = next.id.to_string();
         let service = async {
             seconds(5).await;
-            *stage.home_tunnel.borrow_mut() = Some(status(6, HomeTunnelState::Connecting));
-            let event = settings_event(saved(vec![next]));
+            let event = stage.change_tunnel(next);
             connection.unbounded_send(event).unwrap();
             // Something else happens at the same moment.
             let event = tunnel_event(connecting());
@@ -1006,9 +1052,9 @@ async fn a_change_during_a_question_is_a_reason_to_ask_again() {
     let stage = Stage::default();
     let connection = stage.add_service();
     let service = async {
-        sleep(Duration::from_millis(10_050)).await;
-        *stage.home_tunnel.borrow_mut() = Some(status(6, HomeTunnelState::Connecting));
-        let event = settings_event(saved(vec![numbered_tunnel(2, true)]));
+        // The first answers have taken a tenth of a second.
+        sleep(Duration::from_millis(10_150)).await;
+        let event = stage.change_tunnel(numbered_tunnel(2, true));
         connection.unbounded_send(event).unwrap();
         seconds(1).await;
         connection.close_channel();
@@ -1025,7 +1071,7 @@ async fn a_change_during_a_question_is_a_reason_to_ask_again() {
         states,
         [json!("connected"), json!("connecting"), Value::Null]
     );
-    let calls = ["connect", "events", "answers", "question", "question"];
+    let calls = [&FIRST_CALLS[..], &["question"], &BOTH].concat();
     assert_eq!(*stage.calls.borrow(), calls);
 }
 
@@ -1034,21 +1080,20 @@ async fn settings_that_change_during_the_first_questions_are_a_reason_to_ask_aga
     for listen in [false, true] {
         let stage = Stage::default();
         let connection = stage.add_service();
-        *stage.home_tunnel.borrow_mut() = Some(status(6, HomeTunnelState::Connecting));
-        let event = settings_event(saved(vec![numbered_tunnel(2, true)]));
+        let event = stage.change_settings(numbered_tunnel(2, true));
         connection.unbounded_send(event).unwrap();
         let service = async {
+            // After the first answer about the tunnel.
+            sleep(Duration::from_millis(150)).await;
+            *stage.home_tunnel.borrow_mut() = Some(status(6, HomeTunnelState::Connecting));
             seconds(1).await;
             connection.close_channel();
         };
         let (result, ()) = futures::join!(stage.show(listen), service);
         result.unwrap();
-        assert_eq!(
-            stage.calls.borrow()[..4],
-            ["connect", "events", "answers", "question"]
-        );
-        let tunnel = &stage.lines.borrow()[0].1["tunnels"][0];
-        assert_eq!(tunnel["state"], "connecting");
+        let calls = [&FIRST_CALLS[..], &BOTH].concat();
+        assert_eq!(stage.calls.borrow()[..calls.len()], calls);
+        assert_eq!(stage.tunnels()[0], (2, "connecting".to_owned()));
     }
 }
 
@@ -1058,24 +1103,74 @@ async fn settings_that_change_during_the_extra_question_are_a_reason_to_ask_agai
     for listen in [false, true] {
         let stage = Stage::default();
         let connection = stage.add_service();
-        let event = settings_event(saved(vec![numbered_tunnel(2, true)]));
+        let event = stage.change_settings(numbered_tunnel(2, true));
         connection.unbounded_send(event).unwrap();
         let service = async {
-            sleep(Duration::from_millis(50)).await;
-            *stage.home_tunnel.borrow_mut() = Some(status(6, HomeTunnelState::Connecting));
-            let event = settings_event(saved(vec![numbered_tunnel(3, true)]));
+            sleep(Duration::from_millis(150)).await;
+            let event = stage.change_tunnel(numbered_tunnel(3, true));
             connection.unbounded_send(event).unwrap();
             seconds(1).await;
             connection.close_channel();
         };
         let (result, ()) = futures::join!(stage.show(listen), service);
         result.unwrap();
-        let tunnel = &stage.lines.borrow()[0].1["tunnels"][0];
-        let id = numbered_tunnel(3, true).id.to_string();
-        assert_eq!(tunnel["id"], id);
-        assert_eq!(tunnel["state"], "connecting");
-        let calls = ["connect", "events", "answers", "question", "question"];
-        assert_eq!(stage.calls.borrow()[..5], calls);
+        assert_eq!(stage.tunnels()[0], (3, "connecting".to_owned()));
+    }
+}
+
+/// The event about the newest settings comes after all answers, so without listening it is never seen.
+/// The one about the settings before them has come or not.
+#[tokio::test(start_paused = true)]
+async fn no_line_has_a_tunnel_with_the_state_of_another_one() {
+    for (has_earlier, listen) in [(false, false), (false, true), (true, false), (true, true)] {
+        let stage = Stage::default();
+        let connection = stage.add_service();
+        if has_earlier {
+            let event = stage.change_settings(numbered_tunnel(2, true));
+            connection.unbounded_send(event).unwrap();
+        }
+        let service = async {
+            // During the question about the tunnel, or during the one after an event.
+            let asked = if has_earlier { 150 } else { 50 };
+            sleep(Duration::from_millis(asked)).await;
+            let event = stage.change_tunnel(numbered_tunnel(3, true));
+            seconds(1).await;
+            // Without listening nobody is there any more.
+            let _ = connection.unbounded_send(event);
+            seconds(1).await;
+            connection.close_channel();
+        };
+        let (result, ()) = futures::join!(stage.show(listen), service);
+        result.unwrap();
+        let tunnels = stage.tunnels();
+        assert!(!tunnels.is_empty());
+        for tunnel in tunnels {
+            let expected = (3, "connecting".to_owned());
+            assert_eq!(tunnel, expected, "{has_earlier} {listen}");
+        }
+    }
+}
+
+/// The answer to the question that is asked again and again can overtake the event about the settings.
+#[tokio::test(start_paused = true)]
+async fn a_state_from_after_a_change_is_not_said_about_the_tunnel_before_it() {
+    let stage = Stage::default();
+    let connection = stage.add_service();
+    let service = async {
+        seconds(5).await;
+        let event = stage.change_tunnel(numbered_tunnel(2, true));
+        seconds(6).await;
+        connection.unbounded_send(event).unwrap();
+        seconds(1).await;
+        connection.close_channel();
+    };
+    let (result, ()) = futures::join!(stage.show(true), service);
+    result.unwrap();
+    let tunnels = stage.tunnels();
+    assert_eq!(tunnels[0], (1, "connected".to_owned()));
+    assert!(tunnels.len() > 1);
+    for tunnel in &tunnels[1..] {
+        assert_eq!(tunnel, &(2, "connecting".to_owned()));
     }
 }
 
