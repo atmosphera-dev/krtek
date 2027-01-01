@@ -55,10 +55,13 @@ install -D --mode 644 %{krtek_license} %{buildroot}%{_datadir}/licenses/krtek/LI
 %{_bindir}/krtek-problem-report
 %{_prefix}/lib/systemd/system/krtek-daemon.service
 %{_prefix}/lib/systemd/system/krtek-early-boot-blocking.service
+%{_prefix}/lib/systemd/system/krtek-network-manager.service
 %{_prefix}/lib/systemd/network/00-krtek.network
 %{_prefix}/lib/NetworkManager/conf.d/krtek.conf
+%{_prefix}/lib/NetworkManager/VPN/krtek.name
 %{_datadir}/applications/io.github.alexindigo.krtek.desktop
 %{_datadir}/bash-completion/completions/krtek
+%{_datadir}/dbus-1/system.d/krtek-network-manager.conf
 %{_datadir}/fish/vendor_completions.d/krtek.fish
 %{_datadir}/icons/hicolor/*/apps/io.github.alexindigo.krtek.png
 %{_datadir}/nushell/vendor/autoload/krtek.nu
