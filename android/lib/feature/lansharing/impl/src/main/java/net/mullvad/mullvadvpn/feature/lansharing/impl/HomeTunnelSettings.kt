@@ -227,7 +227,10 @@ private class HomeConditionsSettings(
         } else {
             val profile = current.expected.homeTunnels.single()
             changes.change(current.expected, onEditorSaved = { editor.value = null }) {
-                it.withHome(profile.copy(conditions = current.draft.conditions))
+                // This editor only knows the old form. Without groups, it replaces the saved ones,
+                // and an unchanged one keeps them.
+                val conditions = current.draft.conditions.copy(groups = emptyList())
+                it.withHome(profile.copy(conditions = conditions))
             }
         }
     }

@@ -5,9 +5,15 @@ enum class HomeConditionMode {
     ConnectOnlyOnMatch,
 }
 
+/**
+ * One group is enough. [ssids] and [cidrs] are the closest old form of the groups, which the daemon
+ * works out. They are only kept to return them as they were read: without groups, an unchanged old
+ * form tells the daemon to keep the saved groups.
+ */
 data class HomeConditions(
     val enabled: Boolean = false,
     val mode: HomeConditionMode = HomeConditionMode.PauseOnMatch,
+    val groups: List<HomeConditionGroup> = emptyList(),
     val ssids: List<SsidIdentity> = emptyList(),
     val cidrs: List<String> = emptyList(),
 ) {
@@ -16,6 +22,22 @@ data class HomeConditions(
         get() = enabled && ssids.isNotEmpty()
 
     override fun toString(): String = "HomeConditions(enabled=$enabled, mode=$mode)"
+}
+
+/** All parts have to match. */
+data class HomeConditionGroup(val network: GroupNetwork, val cidr: String? = null) {
+    override fun toString(): String = "HomeConditionGroup(redacted)"
+}
+
+sealed interface GroupNetwork {
+    /** Says nothing without a range. */
+    data object Any : GroupNetwork
+
+    data object AnyWifi : GroupNetwork
+
+    data class Wifi(val ssid: SsidIdentity) : GroupNetwork
+
+    data object Ethernet : GroupNetwork
 }
 
 enum class HomeConditionTransport {
