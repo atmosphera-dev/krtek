@@ -31,10 +31,16 @@ pub fn has_left_dns() -> bool {
 ///
 /// Not while there is a [`DnsForwarder`]. Without anything left behind it changes nothing.
 pub fn restore_dns() -> Result<()> {
+    let connection = remove_left_connection();
     if link::exists() && talpid_dns::is_managed_by_resolved() {
-        return Ok(());
+        return connection;
     }
-    forget_dns()
+    forget_dns().and(connection)
+}
+
+/// Mullvad's DNS servers would stay the system's. While there is no other process, Mullvad is off.
+pub(super) fn remove_left_connection() -> Result<()> {
+    talpid_dns::remove_left_connection().map_err(Error::SystemDns)
 }
 
 /// Take back all that an earlier forwarder has left.

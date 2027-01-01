@@ -60,6 +60,7 @@ impl Listed {
                 wifi_below,
                 carrier_losses: self.carrier_losses(link),
                 count: None,
+                awaits_count: false,
             })
         });
         let mut list: Vec<_> = links.collect();
@@ -101,6 +102,7 @@ impl Listed {
             just_changed: vec![],
             with_old_servers: vec![],
             with_counts: false,
+            awaits_address: false,
         }
     }
 

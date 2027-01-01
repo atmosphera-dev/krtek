@@ -181,3 +181,35 @@ async fn no_entry_is_written_after_the_last_look() {
     let (_, left) = *saved.wait_for(|(added, _)| *added == 2).await.unwrap();
     assert_eq!(left, 0);
 }
+
+/// The change adds something, so nothing of what was written is missing.
+#[tokio::test]
+#[ignore = "needs dbus-daemon"]
+async fn a_change_at_once_after_a_repair_is_repaired_as_well() {
+    let stage = Stage::new().await;
+    let _saved = stage.keep_saved();
+    let network_manager = stage.network_manager().await;
+    let writing = Writers::default().finish().await;
+    let keys = ["1", "2"].map(|id| Key::Tunnel(id.to_owned()));
+    let name = |key: &Key| (key.clone(), ("Krtek".to_owned(), Stay::Wanted));
+    let names = HashMap::from(keys.each_ref().map(name));
+    let mut written = HashMap::new();
+    // The first entry is changed when it is added, and again when it is repaired.
+    for (expected, edits) in [
+        (["Add 1", "Add 2"].as_slice(), 1),
+        (&["Update 1"], 1),
+        (&["Update 1"], 0),
+        (&[], 0),
+    ] {
+        let saved = network_manager.saved().await.unwrap();
+        let needed = repairs(&saved, &names, &written);
+        let describe = |repair: &Repair| match repair {
+            Repair::Add(Key::Tunnel(id)) => format!("Add {id}"),
+            Repair::Update(Key::Tunnel(id), _) => format!("Update {id}"),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(needed.iter().map(describe).collect::<Vec<_>>(), expected);
+        stage.edit_next(edits);
+        written.extend(repair_all(&network_manager, &writing, needed, &names).await);
+    }
+}

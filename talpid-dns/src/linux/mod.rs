@@ -227,6 +227,12 @@ pub fn restore_after(server: IpAddr) -> Result<()> {
     Ok(static_resolv_conf::restore_after(server)?)
 }
 
+/// Where NetworkManager manages DNS, Mullvad's servers belong to a connection that it keeps when the process
+/// that added it is killed. Remove that one. Not while Mullvad is on.
+pub fn remove_left_connection() -> Result<()> {
+    Ok(talpid_dbus::network_manager::remove_left_dns_device()?)
+}
+
 /// Returns true if DnsMonitor will use NetworkManager to manage DNS.
 pub fn will_use_nm() -> bool {
     SystemdResolved::new().is_err() && NetworkManager::new().is_ok()

@@ -2,7 +2,13 @@ use super::{
     super::rules::{Entry, Krtek, Output},
     *,
 };
-use std::process::Stdio;
+use std::{
+    process::Stdio,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
     process::{Child, Command},
@@ -16,6 +22,7 @@ pub(in super::super) struct Stage {
     _daemon: Child,
     pub(in super::super) bus: Bus,
     network_manager: Connection,
+    edits: Arc<AtomicUsize>,
 }
 
 impl Stage {
@@ -35,11 +42,28 @@ impl Stage {
             _daemon: daemon,
             bus,
             network_manager,
+            edits: Arc::default(),
         }
     }
 
     pub(in super::super) async fn connect(&self) -> Connection {
         self.bus.connect().await.unwrap()
+    }
+
+    /// Like the one of the program, for the part that changes what is saved.
+    pub(in super::super) async fn network_manager(&self) -> NetworkManager {
+        let connection = self.connect().await;
+        add_match(&connection, &updated_rule()).await;
+        NetworkManager {
+            connection,
+            owner: self.owner(),
+            run: RUN,
+        }
+    }
+
+    /// Somebody changes this many entries, each as soon as it is written.
+    pub(in super::super) fn edit_next(&self, entries: usize) {
+        self.edits.store(entries, Ordering::SeqCst);
     }
 
     pub(in super::super) fn owner(&self) -> String {
@@ -49,6 +73,7 @@ impl Stage {
     /// The stand-in keeps saved connections. It tells how many were added, and how many there are.
     pub(in super::super) fn keep_saved(&self) -> watch::Receiver<(usize, usize)> {
         let connection = self.network_manager.clone();
+        let edits = self.edits.clone();
         let mut messages = MessageStream::from(&connection);
         let (numbers, received) = watch::channel((0, 0));
         tokio::spawn(async move {
@@ -56,7 +81,13 @@ impl Stage {
             while let Some(Ok(message)) = messages.next().await {
                 let header = message.header();
                 let path = header.path().map(|path| path.to_string());
-                let path = path.unwrap_or_default();
+                let mut path = path.unwrap_or_default();
+                let mut is_written = false;
+                let updated = async |path: &str| {
+                    let signal =
+                        connection.emit_signal(None::<&str>, path, SAVED_ONE, "Updated", &());
+                    signal.await.unwrap();
+                };
                 let nothing = HashMap::<&str, Value<'_>>::new();
                 let answered = match header.member().map(|member| member.as_str()) {
                     Some("AddConnection2") => {
@@ -64,10 +95,21 @@ impl Stage {
                         let (settings, ..): (Settings, u32, HashMap<String, OwnedValue>) =
                             body.deserialize().unwrap();
                         added += 1;
-                        let path = format!("{SAVED}/{added}");
+                        path = format!("{SAVED}/{added}");
                         saved.insert(path.clone(), settings);
-                        let path = ObjectPath::try_from(path).unwrap();
+                        is_written = true;
+                        let path = ObjectPath::try_from(path.as_str()).unwrap();
                         connection.reply(&header, &(path, nothing)).await
+                    }
+                    Some("Update2") => {
+                        let body = message.body();
+                        let (settings, ..): (Settings, u32, HashMap<String, OwnedValue>) =
+                            body.deserialize().unwrap();
+                        saved.insert(path.clone(), settings);
+                        is_written = true;
+                        // Before the answer, as the real one does it.
+                        updated(&path).await;
+                        connection.reply(&header, &nothing).await
                     }
                     Some("ListConnections") => {
                         let paths = saved.keys().map(|path| ObjectPath::try_from(path.as_str()));
@@ -83,6 +125,14 @@ impl Stage {
                     _ => continue,
                 };
                 answered.unwrap();
+                let one_less = |edits: usize| edits.checked_sub(1);
+                let (order, edits) = (Ordering::SeqCst, &edits);
+                if is_written && edits.try_update(order, order, one_less).is_ok() {
+                    let settings = saved.get_mut(&path).unwrap();
+                    let section = settings.get_mut("ipv4").unwrap();
+                    section.insert("dns-search".to_owned(), true.into());
+                    updated(&path).await;
+                }
                 numbers.send_replace((added, saved.len()));
             }
         });
@@ -253,6 +303,43 @@ async fn the_activation_of_an_earlier_network_manager_is_lost() {
         let _ = events.send(input);
     });
     assert_eq!(received.recv().await, Some(Input::Lost(id)));
+}
+
+/// The next one can start the same number again, and end it.
+#[tokio::test]
+#[ignore = "needs dbus-daemon"]
+async fn the_next_network_manager_ends_nothing_of_the_one_before() {
+    let stage = Stage::new().await;
+    let (_activation, mut received) = stage.activation(11).await;
+    let next = stage.connect().await;
+    let before = &stage.network_manager;
+    let released = before.call_method(
+        Some(BUS),
+        BUS_PATH,
+        Some(BUS),
+        "ReleaseName",
+        &NETWORK_MANAGER,
+    );
+    released.await.unwrap();
+    request_name(&next, NETWORK_MANAGER).await;
+    next.send(&state_changed(11, 3, 2)).await.unwrap();
+    next.send(&disconnect(11)).await.unwrap();
+
+    let id = id(RUN, &active_path(Id(11))).unwrap();
+    assert_eq!(received.recv().await, Some(Input::StateRead(id, 1)));
+    assert_eq!(received.recv().await, Some(Input::Lost(id)));
+    assert_eq!(received.recv().await, None);
+    // The activation is still there, but its name is free for the next one.
+    let name = format!("{SERVICE}.Connection_11");
+    let is_taken = async || {
+        let body = name.as_str();
+        let answer = next.call_method(Some(BUS), BUS_PATH, Some(BUS), "NameHasOwner", &body);
+        let answer = answer.await.unwrap();
+        answer.body().deserialize::<bool>().unwrap()
+    };
+    while is_taken().await {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
 }
 
 #[tokio::test]

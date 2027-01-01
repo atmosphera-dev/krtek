@@ -30,10 +30,13 @@ pub struct Networks {
     pub unread_links: Vec<InterfaceIndex>,
     /// Links of other programs that may be a VPN. They are among the other outlets, too.
     pub vpns: Vec<Vpn>,
-    /// The guard was needed when they were read. Then a network without a count is one that the
-    /// kernel can't guard. Without this, nobody has asked, and none should be opened yet: it would
-    /// stay unguarded for as long as it is open.
+    /// The guard was needed when they were read, and ready. Then a network without a count is one that
+    /// the kernel can't guard, unless it awaits one. Without this, nobody has asked, and none should be
+    /// opened yet: it would stay unguarded for as long as it is open.
     pub with_counts: bool,
+    /// The selected network is new. It has a route and no address yet, so nobody can tell which one it is.
+    /// Not for long: there are links that never get an address of their own.
+    pub awaits_address: bool,
     /// DNS servers on this machine that the user has set up and the system asks, such as one that
     /// encrypts every question. Never Krtek's own.
     pub own_dns_servers: Vec<IpAddr>,
@@ -67,6 +70,7 @@ impl fmt::Debug for Networks {
             .field("unread_links", &self.unread_links)
             .field("vpns", &self.vpns)
             .field("with_counts", &self.with_counts)
+            .field("awaits_address", &self.awaits_address)
             .field("own_dns_server_count", &self.own_dns_servers.len())
             .field("is_dns_outdated", &self.is_dns_outdated)
             .finish_non_exhaustive()
@@ -129,6 +133,9 @@ pub struct Network {
     pub carrier_losses: Option<u32>,
     /// What the kernel had counted before any of this was read. See [`Confirmed`].
     pub count: Option<u64>,
+    /// The kernel is still being prepared to count here, which can take long. Nothing is opened
+    /// before that, because it would stay unguarded.
+    pub awaits_count: bool,
 }
 
 /// One connection to a network that was looked at. A permission for the network belongs to it, and
@@ -250,8 +257,12 @@ impl Network {
     }
 
     /// The connection to this network, for a permission. `None` while it is not known which network
-    /// it is, and for links that are not a local network, such as a mobile modem.
+    /// it is or whether the kernel will guard it, and for links that are not a local network, such as
+    /// a mobile modem.
     pub fn confirmed(&self) -> Option<Confirmed> {
+        if self.awaits_count {
+            return None;
+        }
         let wifi = self.wifi.as_ref().or(self.wifi_below.as_ref());
         match self.transport {
             Transport::Wifi if wifi.is_some() => (),
@@ -287,6 +298,7 @@ impl fmt::Debug for Network {
             .field("dns_server_count", &self.dns_servers.len())
             .field("carrier_losses", &self.carrier_losses)
             .field("count", &self.count)
+            .field("awaits_count", &self.awaits_count)
             .finish()
     }
 }
@@ -332,6 +344,7 @@ mod tests {
             wifi_below: None,
             carrier_losses: Some(2),
             count: Some(9),
+            awaits_count: false,
         }
     }
 
@@ -360,6 +373,9 @@ mod tests {
         let below = network.wifi_below.as_mut().unwrap();
         below.access_point = MacAddress([0x02, 0xaa, 0xbb, 0xcc, 0xdd, 0xff]);
         assert_ne!(network.confirmed().unwrap(), first);
+
+        network.awaits_count = true;
+        assert_eq!(network.confirmed(), None, "it would be open and unguarded");
     }
 
     #[test]

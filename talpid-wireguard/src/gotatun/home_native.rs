@@ -528,6 +528,10 @@ impl<S: HomeSystem> Worker<S> {
             .first()
             .ok_or_else(|| ConnectError::Lookup(io::ErrorKind::NotFound.into()))?;
         let underlays = Underlays::new().map_err(ConnectError::Underlay)?;
+        if mullvad.is_none() {
+            let has_address = underlays.wait_for_address(address, self.names.direct_mark);
+            self.inputs.unless_changed(has_address).await?;
+        }
         let underlay = self.underlay(&underlays, mullvad, address).await;
         let link_mtu = underlay.as_ref().and_then(|underlay| underlay.mtu);
         let (mtu, assigned) = match (mullvad, link_mtu) {

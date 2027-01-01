@@ -27,8 +27,13 @@ pub use imp::{
 };
 
 #[cfg(target_os = "linux")]
+mod source;
+
+#[cfg(target_os = "linux")]
 pub use imp::FWMARK_MASK;
 pub use imp::{Error, RouteManagerHandle};
+#[cfg(target_os = "linux")]
+pub use source::{LONGEST_WITHOUT_ADDRESS, LOOK_AGAIN_FOR_ADDRESS, Source, source_towards};
 
 /// Link-layer/MAC address
 #[cfg(target_os = "macos")]
