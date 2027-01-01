@@ -61,7 +61,10 @@ class WelcomeScreenTest {
         initScreen()
 
         // Assert
-        onNodeWithText("Either buy credit on our website or redeem a voucher.", substring = true)
+        onNodeWithText(
+                "Either buy credit on Mullvad’s website or redeem a voucher.",
+                substring = true,
+            )
             .assertDoesNotExist()
     }
 

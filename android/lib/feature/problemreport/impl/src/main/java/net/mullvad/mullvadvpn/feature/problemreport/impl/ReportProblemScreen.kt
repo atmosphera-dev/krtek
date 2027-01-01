@@ -1,44 +1,47 @@
 package net.mullvad.mullvadvpn.feature.problemreport.impl
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
-import kotlinx.coroutines.launch
 import net.mullvad.mullvadvpn.core.Navigator
 import net.mullvad.mullvadvpn.feature.problemreport.api.ViewLogsNavKey
 import net.mullvad.mullvadvpn.lib.common.compose.CollectSideEffectWithLifecycle
-import net.mullvad.mullvadvpn.lib.common.compose.createCopyToClipboardHandle
-import net.mullvad.mullvadvpn.lib.common.compose.isTv
+import net.mullvad.mullvadvpn.lib.common.compose.safeOpenUri
 import net.mullvad.mullvadvpn.lib.common.compose.unlessIsDetail
 import net.mullvad.mullvadvpn.lib.ui.component.CopyableLink
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
-import net.mullvad.mullvadvpn.lib.ui.component.textfield.ErrorSupportingText
-import net.mullvad.mullvadvpn.lib.ui.component.textfield.MultilinePanelField
 import net.mullvad.mullvadvpn.lib.ui.designsystem.OutlinedPanel
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.VariantButton
@@ -46,8 +49,13 @@ import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.AlphaScrollbar
-import net.mullvad.mullvadvpn.lib.usecase.SupportIssueExport
+import net.mullvad.mullvadvpn.lib.ui.theme.color.PaletteTokens
+import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
+import net.mullvad.mullvadvpn.lib.ui.theme.color.warning
 import org.koin.androidx.compose.koinViewModel
+
+private const val WARNING_FILL_ALPHA = 0.12f
+private const val WARNING_EDGE_ALPHA = 0.3f
 
 @Preview("Loading|Ready|LogsUnavailable|BrowserUnavailable")
 @Composable
@@ -58,12 +66,8 @@ private fun PreviewReportProblemScreen(
     AppTheme {
         ReportProblemScreen(
             state = state,
-            onReviewIssue = {},
-            onOpenIssue = {},
-            onCopyIssue = {},
-            onCopyIssueLink = {},
+            onOpenIssues = {},
             onNavigateToViewLogs = {},
-            onMessageChanged = {},
             onBackClick = {},
         )
     }
@@ -74,61 +78,36 @@ fun ReportProblem(navigator: Navigator) {
     val vm = koinViewModel<ReportProblemViewModel>()
     val state by vm.uiState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val browserUnavailable = stringResource(R.string.browser_unavailable)
-    val issueTitle = stringResource(R.string.report_a_problem)
-    val copyToClipboard = createCopyToClipboardHandle(isSensitive = true)
 
     CollectSideEffectWithLifecycle(vm.uiSideEffect) { sideEffect ->
-        vm.consumeExport(sideEffect) { issue ->
-            when (sideEffect) {
-                is ReportProblemSideEffect.OpenIssue -> {
-                    try {
-                        uriHandler.openUri(issue.url)
-                    } catch (_: IllegalArgumentException) {
-                        // Unlike the generic URI helper, never log the user's report query.
-                        vm.onBrowserUnavailable(issue)
-                        scope.launch { snackbarHostState.showSnackbar(browserUnavailable) }
-                    }
+        when (sideEffect) {
+            is ReportProblemSideEffect.OpenIssues ->
+                uriHandler.safeOpenUri(sideEffect.url).onLeft {
+                    vm.onBrowserUnavailable(sideEffect.url)
                 }
-                is ReportProblemSideEffect.CopyIssue -> copyToClipboard(issue.body, null)
-                is ReportProblemSideEffect.CopyIssueLink -> copyToClipboard(issue.url, null)
-            }
         }
     }
 
     ReportProblemScreen(
         state = state,
-        onReviewIssue = { vm.reviewIssue(issueTitle) },
-        onOpenIssue = vm::openSupportIssue,
-        onCopyIssue = vm::copySupportIssue,
-        onCopyIssueLink = vm::copyFallbackLink,
+        onOpenIssues = vm::openIssues,
         onNavigateToViewLogs = dropUnlessResumed { navigator.navigate(ViewLogsNavKey) },
-        onMessageChanged = vm::updateMessage,
         onBackClick = dropUnlessResumed { navigator.goBack() },
-        snackbarHostState = snackbarHostState,
     )
 }
 
 @Composable
-private fun ReportProblemScreen(
+fun ReportProblemScreen(
     state: ReportProblemUiState,
-    onReviewIssue: () -> Unit,
-    onOpenIssue: (SupportIssueExport) -> Unit,
-    onCopyIssue: (SupportIssueExport) -> Unit,
-    onCopyIssueLink: (SupportIssueExport) -> Unit,
+    onOpenIssues: () -> Unit,
     onNavigateToViewLogs: () -> Unit,
-    onMessageChanged: (String) -> Unit,
     onBackClick: () -> Unit,
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     ScaffoldWithSmallTopBar(
         appBarTitle = stringResource(id = R.string.report_a_problem),
         navigationIcon = {
             unlessIsDetail { NavigateBackIconButton(onNavigateBack = onBackClick) }
         },
-        snackbarHostState = snackbarHostState,
     ) { modifier ->
         val scrollState = rememberScrollState()
         Column(
@@ -144,121 +123,116 @@ private fun ReportProblemScreen(
                         end = Dimens.sideMarginNew,
                         bottom = Dimens.screenBottomMargin,
                     ),
-            verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
+            verticalArrangement = Arrangement.spacedBy(Dimens.groupSpacing),
+        ) {
+            PublicIssuesWarning()
+            VariantButton(
+                onClick = onOpenIssues,
+                text = stringResource(R.string.open_krtek_issues),
+                maxLines = Int.MAX_VALUE,
+                icon = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                    )
+                },
+            )
+            state.fallbackUrl?.let { CopyableLink(url = it) }
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = Dimens.smallPadding),
+                color = PaletteTokens.MenuEdge,
+            )
+            LogsNote()
+            ViewLogsButton(state.logCollectingState, onNavigateToViewLogs)
+        }
+    }
+}
+
+@Composable
+private fun PublicIssuesWarning() {
+    val warning = MaterialTheme.colorScheme.warning
+    OutlinedPanel(
+        modifier = Modifier.fillMaxWidth(),
+        color =
+            warning
+                .copy(alpha = WARNING_FILL_ALPHA)
+                .compositeOver(MaterialTheme.colorScheme.surface),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(Dimens.thinBorderWidth, warning.copy(alpha = WARNING_EDGE_ALPHA)),
+    ) {
+        IconAndText(
+            icon = Icons.Rounded.Error,
+            tint = warning,
+            modifier = Modifier.padding(Dimens.sideMarginNew),
         ) {
             Text(
-                text =
-                    stringResource(
-                        R.string.problem_report_github_description,
-                        stringResource(R.string.app_name),
-                    ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelLarge,
+                text = stringResource(R.string.github_issues_are_public),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.semantics { heading() },
             )
-            ProblemMessageTextField(
-                value = state.message,
-                isError = state.descriptionError != null,
-                onDescriptionChanged = onMessageChanged,
-            )
-            PrimaryButton(
-                onClick = onReviewIssue,
-                text = stringResource(R.string.problem_report_review),
-            )
-            state.reviewedIssue?.let { issue ->
-                SupportIssueReview(
-                    issue = issue,
-                    fallbackUrl = state.fallbackUrl,
-                    onCopyIssue = onCopyIssue,
-                    onOpenIssue = onOpenIssue,
-                    onCopyIssueLink = onCopyIssueLink,
-                )
-            }
-            if (state.logCollectingState == LogCollectingState.Success) {
-                VariantButton(
-                    onClick = onNavigateToViewLogs,
-                    text = stringResource(R.string.view_logs),
-                )
-            }
             Text(
-                text = stringResource(R.string.problem_report_public_logs_notice),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
+                text = stringResource(R.string.never_include_account_number),
+                color = warning,
+                style = MaterialTheme.typography.titleMedium,
             )
         }
     }
 }
 
 @Composable
-private fun SupportIssueReview(
-    issue: SupportIssueExport,
-    fallbackUrl: String?,
-    onCopyIssue: (SupportIssueExport) -> Unit,
-    onOpenIssue: (SupportIssueExport) -> Unit,
-    onCopyIssueLink: (SupportIssueExport) -> Unit,
-) {
-    Text(
-        text = stringResource(R.string.problem_report_review_title),
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
-    OutlinedPanel(color = MaterialTheme.colorScheme.surfaceContainer) {
-        SelectionContainer {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(Dimens.sideMarginNew),
-                verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
-            ) {
-                Text(
-                    issue.title,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    issue.body,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
-    }
-    if (issue.prefilledUrl == null) {
+private fun LogsNote() {
+    IconAndText(
+        icon = Icons.Rounded.Description,
+        tint = MaterialTheme.colorScheme.positive,
+        modifier = Modifier.padding(horizontal = Dimens.sideMarginNew),
+    ) {
         Text(
-            stringResource(R.string.problem_report_copy_fallback),
-            color = MaterialTheme.colorScheme.onSurface,
+            text =
+                boldFirstSentence(
+                    text = stringResource(R.string.dont_post_logs),
+                    style =
+                        SpanStyle(
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    locale = LocalConfiguration.current.locales[0],
+                ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge,
         )
-        SelectionContainer { Text(issue.issuePageUrl, color = MaterialTheme.colorScheme.onSurface) }
     }
-    VariantButton(
-        onClick = { onCopyIssue(issue) },
-        text = stringResource(R.string.problem_report_copy),
-    )
-    PrimaryButton(
-        onClick = { onOpenIssue(issue) },
-        text = stringResource(R.string.open_github_issue),
-    )
-    fallbackUrl?.let { CopyableLink(url = it, onCopy = { onCopyIssueLink(issue) }) }
 }
 
 @Composable
-private fun ProblemMessageTextField(
-    value: String,
-    isError: Boolean,
-    onDescriptionChanged: (String) -> Unit,
-) {
-    val error = if (isError) stringResource(R.string.describe_problem_first) else null
-    Column {
-        MultilinePanelField(
-            modifier = Modifier.defaultMinSize(minHeight = Dimens.problemReportTextFieldMinHeight),
-            text = value,
-            onChange = onDescriptionChanged,
-            placeholder = stringResource(R.string.problem_report_message_hint),
-            errorMessage = error,
-            keyboardOptions =
-                KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                    keyboardType = KeyboardType.Text,
-                    imeAction = if (isTv()) ImeAction.Next else ImeAction.Unspecified,
-                ),
+private fun ViewLogsButton(logs: LogCollectingState, onClick: () -> Unit) {
+    if (logs == LogCollectingState.Failed) {
+        Text(
+            text = stringResource(R.string.logs_not_collected),
+            modifier = Modifier.padding(horizontal = Dimens.sideMarginNew),
+            color = MaterialTheme.colorScheme.warning,
+            style = MaterialTheme.typography.bodyLarge,
         )
-        error?.let { ErrorSupportingText(it) }
+    } else {
+        PrimaryButton(
+            onClick = onClick,
+            text = stringResource(R.string.view_logs),
+            isLoading = logs == LogCollectingState.Loading,
+        )
+    }
+}
+
+@Composable
+private fun IconAndText(
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    text: @Composable () -> Unit,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint)
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.tinyPadding)) { text() }
     }
 }

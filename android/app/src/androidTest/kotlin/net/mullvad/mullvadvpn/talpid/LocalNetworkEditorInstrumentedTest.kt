@@ -2,12 +2,9 @@ package net.mullvad.mullvadvpn.talpid
 
 import android.app.Activity
 import android.app.Instrumentation
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Rect
 import android.os.Bundle
-import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
@@ -46,9 +43,7 @@ import androidx.core.view.children
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
-import java.security.MessageDigest
 import java.util.ArrayDeque
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
@@ -64,11 +59,9 @@ import net.mullvad.mullvadvpn.app.MullvadApplication
 import net.mullvad.mullvadvpn.feature.lansharing.impl.R
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.SsidIdentity
-import net.mullvad.mullvadvpn.lib.repository.ProblemReportRepository
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 import net.mullvad.mullvadvpn.lib.repository.SplashCompleteRepository
 import net.mullvad.mullvadvpn.lib.ui.resource.R as CommonR
-import net.mullvad.mullvadvpn.lib.usecase.SupportIssueUseCase
 import org.json.JSONObject
 import org.junit.jupiter.api.Test
 import org.koin.android.ext.android.getKoin
@@ -544,43 +537,7 @@ class LocalNetworkEditorInstrumentedTest {
         val appInfoTitle = copy(CommonR.string.app_info)
         val reportTitle = copy(CommonR.string.report_a_problem)
         val backLabel = copy(CommonR.string.back)
-        val disclosure =
-            copy(CommonR.string.problem_report_github_description, copy(CommonR.string.app_name))
-        val koin = (target.applicationContext as MullvadApplication).getKoin()
-        val repository = koin.get<ProblemReportRepository>()
-        val support = koin.get<SupportIssueUseCase>()
-        val original = repository.problemReport.value.description
-        lateinit var clipboard: ClipboardManager
-        var savedClip: ClipData? = null
-        fun requireFocusedApp() {
-            check(Looper.myLooper() == Looper.getMainLooper())
-            val activity =
-                ActivityLifecycleMonitorRegistry.getInstance()
-                    .getActivitiesInStage(Stage.RESUMED)
-                    .filterIsInstance<MainActivity>()
-                    .single()
-            check(activity.hasWindowFocus()) { "Owned app window must have clipboard input focus" }
-        }
-        instrumentation.runOnMainSync {
-            requireFocusedApp()
-            clipboard =
-                checkNotNull(
-                    target.applicationContext.getSystemService(ClipboardManager::class.java)
-                )
-            savedClip = clipboard.primaryClip?.let { ClipData(it) }
-            check(
-                ClipboardRestoreContract.restorable(
-                    savedClip?.let { clip ->
-                        (0 until clip.itemCount).map { index ->
-                            val item = clip.getItemAt(index)
-                            item.uri?.scheme to item.intent?.data?.scheme
-                        }
-                    } ?: emptyList()
-                )
-            ) {
-                "Clipboard has URI authority this test cannot restore; no state was changed"
-            }
-        }
+        val issuesAction = copy(CommonR.string.open_krtek_issues)
         val outgoing = LinkedBlockingQueue<Intent>()
         val monitor =
             object : Instrumentation.ActivityMonitor() {
@@ -591,14 +548,6 @@ class LocalNetworkEditorInstrumentedTest {
                 }
             }
         instrumentation.addMonitor(monitor)
-        fun copiedText(): String? {
-            var text: String? = null
-            instrumentation.runOnMainSync {
-                requireFocusedApp()
-                text = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
-            }
-            return text
-        }
         try {
             // Local screen -> Settings -> App info. No settings are changed.
             ui.localPage("initial-local")
@@ -606,88 +555,17 @@ class LocalNetworkEditorInstrumentedTest {
             ui.listPage(SupportUiListOwner.Settings, settingsTitle, "initial-settings")
             ui.listAction(SupportUiListOwner.Settings, settingsTitle, appInfoTitle, "open-app-info")
             ui.listAction(SupportUiListOwner.AppInfo, appInfoTitle, reportTitle, "open-report")
-            ui.reportPage(disclosure, "initial-report")
-            ui.noText(copy(CommonR.string.open_github_issue), "initial-unreviewed")
-            ui.replaceMessage(" \n\t ", "blank-message")
-            ui.reportAction(copy(CommonR.string.problem_report_review), "blank-review")
-            ui.contentText(copy(CommonR.string.report_problem_message_is_empty), "blank-error")
-            for ((caseIndex, message) in
-                listOf(
-                        "  B7 🦔 & 中文 1234 5678 9012 3456\nUnsent original  ",
-                        "B7 中文🦔& ".repeat(500),
-                    )
-                    .withIndex()) {
-                val caseId = if (caseIndex == 0) "short" else "oversized"
-                ui.replaceMessage(message, "$caseId-message")
-                ui.noText(copy(CommonR.string.report_problem_message_is_empty), "$caseId-no-error")
-                ui.noText(copy(CommonR.string.open_github_issue), "$caseId-unreviewed")
-                ui.reportAction(copy(CommonR.string.problem_report_review), "$caseId-review")
-                val expected = support(message, copy(CommonR.string.report_a_problem))
-                assertTrue(expected.body.startsWith(message + "\n\n"))
-                ui.reviewBody(expected.body, "$caseId-review-body")
-                if (expected.prefilledUrl == null) {
-                    ui.contentText(
-                        copy(CommonR.string.problem_report_copy_fallback),
-                        "$caseId-copy-fallback",
-                    )
-                    ui.contentText(expected.issuePageUrl, "$caseId-issue-link")
-                }
-                val clipboardChanged = CountDownLatch(1)
-                var notificationOnMain = false
-                val listener = ClipboardManager.OnPrimaryClipChangedListener {
-                    notificationOnMain = Looper.myLooper() == Looper.getMainLooper()
-                    clipboardChanged.countDown()
-                }
-                instrumentation.runOnMainSync {
-                    requireFocusedApp()
-                    clipboard.addPrimaryClipChangedListener(listener)
-                }
-                try {
-                    ui.reportAction(copy(CommonR.string.problem_report_copy), "$caseId-copy")
-                    assertTrue(
-                        clipboardChanged.await(10, TimeUnit.SECONDS),
-                        "Actual clipboard change did not arrive",
-                    )
-                    assertTrue(notificationOnMain, "Native clipboard notification must reach main")
-                    val observed = checkNotNull(copiedText())
-                    assertEquals(
-                        expected.body,
-                        observed,
-                        "Actual clipboard equals the complete review",
-                    )
-                    fun digest(text: String) =
-                        MessageDigest.getInstance("SHA-256")
-                            .digest(text.toByteArray(Charsets.UTF_8))
-                            .joinToString("") { "%02x".format(it) }
-                    instrumentation.sendStatus(
-                        0,
-                        Bundle().apply {
-                            putString(
-                                "krtek_clipboard_observation",
-                                JSONObject()
-                                    .put("callback", true)
-                                    .put("listener_main", notificationOnMain)
-                                    .put("focused", true)
-                                    .put("expected_chars", expected.body.length)
-                                    .put("observed_chars", observed.length)
-                                    .put("expected_sha256", digest(expected.body))
-                                    .put("observed_sha256", digest(observed))
-                                    .toString(),
-                            )
-                        },
-                    )
-                } finally {
-                    instrumentation.runOnMainSync {
-                        clipboard.removePrimaryClipChangedListener(listener)
-                    }
-                }
-                ui.reportAction(copy(CommonR.string.open_github_issue), "$caseId-open-browser")
+            for (visit in listOf("first", "second")) {
+                ui.reportPage(copy(CommonR.string.github_issues_are_public), "$visit-report")
+                ui.contentText(copy(CommonR.string.never_include_account_number), "$visit-warning")
+                ui.contentText(copy(CommonR.string.dont_post_logs), "$visit-logs-note")
+                ui.reportAction(issuesAction, "$visit-open-browser")
                 val intent =
                     checkNotNull(outgoing.poll(10, TimeUnit.SECONDS)) {
-                        "Reviewed action did not reach Android"
+                        "Issues action did not reach Android"
                     }
                 assertEquals(Intent.ACTION_VIEW, intent.action)
-                assertEquals(expected.url, intent.dataString)
+                assertEquals("https://github.com/atmosphera-dev/krtek/issues", intent.dataString)
                 check(intent.extras == null && intent.clipData == null && intent.type == null) {
                     "Unexpected support attachment; private data withheld"
                 }
@@ -695,26 +573,17 @@ class LocalNetworkEditorInstrumentedTest {
                     outgoing.isEmpty(),
                     "One deliberate action emits exactly one browser intent",
                 )
-                assertEquals(
-                    message,
-                    repository.problemReport.value.description,
-                    "Browser launch is not issue submission",
-                )
-                // Leave and recreate the screen; the repository still owns the full original.
-                ui.toolbarBack(backLabel, "$caseId-leave-report")
-                ui.listPage(SupportUiListOwner.AppInfo, appInfoTitle, "$caseId-app-info-returned")
-                ui.listAction(
-                    SupportUiListOwner.AppInfo,
-                    appInfoTitle,
-                    reportTitle,
-                    "$caseId-reenter-report",
-                )
-                ui.reportPage(disclosure, "$caseId-report-returned")
-                ui.requireMessage(message, "$caseId-draft-retained")
-                ui.noText(copy(CommonR.string.open_github_issue), "$caseId-review-invalidated")
+                ui.toolbarBack(backLabel, "$visit-leave-report")
+                ui.listPage(SupportUiListOwner.AppInfo, appInfoTitle, "$visit-app-info-returned")
+                if (visit == "first") {
+                    ui.listAction(
+                        SupportUiListOwner.AppInfo,
+                        appInfoTitle,
+                        reportTitle,
+                        "reenter-report",
+                    )
+                }
             }
-            ui.toolbarBack(backLabel, "final-report-back")
-            ui.listPage(SupportUiListOwner.AppInfo, appInfoTitle, "guide-app-info")
             ui.toolbarBack(backLabel, "app-info-back")
             ui.listPage(SupportUiListOwner.Settings, settingsTitle, "guide-settings")
             val guideTitle = copy(CommonR.string.auto_connect_and_lockdown_mode)
@@ -733,36 +602,9 @@ class LocalNetworkEditorInstrumentedTest {
                 "guide-local-entry",
             )
             ui.localPage("guide-local-returned")
-            instrumentation.runOnMainSync { requireFocusedApp() }
         } finally {
             supportStep("restore", "before")
             instrumentation.removeMonitor(monitor)
-            instrumentation.runOnMainSync {
-                repository.setDescription(original)
-                savedClip?.let(clipboard::setPrimaryClip) ?: clipboard.clearPrimaryClip()
-                val restored = clipboard.primaryClip
-                check(restored?.itemCount == savedClip?.itemCount) {
-                    "Clipboard restoration failed"
-                }
-                savedClip?.let { saved ->
-                    val actual = checkNotNull(restored)
-                    for (index in 0 until saved.itemCount) {
-                        val expectedItem = saved.getItemAt(index)
-                        val actualItem = actual.getItemAt(index)
-                        check(
-                            expectedItem.text?.toString() == actualItem.text?.toString() &&
-                                expectedItem.htmlText == actualItem.htmlText &&
-                                expectedItem.uri == actualItem.uri &&
-                                expectedItem.intent?.toUri(0) == actualItem.intent?.toUri(0)
-                        ) {
-                            "Clipboard contents changed; private data withheld"
-                        }
-                    }
-                }
-            }
-            check(repository.problemReport.value.description == original) {
-                "Support draft restoration failed; private text withheld"
-            }
             supportStep("restore", "after")
         }
         instrumentation.sendStatus(
@@ -770,7 +612,7 @@ class LocalNetworkEditorInstrumentedTest {
             Bundle().apply {
                 putString(
                     "krtek_support_review",
-                    "PASS: complete short/oversized review, clipboard and blocked ACTION_VIEW, retained draft, localized lockdown guide",
+                    "PASS: public issues address in a blocked ACTION_VIEW, localized lockdown guide",
                 )
             },
         )

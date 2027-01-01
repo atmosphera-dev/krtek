@@ -10,9 +10,7 @@ import kotlinx.coroutines.test.runTest
 import net.mullvad.mullvadvpn.feature.login.api.ApiUnreachableNavKey
 import net.mullvad.mullvadvpn.feature.login.api.LoginAction
 import net.mullvad.mullvadvpn.lib.common.test.TestCoroutineRule
-import net.mullvad.mullvadvpn.lib.model.BuildVersion
 import net.mullvad.mullvadvpn.lib.repository.ApiAccessRepository
-import net.mullvad.mullvadvpn.lib.usecase.SupportIssueUseCase
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -20,18 +18,12 @@ import org.junit.jupiter.api.extension.ExtendWith
 
 @ExtendWith(TestCoroutineRule::class)
 class ApiUnreachableViewModelTest {
-    private val issuesUrl = "https://example.test/issues"
-    private val supportIssueUseCase =
-        SupportIssueUseCase(issuesUrl, BuildVersion("test", 1), "16", 36, "Example", "Phone")
+    private val issuesUrl = "https://github.com/atmosphera-dev/krtek/issues"
 
     private fun createViewModel(): ApiUnreachableViewModel {
         val repository = mockk<ApiAccessRepository>()
         every { repository.accessMethods } returns MutableStateFlow(emptyList())
-        return ApiUnreachableViewModel(
-            ApiUnreachableNavKey(LoginAction.LOGIN),
-            repository,
-            supportIssueUseCase,
-        )
+        return ApiUnreachableViewModel(ApiUnreachableNavKey(LoginAction.LOGIN), repository)
     }
 
     @Test

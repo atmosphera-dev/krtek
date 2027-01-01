@@ -15,7 +15,6 @@
     <string name="add_locations">Adicionar localizações</string>
     <string name="add_method">Adicionar método</string>
     <string name="add_time">Adicionar tempo</string>
-    <string name="add_time_to_account">Compre crédito no nosso sítio da web ou reclame um voucher.</string>
     <string name="add_to_list">Adicionar à lista</string>
     <string name="added_to_your_account">%1$s adicionado(s) à sua conta.</string>
     <string name="adding_method">A adicionar método...</string>
@@ -53,7 +52,6 @@
     <string name="apply">Aplicar</string>
     <string name="applying_changes">A aplicar alterações...</string>
     <string name="at_least_on_method_needs_to_enabled">É necessário ativar pelo menos um método</string>
-    <string name="auth_failed">Não foi possível autenticar a conta. Envie um relatório do problema.</string>
     <string name="authentication">Autenticação</string>
     <string name="auto_connect_and_lockdown_mode">Ligação automática e modo de bloqueio</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Após clicar no botão \"Ir para as definições de VPN\" abaixo, clique na roda dentada junto ao nome \"Krtek\".</string>
@@ -106,7 +104,6 @@
     <string name="connection_details_in">Entrada</string>
     <string name="connection_details_out">Saída</string>
     <string name="cont">Continuar</string>
-    <string name="contact_support">Contactar o suporte</string>
     <string name="continue_login">Continuar com a ligação</string>
     <string name="copied_logs_to_clipboard">Registos copiados para a área de transferência</string>
     <string name="copied_mullvad_account_number">Número de conta Mullvad copiado para a área de transferência</string>
@@ -154,7 +151,6 @@
     <string name="delete_account_confirm_third_item"><b>A recuperação da conta não será possível.</b></string>
     <string name="delete_account_confirmation_check">Ao assinalar esta caixa, concordo com os riscos associados à eliminação da minha conta</string>
     <string name="delete_account_confirmation_enter_account_number">Para eliminar a sua conta Mullvad VPN, introduza o número da sua conta abaixo.</string>
-    <string name="delete_account_error">Não foi possível eliminar a conta. Contacte a assistência</string>
     <string name="delete_account_failed_loading_days">Não foi possível apresentar os dias restantes.</string>
     <string name="delete_account_first_item">Irá perder o acesso a esta conta em todos os dispositivos.</string>
     <string name="delete_account_forth_item">A recuperação da conta não será possível.</string>
@@ -164,7 +160,6 @@
     <string name="delete_account_number_must_match">O número da conta deve corresponder</string>
     <string name="delete_account_second_item">Qualquer tempo restante será considerado nulo e sem efeito.</string>
     <string name="delete_account_third_item">Não serão possíveis reembolsos.</string>
-    <string name="delete_account_unable_to_verify">Não foi possível verificar o número da conta. Contacte a assistência</string>
     <string name="delete_account_warning"><b>Aviso:</b></string>
     <string name="delete_custom_list_confirmation_description">Eliminar \"%1$s\"?</string>
     <string name="delete_custom_list_message">\"%1$s\" foi eliminada</string>
@@ -200,7 +195,6 @@
     <string name="dns_content_blockers_subtitle">Desative \"%1$s\" abaixo para ativar estas definições.</string>
     <string name="dns_settings">Definições de DNS</string>
     <string name="dns_settings_description_first_item">Impede que o dispositivo aceda a determinados domínios ou sites conhecidos por distribuírem anúncios, malware, rastreadores e outros conteúdos semelhantes.</string>
-    <string name="dns_settings_description_second_item">Pode utilizar os nossos bloqueadores de conteúdo integrados ou um servidor DNS personalizado. Isto poderá causar problemas em determinados sites, serviços e aplicações.</string>
     <string name="dns_settings_description_title"><b>Bloqueadores de conteúdo DNS</b></string>
     <string name="dns_settings_description_warning"><b>Atenção: as definições de DNS podem não entrar em vigor imediatamente.</b></string>
     <string name="dns_settings_issues_first_paragraph">As definições de DNS podem não fazer efeito imediatamente.</string>
@@ -237,7 +231,6 @@
     <string name="exit_filter">Filtro de saída</string>
     <string name="expand">Expandir</string>
     <string name="external_link">Ligação externa</string>
-    <string name="failed_to_block_internet">Não foi possível bloquear todo o tráfego de rede. Experimente a resolução de problemas ou envie um relatório do problema.</string>
     <string name="failed_to_create_account">Não foi possível criar a conta</string>
     <string name="failed_to_fetch_devices">Erro ao obter a lista de dispositivos</string>
     <string name="failed_to_load_products">Erro ao carregar os produtos. Tente novamente</string>
@@ -435,9 +428,6 @@
     <string name="server_ip_overrides_import_by_file">Ficheiro</string>
     <string name="server_ip_overrides_import_by_text">Texto</string>
     <string name="server_ip_overrides_inactive">Substituições inativas</string>
-    <string name="server_ip_overrides_info_first_paragraph">Em algumas redes, onde são utilizados vários tipos de censura, os endereços IP dos nossos servidores são por vezes bloqueados.</string>
-    <string name="server_ip_overrides_info_second_paragraph">Para contornar esta situação, pode importar um ficheiro ou texto, fornecido pela nossa equipa de suporte, com novos endereços IP que substituem os endereços padrão dos servidores na vista Selecionar local.</string>
-    <string name="server_ip_overrides_info_third_paragraph">Se estiver a ter problemas em ligar-se a servidores VPN, contacte o suporte.</string>
     <string name="server_ip_overrides_reset">Repor substituições</string>
     <string name="server_ip_overrides_reset_body">Todas as substituições serão repostas e os endereços IP dos servidores, na vista Selecionar local, voltarão às predefinições.</string>
     <string name="server_ip_overrides_reset_reset_button">Repor</string>
@@ -446,8 +436,6 @@
     <string name="set_as_multihop_entry_unavailable">Definir como entrada multihop (incompatível)</string>
     <string name="set_as_multihop_exit">Definir como saída multihop</string>
     <string name="set_as_multihop_exit_unavailable">Definir como saída multihop (incompatível)</string>
-    <string name="set_dns_error">Não foi possível definir o servidor DNS do sistema. Envie um relatório do problema.</string>
-    <string name="set_firewall_policy_error">Não foi possível aplicar as regras de firewall. Experimente a resolução de problemas ou envie um relatório do problema.</string>
     <string name="set_multihop_to_always">Definir multihop como \"Sempre\"</string>
     <string name="settings">Definições</string>
     <string name="settings_account">Conta</string>
@@ -459,12 +447,10 @@
     <string name="settings_patch_error_unable_to_parse">Não foi possível analisar a correção</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Chave \"%1$s\" desconhecida ou proibida</string>
     <string name="settings_patch_success">Importação bem-sucedida: substituições ativas</string>
-    <string name="share">Partilhar…</string>
     <string name="show_account_number">Mostrar número de conta</string>
     <string name="show_system_apps">Mostrar aplicações do sistema</string>
     <string name="split_tunneling_description">Permite-lhe selecionar aplicações que devem aceder diretamente à Internet sem passar pelo túnel VPN.</string>
     <string name="split_tunneling_description_warning">Atenção: se a opção \"Bloquear ligações sem VPN\" estiver ativada, as aplicações divididas não terão Internet. Tenha sempre em mente que o túnel dividido representa um risco para a privacidade.</string>
-    <string name="start_tunnel_error">Não foi possível iniciar a ligação de túnel. Envie um relatório do problema.</string>
     <string name="submit_button">Enviar</string>
     <string name="suggested_action_button">Alterar para \"Quando necessário\"</string>
     <string name="suggested_action_first_paragraph">Para evitar o bloqueio, recomendamos que defina o modo multihop para \"Quando necessário\".</string>
@@ -512,12 +498,10 @@
     <string name="uri_market_app_not_found">Nenhuma loja de aplicações Android instalada. Não foi possível abrir a ligação</string>
     <string name="use_method">Utilizar método</string>
     <string name="username">Nome de utilizador</string>
-    <string name="verification_failed_dialog_message">Não foi possível verificar a sua última compra. Verifique a sua ligação à Internet e tente novamente. Se o problema persistir, contacte o suporte.</string>
     <string name="verifying_api_method">A verificar método de API...</string>
     <string name="verifying_purchase">Verificação de compra</string>
     <string name="verifying_purchase_error">Não foi possível verificar a compra</string>
     <string name="verifying_purchase_recoverable_error">Não foi possível verificar a sua compra. Verifique a sua ligação à Internet e tente novamente.</string>
-    <string name="verifying_purchase_unrecoverable_error">Ocorreu um erro ao verificar a sua compra. Contacte o suporte.</string>
     <string name="verifying_voucher">A verificar voucher…</string>
     <string name="version">Versão</string>
     <string name="via_country_city">via %1$s, %2$s</string>
@@ -547,15 +531,6 @@
     <string name="you_can_add_more_time_play">Pode adicionar mais tempo através da vista de conta para continuar a utilizar a VPN.</string>
     <string name="your_device">O seu dispositivo</string>
     <string name="your_device_with_location">O seu dispositivo (%1$s)</string>
-    <string name="problem_report_github_description">O apoio ao %1$s utiliza problemas públicos no GitHub. Abrir a ligação partilha o texto revisto com o navegador e o GitHub. Nunca inclua o número da sua conta.</string>
-    <string name="problem_report_message_hint">Mensagem</string>
-    <string name="open_github_issue">Abrir problema no GitHub</string>
-    <string name="problem_report_public_logs_notice">Não são anexados registos nem dados da conta automaticamente. Reveja os registos antes de decidir partilhá-los.</string>
-    <string name="report_problem_message_is_empty">Introduza uma mensagem</string>
-    <string name="problem_report_review">Rever problema</string>
-    <string name="problem_report_review_title">Revisão do problema</string>
-    <string name="problem_report_copy">Copiar texto</string>
-    <string name="problem_report_copy_fallback">Copie o texto completo, abra o GitHub e cole-o num novo problema.</string>
     <string name="browser_unavailable">Não há nenhum navegador disponível. Copie esta ligação e abra-a num navegador.</string>
     <string name="unable_to_reach_api_github_message">Se o problema persistir, abra o GitHub para obter ajuda. Não são anexados relatórios nem detalhes do dispositivo.</string>
     <string name="report_on_github">Comunicar no GitHub</string>

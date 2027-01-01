@@ -15,9 +15,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTextReplacement
 import androidx.core.text.HtmlCompat
-import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** Owns all support-flow page/actions; it never changes navigation or product state directly. */
@@ -87,41 +85,13 @@ internal object SupportUiDriver {
                     .performClick()
             }
 
-        fun reportPage(disclosure: String, phase: String) =
+        fun reportPage(warning: String, phase: String) =
             step(phase) {
-                compose.onAllNodes(hasSetTextAction(), useUnmergedTree = true).assertCountEquals(1)
+                compose.onAllNodes(hasSetTextAction(), useUnmergedTree = true).assertCountEquals(0)
                 compose
-                    .onNode(hasText(disclosure), useUnmergedTree = true)
+                    .onNode(hasText(warning), useUnmergedTree = true)
                     .performScrollTo()
                     .assertIsDisplayed()
-            }
-
-        fun replaceMessage(text: String, phase: String) =
-            step(phase) {
-                compose
-                    .onNode(hasSetTextAction(), useUnmergedTree = true)
-                    .performScrollTo()
-                    .performTextReplacement(text)
-                complete()
-                assertMessage(text)
-            }
-
-        private fun assertMessage(text: String) {
-            assertEquals(
-                text,
-                compose
-                    .onNode(hasSetTextAction(), useUnmergedTree = true)
-                    .fetchSemanticsNode()
-                    .config[SemanticsProperties.EditableText]
-                    .text,
-            )
-        }
-
-        fun requireMessage(text: String, phase: String) = step(phase) { assertMessage(text) }
-
-        fun noText(text: String, phase: String) =
-            step(phase) {
-                compose.onNode(hasText(text), useUnmergedTree = true).assertDoesNotExist()
             }
 
         fun contentText(text: String, phase: String) =
@@ -130,22 +100,6 @@ internal object SupportUiDriver {
                     .onNode(hasText(text), useUnmergedTree = true)
                     .performScrollTo()
                     .assertIsDisplayed()
-            }
-
-        fun reviewBody(text: String, phase: String) =
-            step(phase) {
-                // The complete oversized body need not fit the viewport, but must remain rendered
-                // in
-                // full.
-                assertEquals(
-                    text,
-                    compose
-                        .onNode(hasText(text), useUnmergedTree = true)
-                        .fetchSemanticsNode()
-                        .config[SemanticsProperties.Text]
-                        .single()
-                        .text,
-                )
             }
 
         fun reportAction(label: String, phase: String) =

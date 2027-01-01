@@ -15,7 +15,6 @@
     <string name="add_locations">Добавление местоположений</string>
     <string name="add_method">Добавление метода</string>
     <string name="add_time">Добавить время</string>
-    <string name="add_time_to_account">Пополните баланс у нас на сайте или погасите ваучер.</string>
     <string name="add_to_list">Добавить в список</string>
     <string name="added_to_your_account">На учетную запись добавлено время: %1$s.</string>
     <string name="adding_method">Добавление метода...</string>
@@ -53,7 +52,6 @@
     <string name="apply">Применить</string>
     <string name="applying_changes">Применяем изменения...</string>
     <string name="at_least_on_method_needs_to_enabled">Должен быть включен хотя бы один метод</string>
-    <string name="auth_failed">Не удается произвести аутентификацию учетной записи. Отправьте сообщение о проблеме.</string>
     <string name="authentication">Аутентификация</string>
     <string name="auto_connect_and_lockdown_mode">Автоподключение и режим блокировки</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. После нажатия кнопки «Перейти к настройкам VPN» ниже нажмите на шестеренку рядом с пунктом Krtek.</string>
@@ -106,7 +104,6 @@
     <string name="connection_details_in">Вход</string>
     <string name="connection_details_out">Выход</string>
     <string name="cont">Продолжить</string>
-    <string name="contact_support">Связаться с поддержкой</string>
     <string name="continue_login">Войти</string>
     <string name="copied_logs_to_clipboard">Журналы скопированы в буфер обмена</string>
     <string name="copied_mullvad_account_number">Номер учетной записи Mullvad скопирован в буфер обмена</string>
@@ -154,7 +151,6 @@
     <string name="delete_account_confirm_third_item"><b>Восстановить учетную запись будет невозможно.</b></string>
     <string name="delete_account_confirmation_check">Отмечая этот флажок, я принимаю риски, связанные с удалением учетной записи</string>
     <string name="delete_account_confirmation_enter_account_number">Чтобы удалить учетную запись Mullvad VPN, укажите номер учетной записи ниже.</string>
-    <string name="delete_account_error">Не удалось удалить учетную запись, обратитесь в службу поддержки</string>
     <string name="delete_account_failed_loading_days">Не удалось отобразить количество оставшихся дней.</string>
     <string name="delete_account_first_item">Вы потеряете доступ к этой учетной записи на всех устройствах.</string>
     <string name="delete_account_forth_item">Восстановить учетную запись будет невозможно.</string>
@@ -164,7 +160,6 @@
     <string name="delete_account_number_must_match">Номер учетной записи должен совпадать</string>
     <string name="delete_account_second_item">Всё оставшееся время будет аннулировано.</string>
     <string name="delete_account_third_item">Вы не сможете получить возмещение средств.</string>
-    <string name="delete_account_unable_to_verify">Не удалось проверить номер учетной записи, обратитесь в службу поддержки</string>
     <string name="delete_account_warning"><b>Предупреждение:</b></string>
     <string name="delete_custom_list_confirmation_description">Удалить список «%1$s»?</string>
     <string name="delete_custom_list_message">Список «%1$s» удален</string>
@@ -200,7 +195,6 @@
     <string name="dns_content_blockers_subtitle">Чтобы активировать эти настройки, отключите параметр «%1$s».</string>
     <string name="dns_settings">Настройки DNS</string>
     <string name="dns_settings_description_first_item">Блокирует обращения устройства к доменам и сайтам, известным распространением рекламы, вредоносного ПО, трекеров и другого нежелательного контента.</string>
-    <string name="dns_settings_description_second_item">Используйте наши встроенные блокировщики контента или известный вам DNS-сервер. Однако учтите, что при этом некоторые сайты, сервисы и приложения могут работать некорректно.</string>
     <string name="dns_settings_description_title"><b>DNS-блокировщики контента</b></string>
     <string name="dns_settings_description_warning"><b>Внимание: настройки DNS могут примениться не сразу.</b></string>
     <string name="dns_settings_issues_first_paragraph">Настройки DNS могут не сразу вступить в силу.</string>
@@ -237,7 +231,6 @@
     <string name="exit_filter">Фильтр выхода</string>
     <string name="expand">Развернуть</string>
     <string name="external_link">Внешняя ссылка</string>
-    <string name="failed_to_block_internet">Не удалось заблокировать весь сетевой трафик. Устраните неполадки или отправьте сообщение о проблеме.</string>
     <string name="failed_to_create_account">Не удалось создать учетную запись</string>
     <string name="failed_to_fetch_devices">Не удалось получить список устройств</string>
     <string name="failed_to_load_products">Не удалось загрузить продукты — повторите попытку</string>
@@ -435,9 +428,6 @@
     <string name="server_ip_overrides_import_by_file">Файл</string>
     <string name="server_ip_overrides_import_by_text">Текст</string>
     <string name="server_ip_overrides_inactive">Переопределения неактивны</string>
-    <string name="server_ip_overrides_info_first_paragraph">В некоторых сетях, где используются различные виды цензуры, IP-адреса наших серверов иногда блокируются.</string>
-    <string name="server_ip_overrides_info_second_paragraph">Чтобы обойти эту проблему, можно импортировать файл или текст, предоставленный нашей службой поддержки, с новыми IP-адресами, которые заменяют адреса серверов по умолчанию в представлении «Выбор местоположения».</string>
-    <string name="server_ip_overrides_info_third_paragraph">Если у вас возникли проблемы с подключением к VPN-серверам, обратитесь в службу поддержки.</string>
     <string name="server_ip_overrides_reset">Сбросить переопределения</string>
     <string name="server_ip_overrides_reset_body">Все переопределения будут сброшены, а IP-адреса серверов в представлении «Выбор местоположения­» вернутся к значениям по умолчанию.</string>
     <string name="server_ip_overrides_reset_reset_button">Сбросить</string>
@@ -446,8 +436,6 @@
     <string name="set_as_multihop_entry_unavailable">Установить как выход многократного перехода (несовместимо)</string>
     <string name="set_as_multihop_exit">Установить как выход многократного перехода</string>
     <string name="set_as_multihop_exit_unavailable">Установить как выход многократного перехода (несовместимо)</string>
-    <string name="set_dns_error">Не удалось установить системный DNS-сервер. Отправьте сообщение о проблеме.</string>
-    <string name="set_firewall_policy_error">Невозможно применить правила брандмауэра. Устраните неполадки или отправьте сообщение о проблеме.</string>
     <string name="set_multihop_to_always">Переключить на «Всегда»</string>
     <string name="settings">Настройки</string>
     <string name="settings_account">Учетная запись</string>
@@ -459,12 +447,10 @@
     <string name="settings_patch_error_unable_to_parse">Не удалось проанализировать патч</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Неизвестный или запрещенный ключ «%1$s»</string>
     <string name="settings_patch_success">Импортировано, переопределения активны</string>
-    <string name="share">Поделиться…</string>
     <string name="show_account_number">Показать номер учетной записи</string>
     <string name="show_system_apps">Показывать системные приложения</string>
     <string name="split_tunneling_description">Позволяет выбрать приложения, которые должны получать доступ к Интернету напрямую, не проходя через VPN-туннель.</string>
     <string name="split_tunneling_description_warning">Внимание! Если включена функция «Блокировать соединения без VPN», у приложений из списка раздельного туннелирования не будет доступа в Интернет. Не забывайте, что раздельное туннелирование представляет собой риск для конфиденциальности.</string>
-    <string name="start_tunnel_error">Не удалось запустить туннельное подключение. Отправьте сообщение о проблеме.</string>
     <string name="submit_button">Отправить</string>
     <string name="suggested_action_button">Переключить на «При необходимости»</string>
     <string name="suggested_action_first_paragraph">Чтобы избежать блокировки подключения, рекомендуем установить режим многократного перехода «При необходимости».</string>
@@ -512,12 +498,10 @@
     <string name="uri_market_app_not_found">Не удалось открыть ссылку: магазин приложений Android не установлен</string>
     <string name="use_method">Использовать метод</string>
     <string name="username">Имя пользователя</string>
-    <string name="verification_failed_dialog_message">Не удалось подтвердить вашу последнюю покупку. Проверьте подключение к Интернету и повторите попытку. Если проблема не исчезнет, обратитесь в службу поддержки.</string>
     <string name="verifying_api_method">Проверяем метод доступа к API...</string>
     <string name="verifying_purchase">Идет проверка оплаты</string>
     <string name="verifying_purchase_error">Не удалось подтвердить покупку</string>
     <string name="verifying_purchase_recoverable_error">Не удалось подтвердить вашу покупку. Проверьте подключение к Интернету и повторите попытку.</string>
-    <string name="verifying_purchase_unrecoverable_error">При проверке покупки произошла ошибка. Обратитесь в службу поддержки.</string>
     <string name="verifying_voucher">Идет проверка ваучера…</string>
     <string name="version">Версия</string>
     <string name="via_country_city">через: %1$s, %2$s</string>
@@ -547,15 +531,6 @@
     <string name="you_can_add_more_time_play">Чтобы продолжить пользоваться VPN, добавьте время через раздел учетной записи.</string>
     <string name="your_device">Ваше устройство</string>
     <string name="your_device_with_location">Ваше устройство (%1$s)</string>
-    <string name="problem_report_github_description">Поддержка %1$s использует общедоступные обращения в GitHub. При открытии ссылки проверенный текст передаётся браузеру и GitHub. Никогда не указывайте номер счёта.</string>
-    <string name="problem_report_message_hint">Сообщение</string>
-    <string name="open_github_issue">Открыть обращение GitHub</string>
-    <string name="problem_report_public_logs_notice">Журналы и данные счёта не прикладываются автоматически. Просмотрите журналы, прежде чем решите ими поделиться.</string>
-    <string name="report_problem_message_is_empty">Введите сообщение</string>
-    <string name="problem_report_review">Проверить обращение</string>
-    <string name="problem_report_review_title">Проверка обращения</string>
-    <string name="problem_report_copy">Копировать текст</string>
-    <string name="problem_report_copy_fallback">Скопируйте весь текст, откройте GitHub и вставьте его в новое обращение.</string>
     <string name="browser_unavailable">Нет доступного браузера. Скопируйте ссылку и откройте её в браузере.</string>
     <string name="unable_to_reach_api_github_message">Если проблема сохраняется, откройте GitHub для получения помощи. Отчёт и сведения об устройстве не прикладываются.</string>
     <string name="report_on_github">Сообщить в GitHub</string>
