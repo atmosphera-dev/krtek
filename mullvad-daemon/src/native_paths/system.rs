@@ -210,16 +210,16 @@ impl State {
         }
         let revision = self.system.revision + 1;
         let (link, apps) = (self.link.as_ref(), self.excluded_apps);
-        let may_open = !self.stopped && self.networks.with_counts;
-        let networks = may_open.then_some(&self.networks);
+        let networks = self.open_networks();
         let mut next = system_plan(revision, &self.plan, link, networks, &self.mullvad, apps);
         let connection = self.mullvad.connection.as_ref();
-        let asks = dns_plan(&self.plan, &next, connection, &self.networks);
+        let asks = dns_plan(&self.plan, &next, connection, &self.networks, networks);
         if self.keeps_names {
             // Neither the names nor what is refused because of them.
             let dns = self.system.dns.clone();
             next.dns = dns.map(|dns| DnsRedirect {
                 is_answered: false,
+                home_servers: vec![],
                 ..dns
             });
             return self.replace(next);
@@ -245,6 +245,12 @@ impl State {
         // It stops asking a server before the way there is closed, and may ask one too early.
         self.dns.set_plan(asks);
         self.replace(next)
+    }
+
+    /// Those that something may be open to.
+    fn open_networks(&self) -> Option<&Networks> {
+        let may_open = !self.stopped && self.networks.with_counts;
+        may_open.then_some(&self.networks)
     }
 
     fn replace(&mut self, next: SystemPlan) -> bool {
@@ -539,6 +545,7 @@ impl Shared {
                 &state.system,
                 connection.as_ref(),
                 &state.networks,
+                state.open_networks(),
             ),
             is_redirecting: state.dns.is_redirecting(),
             system: state.system.clone(),
@@ -881,10 +888,13 @@ fn guard_of(status: &Status, plan: &SystemPlan, networks: &Networks) -> LocalGua
         native_paths::LocalGuard::Closed | native_paths::LocalGuard::Ended => LocalGuard::Closed,
         native_paths::LocalGuard::Kernel => LocalGuard::System,
         native_paths::LocalGuard::BestEffort => {
-            let mut open = plan.paths.iter().filter_map(|(_, path)| match path {
-                Path::Local(local) => networks.get(local.connection.interface),
+            let ranges = plan.paths.iter().filter_map(|(_, path)| match path {
+                Path::Local(local) => Some(local),
                 Path::Blocked | Path::WireGuard => None,
             });
+            let servers = plan.dns.iter().flat_map(|dns| &dns.home_servers);
+            let open = ranges.chain(servers.map(|server| &server.local));
+            let mut open = open.filter_map(|local| networks.get(local.connection.interface));
             match open.any(has_several_cables) {
                 true => LocalGuard::SeveralCables,
                 false => LocalGuard::BestEffort,

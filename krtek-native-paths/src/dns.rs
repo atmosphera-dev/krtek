@@ -5,7 +5,7 @@ use crate::{InterfaceIndex, LocalPath};
 use hickory_net::runtime::RuntimeProvider;
 use hickory_proto::op::{DnsResponse, Message, ResponseCode};
 use krtek_dns::{
-    attempts::{HomeDeadline, ordered_exchange},
+    attempts::{HomeDeadline, ordered_exchange, retryable},
     response::{failure, fit},
     transport::{ExchangeError, Protocol, decode_message, exchange, exchange_wire},
 };
@@ -17,7 +17,7 @@ use std::{
     net::{IpAddr, SocketAddr},
     sync::Arc,
 };
-use tokio::sync::watch;
+use tokio::{sync::watch, time::timeout};
 
 pub(crate) const DNS_PORT: u16 = 53;
 
@@ -26,8 +26,7 @@ pub(crate) const DNS_PORT: u16 = 53;
 pub struct DnsPlan {
     /// The names that go over a private path or fail.
     pub listed: Arc<SuffixMatcher>,
-    /// The one server for them. `None`: they fail.
-    pub listed_server: Option<Upstream>,
+    pub listed_by: Listed,
     /// For all other names, in this order. None: they fail.
     pub other_servers: Vec<Upstream>,
     /// The system chooses a server for each other name by itself. A question that was redirected on its
@@ -35,6 +34,31 @@ pub struct DnsPlan {
     pub system_chooses: bool,
     /// The servers of networks, VPNs and this machine, each with its way.
     pub known_servers: Vec<Upstream>,
+}
+
+/// Who answers listed names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Listed {
+    /// These servers, in this order, and nobody else. Without any, the names fail.
+    Only(Vec<Upstream>),
+    /// Whoever answers all other names.
+    LikeOthers,
+}
+
+impl Listed {
+    /// Those that are asked for nothing else.
+    pub fn servers(&self) -> &[Upstream] {
+        match self {
+            Self::Only(servers) => servers,
+            Self::LikeOthers => &[],
+        }
+    }
+}
+
+impl Default for Listed {
+    fn default() -> Self {
+        Self::Only(vec![])
+    }
 }
 
 /// Where an app has sent its question.
@@ -120,7 +144,7 @@ enum Decision {
     /// It is no question, so there is no answer.
     Ignore,
     Refuse(ResponseCode),
-    Listed(Option<Upstream>),
+    Listed(Vec<Upstream>),
     /// Each with its port.
     Other(Vec<(Upstream, u16)>),
 }
@@ -156,8 +180,11 @@ impl DnsPlan {
     }
 
     fn decide(&self, request: &Message, protocol: Protocol, sent_to: SentTo) -> Decision {
-        let listed = || Decision::Listed(self.listed_server.clone());
         let other = || Decision::Other(self.servers_for(sent_to));
+        let listed = || match &self.listed_by {
+            Listed::Only(servers) => Decision::Listed(servers.clone()),
+            Listed::LikeOthers => other(),
+        };
         match protocol {
             Protocol::Udp => match udp_verdict(&self.listed, request) {
                 UdpVerdict::Drop => Decision::Ignore,
@@ -197,9 +224,9 @@ pub(crate) async fn answer<P: RuntimeProvider>(
             match &decision {
                 Decision::Ignore => None,
                 Decision::Refuse(code) => Some(failure(&request, *code)),
-                Decision::Listed(server) => {
-                    let server = server.as_ref().ok_or(ExchangeError::Closed);
-                    let answer = async { ask_listed(&request, protocol, connect(server?)).await };
+                Decision::Listed(servers) => {
+                    let asked = servers.iter().map(&connect).collect();
+                    let answer = ask_listed_in_order(&request, protocol, asked, &deadline);
                     Some(deadline.run(answer).await.or_else(|_| no_answer(&request)))
                 }
                 Decision::Other(servers) => {
@@ -275,6 +302,26 @@ async fn ask_listed<P: RuntimeProvider>(
             fit(reply, request.max_payload())
         }
     }
+}
+
+/// The next server is asked only when one can't be reached or is silent. What one says counts, also
+/// that there is no such name.
+async fn ask_listed_in_order<P: RuntimeProvider>(
+    request: &Message,
+    protocol: Protocol,
+    servers: Vec<(P, SocketAddr)>,
+    deadline: &HomeDeadline,
+) -> Result<Vec<u8>, ExchangeError> {
+    let count = servers.len();
+    for (index, server) in servers.into_iter().enumerate() {
+        let asked = ask_listed(request, protocol, server);
+        match timeout(deadline.share(count - index), asked).await {
+            Ok(Err(error)) if retryable(&error) => (),
+            Ok(result) => return result,
+            Err(_) => (),
+        }
+    }
+    Err(ExchangeError::Closed)
 }
 
 /// Question and answer are passed on as they are. The next server is asked only when one can't be

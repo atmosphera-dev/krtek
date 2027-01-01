@@ -1,27 +1,32 @@
 //! Whom the DNS forwarder asks for each name, and which servers' questions it gets instead. It is
 //! needed for split DNS, and on networks whose own DNS server is out of reach for apps.
 
+use super::system_plan::local_path;
 use krtek_native_paths::{
-    DnsManager, DnsPlan, DnsRedirect, InterfaceIndex, Networks, Path, ResolvedGate, RouteKind,
-    SystemPlan, Upstream, Way,
+    DnsManager, DnsPlan, DnsRedirect, HomeServer, InterfaceIndex, Listed, Networks, Path,
+    ResolvedGate, RouteKind, SystemPlan, Upstream, Way,
 };
-use krtek_private_paths::{Dns, ListedPath, LocalServer, OtherDns, Plan, listed_path};
-use mullvad_types::settings::local_network_access::split_dns::SplitDnsPathMode;
+use krtek_private_paths::{Dns, ListedPath, OtherDns, Plan, listed_path};
+use mullvad_types::settings::local_network_access::{
+    is_in_local_scope, split_dns::SplitDnsPathMode,
+};
 use std::net::IpAddr;
 use talpid_core::private_paths::MullvadConnection;
 
 const LOOPBACK: &str = "lo";
 
-/// Whom to ask, with the paths of `system`.
+/// Whom to ask, with the paths of `system`. `open` are the networks that something may be open to, as
+/// for that.
 pub fn dns_plan(
     plan: &Plan,
     system: &SystemPlan,
     mullvad: Option<&MullvadConnection>,
     networks: &Networks,
+    open: Option<&Networks>,
 ) -> DnsPlan {
     DnsPlan {
         listed: plan.dns.matcher.clone().unwrap_or_default(),
-        listed_server: listed_server(&plan.dns, system),
+        listed_by: listed_by(plan, system, networks, open),
         other_servers: match plan.dns.other {
             OtherDns::Nowhere => vec![],
             OtherDns::System => within_ranges(systems_servers(networks), system, networks),
@@ -56,38 +61,76 @@ enum NoLocalWay {
     Closed,
 }
 
-/// The one server for listed names, on the way that the user wants. Without that they fail. At home,
-/// the server of the tunnel is on this network.
-fn listed_server(dns: &Dns, system: &SystemPlan) -> Option<Upstream> {
-    let through_tunnel = || {
-        if let Some(server) = dns.home_server {
-            return on_this_network(server, system).ok();
-        }
-        let way = Way::WireGuard(system.tunnel.as_ref()?.interface.clone());
-        let server = dns.tunnel_server?;
-        Some(Upstream { server, way })
+/// Who answers listed names, on the way that the user wants. Without that they fail. At home, those for
+/// the tunnel are asked as without Krtek.
+fn listed_by(
+    plan: &Plan,
+    system: &SystemPlan,
+    networks: &Networks,
+    open: Option<&Networks>,
+) -> Listed {
+    let dns = &plan.dns;
+    let only = |server: Option<Upstream>| Listed::Only(Vec::from_iter(server));
+    let for_the_tunnel = || match plan.ranges.home_network() {
+        Some(home) => at_home(plan, home, networks, open),
+        None => only(through_tunnel(dns, system)),
     };
-    match dns.mode? {
-        SplitDnsPathMode::Local => on_local_network(dns, system).ok(),
-        mode => {
+    match dns.mode {
+        None => Listed::default(),
+        Some(SplitDnsPathMode::Local) => only(on_local_network(dns, system).ok()),
+        Some(mode) => {
             let is_elsewhere = |error: &NoLocalWay| *error == NoLocalWay::NotPermitted;
             match listed_path(mode, || on_local_network(dns, system), is_elsewhere) {
-                ListedPath::Local(upstream) => Some(upstream),
-                ListedPath::WireGuard => through_tunnel(),
-                ListedPath::Failed(_) => None,
+                ListedPath::Local(upstream) => only(Some(upstream)),
+                ListedPath::WireGuard => for_the_tunnel(),
+                ListedPath::Failed(_) => Listed::default(),
             }
         }
     }
 }
 
-/// Only with the rule that split DNS names.
-fn on_local_network(dns: &Dns, system: &SystemPlan) -> Result<Upstream, NoLocalWay> {
-    let server = dns.local_server.ok_or(NoLocalWay::NotPermitted)?;
-    on_this_network(server, system)
+fn through_tunnel(dns: &Dns, system: &SystemPlan) -> Option<Upstream> {
+    let way = Way::WireGuard(system.tunnel.as_ref()?.interface.clone());
+    let server = dns.tunnel_server?;
+    Some(Upstream { server, way })
 }
 
-/// Only where the system has the same way.
-fn on_this_network(local: LocalServer, system: &SystemPlan) -> Result<Upstream, NoLocalWay> {
+/// By the servers that this network hands out, over this network, also while Mullvad is on and wherever
+/// a Local rule sends other packets to their addresses. A network that only hands out public ones has
+/// no names of its own, so there the listed ones are nothing special.
+fn at_home(plan: &Plan, interface: i32, networks: &Networks, open: Option<&Networks>) -> Listed {
+    let interface = InterfaceIndex(interface.try_into().unwrap_or_default());
+    let servers = private_servers(networks, interface);
+    if servers.is_empty() && !networks.unsettled.contains(&interface) {
+        return Listed::LikeOthers;
+    }
+    let upstream = |server| {
+        let way = local_path(plan.ranges.home_dns_way(server)?, open?)?;
+        let way = Way::Home(way);
+        Some(Upstream { server, way })
+    };
+    Listed::Only(servers.into_iter().filter_map(upstream).collect())
+}
+
+/// The private servers of a network that are other devices. Neither one that a VPN has brought along,
+/// which can be listed with those of the network, nor this machine: that would ask itself.
+fn private_servers(networks: &Networks, interface: InterfaceIndex) -> Vec<IpAddr> {
+    let own = networks.list.iter().flat_map(|network| &network.addresses);
+    let of_vpns = networks.vpns.iter().flat_map(|vpn| &vpn.dns_servers);
+    let network = networks.get(interface).into_iter();
+    let servers = network.flat_map(|network| &network.dns_servers).copied();
+    let is_private = |server: &IpAddr| {
+        is_in_local_scope((*server).into())
+            && !own.clone().any(|own| own.ip() == *server)
+            && !of_vpns.clone().any(|of_vpn| of_vpn == server)
+    };
+    servers.filter(is_private).collect()
+}
+
+/// Only with the rule that split DNS names.
+/// And only where the system has the same way.
+fn on_local_network(dns: &Dns, system: &SystemPlan) -> Result<Upstream, NoLocalWay> {
+    let local = dns.local_server.ok_or(NoLocalWay::NotPermitted)?;
     let server = local.address;
     match path_to(system, server) {
         Some(Path::Local(path))
@@ -148,6 +191,7 @@ pub fn dns_redirect(
     let is_direct = |upstream: &&Upstream| matches!(upstream.way, Way::Network(_));
     let known = asks.known_servers.iter().filter(|_| asks.system_chooses);
     let direct = asks.other_servers.iter().chain(known).filter(is_direct);
+    let listed = asks.listed_by.servers();
     DnsRedirect {
         advertised: each_once(
             of_mullvad
@@ -160,12 +204,11 @@ pub fn dns_redirect(
         is_left: false,
         is_answered,
         resolved,
-        tunnel_server: asks
-            .listed_server
-            .as_ref()
-            .filter(|listed| matches!(listed.way, Way::WireGuard(_)))
+        tunnel_server: listed
+            .iter()
+            .find(|listed| matches!(listed.way, Way::WireGuard(_)))
             .map(|listed| listed.server),
-        home_servers: vec![],
+        home_servers: listed.iter().filter_map(home_server).collect(),
         networks: {
             let vpns = networks.vpns.iter().map(|vpn| vpn.interface);
             let list = networks.list.iter().map(|network| network.interface);
@@ -177,6 +220,14 @@ pub fn dns_redirect(
             (false, false) => Some(networks.settled_outlets()),
         },
     }
+}
+
+fn home_server(upstream: &Upstream) -> Option<HomeServer> {
+    let Way::Home(local) = upstream.way else {
+        return None;
+    };
+    let address = upstream.server;
+    Some(HomeServer { address, local })
 }
 
 /// The way to the servers that a network or a VPN hands out.
@@ -411,6 +462,19 @@ mod tests {
         Upstream { server, way }
     }
 
+    /// Into network `number`, if that is home.
+    fn home_way(networks: &Networks, number: u32) -> Way {
+        let network = networks.get(InterfaceIndex(number)).unwrap();
+        Way::Home(LocalPath {
+            connection: network.confirmed().unwrap(),
+            gateway: network.routes[0].gateway,
+        })
+    }
+
+    fn in_tunnel(server: &str) -> Listed {
+        Listed::Only(vec![via(server, Way::WireGuard("krtek-wg".into()))])
+    }
+
     fn tunnel(name: &str) -> Way {
         Way::Tunnel(name.into())
     }
@@ -441,7 +505,8 @@ mod tests {
             let link = home_link(false);
             let link = self.has_link.then_some(&link);
             let system = system_plan(1, &plan, link, None, &Mullvad::default(), None);
-            dns_plan(&plan, &system, self.mullvad.as_ref(), &self.networks)
+            let (mullvad, networks) = (self.mullvad.as_ref(), &self.networks);
+            dns_plan(&plan, &system, mullvad, networks, Some(networks))
         }
     }
 
@@ -460,7 +525,7 @@ mod tests {
                     true => vec![InterfaceIndex(4)],
                     false => vec![InterfaceIndex(3), InterfaceIndex(4)],
                 };
-                let asks = dns_plan(&plan, &system, None, &networks);
+                let asks = dns_plan(&plan, &system, None, &networks, Some(&networks));
                 let redirect = dns_redirect(&asks, None, &networks, true, true, None);
                 let is_asked = !is_in_range || is_settled;
                 assert_eq!(asks.other_servers.contains(&via(server, on(3))), is_asked);
@@ -471,85 +536,143 @@ mod tests {
         }
     }
 
-    /// The tunnel is paused at home, and its DNS server is on that network.
+    /// The tunnel is paused at home. Whatever its own DNS server is, and wherever that one stands, names
+    /// are looked up there as without Krtek.
     #[test]
-    fn at_home_the_server_of_the_tunnel_is_asked_on_this_network() {
-        const SERVER: &str = "10.4.10.53";
-        let mut saved = split_dns_through_wireguard(&["10.4.0.0/16"], SERVER);
+    fn at_home_the_networks_own_server_is_asked_for_listed_names() {
+        const OF_THE_TUNNEL: &str = "10.4.200.53";
+        const OWN: &str = "10.4.10.104";
+        let mut saved = split_dns_through_wireguard(&["10.4.0.0/16"], OF_THE_TUNNEL);
         saved.home_tunnels[0].conditions = fixtures::condition("10.4.0.0/16");
         let mut automatic = saved.clone();
-        automatic.rules = vec![local_rule("Other", "10.4.10.0/24")];
+        automatic.rules = vec![local_rule("Other", "10.4.200.0/24")];
         automatic.rules[0].ssid_ids = vec![SsidIdentity::from_bytes(b"other".to_vec()).unwrap()];
         automatic.enabled = true;
         automatic.split_dns.path_mode = Some(SplitDnsPathMode::Automatic);
         automatic.split_dns.local_rule_id = Some(automatic.rules[0].id);
-        // One that the tunnel reaches without a range of its own is not on this network.
-        let outside = split_dns_through_wireguard(&["10.4.20.0/24"], SERVER);
-        let mut outside = outside;
-        outside.home_tunnels[0].conditions = fixtures::condition("10.4.0.0/16");
-        let on_network = |address| {
+        let mut off = saved.clone();
+        off.home_tunnels[0].enabled = false;
+        let on_network = |address: &str, servers: &[&str]| {
             let mut one = networks(&[network(3, Transport::Cable, address, None)]);
-            one.list[0].dns_servers = vec![ip(SERVER)];
+            one.list[0].dns_servers = servers.iter().copied().map(ip).collect();
             one
         };
-        let home = on_network("10.4.10.104/24");
-        let cafe = on_network("192.168.77.20/24");
-        let here = || Some(via(SERVER, Way::Local(InterfaceIndex(3))));
+        /// This machine's address, what the network hands out, and who is asked. `None`: listed names are
+        /// nothing special there.
+        type Case<'a> = (&'a str, &'a [&'a str], Option<&'a [&'a str]>);
+        let cases: [Case<'_>; 9] = [
+            (OWN, &["10.4.10.53"], Some(&["10.4.10.53"])),
+            ("10.4.30.77", &["10.4.30.1"], Some(&["10.4.30.1"])),
+            // Behind the router, and in none of the ranges.
+            (OWN, &["10.4.200.54"], Some(&["10.4.200.54"])),
+            (OWN, &["192.168.1.1"], Some(&["192.168.1.1"])),
+            // As the system would, but no public one.
+            (
+                OWN,
+                &["10.4.10.54", "9.9.9.9", "10.4.10.53"],
+                Some(&["10.4.10.54", "10.4.10.53"]),
+            ),
+            (OWN, &["9.9.9.9"], None),
+            (OWN, &[], None),
+            (OWN, &[OWN], None),
+            // Of the VPN below.
+            (OWN, &["10.8.0.1"], None),
+        ];
         let link = home_link(false);
-        let tunnel = || Some(via(SERVER, Way::WireGuard(link.interface.clone())));
-        for (saved, at_home, away) in [
-            (&saved, here(), tunnel()),
-            (&automatic, here(), tunnel()),
-            (&outside, None, tunnel()),
-        ] {
+        for saved in [&saved, &automatic, &off] {
             assert!(saved.validate().is_ok());
-            for (seen, link, expected) in [(&home, None, at_home), (&cafe, Some(&link), away)] {
+            for (address, servers, expected) in cases {
                 let policy = Policy::new(saved);
-                policy.observe_mullvad(TargetState::Unsecured, TunnelPhase::Disconnected);
-                let _ = policy.observe_networks(observed(Some(seen)), |_| ());
-                let plan = policy.plan();
-                let asks = |networks| {
-                    let system = system_plan(1, &plan, link, networks, &Mullvad::default(), None);
-                    (dns_plan(&plan, &system, None, seen), system)
+                let asks = |seen: &Networks, open, link| {
+                    let _ = policy.observe_networks(observed(Some(seen)), |_| ());
+                    let plan = policy.plan();
+                    let system = system_plan(1, &plan, link, open, &Mullvad::default(), None);
+                    let asks = dns_plan(&plan, &system, None, seen, open);
+                    (dns_redirect(&asks, None, seen, true, true, None), asks)
                 };
-                let (plan, system) = asks(Some(seen));
-                assert_eq!(plan.listed_server, expected);
-                // Every other name as without Krtek, and at home the kernel guards the way.
-                let way = match seen == &home && saved != &outside {
-                    true => Way::Local(InterfaceIndex(3)),
-                    false => on(3),
+                let mut home = on_network(&format!("{address}/24"), servers);
+                home.vpns = with_vpn(false).vpns;
+                let here = |servers: &[&str]| {
+                    let way = |server: &&str| via(server, home_way(&home, 3));
+                    Listed::Only(servers.iter().map(way).collect())
                 };
-                assert_eq!(plan.other_servers, [via(SERVER, way.clone())]);
-                assert!(plan.way_to(ip(SERVER)) == via(SERVER, way));
-                if link.is_none() && saved != &outside {
-                    assert!(!hides_dns_of_network(&system, seen));
-                    // Not opened yet, or being closed.
-                    assert_eq!(asks(None).0.listed_server, None);
-                }
+                let (redirect, plan) = asks(&home, Some(&home), None);
+                assert_eq!(plan.listed_by, expected.map_or(Listed::LikeOthers, here));
+                // The firewall opens exactly these, and only for listed names.
+                let opened: Vec<_> = redirect
+                    .home_servers
+                    .iter()
+                    .map(|one| one.address)
+                    .collect();
+                let asked = expected.unwrap_or_default().iter().copied().map(ip);
+                assert_eq!(opened, Vec::from_iter(asked));
+                assert_eq!(redirect.tunnel_server, None);
+                // Until it is certain which servers this network has, none is not the answer.
+                let mut unsettled = home.clone();
+                unsettled.unsettled = vec![InterfaceIndex(3)];
+                let (_, plan) = asks(&unsettled, Some(&unsettled), None);
+                assert_eq!(plan.listed_by, here(expected.unwrap_or_default()));
+                // Not opened yet, or being closed.
+                let (redirect, plan) = asks(&home, None, None);
+                assert_eq!(
+                    plan.listed_by,
+                    expected.map_or(Listed::LikeOthers, |_| here(&[]))
+                );
+                assert!(redirect.home_servers.is_empty());
+
+                // Another network with the same server.
+                let cafe = on_network("192.168.77.20/24", servers);
+                let has_tunnel = saved.home_tunnels[0].enabled;
+                let (redirect, plan) = asks(&cafe, Some(&cafe), has_tunnel.then_some(&link));
+                let expected = match has_tunnel {
+                    true => in_tunnel(OF_THE_TUNNEL),
+                    false => Listed::default(),
+                };
+                assert_eq!(plan.listed_by, expected);
+                assert!(redirect.home_servers.is_empty());
             }
         }
     }
 
-    /// A rule of the user sends the server's address into another network, which is connected too. That
-    /// one is not home, so a listed name must not get there.
+    /// The kernel guards their way too, as the server is in one of the ranges.
     #[test]
-    fn at_home_no_server_of_another_network_is_asked() {
+    fn at_home_all_other_names_are_asked_as_without_krtek() {
+        const SERVER: &str = "10.4.10.53";
+        let mut saved = split_dns_through_wireguard(&["10.4.0.0/16"], "10.4.200.53");
+        saved.home_tunnels[0].conditions = fixtures::condition("10.4.0.0/16");
+        let mut home = networks(&[network(3, Transport::Cable, "10.4.10.104/24", None)]);
+        home.list[0].dns_servers = vec![ip(SERVER)];
+        let policy = Policy::new(&saved);
+        policy.observe_mullvad(TargetState::Unsecured, TunnelPhase::Disconnected);
+        let _ = policy.observe_networks(observed(Some(&home)), |_| ());
+        let plan = policy.plan();
+        let system = system_plan(1, &plan, None, Some(&home), &Mullvad::default(), None);
+        let asks = dns_plan(&plan, &system, None, &home, Some(&home));
+        let way = via(SERVER, Way::Local(InterfaceIndex(3)));
+        assert!(asks.way_to(ip(SERVER)) == way);
+        assert_eq!(asks.other_servers, [way]);
+        assert!(!hides_dns_of_network(&system, &home));
+    }
+
+    /// A rule of the user sends the server's address into another network, which is connected too. That
+    /// one is not home, so a listed name must not get there. It is asked on the way through this one.
+    #[test]
+    fn at_home_the_server_is_asked_on_this_network_wherever_a_rule_sends_its_address() {
         const SERVER: &str = "10.4.20.53";
-        let mut saved = split_dns_through_wireguard(&["10.4.0.0/16"], SERVER);
+        let mut saved = split_dns_through_wireguard(&["10.4.0.0/16"], "10.4.200.53");
         saved.home_tunnels[0].conditions = fixtures::condition("10.4.10.0/24");
         saved.enabled = true;
         saved.rules = vec![local_rule("Other", "10.4.20.0/24")];
         saved.rules[0].ssid_ids = vec![SsidIdentity::from_bytes(b"other".to_vec()).unwrap()];
         assert!(saved.validate().is_ok());
-        let home = || network(3, Transport::Cable, "10.4.10.104/24", None);
+        let mut home = network(3, Transport::Cable, "10.4.10.104/24", None);
+        home.dns_servers = vec![ip(SERVER)];
         let other = network(4, Transport::Wifi, "10.4.20.7/24", Some(b"other"));
-        let here = Some(via(SERVER, Way::Local(InterfaceIndex(3))));
-        for (seen, interface, expected) in [
-            (networks(&[home()]), 3, here),
-            (networks(&[home(), other]), 4, None),
+        for (seen, interface) in [
+            (networks(std::slice::from_ref(&home)), 3),
+            (networks(&[home, other]), 4),
         ] {
             let policy = Policy::new(&saved);
-            policy.observe_mullvad(TargetState::Unsecured, TunnelPhase::Disconnected);
             let _ = policy.observe_networks(observed(Some(&seen)), |_| ());
             let plan = policy.plan();
             assert!(plan.ranges.is_at_home());
@@ -558,10 +681,9 @@ mod tests {
                 panic!("the address goes into a network");
             };
             assert_eq!(way.connection.interface, InterfaceIndex(interface));
-            assert_eq!(
-                dns_plan(&plan, &system, None, &seen).listed_server,
-                expected
-            );
+            let asks = dns_plan(&plan, &system, None, &seen, Some(&seen));
+            let here = via(SERVER, home_way(&seen, 3));
+            assert_eq!(asks.listed_by, Listed::Only(vec![here]));
         }
     }
 
@@ -606,12 +728,12 @@ mod tests {
         // The tunnel is off after an import, so listed names fail instead of leaving.
         case.has_link = false;
         let asks = case.asks(OtherDns::System);
-        assert!(asks.listed_server.is_none());
+        assert_eq!(asks.listed_by, Listed::default());
         assert_eq!(asks.listed.lane_for_name(&nas), DnsLane::Home);
         case.policy.home_tunnels[0].enabled = true;
         case.has_link = true;
         let asks = case.asks(OtherDns::System);
-        assert!(asks.listed_server == Some(via(HOME_DNS, Way::WireGuard("krtek-wg".into()))));
+        assert_eq!(asks.listed_by, in_tunnel(HOME_DNS));
         let elsewhere = "example.com.".parse().unwrap();
         assert_eq!(asks.listed.lane_for_name(&elsewhere), DnsLane::Ordinary);
     }
@@ -622,16 +744,16 @@ mod tests {
         for other in [OtherDns::System, OtherDns::Mullvad, OtherDns::Nowhere] {
             case.has_link = true;
             let asks = case.asks(other);
-            assert!(asks.listed_server == Some(via(HOME_DNS, Way::WireGuard("krtek-wg".into()))));
+            assert_eq!(asks.listed_by, in_tunnel(HOME_DNS));
             let name = "nas.home.".parse().unwrap();
             assert_eq!(asks.listed.lane_for_name(&name), DnsLane::Home);
             case.has_link = false;
-            assert!(case.asks(other).listed_server.is_none());
+            assert_eq!(case.asks(other).listed_by, Listed::default());
         }
         // Split DNS is off.
         case.policy = home_policy(&["192.168.50.0/24"]);
         case.has_link = true;
-        assert!(case.asks(OtherDns::System).listed_server.is_none());
+        assert_eq!(case.asks(OtherDns::System).listed_by, Listed::default());
     }
 
     #[test]
@@ -647,14 +769,14 @@ mod tests {
             let mullvad = Mullvad::default();
             let system = system_plan(1, &plan, Some(&home_link(false)), None, &mullvad, None);
             assert_eq!(path_to(&system, ip(server)), path);
-            let asks = dns_plan(&plan, &system, None, &two_networks());
+            let asks = dns_plan(&plan, &system, None, &two_networks(), None);
             let redirect = dns_redirect(&asks, None, &two_networks(), true, true, None);
             assert_eq!(redirect.tunnel_server, Some(ip(server)));
             assert!(!redirect.advertised.contains(&ip(server)));
 
             let system = system_plan(1, &plan, None, None, &mullvad, None);
             assert_eq!(path_to(&system, ip(server)), path.map(|_| Path::Blocked));
-            let asks = dns_plan(&plan, &system, None, &two_networks());
+            let asks = dns_plan(&plan, &system, None, &two_networks(), None);
             assert_eq!(
                 dns_redirect(&asks, None, &two_networks(), true, true, None).tunnel_server,
                 None
@@ -705,9 +827,10 @@ mod tests {
             let (plan, link) = (owner.plan(), home_link(false));
             let mullvad = Mullvad::default();
             let system = system_plan(1, &plan, Some(&link), Some(&networks), &mullvad, None);
-            let asks = dns_plan(&plan, &system, None, &networks);
+            let asks = dns_plan(&plan, &system, None, &networks, Some(&networks));
             let redirect = dns_redirect(&asks, None, &networks, true, true, None);
-            let way = asks.listed_server.map(|upstream| upstream.way);
+            let way = asks.listed_by.servers().first();
+            let way = way.map(|upstream| upstream.way.clone());
             // Only for the tunnel, which would not be asked otherwise.
             let in_tunnel = matches!(way, Some(Way::WireGuard(_)));
             assert_eq!(redirect.tunnel_server.is_some(), in_tunnel);

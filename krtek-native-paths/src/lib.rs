@@ -13,7 +13,7 @@ mod networks;
 mod plan;
 
 #[cfg(target_os = "linux")]
-pub use dns::{Asker, DnsPlan, Upstream, Way};
+pub use dns::{Asker, DnsPlan, Listed, Upstream, Way};
 #[cfg(target_os = "linux")]
 pub use linux::{
     DnsForwarder, Error, Guard, HookError, LocalGuard, NativePaths, Result, Status, ask,

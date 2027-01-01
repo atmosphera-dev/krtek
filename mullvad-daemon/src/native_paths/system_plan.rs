@@ -145,7 +145,7 @@ fn path(delivery: Delivery, networks: Option<&Networks>) -> Path {
 }
 
 /// For the one connection that the interface has in `networks`.
-fn local_path(way: LocalWay, networks: &Networks) -> Option<LocalPath> {
+pub fn local_path(way: LocalWay, networks: &Networks) -> Option<LocalPath> {
     let interface = InterfaceIndex(way.interface_index.try_into().ok()?);
     Some(LocalPath {
         connection: networks.get(interface).and_then(Network::confirmed)?,

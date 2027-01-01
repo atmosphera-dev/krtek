@@ -91,7 +91,15 @@ impl PathInputs {
     /// The conditions of the tunnel say that this is home, whether or not it is on. Then its ranges
     /// go directly wherever the network delivers them.
     pub fn is_at_home(&self) -> bool {
-        matches!(self.presence, HomePresence::AtHome { .. })
+        self.home_network().is_some()
+    }
+
+    /// The handle of the network that is home.
+    pub fn home_network(&self) -> Option<i64> {
+        match self.presence {
+            HomePresence::AtHome { network_handle, .. } => Some(network_handle),
+            _ => None,
+        }
     }
 
     /// Whether the ranges of the tunnel go directly on some network.
@@ -210,11 +218,25 @@ impl PathInputs {
     /// The network that is home, for an address in the ranges of the tunnel. As for a Local rule, no
     /// public address: the router would pass it on to the internet, past Mullvad.
     pub fn home_lease(&self, destination: IpAddr) -> Option<NetworkLease> {
-        let HomePresence::AtHome { network_handle, .. } = self.presence else {
-            return None;
-        };
+        self.is_in_tunnel_range(destination)
+            .then(|| self.lease_at_home(destination))
+            .flatten()
+    }
+
+    /// The network that is home, for a DNS server that it reaches, also outside of the ranges. Nothing
+    /// but questions for listed names may go there because of this. Neither a public server, nor this
+    /// machine itself: it would ask itself again.
+    pub fn home_dns_lease(&self, server: IpAddr) -> Option<NetworkLease> {
+        let networks = self.observation.iter().flat_map(|seen| &seen.networks);
+        let mut own = networks.flat_map(|network| &network.addresses);
+        let is_here = own.any(|own| own.prefix.ip() == server);
+        self.lease_at_home(server).filter(|_| !is_here)
+    }
+
+    fn lease_at_home(&self, destination: IpAddr) -> Option<NetworkLease> {
+        let network_handle = self.home_network()?;
         let observation = self.observation.as_ref()?;
-        (is_in_local_scope(destination.into()) && self.is_in_tunnel_range(destination))
+        is_in_local_scope(destination.into())
             .then(|| evaluate_on_network(observation, destination, network_handle).ok())
             .flatten()
     }
@@ -531,6 +553,35 @@ mod tests {
         ] {
             let to = inputs.decide(ip(address), &[], || true, || false);
             assert_eq!(to, expected, "{address}");
+        }
+    }
+
+    /// Wherever its address is, as long as the network can deliver to it.
+    #[test]
+    fn a_private_dns_server_can_be_asked_at_home_and_nowhere_else() {
+        let cafe = selected("192.168.77.20/24", "192.168.77.1");
+        for (server, is_reached) in [
+            ("10.4.10.53", true),
+            ("10.4.200.53", true),
+            // Outside of the ranges of the tunnel.
+            ("192.168.1.1", true),
+            // This machine.
+            ("10.4.10.104", false),
+            ("9.9.9.9", false),
+            ("127.0.0.1", false),
+            ("fd00::53", false),
+        ] {
+            for enabled in [true, false] {
+                let mut inputs = at_home(enabled);
+                let lease = inputs.home_dns_lease(ip(server));
+                assert_eq!(lease.is_some(), is_reached, "{server}");
+                assert!(lease.is_none_or(|lease| lease.network_handle == 1));
+                // It opens nothing.
+                let is_in_range = server.starts_with("10.4.");
+                assert_eq!(inputs.home_lease(ip(server)).is_some(), is_in_range);
+                inputs.observe(Some(cafe.clone()), true);
+                assert!(inputs.home_dns_lease(ip(server)).is_none(), "{server}");
+            }
         }
     }
 

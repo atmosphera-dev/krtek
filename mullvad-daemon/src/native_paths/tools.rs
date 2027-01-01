@@ -15,8 +15,8 @@ use crate::{
 use hickory_proto::rr::Name;
 use krtek_dns::{attempts::retryable, transport::ExchangeError};
 use krtek_native_paths::{
-    Asker, InterfaceIndex, Networks, Path, Transport, Upstream, Way, ask, interface_for,
-    names::TUNNEL_INTERFACE,
+    Asker, DnsPlan, InterfaceIndex, Listed, Networks, Path, Transport, Upstream, Way, ask,
+    interface_for, names::TUNNEL_INTERFACE,
 };
 use krtek_private_paths::{
     Applied,
@@ -103,7 +103,7 @@ impl LocalNetworkRuntime {
     ) -> DnsCheck {
         let shared = self.paths.shared();
         let ways = shared.ways();
-        let suffix = ways.asks.listed.matching_suffix(&domain);
+        let suffix = listed_suffix(&ways.asks, &domain);
         let ordinary = lane_of_other_traffic(settings, target, state);
         DnsCheck {
             lane: question_lane(true, suffix.is_some(), ordinary),
@@ -234,6 +234,13 @@ fn add_network(route: &mut ToolRouteInfo, ways: &Ways, interface: Option<Interfa
     route.wifi_name = ssid.and_then(|ssid| String::from_utf8(ssid).ok());
 }
 
+/// The entry of the list that makes this name a special one right now.
+fn listed_suffix(asks: &DnsPlan, name: &Name) -> Option<String> {
+    let is_special = asks.listed_by != Listed::LikeOthers;
+    let suffix = asks.listed.matching_suffix(name);
+    suffix.filter(|_| is_special)
+}
+
 pub struct DnsCheck {
     domain: Name,
     suffix: Option<String>,
@@ -274,7 +281,7 @@ impl DnsCheck {
         // It ends when other servers are responsible, or none.
         let is_current = || {
             let ways = self.shared.ways();
-            ways.asks.listed.matching_suffix(&self.domain) == self.suffix
+            listed_suffix(&ways.asks, &self.domain) == self.suffix
                 && self.upstreams(&ways) == upstreams
                 && are_same_ways(&self.ways, &ways)
         };
@@ -294,9 +301,7 @@ impl DnsCheck {
     fn upstreams(&self, ways: &Ways) -> Vec<Upstream> {
         match self.lane {
             // Without the forwarder, apps get no answer either.
-            QuestionLane::Split if ways.is_redirecting => {
-                ways.asks.listed_server.iter().cloned().collect()
-            }
+            QuestionLane::Split if ways.is_redirecting => ways.asks.listed_by.servers().to_vec(),
             QuestionLane::Split | QuestionLane::Blocked(_) => vec![],
             // systemd-resolved does not say whom it has asked. So this is what an app sees.
             QuestionLane::Direct if ways.asks.system_chooses => {
@@ -403,6 +408,21 @@ mod tests {
         ] {
             assert_eq!(lane_without_a_range(address.parse().unwrap(), locked), lane);
         }
+    }
+
+    /// On a network that is home and has no server of its own.
+    #[test]
+    fn a_listed_name_is_checked_like_all_others_where_it_is_nothing_special() {
+        use mullvad_types::settings::local_network_access::split_dns::SuffixMatcher;
+        let mut asks = DnsPlan {
+            listed: Arc::new(SuffixMatcher::compile(["home"]).unwrap()),
+            ..DnsPlan::default()
+        };
+        let [nas, other] = ["nas.home.", "example.com."].map(|name| name.parse().unwrap());
+        assert_eq!(listed_suffix(&asks, &nas), Some("home.".into()));
+        assert_eq!(listed_suffix(&asks, &other), None);
+        asks.listed_by = Listed::LikeOthers;
+        assert_eq!(listed_suffix(&asks, &nas), None);
     }
 
     #[test]
