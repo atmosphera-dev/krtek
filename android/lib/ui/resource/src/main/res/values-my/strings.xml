@@ -15,7 +15,6 @@
     <string name="add_locations">တည်နေရာများ ပေါင်းထည့်ရန်</string>
     <string name="add_method">နည်းလမ်း ပေါင်းထည့်ရန်</string>
     <string name="add_time">အချိန်တိုးရန်</string>
-    <string name="add_time_to_account">ကျွန်ုပ်တို့၏ ဝက်ဘ်ဆိုက်တွင် ခရက်ဒစ် ဝယ်ယူပါ သို့မဟုတ် ဘောက်ချာဖြင့် လဲယူပါ။</string>
     <string name="add_to_list">စာရင်းတွင် ထည့်ရန်</string>
     <string name="added_to_your_account">%1$s ကို သင့်အကောင့်တွင် ထည့်လိုက်ပြီ။</string>
     <string name="adding_method">နည်းလမ်း ထည့်နေဆဲ...</string>
@@ -53,7 +52,6 @@
     <string name="apply">သုံးရန်</string>
     <string name="applying_changes">ပြောင်းလဲမှုများ လုပ်ဆောင်နေဆဲ...</string>
     <string name="at_least_on_method_needs_to_enabled">အနည်းဆုံး နည်းလမ်းတစ်ခုကို ဖွင့်ရမည်</string>
-    <string name="auth_failed">အကောင့်ကို စစ်မှန်ကြောင်း အတည်ပြု၍ မရနိုင်ပါ။ ပြဿနာ ရီပို့တ်တစ်ခု ပေးပို့ပေးပါ။</string>
     <string name="authentication">စစ်မှန်ကြောင်း အတည်ပြုခြင်း</string>
     <string name="auto_connect_and_lockdown_mode">အော်တို ချိတ်ဆက်မှု နှင့် လော့ခ်ဒေါင်းစနစ်</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. အောက်ရှိ \"VPN ဆက်တင်များသို့ သွားရန်\" ခလုတ်ကိုနှိပ်ပြီးနောက် \"Krtek\" အမည်ဘေးရှိ ခွေးသွားစိတ်ပုံကို နှိပ်ပါ။</string>
@@ -106,7 +104,6 @@
     <string name="connection_details_in">အဝင်</string>
     <string name="connection_details_out">အထွက်</string>
     <string name="cont">ဆက်လုပ်မည်</string>
-    <string name="contact_support">ကူညီရေးအဖွဲ့ကို ဆက်သွယ်ရန်</string>
     <string name="continue_login">ဆက်လက် ဝင်ရောက်ရန်</string>
     <string name="copied_logs_to_clipboard">ကလစ်ဘုတ်တွင် မှတ်တမ်းများ ကူးယူပြီး</string>
     <string name="copied_mullvad_account_number">Mullvad အကောင့်နံပါတ်ကို ကလစ်ဘုတ်တွင် ကူးထားပါသည်</string>
@@ -154,7 +151,6 @@
     <string name="delete_account_confirm_third_item"><b>အကောင့်ပြန်ဆယ်၍ ရနိုင်မည်မဟုတ်ပါ။</b></string>
     <string name="delete_account_confirmation_check">ဤအကွက်ကို အမှန်ခြစ်ခြင်းဖြင့် ကျွန်ုပ်သည် ကျွန်ုပ်၏အကောင့်ကို ဖျက်ခြင်းကြောင့် ဖြစ်နိုင်ခြေရှိသည့် အန္တရာယ်များကို သိရှိနားလည်ကြောင်း သဘောတူပါသည်</string>
     <string name="delete_account_confirmation_enter_account_number">သင်၏ Mullvad VPN အကောင့်ကို ဖျက်ရန် သင့်အကောင့်နံပါတ်ကို အောက်တွင် ထည့်ပါ။</string>
-    <string name="delete_account_error">အကောင့်ကို ဖျက်၍ မရခဲ့ပါ၊ ပံ့ပိုးကူညီရေးအဖွဲ့ကို ဆက်သွယ်ပါ</string>
     <string name="delete_account_failed_loading_days">လက်ကျန်ရက်များကို ပြသ၍မရပါ။</string>
     <string name="delete_account_first_item">သင်သည် စက်အားလုံးတွင် ဤအကောင့်သို့ ဝင်သုံးခွင့်ကို ဆုံးရှုံးပါမည်။</string>
     <string name="delete_account_forth_item">အကောင့်ပြန်ဆယ်၍ ရနိုင်မည်မဟုတ်ပါ။</string>
@@ -164,7 +160,6 @@
     <string name="delete_account_number_must_match">အကောင့်နံပါတ် ကိုက်ညီရမည်</string>
     <string name="delete_account_second_item">ကျန်ရှိသောအချိန်မှန်သမျှသည် တရားမဝင်တော့ဘဲ ပျက်ပြယ်ပါမည်။</string>
     <string name="delete_account_third_item">ငွေပြန်အမ်းပေးနိုင်မည်မဟုတ်ပါ။</string>
-    <string name="delete_account_unable_to_verify">အကောင့်နံပါတ်ကို အတည်ပြု၍မရပါ၊ ပံ့ပိုးကူညီမှုအဖွဲ့ကို ဆက်သွယ်ပါ</string>
     <string name="delete_account_warning"><b>သတိပေးချက်-</b></string>
     <string name="delete_custom_list_confirmation_description">\"%1$s\" ကို ဖျက်မည်လား။</string>
     <string name="delete_custom_list_message">\"%1$s\" ကို ဖျက်ပြီးပါပြီ</string>
@@ -200,7 +195,6 @@
     <string name="dns_content_blockers_subtitle">ဤဆက်တင်များကို ဖွင့်ရန် အောက်ပါ \"%1$s\" ကို ပိတ်ပါ။</string>
     <string name="dns_settings">DNS ဆက်တင်များ</string>
     <string name="dns_settings_description_first_item">အနှောင့်အယှက်ပေးသော ကြော်ငြာများ၊ မဲလ်ဝဲရ်များ၊ ခြေရာခံစနစ်များ၊ အခြားဆက်စပ်သည်များနှင့် စပ်လျဉ်း၍ သတိပေးဖော်ပြထားသော ဝက်ဘ်ဆိုက် သို့မဟုတ် ဒိုမိန်းများသို့ စက်မှ မဆက်သွယ်မိစေရန် ကာကွယ်ပေးပါသည်။</string>
-    <string name="dns_settings_description_second_item">ကျွန်ုပ်တို့၏ မူလပါရှိသော အကြောင်းအရာ ပိတ်ဆို့ရေးစနစ်များ သို့မဟုတ် စိတ်ကြိုက် DNS ဆာဗာတစ်ခုကို အသုံးပြုနိုင်ပါသည်။ ဤလုပ်ဆောင်ချက်ကြောင့် အချို့သော ဝက်ဘ်ဆိုက်၊ ဝန်ဆောင်မှုနှင့် အက်ပ်များတွင် အသုံးပြုရခက်ခဲခြင်း သို့မဟုတ် ပြဿနာအချို့ ရှိလာနိုင်ပါသည်။</string>
     <string name="dns_settings_description_title"><b>DNS အကြောင်းအရာ ပိတ်ဆို့ရေးစနစ်များ</b></string>
     <string name="dns_settings_description_warning"><b>သတိ-DNS ဆက်တင်ကို ချက်ချင်း အကျိုးမရောက်နိုင်ပါ။ </b></string>
     <string name="dns_settings_issues_first_paragraph">DNS ဆက်တင်များသည် ချက်ချင်း စတင် မသက်ရောက်နိုင်ပါ။</string>
@@ -237,7 +231,6 @@
     <string name="exit_filter">အထွက်နေရာ စစ်ထုတ်ချက်</string>
     <string name="expand">ဖြန့်ရန်</string>
     <string name="external_link">ပြင်ပလင့်ခ်</string>
-    <string name="failed_to_block_internet">ကွန်ရက် ကူးလူးမှု အားလုံးကို ပိတ်ဆို့၍ မရနိုင်ပါ။ ပြစ်ချက် ရှာဖွေဖယ်ရှားပေးပါ သို့မဟုတ် ပြဿနာ ရီပို့တ်တစ်ခု ပေးပို့ပါ။</string>
     <string name="failed_to_create_account">အကောင့် ဖန်တီးရန် မအောင်မြင်ခဲ့ပါ</string>
     <string name="failed_to_fetch_devices">စက်စာရင်းကို ယူ၍မရခဲ့ပါ</string>
     <string name="failed_to_load_products">ထုတ်ကုန်များကို လုပ်ဆောင်၍ မရပါ၊ ထပ်ကြိုးစားကြည့်ပါ</string>
@@ -435,9 +428,6 @@
     <string name="server_ip_overrides_import_by_file">ဖိုင်</string>
     <string name="server_ip_overrides_import_by_text">စာသား</string>
     <string name="server_ip_overrides_inactive">ကျော်လွန် ပယ်ဖျက်မှုများ သက်ဝင်မှု မရှိပါ</string>
-    <string name="server_ip_overrides_info_first_paragraph">အမျိုးအမျိုးသော စိစစ်ဖြတ်တောက်မှု အမျိုးအစားများ အသုံးပြုသည့် ကွန်ရက်အချို့တွင် ကျွန်ုပ်တို့၏ ဆာဗာ IP လိပ်စာများကို တစ်ခါတစ်ရံ ပိတ်ဆို့ထားပါသည်။</string>
-    <string name="server_ip_overrides_info_second_paragraph">ဤသည်ကို ရှောင်လွှဲရန် ကျွန်ုပ်တို့ အကူအညီပေးရေးအဖွဲ့မှ ပေးထားသော တည်နေရာ ရွေးရန် ပြသမှုအတွင်းရှိ ဆာဗာများ၏ ပုံသေ လိပ်စာများကို ကျော်လွန် ပယ်ဖျက်သည့် IP လိပ်စာအသစ်များဖြင့် ဖိုင် သို့မဟုတ် စာသားကို သင် ထည့်သွင်းနိုင်ပါသည်။</string>
-    <string name="server_ip_overrides_info_third_paragraph">VPN ဆာဗာများကို ချိတ်ဆက်ရာတွင် ပြဿနာများရှိနေပါက အကူအညီပေးရေးအဖွဲ့ကို ဆက်သွယ်ပါ။</string>
     <string name="server_ip_overrides_reset">ကျော်လွန် ပယ်ဖျက်မှုများကို ပြန်လည်သတ်မှတ်ရန်</string>
     <string name="server_ip_overrides_reset_body">‌ကျော်လွန် ပယ်ဖျက်မှုအားလုံးကို ပြန်လည်သတ်မှတ်မည်ဖြစ်ပြီး တည်နေရာ ရွေးချယ်ရန် ပြသမှုတွင် ဆာဗာများ၏ IP လိပ်စာများကို ပုံသေအဖြစ် ပြန်ပြောင်းလိုက်ပါမည်။</string>
     <string name="server_ip_overrides_reset_reset_button">ပြန်လည်သတ်မှတ်ရန်</string>
@@ -446,8 +436,6 @@
     <string name="set_as_multihop_entry_unavailable">Multihop အဝင်ပွိုင့်အဖြစ် သတ်မှတ်ရန် (တွဲဖက်သုံး၍ မရပါ)</string>
     <string name="set_as_multihop_exit">Multihop အထွက်ပွိုင့်အဖြစ် သတ်မှတ်ရန်</string>
     <string name="set_as_multihop_exit_unavailable">Multihop အထွက်ပွိုင့်အဖြစ် သတ်မှတ်ရန် (တွဲဖက်သုံး၍ မရပါ)</string>
-    <string name="set_dns_error">စနစ် DNS ဆာဗာကို သတ်မှတ်၍ မရနိုင်ပါ။ ပြဿနာ ရီပို့တ်တစ်ခု ပေးပို့ပေးပါ။</string>
-    <string name="set_firewall_policy_error">Firewall စည်းမျဉ်းများကို အသုံးချ၍ မရနိုင်ပါ။ ပြစ်ချက် ရှာဖွေဖယ်ရှာပေးပါ သို့မဟုတ် ပြဿနာ ရီပို့တ် ပေးပို့ပေးပါ။</string>
     <string name="set_multihop_to_always">Multihop ကို “အမြဲတမ်း” အဖြစ် သတ်မှတ်ရန်</string>
     <string name="settings">ဆက်တင်</string>
     <string name="settings_account">အကောင့်</string>
@@ -459,12 +447,10 @@
     <string name="settings_patch_error_unable_to_parse">Patch ကို ခွဲခြမ်းစိတ်ဖြာ၍ မရပါ</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">အမျိုးအမည် မသိ သို့မဟုတ် တားမြစ်ထားသော ကီး \"%1$s\"</string>
     <string name="settings_patch_success">ထည့်သွင်းမှု အောင်မြင်ပါသည်၊ ကျော်လွန် ပယ်ဖျက်မှု သက်ဝင်ပါသည်</string>
-    <string name="share">ဝေမျှရန်...</string>
     <string name="show_account_number">အကောင့်နံပါတ်ကို ပြရန်</string>
     <string name="show_system_apps">စနစ်အက်ပ်များ ပြရန်</string>
     <string name="split_tunneling_description">VPN Tunnel ကို မဝင်ရောက်ဘဲ အင်တာနက်ကို တိုက်ရိုက် ဝင်ရောက်သုံးစွဲသင့်သည့် အက်ပ်များကို ရွေးချယ်ပေးပါ။</string>
     <string name="split_tunneling_description_warning">သတိပြုရန်- \"VPN မသုံးဘဲချိတ်ဆက်မှုများကို ပိတ်ဆို့ရန်\" ကို ဖွင့်ထားပါက Split အက်ပ်များသည် အင်တာနက်သုံး၍ရမည်မဟုတ်ပါ။ တစ်စိတ်တစ်ပိုင်း လိုင်းကျော်သုံးခြင်းသည် ကိုယ်ရေးလုံခြုံမှုအန္တရာယ်ဖြစ်စေကြောင်း အမြဲသတိရပါ။</string>
-    <string name="start_tunnel_error">Tunnel ချိတ်ဆက်မှုကို စတင်၍ မရနိုင်ပါ။ ပြဿနာ ရီပို့တ်တစ်ခု ပေးပို့ပေးပါ။</string>
     <string name="submit_button">ပေးပို့ရန်</string>
     <string name="suggested_action_button">“လိုအပ်သည့်အခါ လုပ်ဆောင်ရန်” သို့ ပြောင်းရန်</string>
     <string name="suggested_action_first_paragraph">ပိတ်ပင်မခံရစေရန်အတွက် Multihop မုဒ်ကို \"လိုအပ်သည့်အခါ လုပ်ဆောင်ရန်\" ဟု သတ်မှတ်ရန် အကြံပြုပါသည်။</string>
@@ -512,12 +498,10 @@
     <string name="uri_market_app_not_found">Android အက်ပ်စတိုး တစ်ခုမျှ ထည့်သွင်းထားခြင်း မရှိပါ၊ လင့်ခ်ကို ဖွင့်၍မရပါ</string>
     <string name="use_method">နည်းလမ်းကို သုံးရန်</string>
     <string name="username">သုံးစွဲသူအမည်</string>
-    <string name="verification_failed_dialog_message">သင့်နောက်ဆုံးဝယ်ယူမှုကို အတည်မပြုနိုင်ပါ။ သင့်အင်တာနက်ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ထပ်လုပ်ကြည့်ပါ။ ပြဿနာဆက်ရှိနေပါက ကူညီရေးအဖွဲ့ကို ဆက်သွယ်ပါ။</string>
     <string name="verifying_api_method">API နည်းလမ်းကို စိစစ်နေဆဲ...</string>
     <string name="verifying_purchase">ဝယ်ယူမှုကို စစ်ဆေးနေဆဲ</string>
     <string name="verifying_purchase_error">ဝယ်ယူမှုကို အတည်မပြုနိုင်ပါ</string>
     <string name="verifying_purchase_recoverable_error">သင့်ဝယ်ယူမှုကို အတည်မပြုနိုင်ပါ။ သင့်အင်တာနက်ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ထပ်လုပ်ကြည့်ပါ။</string>
-    <string name="verifying_purchase_unrecoverable_error">သင့်ဝယ်ယူမှုကို အတည်ပြုနေစဉ် တစ်စုံတစ်ရာ မှားယွင်းသွားသည်။ ကူညီရေးအဖွဲ့ကို ဆက်သွယ်ပါ။</string>
     <string name="verifying_voucher">ဘောက်ချာကို စစ်ဆေးနေဆဲ…</string>
     <string name="version">ဗားရှင်း</string>
     <string name="via_country_city">%1$s၊ %2$s မှတစ်ဆင့်</string>
@@ -547,15 +531,6 @@
     <string name="you_can_add_more_time_play">VPN ကို ဆက်လက်အသုံးပြုရန် အကောင့် ပြသမှုမှတစ်ဆင့် အချိန်ထပ်တိုးနိုင်ပါသည်။</string>
     <string name="your_device">သင့်စက်</string>
     <string name="your_device_with_location">သင့်စက် (%1$s)</string>
-    <string name="problem_report_github_description">%1$s အကူအညီအတွက် အများမြင်နိုင်သော GitHub ပြဿနာတင်ပြချက်များကို သုံးသည်။ လင့်ခ်ကိုဖွင့်လျှင် စစ်ဆေးထားသောစာသားကို သင့်ဘရောက်ဇာနှင့် GitHub သို့ မျှဝေမည်။ သင့်အကောင့်နံပါတ်ကို လုံးဝမထည့်ပါနှင့်။</string>
-    <string name="problem_report_message_hint">မက်ဆေ့ချ်</string>
-    <string name="open_github_issue">GitHub ပြဿနာဖွင့်ရန်</string>
-    <string name="problem_report_public_logs_notice">မှတ်တမ်းများ သို့မဟုတ် အကောင့်ဒေတာကို အလိုအလျောက် မပူးတွဲပါ။ မျှဝေရန် မရွေးချယ်မီ မှတ်တမ်းများကို စစ်ဆေးပါ။</string>
-    <string name="report_problem_message_is_empty">မက်ဆေ့ချ် တစ်ခု ထည့်ပေးပါ</string>
-    <string name="problem_report_review">တင်ပြချက် စစ်ဆေးရန်</string>
-    <string name="problem_report_review_title">တင်ပြချက် စစ်ဆေးခြင်း</string>
-    <string name="problem_report_copy">စာသားကူးယူရန်</string>
-    <string name="problem_report_copy_fallback">စာသားအပြည့်အစုံကို ကူးယူပါ၊ GitHub ကိုဖွင့်ပြီး တင်ပြချက်အသစ်ထဲသို့ ကူးထည့်ပါ။</string>
     <string name="browser_unavailable">အသုံးပြုနိုင်သော ဘရောက်ဇာမရှိပါ။ ဤလင့်ခ်ကို ကူးယူပြီး ဘရောက်ဇာတွင် ဖွင့်ပါ။</string>
     <string name="unable_to_reach_api_github_message">ပြဿနာဆက်ရှိပါက အကူအညီရရန် GitHub ကိုဖွင့်ပါ။ အစီရင်ခံစာ သို့မဟုတ် စက်အချက်အလက်များ မပူးတွဲပါ။</string>
     <string name="report_on_github">GitHub တွင်တင်ပြရန်</string>

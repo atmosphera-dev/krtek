@@ -53,6 +53,7 @@ import net.mullvad.mullvadvpn.feature.lansharing.api.SplitDnsNavKey
 import net.mullvad.mullvadvpn.feature.lansharing.api.WireGuardSettingsNavKey
 import net.mullvad.mullvadvpn.feature.multihop.api.MultihopNavKey
 import net.mullvad.mullvadvpn.feature.notification.api.NotificationSettingsNavKey
+import net.mullvad.mullvadvpn.feature.problemreport.api.ProblemReportNavKey
 import net.mullvad.mullvadvpn.feature.settings.api.DnsCheckNavKey
 import net.mullvad.mullvadvpn.feature.settings.api.PingNavKey
 import net.mullvad.mullvadvpn.feature.settings.api.PrivacyPolicyNavKey
@@ -141,7 +142,7 @@ internal enum class SettingsRow(
         NotificationSettingsNavKey,
     ),
     AppInfo(R.string.app_info, Icons.Rounded.Info, AppInfoNavKey),
-    Report(R.string.report_a_problem, Icons.Rounded.BugReport, url = KrtekGitHub.NEW_ISSUE_URL),
+    Report(R.string.report_a_problem, Icons.Rounded.BugReport, ProblemReportNavKey),
     Faq(R.string.faqs_and_guides, Icons.AutoMirrored.Rounded.Help, url = KrtekGitHub.WIKI_URL),
     Privacy(R.string.privacy_policy_label, Icons.Rounded.Lock),
 }

@@ -417,24 +417,13 @@ looked up past split DNS, because a listed one would need the tunnel that is sti
 
 ### Problem reports
 
-On Android, Krtek support goes to the shared GitHub issues URL, not the Mullvad
-report-upload or email endpoints. `ProblemReportRepository` owns the complete
-in-process description for its lifetime. Navigation, ViewModel teardown, local
-log deletion, copying and browser launch never clear that description. Drafts
-are not persisted across process death.
-
-The report editor requires a nonblank description, then creates an immutable
-`SupportIssueExport` for explicit review. The displayed title and complete body
-(including the device details) are the browser and clipboard inputs, with no
-hidden redaction or shortening. Editing invalidates the review, including a
-queued export. Each repository edit has a new draft identity, so returning to
-identical text cannot revive a prior review even if flow collection conflates
-the intermediate edit. The public-disclosure warning precedes review/export. A complete
-prefill above the existing 4096-character URL bound uses a bare new-issue link
-and complete-body copy instead. A browser launch cannot attest submission.
-Other help entry points use the bare issues link without exporting hidden
-device or report data. Logs remain locally collected/viewed/deleted; sharing
-them is a separate user action, never an automatic issue attachment.
+On Android, problems are reported as public GitHub issues, not at the Mullvad
+report-upload or email endpoints. "Report a problem" in Settings and in App info opens a
+page that says that issues are public, opens the list of issues in the browser and links
+to the app logs. It has no text field. The link is the bare address of the list: no
+text, app version or device detail goes along, and other help entry points don't add any
+either. Logs are collected when the page opens, shown on a page of their own, and
+deleted when the report page is closed.
 
 Extensive management-event logging retains upstream non-Local payload details.
 Its immutable logging projection removes Local policy before formatting
@@ -444,9 +433,9 @@ messages are not modified. This is private on-device diagnostics, not automatic
 public disclosure.
 
 
-On desktop the flow is the same: `createSupportIssue` builds the complete text, the user reviews
-it, and the app opens a new issue in the browser or copies the text. The app and the
-`krtek-problem-report` command only collect logs locally. Neither can send anything to Mullvad.
+On desktop, `createSupportIssue` builds the complete text, the user reviews it, and the app
+opens a new issue in the browser or copies the text. The app and the `krtek-problem-report` command
+only collect logs locally. Neither can send anything to Mullvad.
 
 ### Update checks
 

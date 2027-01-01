@@ -20,6 +20,9 @@ msgstr ""
 msgid "<b>Warning:</b>"
 msgstr ""
 
+msgid "<b>When needed</b>\\nNot all of Mullvad’s locations/servers support every feature in the app. If your selected location/server doesn’t support the features you’ve enabled, the app will automatically multihop via a compatible server."
+msgstr ""
+
 msgid "<b>You will lose access to this account on all devices.</b>"
 msgstr ""
 
@@ -4783,9 +4786,6 @@ msgstr ""
 msgid "<b>This can impact your anonymity.</b> Avoid enabling this on public or untrusted networks, as your device may become visible to others."
 msgstr ""
 
-msgid "<b>When needed</b>\\nNot all our locations/servers support every feature in the app. If your selected location/server doesn’t support the features you’ve enabled, the app will automatically multihop via a compatible server."
-msgstr ""
-
 msgid "A new icon and name, with a hint of the mole."
 msgstr ""
 
@@ -4954,9 +4954,6 @@ msgstr ""
 msgid "Connect to a different network"
 msgstr ""
 
-msgid "Contact support"
-msgstr ""
-
 msgid "Copied logs to clipboard"
 msgstr ""
 
@@ -5014,6 +5011,9 @@ msgstr ""
 msgid "Dismiss"
 msgstr ""
 
+msgid "Don’t post logs. They can contain server names and addresses."
+msgstr ""
+
 msgid "Drizzle"
 msgstr ""
 
@@ -5027,6 +5027,9 @@ msgid "Edit lists"
 msgstr ""
 
 msgid "Edit locations"
+msgstr ""
+
+msgid "Either buy credit on Mullvad’s website or redeem a voucher."
 msgstr ""
 
 msgid "Edit quotes"
@@ -5086,6 +5089,9 @@ msgstr ""
 msgid "Failed to apply patch"
 msgstr ""
 
+msgid "Failed to delete account, please contact Mullvad’s support"
+msgstr ""
+
 msgid "Failed to load products, please try again"
 msgstr ""
 
@@ -5143,6 +5149,9 @@ msgstr ""
 msgid "Generating..."
 msgstr ""
 
+msgid "GitHub issues are public."
+msgstr ""
+
 msgid "Go to VPN settings"
 msgstr ""
 
@@ -5177,6 +5186,9 @@ msgid "IPv4 is not available, please try changing \"Device IP version\" setting.
 msgstr ""
 
 msgid "IPv6 is not available, please try changing \"Device IP version\" setting."
+msgstr ""
+
+msgid "If you are having issues connecting to VPN servers, please contact Mullvad’s support."
 msgstr ""
 
 msgid "If the problem continues, open GitHub for help. No report or device details are attached."
@@ -5222,6 +5234,9 @@ msgid "Invalid or missing value \"%1$s\""
 msgstr ""
 
 msgid "It does this by performing an extra key exchange using a quantum safe algorithm and mixing the result into WireGuard’s regular encryption. This extra step uses approximately 500 kiB of traffic every time a new tunnel is established."
+msgstr ""
+
+msgid "Krtek couldn’t collect the logs."
 msgstr ""
 
 msgid "Krtek"
@@ -5317,6 +5332,9 @@ msgstr ""
 msgid "Navigate"
 msgstr ""
 
+msgid "Never include your account number."
+msgstr ""
+
 msgid "New multihop modes"
 msgstr ""
 
@@ -5377,6 +5395,12 @@ msgstr ""
 msgid "Notification settings"
 msgstr ""
 
+msgid "On some networks, where various types of censorship are being used, Mullvad’s server IP addresses are sometimes blocked."
+msgstr ""
+
+msgid "Open Krtek’s issues on GitHub"
+msgstr ""
+
 msgid "Obsidian Black"
 msgstr ""
 
@@ -5423,9 +5447,6 @@ msgid "Patch not matching specification"
 msgstr ""
 
 msgid "Picks a suitable location based on your exit location, this is based on a number of different factors such as distance, provider, and server load."
-msgstr ""
-
-msgid "Please enter a message"
 msgstr ""
 
 msgid "Please enter a name"
@@ -5557,9 +5578,6 @@ msgstr ""
 msgid "Settings Migrated"
 msgstr ""
 
-msgid "Share…"
-msgstr ""
-
 msgid "Show location in notification"
 msgstr ""
 
@@ -5593,7 +5611,7 @@ msgstr ""
 msgid "Some of your settings have been migrated, please review the changes."
 msgstr ""
 
-msgid "Something went wrong while verifying your purchase. Please contact support."
+msgid "Something went wrong while verifying your purchase. Please contact Mullvad’s support."
 msgstr ""
 
 msgid "Strongest disguise"
@@ -5638,7 +5656,7 @@ msgstr ""
 msgid "Text"
 msgstr ""
 
-msgid "Thanks for being part of our community.\\nPrivacy is for the people!"
+msgid "Thanks for being part of Mullvad’s community.\\nPrivacy is for the people!"
 msgstr ""
 
 msgid "The Auto-connect and Lockdown mode settings can be found in the Android system settings, follow this guide to enable one or both."
@@ -5734,6 +5752,9 @@ msgstr ""
 msgid "To avoid having to change the entry server manually, we recommend you set the multihop entry server to “Automatic”."
 msgstr ""
 
+msgid "To circumvent this you can import a file or a text, provided by Mullvad’s support team, with new IP addresses that override the default addresses of the servers in the Select location view."
+msgstr ""
+
 msgid "To create a custom list press the \"+\""
 msgstr ""
 
@@ -5761,7 +5782,13 @@ msgstr ""
 msgid "UDP"
 msgstr ""
 
-msgid "Unable to apply firewall rules. Please troubleshoot or send a problem report."
+msgid "Unable to apply firewall rules. Try troubleshooting or report this on GitHub."
+msgstr ""
+
+msgid "Unable to authenticate account. You can report this on GitHub."
+msgstr ""
+
+msgid "Unable to block all network traffic. Try troubleshooting or report this on GitHub."
 msgstr ""
 
 msgid "Unable to fetch forecast data from the server. Check your connection and try again."
@@ -5783,6 +5810,15 @@ msgid "Unable to parse patch"
 msgstr ""
 
 msgid "Unable to reach API, %s"
+msgstr ""
+
+msgid "Unable to set system DNS server. You can report this on GitHub."
+msgstr ""
+
+msgid "Unable to start tunnel connection. You can report this on GitHub."
+msgstr ""
+
+msgid "Unable to verify account number, please contact Mullvad’s support"
 msgstr ""
 
 msgid "Unable to read, save or export notes"
@@ -5869,7 +5905,7 @@ msgstr ""
 msgid "We are still verifying your purchase, this might take some time. Your time will be added if the verification is successful."
 msgstr ""
 
-msgid "We couldn’t verify your latest purchase. Please check your internet connection and try again. If the issue persists, please contact support."
+msgid "We couldn’t verify your latest purchase. Please check your internet connection and try again. If the issue persists, please contact Mullvad’s support."
 msgstr ""
 
 msgid "We couldn’t verify your purchase. Please check your internet connection and try again."
@@ -5923,7 +5959,7 @@ msgstr ""
 msgid "You can add more time via the account view to continue using the VPN."
 msgstr ""
 
-msgid "You can either use our built-in content blockers or use a custom DNS server. This might cause issues on certain websites, services, and apps."
+msgid "You can either use Mullvad’s built-in content blockers or use a custom DNS server. This might cause issues on certain websites, services, and apps."
 msgstr ""
 
 msgid "You will lose your remaining"

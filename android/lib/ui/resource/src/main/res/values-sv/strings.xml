@@ -15,7 +15,6 @@
     <string name="add_locations">Lägg till platser</string>
     <string name="add_method">Lägg till metod</string>
     <string name="add_time">Lägg till tid</string>
-    <string name="add_time_to_account">Du kan antingen köpa kredit på vår webbplats eller lösa in en kupong.</string>
     <string name="add_to_list">Lägg till i listan</string>
     <string name="added_to_your_account">%1$s har lagts till i ditt konto.</string>
     <string name="adding_method">Lägger till metod ...</string>
@@ -53,7 +52,6 @@
     <string name="apply">Använd</string>
     <string name="applying_changes">Tillämpar ändringar …</string>
     <string name="at_least_on_method_needs_to_enabled">Minst en metod måste vara aktiverad</string>
-    <string name="auth_failed">Det går inte att autentisera kontot. Skicka en problemrapport.</string>
     <string name="authentication">Autentisering</string>
     <string name="auto_connect_and_lockdown_mode">Anslut automatiskt och Låsningsläge</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Efter att du har klickat på \"Gå till VPN-inställningar\" nedan klickar du på kugghjulet bredvid namnet \"Krtek\".</string>
@@ -106,7 +104,6 @@
     <string name="connection_details_in">In</string>
     <string name="connection_details_out">Ut</string>
     <string name="cont">Fortsätt</string>
-    <string name="contact_support">Kontakta supporten</string>
     <string name="continue_login">Fortsätt med inloggning</string>
     <string name="copied_logs_to_clipboard">Loggarna har kopierats till urklipp</string>
     <string name="copied_mullvad_account_number">Kopierade Mullvad-kontonummer till urklipp</string>
@@ -154,7 +151,6 @@
     <string name="delete_account_confirm_third_item"><b>Det går inte att återställa kontot.</b></string>
     <string name="delete_account_confirmation_check">Genom att markera rutan godkänner jag riskerna med att ta bort mitt konto</string>
     <string name="delete_account_confirmation_enter_account_number">Ange kontonumret nedan om du vill ta bort ditt Mullvad VPN-konto.</string>
-    <string name="delete_account_error">Det går inte att ta bort kontot, kontakta supporten</string>
     <string name="delete_account_failed_loading_days">Det gick inte att visa återstående dagar.</string>
     <string name="delete_account_first_item">Du förlorar åtkomsten till kontot på alla enheter.</string>
     <string name="delete_account_forth_item">Det går inte att återställa kontot.</string>
@@ -164,7 +160,6 @@
     <string name="delete_account_number_must_match">Kontonumret måste stämma överens</string>
     <string name="delete_account_second_item">All återstående tid blir ogiltig.</string>
     <string name="delete_account_third_item">Det går inte att få återbetalningar.</string>
-    <string name="delete_account_unable_to_verify">Det går inte att verifiera kontonumret, kontakta supporten</string>
     <string name="delete_account_warning"><b>Varning:</b></string>
     <string name="delete_custom_list_confirmation_description">Ta bort \"%1$s\"?</string>
     <string name="delete_custom_list_message">\"%1$s\" har tagits bort</string>
@@ -200,7 +195,6 @@
     <string name="dns_content_blockers_subtitle">Inaktivera \"%1$s\" nedan för att aktivera dessa inställningar.</string>
     <string name="dns_settings">DNS-inställningar</string>
     <string name="dns_settings_description_first_item">Förhindrar att enheten kontaktar vissa domäner eller webbplatser som är kända för att sprida annonser, skadlig kod, spårare med mera.</string>
-    <string name="dns_settings_description_second_item">Du kan antingen använda våra inbyggda innehållsblockerare eller en anpassad DNS-server. Det kan leda till problem på vissa webbplatser, tjänster och appar.</string>
     <string name="dns_settings_description_title"><b>DNS-innehållsblockerare</b></string>
     <string name="dns_settings_description_warning"><b>Obs! DNS-inställningarna kanske inte börjar gälla direkt.</b></string>
     <string name="dns_settings_issues_first_paragraph">DNS-inställningarna kanske inte börjar gälla direkt.</string>
@@ -237,7 +231,6 @@
     <string name="exit_filter">Utgångsfilter</string>
     <string name="expand">Visa</string>
     <string name="external_link">Extern länk</string>
-    <string name="failed_to_block_internet">Det går inte att blockera all nätverkstrafik. Felsök eller skicka en problemrapport.</string>
     <string name="failed_to_create_account">Det gick inte att skapa konto</string>
     <string name="failed_to_fetch_devices">Det gick inte att hämta lista med enheter</string>
     <string name="failed_to_load_products">Det gick inte att läsa in produkterna, försök igen</string>
@@ -435,9 +428,6 @@
     <string name="server_ip_overrides_import_by_file">Fil</string>
     <string name="server_ip_overrides_import_by_text">Text</string>
     <string name="server_ip_overrides_inactive">Åsidosättningar inaktiva</string>
-    <string name="server_ip_overrides_info_first_paragraph">På vissa nätverk där olika typer av censureringar används blockeras blir ibland vår servers IP-adresser blockerade.</string>
-    <string name="server_ip_overrides_info_second_paragraph">För att kringgå detta kan du importera en fil eller text, som tillhandahålls av vårt supportteam, med nya IP-adresser som åsidosätter servrarnas standardadresser i Välj platsvy.</string>
-    <string name="server_ip_overrides_info_third_paragraph">Kontakta supporten om du har problem med att ansluta till VPN-servrar.</string>
     <string name="server_ip_overrides_reset">Återställ åsidosättningar</string>
     <string name="server_ip_overrides_reset_body">Alla åsidosättningar återställs och servrarnas IP-adresser i vyn Välj plats återgår till standard.</string>
     <string name="server_ip_overrides_reset_reset_button">Återställ</string>
@@ -446,8 +436,6 @@
     <string name="set_as_multihop_entry_unavailable">Ange som första multihopp (inte kompatibelt)</string>
     <string name="set_as_multihop_exit">Ange som sista multihopp</string>
     <string name="set_as_multihop_exit_unavailable">Ange som sista multihopp (inte kompatibelt)</string>
-    <string name="set_dns_error">Det går inte att konfigurera DNS-server. Skicka en problemrapport.</string>
-    <string name="set_firewall_policy_error">Det går inte att tillämpa brandväggsregler. Felsök eller skicka en problemrapport.</string>
     <string name="set_multihop_to_always">Ställ in multihopp som \"Alltid\"</string>
     <string name="settings">Inställningar</string>
     <string name="settings_account">Konto</string>
@@ -459,12 +447,10 @@
     <string name="settings_patch_error_unable_to_parse">Det går inte att parsa korrigering</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Okänd eller förbjuden nyckel \"%1$s\"</string>
     <string name="settings_patch_success">Har importerats, åsidosättningar aktiva</string>
-    <string name="share">Dela …</string>
     <string name="show_account_number">Visa kontonummer</string>
     <string name="show_system_apps">Visa systemappar</string>
     <string name="split_tunneling_description">Låter dig välja appar som ska ge dig direktåtkomst till internet utan att gå igenom VPN-tunneln.</string>
     <string name="split_tunneling_description_warning">Obs! Om \"Blockera anslutningar utan VPN\" är aktiverat kommer inte delade appar att ha internet. Kom ihåg att det alltid finns en säkerhetsrisk med delade tunnlar.</string>
-    <string name="start_tunnel_error">Det går inte att starta tunnelanslutning. Skicka en problemrapport.</string>
     <string name="submit_button">Skicka</string>
     <string name="suggested_action_button">Ändra till \"Vid behov\"</string>
     <string name="suggested_action_first_paragraph">För att undvika att blockeras rekommenderar vi att du ställer in multihoppläget \"Vid behov\".</string>
@@ -512,12 +498,10 @@
     <string name="uri_market_app_not_found">Ingen Android-appbutik är installerad, det gick inte att öppna länken</string>
     <string name="use_method">Använd metod</string>
     <string name="username">Användarnamn</string>
-    <string name="verification_failed_dialog_message">Vi kunde inte bekräfta ditt senaste köp. Kontrollera internetanslutningen och försök igen. Kontakta supporten om problemet kvarstår.</string>
     <string name="verifying_api_method">Verifierar API-metod ...</string>
     <string name="verifying_purchase">Verifierar köp</string>
     <string name="verifying_purchase_error">Det gick inte att bekräfta köpet</string>
     <string name="verifying_purchase_recoverable_error">Vi kunde inte bekräfta ditt köp. Kontrollera internetanslutningen och försök igen.</string>
-    <string name="verifying_purchase_unrecoverable_error">Något gick fel när ditt köp skulle bekräftas. Kontakta supporten.</string>
     <string name="verifying_voucher">Verifierar kupong …</string>
     <string name="version">Version</string>
     <string name="via_country_city">via %1$s, %2$s</string>
@@ -547,15 +531,6 @@
     <string name="you_can_add_more_time_play">Du kan lägga till mer tid via kontovyn för att fortsätta använda VPN.</string>
     <string name="your_device">Din enhet</string>
     <string name="your_device_with_location">Din enhet (%1$s)</string>
-    <string name="problem_report_github_description">Support för %1$s använder offentliga GitHub-ärenden. När länken öppnas delas den granskade texten med din webbläsare och GitHub. Ta aldrig med ditt kontonummer.</string>
-    <string name="problem_report_message_hint">Meddelande</string>
-    <string name="open_github_issue">Öppna GitHub-ärende</string>
-    <string name="problem_report_public_logs_notice">Inga loggar eller kontouppgifter bifogas automatiskt. Granska loggarna innan du väljer att dela dem.</string>
-    <string name="report_problem_message_is_empty">Ange ett meddelande</string>
-    <string name="problem_report_review">Granska ärende</string>
-    <string name="problem_report_review_title">Ärendegranskning</string>
-    <string name="problem_report_copy">Kopiera ärendetext</string>
-    <string name="problem_report_copy_fallback">Kopiera hela texten, öppna GitHub och klistra in den i ett nytt ärende.</string>
     <string name="browser_unavailable">Ingen webbläsare tillgänglig. Kopiera länken och öppna den i en webbläsare.</string>
     <string name="unable_to_reach_api_github_message">Om problemet kvarstår kan du öppna GitHub för att få hjälp. Ingen rapport eller enhetsinformation bifogas.</string>
     <string name="report_on_github">Rapportera på GitHub</string>

@@ -15,7 +15,6 @@
     <string name="add_locations">เพิ่มตำแหน่งที่ตั้ง</string>
     <string name="add_method">เพิ่มวิธีการ</string>
     <string name="add_time">เพิ่มเวลา</string>
-    <string name="add_time_to_account">ซื้อเครดิตบนเว็บไซต์ของเรา หรือแลกรับบัตรกำนัล</string>
     <string name="add_to_list">เพิ่มลงในรายการ</string>
     <string name="added_to_your_account">%1$s ถูกเพิ่มลงในบัญชีของคุณแล้ว</string>
     <string name="adding_method">กำลังเพิ่มวิธีการ...</string>
@@ -53,7 +52,6 @@
     <string name="apply">ใช้</string>
     <string name="applying_changes">กำลังปรับใช้การเปลี่ยนแปลง...</string>
     <string name="at_least_on_method_needs_to_enabled">จำเป็นต้องเปิดใช้อย่างน้อยหนึ่งวิธีการ</string>
-    <string name="auth_failed">ไม่สามารถตรวจสอบความถูกต้องของบัญชีได้ โปรดส่งรายงานปัญหา</string>
     <string name="authentication">การรับรองความถูกต้อง</string>
     <string name="auto_connect_and_lockdown_mode">เชื่อมต่ออัตโนมัติและโหมดล็อกดาวน์</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. หลังจากคลิกปุ่ม \"ไปที่การตั้งค่า VPN\" ที่ด้านล่าง ให้คลิกล้อเฟืองที่อยู่ถัดจากชื่อ \"Krtek\"</string>
@@ -106,7 +104,6 @@
     <string name="connection_details_in">เข้า</string>
     <string name="connection_details_out">ออก</string>
     <string name="cont">ดำเนินการต่อ</string>
-    <string name="contact_support">ติดต่อฝ่ายสนับสนุน</string>
     <string name="continue_login">เข้าสู่ระบบต่อ</string>
     <string name="copied_logs_to_clipboard">คัดลอกบันทึกล็อกไปยังคลิปบอร์ดแล้ว</string>
     <string name="copied_mullvad_account_number">คัดลอกหมายเลขบัญชี Mullvad ไปยังคลิปบอร์ดแล้ว</string>
@@ -154,7 +151,6 @@
     <string name="delete_account_confirm_third_item"><b>ไม่สามารถกู้คืนบัญชีได้</b></string>
     <string name="delete_account_confirmation_check">การทำเครื่องหมายในช่องนี้ถือว่าฉันยอมรับความเสี่ยงที่เกี่ยวข้องกับการลบบัญชี</string>
     <string name="delete_account_confirmation_enter_account_number">หากต้องการลบบัญชี Mullvad VPN โปรดกรอกหมายเลขบัญชีของคุณด้านล่าง</string>
-    <string name="delete_account_error">ลบบัญชีไม่สำเร็จ โปรดติดต่อฝ่ายสนับสนุน</string>
     <string name="delete_account_failed_loading_days">ไม่สามารถแสดงจำนวนวันที่เหลือได้</string>
     <string name="delete_account_first_item">คุณจะสูญเสียการเข้าถึงบัญชีนี้บนทุกอุปกรณ์</string>
     <string name="delete_account_forth_item">จะไม่สามารถกู้คืนบัญชีได้</string>
@@ -164,7 +160,6 @@
     <string name="delete_account_number_must_match">หมายเลขบัญชีต้องตรงกัน</string>
     <string name="delete_account_second_item">เวลาการใช้งานที่เหลืออยู่ทั้งหมดจะถือเป็นโมฆะ</string>
     <string name="delete_account_third_item">ไม่สามารถขอคืนเงินได้</string>
-    <string name="delete_account_unable_to_verify">ไม่สามารถยืนยันหมายเลขบัญชีได้ โปรดติดต่อฝ่ายสนับสนุน</string>
     <string name="delete_account_warning"><b>คำเตือน:</b></string>
     <string name="delete_custom_list_confirmation_description">ลบ \"%1$s\" หรือไม่</string>
     <string name="delete_custom_list_message">\"%1$s\" ถูกลบแล้ว</string>
@@ -200,7 +195,6 @@
     <string name="dns_content_blockers_subtitle">ปิดใช้งาน \"%1$s\" ด้านล่างเพื่อเปิดใช้งานการตั้งค่าเหล่านี้</string>
     <string name="dns_settings">การตั้งค่า DNS</string>
     <string name="dns_settings_description_first_item">ป้องกันไม่ให้อุปกรณ์ติดต่อกับโดเมนหรือเว็บไซต์บางแห่งที่ขึ้นชื่อเรื่องการเผยแพร่โฆษณา มัลแวร์ ตัวติดตาม และอื่นๆ</string>
-    <string name="dns_settings_description_second_item">คุณสามารถใช้ตัวบล็อกเนื้อหาในตัวของเรา หรือใช้เซิร์ฟเวอร์ DNS แบบกำหนดเองก็ได้ ซึ่งอาจทำให้เกิดปัญหาในเว็บไซต์ บริการ และแอปพลิเคชันบางรายการ</string>
     <string name="dns_settings_description_title"><b>ตัวบล็อกเนื้อหา DNS</b></string>
     <string name="dns_settings_description_warning"><b>โปรดทราบ: การตั้งค่า DNS อาจไม่ได้มีผลทันที</b></string>
     <string name="dns_settings_issues_first_paragraph">การตั้งค่า DNS อาจไม่มีผลทันที</string>
@@ -237,7 +231,6 @@
     <string name="exit_filter">ตัวกรองขาออก</string>
     <string name="expand">ขยาย</string>
     <string name="external_link">ลิงก์ภายนอก</string>
-    <string name="failed_to_block_internet">ไม่สามารถบล็อกการรับส่งข้อมูลทางเครือข่ายทั้งหมดได้ โปรดแก้ไขปัญหาหรือส่งรายงานปัญหา</string>
     <string name="failed_to_create_account">ไม่สามารถสร้างบัญชีได้</string>
     <string name="failed_to_fetch_devices">ไม่สามารถดึงรายการอุปกรณ์มาได้</string>
     <string name="failed_to_load_products">ไม่สามารถโหลดผลิตภัณฑ์ได้ โปรดลองอีกครั้ง</string>
@@ -435,9 +428,6 @@
     <string name="server_ip_overrides_import_by_file">ไฟล์</string>
     <string name="server_ip_overrides_import_by_text">ข้อความ</string>
     <string name="server_ip_overrides_inactive">ปิดใช้โอเวอร์ไรด์อยู่</string>
-    <string name="server_ip_overrides_info_first_paragraph">บางครั้งที่อยู่ IP เซิร์ฟเวอร์ของเราอาจถูกบล็อก ในบางเครือข่ายที่มีการใช้งานเซ็นเซอร์หลายประเภท</string>
-    <string name="server_ip_overrides_info_second_paragraph">ในการหลีกเลี่ยงปัญหานี้ คุณสามารถนำเข้าไฟล์หรือข้อความที่ได้รับจากทีมสนับสนุนของเรา พร้อมด้วยที่อยู่ IP ใหม่ที่โอเวอร์ไรด์ที่อยู่เริ่มต้นของเซิร์ฟเวอร์ในมุมมองเลือกตำแหน่งที่ตั้ง</string>
-    <string name="server_ip_overrides_info_third_paragraph">หากคุณประสบปัญหาในการเชื่อมต่อกับเซิร์ฟเวอร์ VPN โปรดติดต่อฝ่ายสนับสนุน</string>
     <string name="server_ip_overrides_reset">รีเซ็ตโอเวอร์ไรด์</string>
     <string name="server_ip_overrides_reset_body">โอเวอร์ไรด์ทั้งหมดจะถูกรีเซ็ต และที่อยู่ IP ของเซิร์ฟเวอร์ในมุมมองตำแหน่งที่ตั้งที่เลือก จะกลับไปเป็นค่าเริ่มต้น</string>
     <string name="server_ip_overrides_reset_reset_button">รีเซ็ต</string>
@@ -446,8 +436,6 @@
     <string name="set_as_multihop_entry_unavailable">ตั้งเป็นทางเข้า Multihop (ไม่รองรับ)</string>
     <string name="set_as_multihop_exit">ตั้งเป็นทางออก Multihop</string>
     <string name="set_as_multihop_exit_unavailable">ตั้งเป็นทางออก Multihop (ไม่รองรับ)</string>
-    <string name="set_dns_error">ไม่สามารถตั้งค่าเซิร์ฟเวอร์ DNS ของระบบได้ โปรดส่งรายงานปัญหา</string>
-    <string name="set_firewall_policy_error">ไม่สามารถใช้กฎไฟร์วอลล์ได้ โปรดแก้ไขปัญหา หรือส่งรายงานปัญหา</string>
     <string name="set_multihop_to_always">ตั้งค่ามัลติฮอปเป็น “ตลอดเวลา”</string>
     <string name="settings">การตั้งค่า</string>
     <string name="settings_account">บัญชี</string>
@@ -459,12 +447,10 @@
     <string name="settings_patch_error_unable_to_parse">ไม่สามารถแยกวิเคราะห์แพตช์ได้</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">คีย์ \"%1$s\" ไม่รู้จักหรือไม่ได้รับอนุญาต</string>
     <string name="settings_patch_success">นำเข้าสำเร็จ เปิดใช้โอเวอร์ไรด์อยู่</string>
-    <string name="share">แชร์…</string>
     <string name="show_account_number">แสดงหมายเลขบัญชี</string>
     <string name="show_system_apps">แสดงแอประบบ</string>
     <string name="split_tunneling_description">ช่วยให้คุณเลือกแอปที่เข้าถึงอินเทอร์เน็ตได้โดยตรง โดยไม่ต้องผ่านอุโมงค์ VPN</string>
     <string name="split_tunneling_description_warning">โปรดทราบ: แอปแยกจะไม่มีอินเทอร์เน็ต ในกรณีที่เปิดใช้งาน \"ปิดกั้นการเชื่อมต่อโดยไม่ใช้ VPN\" โปรดทราบว่า การการแยกอุโมงค์จะก่อให้เกิดความเสี่ยงต่อความเป็นส่วนตัว</string>
-    <string name="start_tunnel_error">ไม่สามารถเริ่มการเชื่อมต่ออุโมงค์ได้ โปรดส่งรายงานปัญหา</string>
     <string name="submit_button">ส่ง</string>
     <string name="suggested_action_button">เปลี่ยนเป็น “เมื่อจำเป็น”</string>
     <string name="suggested_action_first_paragraph">เราขอแนะนำให้คุณตั้งค่าโหมดมัลติฮอปเป็น “เมื่อจำเป็น” เพื่อหลีกเลี่ยงการถูกบล็อก</string>
@@ -512,12 +498,10 @@
     <string name="uri_market_app_not_found">ไม่มีการติดตั้ง App Store ของ Android ไม่สามารถเปิดลิงก์ได้</string>
     <string name="use_method">ใช้วิธีการ</string>
     <string name="username">ชื่อผู้ใช้</string>
-    <string name="verification_failed_dialog_message">เราไม่สามารถตรวจสอบการซื้อล่าสุดของคุณได้ โปรดตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่อีกครั้ง หากปัญหายังคงอยู่ โปรดติดต่อฝ่ายสนับสนุน</string>
     <string name="verifying_api_method">กำลังตรวจสอบยืนยันวิธีการ API...</string>
     <string name="verifying_purchase">กำลังตรวจสอบยืนยันการซื้อ</string>
     <string name="verifying_purchase_error">ไม่สามารถตรวจสอบการซื้อได้</string>
     <string name="verifying_purchase_recoverable_error">เราไม่สามารถตรวจสอบการซื้อของคุณได้ โปรดตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่อีกครั้ง</string>
-    <string name="verifying_purchase_unrecoverable_error">เกิดข้อผิดพลาดขณะตรวจสอบยืนยันการซื้อของคุณ โปรดติดต่อฝ่ายสนับสนุน</string>
     <string name="verifying_voucher">กำลังตรวจสอบยืนยันบัตรกำนัล…</string>
     <string name="version">เวอร์ชัน</string>
     <string name="via_country_city">ผ่าน %1$1s, %2$2s</string>
@@ -547,15 +531,6 @@
     <string name="you_can_add_more_time_play">คุณสามารถเพิ่มเวลาผ่านทางหน้าบัญชีเพื่อใช้งาน VPN ต่อได้</string>
     <string name="your_device">อุปกรณ์ของคุณ</string>
     <string name="your_device_with_location">อุปกรณ์ของคุณ (%1$s)</string>
-    <string name="problem_report_github_description">การสนับสนุน %1$s ใช้ประเด็นปัญหาสาธารณะบน GitHub การเปิดลิงก์จะแชร์ข้อความที่ตรวจทานแล้วกับเบราว์เซอร์และ GitHub ห้ามใส่หมายเลขบัญชีของคุณ</string>
-    <string name="problem_report_message_hint">ข้อความ</string>
-    <string name="open_github_issue">เปิดประเด็นบน GitHub</string>
-    <string name="problem_report_public_logs_notice">ไม่มีการแนบบันทึกหรือข้อมูลบัญชีโดยอัตโนมัติ ตรวจทานบันทึกก่อนเลือกแชร์</string>
-    <string name="report_problem_message_is_empty">โปรดป้อนข้อความ</string>
-    <string name="problem_report_review">ตรวจทานประเด็น</string>
-    <string name="problem_report_review_title">การตรวจทานประเด็น</string>
-    <string name="problem_report_copy">คัดลอกข้อความ</string>
-    <string name="problem_report_copy_fallback">คัดลอกข้อความทั้งหมด เปิด GitHub แล้ววางลงในประเด็นใหม่</string>
     <string name="browser_unavailable">ไม่มีเบราว์เซอร์ที่ใช้งานได้ คัดลอกลิงก์นี้แล้วเปิดในเบราว์เซอร์</string>
     <string name="unable_to_reach_api_github_message">หากปัญหายังคงอยู่ ให้เปิด GitHub เพื่อขอความช่วยเหลือ ไม่มีการแนบรายงานหรือรายละเอียดอุปกรณ์</string>
     <string name="report_on_github">รายงานบน GitHub</string>

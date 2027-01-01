@@ -15,7 +15,6 @@
     <string name="add_locations">Lisää sijainteja</string>
     <string name="add_method">Lisää menetelmä</string>
     <string name="add_time">Lisää käyttöaikaa</string>
-    <string name="add_time_to_account">Osta käyttöaikaa verkkosivustoltamme tai lunasta kuponki.</string>
     <string name="add_to_list">Lisää luetteloon</string>
     <string name="added_to_your_account">%1$s lisättiin tilillesi.</string>
     <string name="adding_method">Lisätään menetelmää...</string>
@@ -53,7 +52,6 @@
     <string name="apply">Ota käyttöön</string>
     <string name="applying_changes">Muutoksia otetaan käyttöön...</string>
     <string name="at_least_on_method_needs_to_enabled">Vähintään yhden menetelmän on oltava käytössä</string>
-    <string name="auth_failed">Tilin todentaminen ei onnistu. Lähetä ongelmaraportti.</string>
     <string name="authentication">Todennus</string>
     <string name="auto_connect_and_lockdown_mode">Automaattinen yhdistäminen ja lukitustila</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Napsautettuasi alla olevaa \"Siirry VPN-asetuksiin\" -painiketta napsauta Krtek-sovelluksen nimen vierestä löytyvää hammaspyöräkuvaketta.</string>
@@ -106,7 +104,6 @@
     <string name="connection_details_in">Saapuva</string>
     <string name="connection_details_out">Lähtevä</string>
     <string name="cont">Jatka</string>
-    <string name="contact_support">Ota yhteyttä tukeen</string>
     <string name="continue_login">Jatka kirjautumista</string>
     <string name="copied_logs_to_clipboard">Lokit kopioitu leikepöydälle</string>
     <string name="copied_mullvad_account_number">Mullvad-tilin numero kopioitu leikepöydälle</string>
@@ -154,7 +151,6 @@
     <string name="delete_account_confirm_third_item"><b>Tilin palauttaminen ei ole mahdollista.</b></string>
     <string name="delete_account_confirmation_check">Valitsemalla tämän ruudun hyväksyn tilini poistamiseen liittyvät riskit</string>
     <string name="delete_account_confirmation_enter_account_number">Poista Mullvad VPN -tilisi antamalla tilinumerosi alla.</string>
-    <string name="delete_account_error">Tilin poistaminen epäonnistui. Ota yhteyttä tukeen.</string>
     <string name="delete_account_failed_loading_days">Jäljellä olevia päiviä ei voida näyttää.</string>
     <string name="delete_account_first_item">Menetät pääsyn tälle tilille kaikilla laitteilla.</string>
     <string name="delete_account_forth_item">Tilin palauttaminen ei ole mahdollista.</string>
@@ -164,7 +160,6 @@
     <string name="delete_account_number_must_match">Tilin numeron täytyy täsmätä</string>
     <string name="delete_account_second_item">Jäljellä oleva käyttöaika mitätöityy.</string>
     <string name="delete_account_third_item">Hyvitykset eivät ole mahdollisia.</string>
-    <string name="delete_account_unable_to_verify">Tilin numeron vahvistaminen ei onnistu. Ota yhteyttä tukeen.</string>
     <string name="delete_account_warning"><b>Varoitus:</b></string>
     <string name="delete_custom_list_confirmation_description">Poistetaanko \"%1$s\"?</string>
     <string name="delete_custom_list_message">\"%1$s\" poistettiin</string>
@@ -200,7 +195,6 @@
     <string name="dns_content_blockers_subtitle">Poista \"%1$s\" käytöstä alla näiden asetusten aktivoimiseksi.</string>
     <string name="dns_settings">DNS-asetukset</string>
     <string name="dns_settings_description_first_item">Estää laitetta ottamasta yhteyttä tiettyihin verkkotunnuksiin ja sivustoihin, jotka tunnetaan mainosten, haittaohjelmien, seurantaohjelmien tai muiden vastaavien jakelijoina.</string>
-    <string name="dns_settings_description_second_item">Voit käyttää sisäänrakennettuja sisällönestotoimintojamme tai mukautettua DNS-palvelinta. Tämä saattaa aiheuttaa ongelmia tietyillä verkkosivustoilla sekä tietyissä palveluissa ja sovelluksissa.</string>
     <string name="dns_settings_description_title"><b>DNS-sisällönestotoiminnot</b></string>
     <string name="dns_settings_description_warning"><b>Huomio: uudet DNS-asetukset eivät välttämättä astu voimaan välittömästi.</b></string>
     <string name="dns_settings_issues_first_paragraph">Uudet DNS-asetukset eivät välttämättä astu voimaan välittömästi.</string>
@@ -237,7 +231,6 @@
     <string name="exit_filter">Poistumissuodatin</string>
     <string name="expand">Näytä enemmän</string>
     <string name="external_link">Ulkoinen linkki</string>
-    <string name="failed_to_block_internet">Kaiken verkkoliikenteen estäminen ei onnistu. Käytä vianetsintää tai lähetä ongelmaraportti.</string>
     <string name="failed_to_create_account">Tilin luonti epäonnistui</string>
     <string name="failed_to_fetch_devices">Laiteluettelon nouto epäonnistui</string>
     <string name="failed_to_load_products">Tuotteiden lataaminen epäonnistui, yritä uudelleen</string>
@@ -435,9 +428,6 @@
     <string name="server_ip_overrides_import_by_file">Tiedosto</string>
     <string name="server_ip_overrides_import_by_text">Teksti</string>
     <string name="server_ip_overrides_inactive">Ohituksia ei ole käytössä</string>
-    <string name="server_ip_overrides_info_first_paragraph">Palvelimiemme IP-osoitteet estetään toisinaan joissakin useita erityyppistä sensurointimenetelmiä käyttävissä verkoissa.</string>
-    <string name="server_ip_overrides_info_second_paragraph">Voit kiertää estot tuomalla tukitiimimme toimittaman tiedoston tai tekstin, josta löytyy uusia, palvelimien oletusosoitteet sijainnin valintanäkymässä ohittavia IP-osoitteita.</string>
-    <string name="server_ip_overrides_info_third_paragraph">Jos sinulla on ongelmia yhteyden muodostamisessa VPN-palvelimiin, ota yhteyttä tukeen.</string>
     <string name="server_ip_overrides_reset">Nollaa ohitukset</string>
     <string name="server_ip_overrides_reset_body">Kaikki ohitukset nollataan ja palvelinten IP-osoitteet palautuvat oletusarvoihin sijainnin valintanäkymässä.</string>
     <string name="server_ip_overrides_reset_reset_button">Nollaa</string>
@@ -446,8 +436,6 @@
     <string name="set_as_multihop_entry_unavailable">Aseta multihopin tulopaikaksi (epäyhteensopiva)</string>
     <string name="set_as_multihop_exit">Aseta multihopin lähtöpaikaksi</string>
     <string name="set_as_multihop_exit_unavailable">Aseta multihopin lähtöpaikaksi (epäyhteensopiva)</string>
-    <string name="set_dns_error">Järjestelmän DNS-palvelimen asettaminen ei onnistu. Lähetä ongelmaraportti.</string>
-    <string name="set_firewall_policy_error">Palomuurisääntöjä ei voida käyttää. Suorita vianetsintä tai lähetä ongelmaraportti.</string>
     <string name="set_multihop_to_always">Aseta multihop-tilaksi \"aina\"</string>
     <string name="settings">Asetukset</string>
     <string name="settings_account">Tili</string>
@@ -459,12 +447,10 @@
     <string name="settings_patch_error_unable_to_parse">Muutostiedoston jäsentäminen ei onnistu</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Tuntematon tai kielletty avain \"%1$s\"</string>
     <string name="settings_patch_success">Tuonti onnistui ja ohituksia on käytössä</string>
-    <string name="share">Jaa…</string>
     <string name="show_account_number">Näytä tilin numero</string>
     <string name="show_system_apps">Näytä järjestelmäsovellukset</string>
     <string name="split_tunneling_description">Voit valita sovelluksia, joiden pitäisi muodostaa yhteys Internetiin suoraan kulkematta VPN-tunnelin läpi.</string>
     <string name="split_tunneling_description_warning">Huomio: Jos \"Estä yhteydet ilman VPN:ää\" -vaihtoehto on käytössä, sovelluskohtaisesti yhdistettävillä sovelluksilla ei ole pääsyä internetiin. Muista aina, että sovelluskohtainen yhdistäminen on tietosuojariski.</string>
-    <string name="start_tunnel_error">Tunneliyhteyden muodostaminen ei onnistu. Lähetä ongelmaraportti.</string>
     <string name="submit_button">Lähetä</string>
     <string name="suggested_action_button">Vaihda asetukseksi \"tarvittaessa\"</string>
     <string name="suggested_action_first_paragraph">Suosittelemme asettamaan multihop-tilaksi \"tarvittaessa\", jottei yhteyttäsi estettäisi.</string>
@@ -512,12 +498,10 @@
     <string name="uri_market_app_not_found">Androidin sovelluskauppaa ei ole asennettu, joten linkin avaaminen ei onnistu</string>
     <string name="use_method">Käytä menetelmä</string>
     <string name="username">Käyttäjätunnus</string>
-    <string name="verification_failed_dialog_message">Viimeisimmän ostosi vahvistaminen ei onnistunut. Tarkista internetyhteytesi ja yritä uudelleen. Jos ongelma jatkuu, ota yhteyttä tukeen.</string>
     <string name="verifying_api_method">Vahvistetaan API-menetelmää...</string>
     <string name="verifying_purchase">Ostoksen vahvistaminen</string>
     <string name="verifying_purchase_error">Oston vahvistaminen ei onnistunut</string>
     <string name="verifying_purchase_recoverable_error">Ostosi vahvistaminen ei onnistunut. Tarkista internetyhteytesi ja yritä uudelleen.</string>
-    <string name="verifying_purchase_unrecoverable_error">Jokin meni vikaan ostostasi vahvistettaessa. Ota yhteyttä tukeen.</string>
     <string name="verifying_voucher">Kuponkia vahvistetaan…</string>
     <string name="version">Versio</string>
     <string name="via_country_city">kauttakulku: %1$s, %2$s</string>
@@ -547,15 +531,6 @@
     <string name="you_can_add_more_time_play">Voit jatkaa VPN:n käyttöä lisäämällä aikaa tilinäkymän kautta.</string>
     <string name="your_device">Laitteesi</string>
     <string name="your_device_with_location">Laitteesi (%1$s)</string>
-    <string name="problem_report_github_description">Sovelluksen %1$s tuki käyttää julkisia GitHub-ongelmaraportteja. Linkin avaaminen jakaa tarkistetun tekstin selaimellesi ja GitHubille. Älä koskaan sisällytä tilinumeroasi.</string>
-    <string name="problem_report_message_hint">Viesti</string>
-    <string name="open_github_issue">Avaa GitHub-raportti</string>
-    <string name="problem_report_public_logs_notice">Lokeja tai tilitietoja ei liitetä automaattisesti. Tarkista lokit ennen kuin päätät jakaa ne.</string>
-    <string name="report_problem_message_is_empty">Syötä viesti</string>
-    <string name="problem_report_review">Tarkista raportti</string>
-    <string name="problem_report_review_title">Raportin tarkistus</string>
-    <string name="problem_report_copy">Kopioi raportin teksti</string>
-    <string name="problem_report_copy_fallback">Kopioi koko teksti, avaa GitHub ja liitä teksti uuteen ongelmaraporttiin.</string>
     <string name="browser_unavailable">Selainta ei ole saatavilla. Kopioi tämä linkki ja avaa se selaimessa.</string>
     <string name="unable_to_reach_api_github_message">Jos ongelma jatkuu, avaa GitHub saadaksesi apua. Raporttia tai laitteen tietoja ei liitetä.</string>
     <string name="report_on_github">Ilmoita GitHubissa</string>

@@ -493,7 +493,7 @@ class ConnectScreenTest {
             val inHero = hasAnyAncestor(hasTestTag(MAIN_CONNECTION_HERO_TEST_TAG))
             onNode(hasText("Mullvad") and inHero).assertExists()
             onNode(
-                    hasText("Unable to start tunnel connection. Please send a problem report.") and
+                    hasText("Unable to start tunnel connection. You can report this on GitHub.") and
                         inHero
                 )
                 .assertExists()

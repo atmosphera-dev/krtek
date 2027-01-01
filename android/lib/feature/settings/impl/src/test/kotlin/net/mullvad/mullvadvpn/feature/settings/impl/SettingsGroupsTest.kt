@@ -1,6 +1,7 @@
 package net.mullvad.mullvadvpn.feature.settings.impl
 
 import androidx.compose.ui.unit.dp
+import net.mullvad.mullvadvpn.feature.problemreport.api.ProblemReportNavKey
 import net.mullvad.mullvadvpn.lib.model.MultihopMode
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.dimensions.defaultDimensions
@@ -35,6 +36,12 @@ class SettingsGroupsTest {
     fun `later groups should use top padding based on their heading`() {
         assertEquals(31.dp, settingsSectionTopPadding(index = 1, hasHeading = true, dimensions))
         assertEquals(17.dp, settingsSectionTopPadding(index = 2, hasHeading = false, dimensions))
+    }
+
+    @Test
+    fun `report row should open the page with the warning instead of a link`() {
+        assertEquals(ProblemReportNavKey, SettingsRow.Report.key)
+        assertNull(SettingsRow.Report.url)
     }
 
     @Test

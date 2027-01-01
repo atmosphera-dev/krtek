@@ -15,7 +15,6 @@
     <string name="add_locations">Dodaj lokalizacje</string>
     <string name="add_method">Dodaj metodę</string>
     <string name="add_time">Dodaj czas</string>
-    <string name="add_time_to_account">Doładuj w naszej witrynie internetowej lub zrealizuj kupon.</string>
     <string name="add_to_list">Dodaj do listy</string>
     <string name="added_to_your_account">Do konta dodano %1$s.</string>
     <string name="adding_method">Dodawanie metody...</string>
@@ -53,7 +52,6 @@
     <string name="apply">Zastosuj</string>
     <string name="applying_changes">Stosowanie zmian...</string>
     <string name="at_least_on_method_needs_to_enabled">Należy włączyć co najmniej jedną metodę</string>
-    <string name="auth_failed">Nie można uwierzytelnić konta. Wyślij zgłoszenie problemu.</string>
     <string name="authentication">Uwierzytelnianie</string>
     <string name="auto_connect_and_lockdown_mode">Automatyczne łączenie i tryb Lockdown</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Po kliknięciu poniższego przycisku Przejdź do ustawień VPN, kliknij ikonę koła zębatego obok nazwy Krtek.</string>
@@ -106,7 +104,6 @@
     <string name="connection_details_in">Wejście</string>
     <string name="connection_details_out">Wyjście</string>
     <string name="cont">Kontynuuj</string>
-    <string name="contact_support">Skontaktuj się z pomocą techniczną</string>
     <string name="continue_login">Kontynuuj logowanie</string>
     <string name="copied_logs_to_clipboard">Skopiowano dzienniki do schowka</string>
     <string name="copied_mullvad_account_number">Skopiowano numer konta Mullvad do schowka</string>
@@ -154,7 +151,6 @@
     <string name="delete_account_confirm_third_item"><b>Przywrócenie konta nie będzie możliwe.</b></string>
     <string name="delete_account_confirmation_check">Zaznaczając to pole, akceptuję ryzyko związane z usunięciem mojego konta</string>
     <string name="delete_account_confirmation_enter_account_number">Aby usunąć konto Mullvad VPN, wprowadź poniżej numer tego konta.</string>
-    <string name="delete_account_error">Nie można usunąć konta, skontaktuj się z pomocą techniczną</string>
     <string name="delete_account_failed_loading_days">Nie można wyświetlić pozostałej liczby dni.</string>
     <string name="delete_account_first_item">Utracisz dostęp do tego konta na wszystkich urządzeniach.</string>
     <string name="delete_account_forth_item">Przywrócenie konta nie będzie możliwe.</string>
@@ -164,7 +160,6 @@
     <string name="delete_account_number_must_match">Numer konta musi być zgodny</string>
     <string name="delete_account_second_item">Pozostały czas zostanie unieważniony.</string>
     <string name="delete_account_third_item">Zwroty kosztów nie będą możliwe.</string>
-    <string name="delete_account_unable_to_verify">Nie można zweryfikować numeru konta, skontaktuj się z pomocą techniczną</string>
     <string name="delete_account_warning"><b>Ostrzeżenie:</b></string>
     <string name="delete_custom_list_confirmation_description">Usunąć „%1$s”?</string>
     <string name="delete_custom_list_message">Usunięto „%1$s”</string>
@@ -200,7 +195,6 @@
     <string name="dns_content_blockers_subtitle">Wyłącz poniżej funkcję „%1$s”, aby aktywować te ustawienia.</string>
     <string name="dns_settings">Ustawienia DNS</string>
     <string name="dns_settings_description_first_item">Uniemożliwia urządzeniu kontakt z określonymi domenami lub witrynami internetowymi, które rozpowszechniają reklamy, złośliwe oprogramowanie itd.</string>
-    <string name="dns_settings_description_second_item">Możesz skorzystać z naszych wbudowanych funkcji blokowania treści albo użyć niestandardowego serwera DNS. Może to powodować problemy podczas korzystania z niektórych witryn internetowych, usług i aplikacji.</string>
     <string name="dns_settings_description_title"><b>Funkcje blokowania treści DNS</b></string>
     <string name="dns_settings_description_warning"><b>Uwaga: ustawienia usługi DNS mogą nie zostać zastosowane natychmiast.</b></string>
     <string name="dns_settings_issues_first_paragraph">Ustawienia usługi DNS mogą nie zostać zastosowane natychmiast.</string>
@@ -237,7 +231,6 @@
     <string name="exit_filter">Filtr wyjścia</string>
     <string name="expand">Rozwiń</string>
     <string name="external_link">Link zewnętrzny</string>
-    <string name="failed_to_block_internet">Nie można zablokować całego ruchu sieciowego. Rozwiąż problem lub wyślij zgłoszenie problemu.</string>
     <string name="failed_to_create_account">Nie można utworzyć konta</string>
     <string name="failed_to_fetch_devices">Nie udało się pobrać listy urządzeń</string>
     <string name="failed_to_load_products">Nie udało się załadować produktów. Spróbuj ponownie</string>
@@ -435,9 +428,6 @@
     <string name="server_ip_overrides_import_by_file">Plik</string>
     <string name="server_ip_overrides_import_by_text">Tekst</string>
     <string name="server_ip_overrides_inactive">Zastąpienia nieaktywne</string>
-    <string name="server_ip_overrides_info_first_paragraph">W niektórych sieciach, w których stosowane są różnego rodzaju cenzury, adresy IP naszych serwerów są czasami blokowane.</string>
-    <string name="server_ip_overrides_info_second_paragraph">Aby obejść ten problem, można zaimportować plik lub tekst dostarczony przez nasz zespół pomocy technicznej, zawierający nowe adresy IP, które zastępują domyślne adresy serwerów w widoku Wybierz lokalizację.</string>
-    <string name="server_ip_overrides_info_third_paragraph">Jeśli masz problemy z łączeniem się z serwerami VPN, skontaktuj się z pomocą techniczną.</string>
     <string name="server_ip_overrides_reset">Resetuj zastąpienia</string>
     <string name="server_ip_overrides_reset_body">Wszystkie zastąpienia zostaną zresetowane i przywrócone zostaną domyślne adresy IP serwerów w widoku Wybierz lokalizację.</string>
     <string name="server_ip_overrides_reset_reset_button">Resetuj</string>
@@ -446,8 +436,6 @@
     <string name="set_as_multihop_entry_unavailable">Ustaw jako wejście z wielokrotnym przeskokiem (niezgodne)</string>
     <string name="set_as_multihop_exit">Ustaw jako wyjście z wielokrotnym przeskokiem</string>
     <string name="set_as_multihop_exit_unavailable">Ustaw jako wyjście z wielokrotnym przeskokiem (niezgodne)</string>
-    <string name="set_dns_error">Nie można ustawić systemowego serwera DNS. Wyślij zgłoszenie problemu.</string>
-    <string name="set_firewall_policy_error">Nie można zastosować reguł zapory. Rozwiąż problem lub wyślij zgłoszenie problemu.</string>
     <string name="set_multihop_to_always">Ustaw wielokrotny przeskok na „Zawsze”</string>
     <string name="settings">Ustawienia</string>
     <string name="settings_account">Konto</string>
@@ -459,12 +447,10 @@
     <string name="settings_patch_error_unable_to_parse">Nie można przetworzyć poprawki</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Nieznany lub zabroniony klucz „%1$s”</string>
     <string name="settings_patch_success">Import zakończony powodzeniem, zastąpienia są aktywne</string>
-    <string name="share">Udostępnij…</string>
     <string name="show_account_number">Pokaż numer konta</string>
     <string name="show_system_apps">Pokaż aplikacje systemowe</string>
     <string name="split_tunneling_description">Umożliwia wybranie aplikacji, które powinny uzyskiwać bezpośredni dostęp do Internetu bez przechodzenia przez tunel VPN.</string>
     <string name="split_tunneling_description_warning">Uwaga: jeśli opcja „Blokuj połączenia bez pośrednictwa sieci VPN” jest włączona, wówczas aplikacje dzielące nie będą miały dostępu do Internetu. Należy pamiętać, że dzielone tunelowanie stanowi zagrożenie dla prywatności.</string>
-    <string name="start_tunnel_error">Nie można uruchomić połączenia tunelowego. Wyślij zgłoszenie problemu.</string>
     <string name="submit_button">Prześlij</string>
     <string name="suggested_action_button">Zmień na „W razie potrzeby”</string>
     <string name="suggested_action_first_paragraph">Aby uniknąć zablokowania połączenia, zalecamy ustawienie trybu wielokrotnych przeskoków na wartość „W razie potrzeby”.</string>
@@ -512,12 +498,10 @@
     <string name="uri_market_app_not_found">Nie zainstalowano żadnego sklepu z aplikacjami dla systemu Android, nie można otworzyć linku</string>
     <string name="use_method">Użyj metody</string>
     <string name="username">Nazwa użytkownika</string>
-    <string name="verification_failed_dialog_message">Nie udało nam się zweryfikować Twojego najnowszego zakupu. Sprawdź połączenie internetowe i spróbuj ponownie. Jeśli problem nie ustąpi, skontaktuj się z pomocą techniczną.</string>
     <string name="verifying_api_method">Weryfikowanie metody interfejsu API...</string>
     <string name="verifying_purchase">Weryfikowanie zakupu</string>
     <string name="verifying_purchase_error">Nie można zweryfikować zakupu</string>
     <string name="verifying_purchase_recoverable_error">Nie udało nam się zweryfikować Twojego zakupu. Sprawdź połączenie internetowe i spróbuj ponownie.</string>
-    <string name="verifying_purchase_unrecoverable_error">Podczas weryfikowania zakupu wystąpił błąd. Skontaktuj się z pomocą techniczną.</string>
     <string name="verifying_voucher">Weryfikowanie kuponu…</string>
     <string name="version">Wersja</string>
     <string name="via_country_city">przez %1$s, %2$s</string>
@@ -547,15 +531,6 @@
     <string name="you_can_add_more_time_play">Aby kontynuować korzystanie z VPN, w widoku konta można dodać więcej czasu.</string>
     <string name="your_device">Twoje urządzenie</string>
     <string name="your_device_with_location">Twoje urządzenie (%1$s)</string>
-    <string name="problem_report_github_description">Pomoc dotycząca %1$s korzysta z publicznych zgłoszeń w GitHub. Otwarcie odnośnika udostępnia sprawdzony tekst przeglądarce i serwisowi GitHub. Nigdy nie podawaj numeru konta.</string>
-    <string name="problem_report_message_hint">Wiadomość</string>
-    <string name="open_github_issue">Otwórz zgłoszenie GitHub</string>
-    <string name="problem_report_public_logs_notice">Dzienniki ani dane konta nie są dołączane automatycznie. Sprawdź dzienniki, zanim zdecydujesz się je udostępnić.</string>
-    <string name="report_problem_message_is_empty">Wprowadź wiadomość</string>
-    <string name="problem_report_review">Sprawdź zgłoszenie</string>
-    <string name="problem_report_review_title">Podgląd zgłoszenia</string>
-    <string name="problem_report_copy">Kopiuj tekst zgłoszenia</string>
-    <string name="problem_report_copy_fallback">Skopiuj pełny tekst, otwórz GitHub i wklej go do nowego zgłoszenia.</string>
     <string name="browser_unavailable">Brak dostępnej przeglądarki. Skopiuj ten odnośnik i otwórz go w przeglądarce.</string>
     <string name="unable_to_reach_api_github_message">Jeśli problem nadal występuje, otwórz GitHub, aby uzyskać pomoc. Raport ani szczegóły urządzenia nie są dołączane.</string>
     <string name="report_on_github">Zgłoś w GitHub</string>

@@ -15,7 +15,6 @@
     <string name="add_locations">Tilføj placeringer</string>
     <string name="add_method">Tilføj metode</string>
     <string name="add_time">Tilføj tid</string>
-    <string name="add_time_to_account">Køb enten kredit på vores hjemmeside, eller indløs en kupon.</string>
     <string name="add_to_list">Føj til listen</string>
     <string name="added_to_your_account">%1$s blev føjet til din konto.</string>
     <string name="adding_method">Tilføjer metode...</string>
@@ -53,7 +52,6 @@
     <string name="apply">Anvend</string>
     <string name="applying_changes">Anvender ændringer ...</string>
     <string name="at_least_on_method_needs_to_enabled">Mindst én metode skal aktiveres</string>
-    <string name="auth_failed">Kan ikke godkende konto. Indsend en problemrapport.</string>
     <string name="authentication">Godkendelse</string>
     <string name="auto_connect_and_lockdown_mode">Auto-tilslutning og Lockdown-tilstand</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Når du har klikket på knappen \"Gå til VPN-indstillinger \"nedenfor, skal du klikke på tandhjulet ved siden af navnet \"Krtek\".</string>
@@ -106,7 +104,6 @@
     <string name="connection_details_in">Ind</string>
     <string name="connection_details_out">Ud</string>
     <string name="cont">Fortsæt</string>
-    <string name="contact_support">Kontakt support</string>
     <string name="continue_login">Fortsæt med login</string>
     <string name="copied_logs_to_clipboard">Kopierede logfiler til udklipsholder</string>
     <string name="copied_mullvad_account_number">Kopierede Mullvad-kontonummer til udklipsholder</string>
@@ -154,7 +151,6 @@
     <string name="delete_account_confirm_third_item"><b>Kontogendannelse er ikke mulig.</b></string>
     <string name="delete_account_confirmation_check">Ved at markere dette felt accepterer jeg de risici, der er forbundet med at slette min konto</string>
     <string name="delete_account_confirmation_enter_account_number">For at slette din Mullvad VPN-konto skal du indtaste dit kontonummer nedenfor.</string>
-    <string name="delete_account_error">Kunne ikke slette kontoen. Kontakt support</string>
     <string name="delete_account_failed_loading_days">Kunne ikke vise antallet af resterende dage.</string>
     <string name="delete_account_first_item">Du vil miste adgangen til denne konto på alle enheder.</string>
     <string name="delete_account_forth_item">Kontogendannelse vil ikke være muligt.</string>
@@ -164,7 +160,6 @@
     <string name="delete_account_number_must_match">Kontonummeret skal stemme overens</string>
     <string name="delete_account_second_item">Eventuel resterende tid vil være ugyldig.</string>
     <string name="delete_account_third_item">Der ydes ikke refusion.</string>
-    <string name="delete_account_unable_to_verify">Kan ikke bekræfte kontonummeret. Kontakt support</string>
     <string name="delete_account_warning"><b>Advarsel:</b></string>
     <string name="delete_custom_list_confirmation_description">Vil du slette \"%1$s\"?</string>
     <string name="delete_custom_list_message">\"%1$s\" blev slettet</string>
@@ -200,7 +195,6 @@
     <string name="dns_content_blockers_subtitle">Deaktiver \"%1$s\" nedenfor for at aktivere disse indstillinger.</string>
     <string name="dns_settings">DNS-indstillinger</string>
     <string name="dns_settings_description_first_item">Forhindrer enheden i at kontakte bestemte domæner eller websteder, der er kendt for at distribuere annoncer, malware, trackere og lignende.</string>
-    <string name="dns_settings_description_second_item">Du kan enten bruge vores indbyggede indholdsblokkere eller bruge en brugerdefineret DNS-server. Dette kan forårsage problemer på visse websteder, tjenester og apps.</string>
     <string name="dns_settings_description_title"><b>DNS-indholdsblokkere</b></string>
     <string name="dns_settings_description_warning"><b>Bemærk: DNS-indstillinger træder muligvis ikke i kraft med det samme.</b></string>
     <string name="dns_settings_issues_first_paragraph">DNS-indstillinger træder muligvis ikke i kraft med det samme.</string>
@@ -237,7 +231,6 @@
     <string name="exit_filter">Afslutningsfilter</string>
     <string name="expand">Udvid</string>
     <string name="external_link">Eksternt link</string>
-    <string name="failed_to_block_internet">Kan ikke blokere al netværkstrafik. Udfør fejlfinding, eller indsend en problemrapport.</string>
     <string name="failed_to_create_account">Kunne ikke oprette konto</string>
     <string name="failed_to_fetch_devices">Kunne ikke hente listen over enheder</string>
     <string name="failed_to_load_products">Kunne ikke indlæse produkter, prøv igen</string>
@@ -435,9 +428,6 @@
     <string name="server_ip_overrides_import_by_file">Fil</string>
     <string name="server_ip_overrides_import_by_text">Tekst</string>
     <string name="server_ip_overrides_inactive">Tilsidesættelser inaktive</string>
-    <string name="server_ip_overrides_info_first_paragraph">På nogle netværk, hvor der bruges forskellige typer censur, er vores server IP-adresser nogle gange blokeret.</string>
-    <string name="server_ip_overrides_info_second_paragraph">For at omgå dette kan du importere en fil eller en tekst, leveret af vores supportteam, med nye IP-adresser, der tilsidesætter standardadresserne på serverne i visningen Vælg placering.</string>
-    <string name="server_ip_overrides_info_third_paragraph">Hvis du har problemer med at oprette forbindelse til VPN-servere, bedes du kontakte support.</string>
     <string name="server_ip_overrides_reset">Nulstil tilsidesættelser</string>
     <string name="server_ip_overrides_reset_body">Alle tilsidesættelser vil blive nulstillet, og servernes IP-adresser i visningen Vælg placering vil blive sat tilbage til standard.</string>
     <string name="server_ip_overrides_reset_reset_button">Nulstil</string>
@@ -446,8 +436,6 @@
     <string name="set_as_multihop_entry_unavailable">Angiv som multihop-indgang (inkompatibel)</string>
     <string name="set_as_multihop_exit">Angiv som multihop-udgang</string>
     <string name="set_as_multihop_exit_unavailable">Angiv som multihop-udgang (inkompatibel)</string>
-    <string name="set_dns_error">Kan ikke indstille systemets DNS-server. Indsend en problemrapport.</string>
-    <string name="set_firewall_policy_error">Kan ikke anvende firewallregler. Fejlfind eller send en problemrapport.</string>
     <string name="set_multihop_to_always">Indstil multihop til \"Altid\"</string>
     <string name="settings">Indstillinger</string>
     <string name="settings_account">Konto</string>
@@ -459,12 +447,10 @@
     <string name="settings_patch_error_unable_to_parse">Kan ikke fortolke patch</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Ukendt eller ikke-tilladt nøgle \"%1$s\"</string>
     <string name="settings_patch_success">Importen lykkedes, tilsidesættelser aktive</string>
-    <string name="share">Del…</string>
     <string name="show_account_number">Vis kontonummer</string>
     <string name="show_system_apps">Vis systemapps</string>
     <string name="split_tunneling_description">Giver dig mulighed for at vælge apps, der skal have direkte adgang til internettet uden at gå gennem VPN-tunnelen.</string>
     <string name="split_tunneling_description_warning">Bemærk: Hvis \"Bloker forbindelser uden VPN\" er aktiveret, vil delte apps ikke have internet. Husk altid, at delt tunnelføring er en risiko for privatlivets fred.</string>
-    <string name="start_tunnel_error">Kan ikke starte tunnelforbindelse. Indsend en problemrapport.</string>
     <string name="submit_button">Indsend</string>
     <string name="suggested_action_button">Skift til \"Efter behov\"</string>
     <string name="suggested_action_first_paragraph">For at undgå at blive blokeret anbefaler vi, at du sætter din multihop-tilstand til \"Efter behov\".</string>
@@ -512,12 +498,10 @@
     <string name="uri_market_app_not_found">Der er ikke installeret nogen Android-appbutik, og linket kunne ikke åbnes</string>
     <string name="use_method">Brug metode</string>
     <string name="username">Brugernavn</string>
-    <string name="verification_failed_dialog_message">Vi kunne ikke bekræfte dit seneste køb. Tjek din internetforbindelse, og prøv igen. Kontakt support, hvis problemet fortsætter.</string>
     <string name="verifying_api_method">Bekræfter API-metode...</string>
     <string name="verifying_purchase">Bekræfter køb</string>
     <string name="verifying_purchase_error">Købet kunne ikke bekræftes</string>
     <string name="verifying_purchase_recoverable_error">Vi kunne ikke bekræfte dit køb. Tjek din internetforbindelse, og prøv igen.</string>
-    <string name="verifying_purchase_unrecoverable_error">Noget gik galt under bekræftelsen af dit køb. Kontakt support.</string>
     <string name="verifying_voucher">Bekræfter kupon…</string>
     <string name="version">Version</string>
     <string name="via_country_city">via %1$s, %2$s</string>
@@ -547,15 +531,6 @@
     <string name="you_can_add_more_time_play">Du kan tilføje mere tid via kontovisning for at fortsætte med at bruge VPN\'en.</string>
     <string name="your_device">Din enhed</string>
     <string name="your_device_with_location">Din enhed (%1$s)</string>
-    <string name="problem_report_github_description">Support til %1$s foregår via offentlige GitHub-issues. Når du åbner linket, deles den gennemsete tekst med din browser og GitHub. Medtag aldrig dit kontonummer.</string>
-    <string name="problem_report_message_hint">Besked</string>
-    <string name="open_github_issue">Åbn GitHub-issue</string>
-    <string name="problem_report_public_logs_notice">Ingen logfiler eller kontodata vedhæftes automatisk. Gennemse logfilerne, før du vælger at dele dem.</string>
-    <string name="report_problem_message_is_empty">Indtast en besked</string>
-    <string name="problem_report_review">Gennemse issue</string>
-    <string name="problem_report_review_title">Gennemgang af issue</string>
-    <string name="problem_report_copy">Kopiér issue-tekst</string>
-    <string name="problem_report_copy_fallback">Kopiér hele teksten, åbn GitHub, og indsæt den i en ny issue.</string>
     <string name="browser_unavailable">Ingen browser tilgængelig. Kopiér dette link, og åbn det i en browser.</string>
     <string name="unable_to_reach_api_github_message">Åbn GitHub for at få hjælp, hvis problemet fortsætter. Ingen rapport eller enhedsoplysninger vedhæftes.</string>
     <string name="report_on_github">Rapportér på GitHub</string>

@@ -18,6 +18,7 @@ dependencies {
     implementation(projects.lib.feature.lansharing.api)
     implementation(projects.lib.feature.multihop.api)
     implementation(projects.lib.feature.notification.api)
+    implementation(projects.lib.feature.problemreport.api)
     implementation(projects.lib.feature.settings.api)
     implementation(projects.lib.feature.splittunneling.api)
     implementation(projects.lib.feature.vpnsettings.api)
