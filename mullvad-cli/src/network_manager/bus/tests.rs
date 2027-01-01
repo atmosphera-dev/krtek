@@ -127,7 +127,7 @@ impl Stage {
                 answered.unwrap();
                 let one_less = |edits: usize| edits.checked_sub(1);
                 let (order, edits) = (Ordering::SeqCst, &edits);
-                if is_written && edits.fetch_update(order, order, one_less).is_ok() {
+                if is_written && edits.try_update(order, order, one_less).is_ok() {
                     let settings = saved.get_mut(&path).unwrap();
                     let section = settings.get_mut("ipv4").unwrap();
                     section.insert("dns-search".to_owned(), true.into());
