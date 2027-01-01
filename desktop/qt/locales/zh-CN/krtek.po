@@ -552,8 +552,8 @@ msgid "The GitHub link on the Report a problem page opens Krtek's public issues 
 msgstr "“报告问题”页面上的 GitHub 链接会在您的浏览器中打开 Krtek 的公开议题。Krtek 不会填写报告，也不会上传您的日志。"
 
 msgctxt "privacy-policy-view"
-msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS."
-msgstr "未启用“通过 Mullvad 路由”时，WireGuard 隧道会直接连接到您设置的服务器，主机名使用当前网络的 DNS 查询。启用后，连接和查询都会经过 Mullvad 的隧道，并使用该隧道的 DNS。开启 Split DNS 后，匹配的名称只会发送到您选择的 Split DNS 服务器，如果无法访问该服务器，则查询失败；其他名称使用您平常的 DNS。"
+msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached. On networks that pause WireGuard, they can go to the network’s own private DNS server instead, or to your usual DNS if there is none. Other names use your usual DNS."
+msgstr "未启用“通过 Mullvad 路由”时，WireGuard 隧道会直接连接到您设置的服务器，主机名使用当前网络的 DNS 查询。启用后，连接和查询都会经过 Mullvad 的隧道，并使用该隧道的 DNS。开启 Split DNS 后，匹配的名称只会发送到您选择的 Split DNS 服务器，如果无法访问该服务器，则查询失败。在暂停 WireGuard 的网络上，这些名称可能改为发送到该网络自己的私有 DNS 服务器，如果没有，则发送到您平常的 DNS。其他名称使用您平常的 DNS。"
 
 msgctxt "select-location-view"
 msgid "Click “...“ on a location to add it to a list"
@@ -612,8 +612,24 @@ msgid "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn 
 msgstr "自带安全 DNS 的应用（例如 Chrome）会跳过 Split DNS。要使用 Split DNS，请关闭应用自带的安全 DNS。"
 
 msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, over the local rule"
+msgstr "当前询问：%(servers)s，通过本地规则"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, this network’s DNS server"
+msgstr "当前询问：%(servers)s，此网络的 DNS 服务器"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, through WireGuard"
+msgstr "当前询问：%(servers)s，通过 WireGuard"
+
+msgctxt "split-dns-feature"
 msgid "Automatic"
 msgstr "自动"
+
+msgctxt "split-dns-feature"
+msgid "Away from home, Krtek won’t ask any other DNS server."
+msgstr "外出时，Krtek 不会询问任何其他 DNS 服务器。"
 
 msgctxt "split-dns-feature"
 msgid "Changing"
@@ -696,16 +712,16 @@ msgid "From your WireGuard profile."
 msgstr "来自您的 WireGuard 配置文件。"
 
 msgctxt "split-dns-feature"
-msgid "If the server can’t be reached, Krtek won’t ask another DNS server."
-msgstr "如果无法访问该服务器，Krtek 不会询问其他 DNS 服务器。"
-
-msgctxt "split-dns-feature"
 msgid "Import WireGuard tunnel"
 msgstr "导入 WireGuard 隧道"
 
 msgctxt "split-dns-feature"
 msgid "Includes subdomains, like nas.%(domain)s."
 msgstr "包括子域，例如 nas.%(domain)s。"
+
+msgctxt "split-dns-feature"
+msgid "Like other domains: no private DNS server here"
+msgstr "与其他域一样查询：此处没有私有 DNS 服务器"
 
 msgctxt "split-dns-feature"
 msgid "Local network"
@@ -746,6 +762,10 @@ msgstr "已开启，但有一个 DNS 服务器被阻止：它也被设置用于 
 msgctxt "split-dns-feature"
 msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
 msgstr "已开启，但此计算机上的另一个 DNS 服务器占用了端口 53，因此系统 DNS 未更改"
+
+msgctxt "split-dns-feature"
+msgid "Only asked through WireGuard."
+msgstr "仅通过 WireGuard 询问。"
 
 msgctxt "split-dns-feature"
 msgid "Remove domain %(position)d"
@@ -800,8 +820,8 @@ msgid "Use Split DNS"
 msgstr "使用 Split DNS"
 
 msgctxt "split-dns-feature"
-msgid "Use WireGuard for these domains, even at home."
-msgstr "对这些域使用 WireGuard，即使在家也是如此。"
+msgid "Use WireGuard for these domains, except where it is paused."
+msgstr "对这些域使用 WireGuard，但暂停 WireGuard 的网络除外。"
 
 msgctxt "split-dns-feature"
 msgid "Use the local network at home and WireGuard when away."
@@ -824,8 +844,8 @@ msgid "Used on any Wi-Fi or wired network"
 msgstr "用于任何 Wi-Fi 或有线网络"
 
 msgctxt "split-dns-feature"
-msgid "WireGuard is off."
-msgstr "WireGuard 已关闭。"
+msgid "WireGuard is off. Away from home, these domains have no answer."
+msgstr "WireGuard 已关闭。外出时，这些域得不到应答。"
 
 msgctxt "split-dns-feature"
 msgid "WireGuard tunnel"

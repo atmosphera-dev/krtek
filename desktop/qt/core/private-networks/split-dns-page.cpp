@@ -22,6 +22,19 @@ std::optional<LocalRule> ruleWith(const QList<LocalRule> &rules, const std::opti
     return ruleOf({.rules = rules}, id);
 }
 
+QString tunnelServerNote(const Catalog &catalog) {
+    return catalog.text(translatable("split-dns-feature", "Only asked through WireGuard."));
+}
+
+QString resolverHint(const SplitDnsDraft &draft, const Catalog &catalog) {
+    if (draft.importedResolver)
+        return catalog.text(translatable("split-dns-feature", "From your WireGuard profile."));
+    if (draft.path == SplitDnsPath::Tunnel && !draft.resolver.isEmpty())
+        return tunnelServerNote(catalog);
+    return catalog.text(
+        translatable("split-dns-feature", "Enter the IP address of your router or DNS server."));
+}
+
 } // namespace
 
 SplitDnsPage splitDnsPage(const SplitDnsInput &input, const Catalog &catalog) {
@@ -42,6 +55,11 @@ SplitDnsPage splitDnsPage(const SplitDnsInput &input, const Catalog &catalog) {
         path && usesLocal(*path) ? ruleOf(*input.policy, splitDns.localRuleId) : std::nullopt;
     if (path)
         page.path = splitDnsPathText(*path, catalog);
+    if (splitDns.enabled)
+        page.resolverNote =
+            splitDnsAskedText(input.report.answers, input.isTunnelConnected, catalog);
+    if (page.resolverNote.isEmpty() && path == SplitDnsPath::Tunnel && !page.resolver.isEmpty())
+        page.resolverNote = tunnelServerNote(catalog);
     if (rule)
         page.rule = ruleLabel(*rule, catalog);
     page.status = problemText(input.problem, catalog);
@@ -75,11 +93,7 @@ SplitDnsFields splitDnsFields(const SplitDnsDraft &draft, const SplitDnsChoices 
     SplitDnsFields fields{
         .resolver = draft.resolver,
         .resolverProblem = problemText(resolverProblem(draft, tunnel), catalog),
-        .resolverHint =
-            catalog.text(draft.importedResolver
-                             ? translatable("split-dns-feature", "From your WireGuard profile.")
-                             : translatable("split-dns-feature",
-                                            "Enter the IP address of your router or DNS server.")),
+        .resolverHint = resolverHint(draft, catalog),
         .pathPlaceholder = splitDnsPathText(draft.path, catalog),
         .pathHelp = splitDnsPathHelp(draft.path, selected, catalog),
         .hasRules = !rules.isEmpty(),
@@ -102,7 +116,9 @@ SplitDnsFields splitDnsFields(const SplitDnsDraft &draft, const SplitDnsChoices 
         if (!tunnel || tunnel->id != draft.tunnelId)
             fields.notes << problemText(EditorProblem::MissingTunnel, catalog);
         else if (!tunnel->enabled)
-            fields.notes << catalog.text(translatable("split-dns-feature", "WireGuard is off."));
+            fields.notes << catalog.text(
+                translatable("split-dns-feature",
+                             "WireGuard is off. Away from home, these domains have no answer."));
     }
     fields.offersLocalRules = !isImport && (note == LocalRuleNote::NotCovered ||
                                             note == LocalRuleNote::SelectedNotCovered);

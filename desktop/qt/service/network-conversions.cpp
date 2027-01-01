@@ -627,6 +627,12 @@ std::optional<TunnelStatus> readTunnelStatus(const rpc::HomeTunnelStatus &from) 
     return status;
 }
 
+std::optional<SplitDnsAnswers> readSplitDnsAnswers(const rpc::SplitDnsAnswers &from) {
+    // Of a way that only a newer service knows, nothing can be said.
+    const auto way = sameValue(from.way(), SplitDnsWay::LikeOtherNames);
+    return way ? std::optional(SplitDnsAnswers{*way, from.servers()}) : std::nullopt;
+}
+
 LocalStatus readLocalStatus(const rpc::LocalNetworkStatus &from) {
     LocalStatus status{
         .revision = from.revision(),
@@ -644,6 +650,8 @@ LocalStatus readLocalStatus(const rpc::LocalNetworkStatus &from) {
         status.mullvadTable = sameValue(from.mullvadTable(), MullvadTableProblem::OwnedByAnother)
                                   .value_or(MullvadTableProblem::Refused);
     status.rangesDirect = from.rangesDirect();
+    if (from.hasSplitDnsAnswers())
+        status.splitDnsAnswers = readSplitDnsAnswers(from.splitDnsAnswers());
     const bool isReadable =
         take(status.forwarding, sameValue(from.forwarding(), Forwarding::Failed)) &&
         take(status.connectedWifi,

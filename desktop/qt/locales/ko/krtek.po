@@ -552,8 +552,8 @@ msgid "The GitHub link on the Report a problem page opens Krtek's public issues 
 msgstr "문제 보고 페이지의 GitHub 링크를 클릭하면 브라우저에서 Krtek의 공개 이슈가 열립니다. Krtek은 보고서를 작성하거나 로그를 업로드하지 않습니다."
 
 msgctxt "privacy-policy-view"
-msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS."
-msgstr "\"Mullvad를 통해 라우팅\"을 사용하지 않으면 WireGuard 터널은 설정한 서버에 직접 연결되고, 호스트 이름은 현재 네트워크의 DNS로 조회됩니다. 사용하면 연결과 조회가 모두 Mullvad 터널을 거치며 해당 터널의 DNS를 사용합니다. Split DNS가 켜져 있으면 일치하는 이름은 선택한 Split DNS 서버로만 전송되고, 서버에 연결할 수 없으면 실패합니다. 다른 이름은 평소의 DNS를 사용합니다."
+msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached. On networks that pause WireGuard, they can go to the network’s own private DNS server instead, or to your usual DNS if there is none. Other names use your usual DNS."
+msgstr "\"Mullvad를 통해 라우팅\"을 사용하지 않으면 WireGuard 터널은 설정한 서버에 직접 연결되고, 호스트 이름은 현재 네트워크의 DNS로 조회됩니다. 사용하면 연결과 조회가 모두 Mullvad 터널을 거치며 해당 터널의 DNS를 사용합니다. Split DNS가 켜져 있으면 일치하는 이름은 선택한 Split DNS 서버로만 전송되고, 서버에 연결할 수 없으면 실패합니다. WireGuard가 일시 중지되는 네트워크에서는 대신 해당 네트워크의 사설 DNS 서버로, 없으면 평소의 DNS로 전송될 수 있습니다. 다른 이름은 평소의 DNS를 사용합니다."
 
 msgctxt "select-location-view"
 msgid "Click “...“ on a location to add it to a list"
@@ -612,8 +612,24 @@ msgid "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn 
 msgstr "자체 보안 DNS를 사용하는 앱(예: Chrome)은 Split DNS를 건너뜁니다. Split DNS를 사용하려면 앱의 보안 DNS를 끄세요."
 
 msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, over the local rule"
+msgstr "현재 요청 대상: %(servers)s, 로컬 규칙 사용"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, this network’s DNS server"
+msgstr "현재 요청 대상: %(servers)s, 이 네트워크의 DNS 서버"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, through WireGuard"
+msgstr "현재 요청 대상: %(servers)s, WireGuard 경유"
+
+msgctxt "split-dns-feature"
 msgid "Automatic"
 msgstr "자동"
+
+msgctxt "split-dns-feature"
+msgid "Away from home, Krtek won’t ask any other DNS server."
+msgstr "외부에서는 Krtek이 다른 DNS 서버에 요청하지 않습니다."
 
 msgctxt "split-dns-feature"
 msgid "Changing"
@@ -696,16 +712,16 @@ msgid "From your WireGuard profile."
 msgstr "WireGuard 프로필에서 가져왔습니다."
 
 msgctxt "split-dns-feature"
-msgid "If the server can’t be reached, Krtek won’t ask another DNS server."
-msgstr "서버에 연결할 수 없는 경우 Krtek은 다른 DNS 서버에 요청하지 않습니다."
-
-msgctxt "split-dns-feature"
 msgid "Import WireGuard tunnel"
 msgstr "WireGuard 터널 가져오기"
 
 msgctxt "split-dns-feature"
 msgid "Includes subdomains, like nas.%(domain)s."
 msgstr "nas.%(domain)s과 같은 하위 도메인을 포함합니다."
+
+msgctxt "split-dns-feature"
+msgid "Like other domains: no private DNS server here"
+msgstr "다른 도메인과 같이 조회: 여기에는 사설 DNS 서버가 없음"
 
 msgctxt "split-dns-feature"
 msgid "Local network"
@@ -746,6 +762,10 @@ msgstr "켜져 있지만 DNS 서버가 차단됨: %(domain)s에도 설정되어 
 msgctxt "split-dns-feature"
 msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
 msgstr "켜져 있지만 이 컴퓨터의 다른 DNS 서버가 포트 53을 사용하므로 시스템 DNS는 변경되지 않았습니다"
+
+msgctxt "split-dns-feature"
+msgid "Only asked through WireGuard."
+msgstr "WireGuard를 통해서만 요청합니다."
 
 msgctxt "split-dns-feature"
 msgid "Remove domain %(position)d"
@@ -800,8 +820,8 @@ msgid "Use Split DNS"
 msgstr "Split DNS 사용"
 
 msgctxt "split-dns-feature"
-msgid "Use WireGuard for these domains, even at home."
-msgstr "집에서도 이 도메인에는 WireGuard를 사용합니다."
+msgid "Use WireGuard for these domains, except where it is paused."
+msgstr "일시 중지된 곳을 제외하고 이 도메인에는 WireGuard를 사용합니다."
 
 msgctxt "split-dns-feature"
 msgid "Use the local network at home and WireGuard when away."
@@ -824,8 +844,8 @@ msgid "Used on any Wi-Fi or wired network"
 msgstr "모든 Wi-Fi 또는 유선 네트워크에서 사용됨"
 
 msgctxt "split-dns-feature"
-msgid "WireGuard is off."
-msgstr "WireGuard가 꺼져 있습니다."
+msgid "WireGuard is off. Away from home, these domains have no answer."
+msgstr "WireGuard가 꺼져 있습니다. 외부에서는 이 도메인에 대한 응답이 없습니다."
 
 msgctxt "split-dns-feature"
 msgid "WireGuard tunnel"

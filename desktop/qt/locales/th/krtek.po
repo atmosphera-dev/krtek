@@ -552,8 +552,8 @@ msgid "The GitHub link on the Report a problem page opens Krtek's public issues 
 msgstr "ลิงก์ GitHub บนหน้า \"รายงานปัญหา\" จะเปิดรายการปัญหาสาธารณะของ Krtek ในเบราว์เซอร์ของคุณ Krtek จะไม่กรอกรายงานหรืออัปโหลดบันทึกของคุณ"
 
 msgctxt "privacy-policy-view"
-msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS."
-msgstr "หากไม่ใช้ \"กำหนดเส้นทางผ่าน Mullvad\" อุโมงค์ WireGuard จะเชื่อมต่อโดยตรงกับเซิร์ฟเวอร์ที่คุณตั้งค่าไว้ และชื่อโฮสต์จะถูกค้นหาด้วย DNS ของเครือข่ายปัจจุบันของคุณ หากใช้ ทั้งการเชื่อมต่อและการค้นหาจะผ่านอุโมงค์ของ Mullvad และใช้ DNS ของอุโมงค์นั้น เมื่อเปิด Split DNS ชื่อที่ตรงกันจะถูกส่งไปยังเซิร์ฟเวอร์ Split DNS ที่คุณเลือกเท่านั้น และจะล้มเหลวหากเข้าถึงเซิร์ฟเวอร์ไม่ได้ ส่วนชื่ออื่นจะใช้ DNS ตามปกติของคุณ"
+msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached. On networks that pause WireGuard, they can go to the network’s own private DNS server instead, or to your usual DNS if there is none. Other names use your usual DNS."
+msgstr "หากไม่ใช้ \"กำหนดเส้นทางผ่าน Mullvad\" อุโมงค์ WireGuard จะเชื่อมต่อโดยตรงกับเซิร์ฟเวอร์ที่คุณตั้งค่าไว้ และชื่อโฮสต์จะถูกค้นหาด้วย DNS ของเครือข่ายปัจจุบันของคุณ หากใช้ ทั้งการเชื่อมต่อและการค้นหาจะผ่านอุโมงค์ของ Mullvad และใช้ DNS ของอุโมงค์นั้น เมื่อเปิด Split DNS ชื่อที่ตรงกันจะถูกส่งไปยังเซิร์ฟเวอร์ Split DNS ที่คุณเลือกเท่านั้น และจะล้มเหลวหากเข้าถึงเซิร์ฟเวอร์ไม่ได้ ในเครือข่ายที่หยุด WireGuard ชั่วคราว ชื่อเหล่านี้อาจถูกส่งไปยังเซิร์ฟเวอร์ DNS ส่วนตัวของเครือข่ายนั้นแทน หรือไปยัง DNS ตามปกติของคุณหากไม่มี ส่วนชื่ออื่นจะใช้ DNS ตามปกติของคุณ"
 
 msgctxt "select-location-view"
 msgid "Click “...“ on a location to add it to a list"
@@ -612,8 +612,24 @@ msgid "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn 
 msgstr "แอปที่มี DNS ปลอดภัยของตัวเอง (เช่น Chrome) จะข้าม Split DNS ปิด DNS ปลอดภัยในแอปเพื่อใช้ Split DNS"
 
 msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, over the local rule"
+msgstr "กำลังถาม: %(servers)s ผ่านกฎท้องถิ่น"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, this network’s DNS server"
+msgstr "กำลังถาม: %(servers)s เซิร์ฟเวอร์ DNS ของเครือข่ายนี้"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, through WireGuard"
+msgstr "กำลังถาม: %(servers)s ผ่าน WireGuard"
+
+msgctxt "split-dns-feature"
 msgid "Automatic"
 msgstr "อัตโนมัติ"
+
+msgctxt "split-dns-feature"
+msgid "Away from home, Krtek won’t ask any other DNS server."
+msgstr "เมื่ออยู่นอกบ้าน Krtek จะไม่ถามเซิร์ฟเวอร์ DNS อื่น"
 
 msgctxt "split-dns-feature"
 msgid "Changing"
@@ -696,16 +712,16 @@ msgid "From your WireGuard profile."
 msgstr "จากโปรไฟล์ WireGuard ของคุณ"
 
 msgctxt "split-dns-feature"
-msgid "If the server can’t be reached, Krtek won’t ask another DNS server."
-msgstr "หากเข้าถึงเซิร์ฟเวอร์ไม่ได้ Krtek จะไม่ถามเซิร์ฟเวอร์ DNS อื่น"
-
-msgctxt "split-dns-feature"
 msgid "Import WireGuard tunnel"
 msgstr "นำเข้าอุโมงค์ WireGuard"
 
 msgctxt "split-dns-feature"
 msgid "Includes subdomains, like nas.%(domain)s."
 msgstr "รวมถึงโดเมนย่อย เช่น nas.%(domain)s"
+
+msgctxt "split-dns-feature"
+msgid "Like other domains: no private DNS server here"
+msgstr "ถามเหมือนโดเมนอื่น: ที่นี่ไม่มีเซิร์ฟเวอร์ DNS ส่วนตัว"
 
 msgctxt "split-dns-feature"
 msgid "Local network"
@@ -746,6 +762,10 @@ msgstr "เปิดอยู่ แต่เซิร์ฟเวอร์ DNS 
 msgctxt "split-dns-feature"
 msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
 msgstr "เปิดอยู่ แต่เซิร์ฟเวอร์ DNS อื่นในคอมพิวเตอร์เครื่องนี้ใช้พอร์ต 53 ดังนั้น DNS ของระบบจึงไม่เปลี่ยนแปลง"
+
+msgctxt "split-dns-feature"
+msgid "Only asked through WireGuard."
+msgstr "ถามผ่าน WireGuard เท่านั้น"
 
 msgctxt "split-dns-feature"
 msgid "Remove domain %(position)d"
@@ -800,8 +820,8 @@ msgid "Use Split DNS"
 msgstr "ใช้ Split DNS"
 
 msgctxt "split-dns-feature"
-msgid "Use WireGuard for these domains, even at home."
-msgstr "ใช้ WireGuard สำหรับโดเมนเหล่านี้ แม้อยู่ที่บ้าน"
+msgid "Use WireGuard for these domains, except where it is paused."
+msgstr "ใช้ WireGuard สำหรับโดเมนเหล่านี้ ยกเว้นในที่ที่หยุดชั่วคราว"
 
 msgctxt "split-dns-feature"
 msgid "Use the local network at home and WireGuard when away."
@@ -824,8 +844,8 @@ msgid "Used on any Wi-Fi or wired network"
 msgstr "ใช้บนเครือข่าย Wi-Fi หรือแบบใช้สายใดก็ได้"
 
 msgctxt "split-dns-feature"
-msgid "WireGuard is off."
-msgstr "WireGuard ปิดอยู่"
+msgid "WireGuard is off. Away from home, these domains have no answer."
+msgstr "WireGuard ปิดอยู่ เมื่ออยู่นอกบ้าน โดเมนเหล่านี้จะไม่ได้รับคำตอบ"
 
 msgctxt "split-dns-feature"
 msgid "WireGuard tunnel"

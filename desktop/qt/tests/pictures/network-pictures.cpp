@@ -530,6 +530,8 @@ QList<NetworkPicture> splitDnsPictures() {
         {u"S22_first-setup-rule"_s, u"rules"_s, dns, isLong},
         {u"S22_without-connection"_s, u"split-dns-without-connection"_s, dns, isLong},
         {u"S22_on"_s, u"split-dns"_s, dns, isLong},
+        {u"S22_at-home"_s, u"split-dns-at-home"_s, dns, isLong},
+        {u"S22_at-home-public-dns"_s, u"split-dns-at-home-public-dns"_s, dns, isLong},
         {u"S22_off"_s, u"split-dns"_s, dns + use},
         {u"S22_both-ways"_s, twoWays, dns, isLong},
         {u"S22_needs-attention"_s, u"split-dns-needs-attention"_s, dns, isLong},

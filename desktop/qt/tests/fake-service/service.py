@@ -17,6 +17,7 @@ from messages import new, update
 
 Code = grpc.StatusCode
 VERSION_FILE = Path(__file__).resolve().parents[4] / "dist-assets/desktop-product-version.txt"
+SPLIT_DNS_LOCAL, SPLIT_DNS_TUNNEL, SPLIT_DNS_AUTOMATIC = range(3)
 LOCAL_RANGES = [ipaddress.ip_network(text) for text in (
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10")]
 
@@ -115,6 +116,8 @@ class Service:
         self.mullvad_table = None
         # Servers that systemd-resolved may not ask, while split DNS is on.
         self.blocked_dns = []
+        # The private DNS servers that this network hands out.
+        self.network_dns = ["192.168.1.1"]
         # What the tunnel does, if it isn't what follows from the settings.
         self.tunnel_phase = None
         # Why rules aren't used, by their id, if that isn't what follows either.
@@ -639,6 +642,25 @@ class Service:
                    conditions.matching(tunnel.conditions, self._network()) is not None
                    for tunnel in self.policy.home_tunnels)
 
+    def _split_dns_answers(self):
+        """Who is asked for the names of split DNS: the way and the servers, or nothing if it is off."""
+        split_dns = self.policy.split_dns
+        if not split_dns.enabled:
+            return None
+        mode = split_dns.path_mode
+        rule = next((rule for rule in self.policy.rules if rule.id == split_dns.local_rule_id), None)
+        uses_rule = mode in (SPLIT_DNS_AUTOMATIC, SPLIT_DNS_LOCAL) and rule is not None
+        if uses_rule and self._rule_status(rule)["state"] == "FORWARDING":
+            return {"way": "LOCAL_RULE", "servers": [split_dns.home_resolver]}
+        if mode not in (SPLIT_DNS_AUTOMATIC, SPLIT_DNS_TUNNEL):
+            return {"way": "NOBODY"}
+        if self._ranges_are_direct():
+            return {"way": "THIS_NETWORK", "servers": self.network_dns} if self.network_dns \
+                else {"way": "LIKE_OTHER_NAMES"}
+        if not any(tunnel.enabled for tunnel in self.policy.home_tunnels):
+            return {"way": "NOBODY"}
+        return {"way": "WIREGUARD", "servers": [split_dns.home_resolver]}
+
     def _rule_status(self, rule):
         reason = None
         if rule.id in self.reasons:
@@ -664,6 +686,9 @@ class Service:
                                                else "LOCAL_GUARD_CLOSED",
             "blocked_dns": self.blocked_dns, "ranges_direct": self._ranges_are_direct(),
             "split_dns": "SPLIT_DNS_ACTIVE" if self.policy.split_dns.enabled else "SPLIT_DNS_OFF"})
+        answers = self._split_dns_answers()
+        if answers is not None:
+            update(status, {"split_dns_answers": answers})
         if self.wifi is None:
             status.current_wifi.unknown = 2
         else:

@@ -56,8 +56,8 @@ QString splitDnsPathHelp(SplitDnsPath path, const std::optional<LocalRule> &rule
                 : translatable("split-dns-feature",
                                "Use the local network at home and WireGuard when away."));
     case SplitDnsPath::Tunnel:
-        return catalog.text(
-            translatable("split-dns-feature", "Use WireGuard for these domains, even at home."));
+        return catalog.text(translatable(
+            "split-dns-feature", "Use WireGuard for these domains, except where it is paused."));
     case SplitDnsPath::Local:
         return catalog.text(translatable("split-dns-feature",
                                          "Use your local network only when this rule applies."));
@@ -99,6 +99,35 @@ QString splitDnsStateText(const SplitDnsReport &report, const Catalog &catalog) 
     case SplitDnsState::NotReported:
     case SplitDnsState::Off:
         return {};
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
+QString splitDnsAskedText(const std::optional<SplitDnsAnswers> &answers, bool isTunnelConnected,
+                          const Catalog &catalog) {
+    if (!answers)
+        return {};
+    const TextArguments servers{{u"servers"_s, answers->servers.join(u", "_s)}};
+    switch (answers->way) {
+    case SplitDnsWay::Nobody:
+        return {};
+    case SplitDnsWay::WireGuard:
+        return isTunnelConnected
+                   ? catalog.text(translatable("split-dns-feature",
+                                               "Asked now: %(servers)s, through WireGuard"),
+                                  servers)
+                   : QString();
+    case SplitDnsWay::ThisNetwork:
+        return catalog.text(
+            translatable("split-dns-feature", "Asked now: %(servers)s, this network’s DNS server"),
+            servers);
+    case SplitDnsWay::LocalRule:
+        return catalog.text(
+            translatable("split-dns-feature", "Asked now: %(servers)s, over the local rule"),
+            servers);
+    case SplitDnsWay::LikeOtherNames:
+        return catalog.text(
+            translatable("split-dns-feature", "Like other domains: no private DNS server here"));
     }
     Q_UNREACHABLE_RETURN({});
 }

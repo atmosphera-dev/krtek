@@ -552,8 +552,8 @@ msgid "The GitHub link on the Report a problem page opens Krtek's public issues 
 msgstr "Ilmoita ongelmasta -sivun GitHub-linkki avaa Krtekin julkiset ilmoitukset selaimessasi. Krtek ei täytä raporttia eikä lataa lokejasi verkkoon."
 
 msgctxt "privacy-policy-view"
-msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS."
-msgstr "Ilman asetusta \"Reititä Mullvadin kautta\" WireGuard-tunneli yhdistää suoraan asettamaasi palvelimeen, ja isäntänimi selvitetään nykyisen verkkosi DNS:llä. Asetuksen kanssa sekä yhteys että haku kulkevat Mullvadin tunnelin kautta ja käyttävät tunnelin DNS:ää. Kun Split DNS on päällä, täsmäävät nimet lähetetään vain valitsemallesi Split DNS -palvelimelle, ja ne epäonnistuvat, jos siihen ei saada yhteyttä; muut nimet käyttävät tavallista DNS:ääsi."
+msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached. On networks that pause WireGuard, they can go to the network’s own private DNS server instead, or to your usual DNS if there is none. Other names use your usual DNS."
+msgstr "Ilman asetusta \"Reititä Mullvadin kautta\" WireGuard-tunneli yhdistää suoraan asettamaasi palvelimeen, ja isäntänimi selvitetään nykyisen verkkosi DNS:llä. Asetuksen kanssa sekä yhteys että haku kulkevat Mullvadin tunnelin kautta ja käyttävät tunnelin DNS:ää. Kun Split DNS on päällä, täsmäävät nimet lähetetään vain valitsemallesi Split DNS -palvelimelle, ja ne epäonnistuvat, jos siihen ei saada yhteyttä. Verkoissa, joissa WireGuard keskeytetään, ne voivat mennä sen sijaan verkon omalle yksityiselle DNS-palvelimelle tai, jos sellaista ei ole, tavalliseen DNS:ääsi. Muut nimet käyttävät tavallista DNS:ääsi."
 
 msgctxt "select-location-view"
 msgid "Click “...“ on a location to add it to a list"
@@ -612,8 +612,24 @@ msgid "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn 
 msgstr "Sovellukset, joilla on oma suojattu DNS (esimerkiksi Chrome), ohittavat Split DNS:n. Poista se käytöstä, jotta voit käyttää Split DNS:ää."
 
 msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, over the local rule"
+msgstr "Nyt kysytään: %(servers)s, paikallisen säännön kautta"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, this network’s DNS server"
+msgstr "Nyt kysytään: %(servers)s, tämän verkon DNS-palvelin"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, through WireGuard"
+msgstr "Nyt kysytään: %(servers)s, WireGuardin kautta"
+
+msgctxt "split-dns-feature"
 msgid "Automatic"
 msgstr "Automaattinen"
+
+msgctxt "split-dns-feature"
+msgid "Away from home, Krtek won’t ask any other DNS server."
+msgstr "Muualla kuin kotona Krtek ei kysy miltään muulta DNS-palvelimelta."
 
 msgctxt "split-dns-feature"
 msgid "Changing"
@@ -696,16 +712,16 @@ msgid "From your WireGuard profile."
 msgstr "WireGuard-profiilistasi."
 
 msgctxt "split-dns-feature"
-msgid "If the server can’t be reached, Krtek won’t ask another DNS server."
-msgstr "Jos palvelimeen ei saada yhteyttä, Krtek ei kysy muilta DNS-palvelimilta."
-
-msgctxt "split-dns-feature"
 msgid "Import WireGuard tunnel"
 msgstr "Tuo WireGuard-tunneli"
 
 msgctxt "split-dns-feature"
 msgid "Includes subdomains, like nas.%(domain)s."
 msgstr "Sisältää aliverkkotunnukset, kuten nas.%(domain)s."
+
+msgctxt "split-dns-feature"
+msgid "Like other domains: no private DNS server here"
+msgstr "Kuten muut verkkotunnukset: ei yksityistä DNS-palvelinta"
 
 msgctxt "split-dns-feature"
 msgid "Local network"
@@ -746,6 +762,10 @@ msgstr "Päällä, mutta DNS-palvelin on estetty: se on asetettu myös verkkotun
 msgctxt "split-dns-feature"
 msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
 msgstr "Päällä, mutta toinen tämän tietokoneen DNS-palvelin käyttää porttia 53, joten järjestelmän DNS ei muutu"
+
+msgctxt "split-dns-feature"
+msgid "Only asked through WireGuard."
+msgstr "Kysytään vain WireGuardin kautta."
 
 msgctxt "split-dns-feature"
 msgid "Remove domain %(position)d"
@@ -800,8 +820,8 @@ msgid "Use Split DNS"
 msgstr "Käytä Split DNS:ää"
 
 msgctxt "split-dns-feature"
-msgid "Use WireGuard for these domains, even at home."
-msgstr "Käytä näille verkkotunnuksille WireGuardia, myös kotona."
+msgid "Use WireGuard for these domains, except where it is paused."
+msgstr "Käytä näille verkkotunnuksille WireGuardia, paitsi missä se on keskeytetty."
 
 msgctxt "split-dns-feature"
 msgid "Use the local network at home and WireGuard when away."
@@ -824,8 +844,8 @@ msgid "Used on any Wi-Fi or wired network"
 msgstr "Käytössä missä tahansa Wi-Fi- tai langallisessa verkossa"
 
 msgctxt "split-dns-feature"
-msgid "WireGuard is off."
-msgstr "WireGuard on pois päältä."
+msgid "WireGuard is off. Away from home, these domains have no answer."
+msgstr "WireGuard on pois päältä. Muualla kuin kotona nämä verkkotunnukset eivät saa vastausta."
 
 msgctxt "split-dns-feature"
 msgid "WireGuard tunnel"

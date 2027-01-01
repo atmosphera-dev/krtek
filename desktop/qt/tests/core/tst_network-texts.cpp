@@ -305,6 +305,24 @@ private slots:
         QCOMPARE(row(PolicyCondition::Ready, false, Off), u"Off"_s);
     }
 
+    void saysWhoIsAskedForTheNames() {
+        const auto text = [](SplitDnsWay way, const QStringList &servers, bool isConnected) {
+            return splitDnsAskedText(SplitDnsAnswers{way, servers}, isConnected, catalog);
+        };
+        QCOMPARE(text(SplitDnsWay::ThisNetwork, {u"10.4.10.53"_s, u"10.4.10.54"_s}, false),
+                 u"Asked now: 10.4.10.53, 10.4.10.54, this network\u2019s DNS server"_s);
+        QCOMPARE(text(SplitDnsWay::WireGuard, {u"10.4.200.53"_s}, true),
+                 u"Asked now: 10.4.200.53, through WireGuard"_s);
+        // It can't answer before the tunnel is connected.
+        QCOMPARE(text(SplitDnsWay::WireGuard, {u"10.4.200.53"_s}, false), QString());
+        QCOMPARE(text(SplitDnsWay::LocalRule, {u"192.168.1.1"_s}, false),
+                 u"Asked now: 192.168.1.1, over the local rule"_s);
+        QCOMPARE(text(SplitDnsWay::LikeOtherNames, {}, false),
+                 u"Like other domains: no private DNS server here"_s);
+        QCOMPARE(text(SplitDnsWay::Nobody, {}, true), QString());
+        QCOMPARE(splitDnsAskedText({}, true, catalog), QString());
+    }
+
     void saysWhyADnsServerIsBlocked() {
         const QList<std::pair<BlockedDns, QString>> texts{
             {{BlockedDnsReason::SameDomain, u"lab.home.arpa"_s},
@@ -331,6 +349,8 @@ private slots:
                  u"Use the local network at home and WireGuard when away."_s);
         QCOMPARE(splitDnsPathHelp(SplitDnsPath::Automatic, LocalRule(), catalog),
                  u"Use this rule wherever it applies, otherwise use WireGuard."_s);
+        QCOMPARE(splitDnsPathHelp(SplitDnsPath::Tunnel, {}, catalog),
+                 u"Use WireGuard for these domains, except where it is paused."_s);
         checkTexts<SplitDnsPath>([](auto path) { return splitDnsPathText(path, catalog); });
         QCOMPARE(localRuleNoteText(LocalRuleNote::None, catalog), QString());
         QCOMPARE(localRuleNoteText(LocalRuleNote::RuleOff, catalog), u"This local rule is off."_s);

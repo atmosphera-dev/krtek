@@ -41,6 +41,8 @@ ColumnLayout {
         Values {
             title: Tr.now.text("split-dns-feature", "DNS server IP")
             values: [root.page.resolver]
+            hasNote: true
+            note: root.page.resolverNote
         }
 
         Values {
@@ -76,7 +78,7 @@ ColumnLayout {
         Explanation {
             glyph: "shield"
             lead: true
-            text: Tr.now.text("split-dns-feature", "If the server can’t be reached, Krtek won’t ask another DNS server.")
+            text: Tr.now.text("split-dns-feature", "Away from home, Krtek won’t ask any other DNS server.")
         }
 
         Divider {}
@@ -124,6 +126,9 @@ ColumnLayout {
 
         required property string title
         required property list<string> values
+        // Its line stays there without a text, so that nothing moves.
+        property bool hasNote: false
+        property string note: ""
 
         Layout.fillWidth: true
         implicitHeight: Math.max(Theme.rowHeight, column.implicitHeight + frame.lineHeight + 16)
@@ -162,6 +167,12 @@ ColumnLayout {
                     look: Theme.body
                     text: modelData
                 }
+            }
+
+            Note {
+                Layout.minimumHeight: look.lineHeight
+                visible: entry.hasNote
+                text: entry.note
             }
         }
     }

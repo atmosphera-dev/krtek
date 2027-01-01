@@ -475,6 +475,34 @@ private slots:
         QCOMPARE(readLocalStatus(status), LocalStatus{.revision = 3});
     }
 
+    void readsWhoIsAskedForTheNamesOfSplitDns() {
+        using Way = rpc::SplitDnsAnswers::Way;
+        rpc::ConnectedWifi wifi;
+        wifi.setUnknown(rpc::ConnectedWifi::UnknownReason::NOT_ON_WIFI);
+        rpc::LocalNetworkStatus status;
+        status.setRevision(3);
+        status.setCurrentWifi(wifi);
+        QVERIFY(!readLocalStatus(status).splitDnsAnswers);
+        const auto read = [&status](Way way) {
+            rpc::SplitDnsAnswers answers;
+            answers.setWay(way);
+            answers.setServers({u"10.4.10.53"_s, u"10.4.10.54"_s});
+            status.setSplitDnsAnswers(answers);
+            return readLocalStatus(status).splitDnsAnswers;
+        };
+        for (const auto &[way, expected] : QList<std::pair<Way, SplitDnsWay>>{
+                 {Way::NOBODY, SplitDnsWay::Nobody},
+                 {Way::WIREGUARD, SplitDnsWay::WireGuard},
+                 {Way::THIS_NETWORK, SplitDnsWay::ThisNetwork},
+                 {Way::LOCAL_RULE, SplitDnsWay::LocalRule},
+                 {Way::LIKE_OTHER_NAMES, SplitDnsWay::LikeOtherNames}})
+            QCOMPARE(read(way), (SplitDnsAnswers{expected, {u"10.4.10.53"_s, u"10.4.10.54"_s}}));
+        // The rest still counts.
+        QVERIFY(!read(Way(99)));
+        QCOMPARE(readLocalStatus(status).revision, 3);
+        QCOMPARE(readLocalStatus(status).connectedWifi, ConnectedWifi(WifiUnknown::NotOnWifi));
+    }
+
     void readsThatNothingIsBlocked() {
         using Problem = rpc::LocalNetworkStatus::MullvadTableProblem;
         rpc::ConnectedWifi wifi;

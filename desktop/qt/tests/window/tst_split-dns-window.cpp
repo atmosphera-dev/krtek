@@ -100,7 +100,7 @@ private slots:
 
     void readsTheNotesAfterTheEditButton() {
         const QStringList notes{
-            u"If the server can\u2019t be reached, Krtek won\u2019t ask another DNS server."_s,
+            u"Away from home, Krtek won\u2019t ask any other DNS server."_s,
             u"DNS answers do not add local network rules. Use full names, like nas.lan; bare names "
             u"are not expanded."_s,
             u"Apps with their own secure DNS (for example Chrome) skip split DNS. Turn it off to "
@@ -130,6 +130,26 @@ private slots:
             }
             app.press(Qt::Key_Return);
             QTRY_COMPARE(app.route(), Route::SplitDnsEditor);
+        }
+    }
+
+    void saysWhoIsAskedNowWithoutMovingAnything() {
+        NetworkApp app(u"split-dns"_s);
+        app.open(Route::SplitDns);
+        for (const auto &size : bothSizes) {
+            app.resize(size);
+            app.showScene(u"split-dns"_s);
+            app.scroll(0);
+            QTRY_VERIFY(app.pageText().contains(u"Asked now: 10.8.0.1, through WireGuard"_s));
+            const auto before = app.positions();
+            app.showScene(u"split-dns-at-home"_s);
+            QTRY_VERIFY(app.pageText().contains(
+                u"Asked now: 192.168.1.1, this network\u2019s DNS server"_s));
+            QCOMPARE(app.positions(), before);
+            app.showScene(u"split-dns-at-home-public-dns"_s);
+            QTRY_VERIFY(app.pageText().contains(u"Like other domains"_s));
+            QCOMPARE(app.positions(), before);
+            QCOMPARE(app.stickingOut(), QStringList());
         }
     }
 

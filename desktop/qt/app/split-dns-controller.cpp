@@ -22,13 +22,15 @@ SplitDnsController::SplitDnsController(Session &session)
 void SplitDnsController::update() {
     const auto &policy = m_session.policySaver.policy();
     const auto condition = m_session.policySaver.condition();
-    const auto &local = m_session.service.networks().local;
+    const auto &[tunnel, local, support] = m_session.service.networks();
     const Catalog &catalog = m_session.catalog;
-    m_state = networks::splitDnsPage({.condition = condition,
-                                      .policy = policy,
-                                      .report = networks::splitDnsReport(local),
-                                      .problem = m_changes.problem()},
-                                     catalog);
+    m_state = networks::splitDnsPage(
+        {.condition = condition,
+         .policy = policy,
+         .report = networks::splitDnsReport(local),
+         .isTunnelConnected = tunnel && tunnel->phase == networks::TunnelPhase::Connected,
+         .problem = m_changes.problem()},
+        catalog);
     if (!m_editing && !m_isRuleOpen) {
         m_step = networks::splitDnsStep(condition, policy);
         if (m_step == SplitDnsStep::Editor && policy->snapshot != m_savedOver)

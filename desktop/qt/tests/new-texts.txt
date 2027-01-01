@@ -56,3 +56,12 @@ wireguard-tunnel-feature	Choose a network or enter an IP range for each group.
 wireguard-tunnel-feature	Traffic to these ranges goes directly over this network, not through WireGuard.
 	Copied
 wireguard-tunnel-feature	Run WireGuard only on a matching network.
+privacy-policy-view	Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached. On networks that pause WireGuard, they can go to the network’s own private DNS server instead, or to your usual DNS if there is none. Other names use your usual DNS.
+split-dns-feature	Away from home, Krtek won’t ask any other DNS server.
+split-dns-feature	Use WireGuard for these domains, except where it is paused.
+split-dns-feature	WireGuard is off. Away from home, these domains have no answer.
+split-dns-feature	Only asked through WireGuard.
+split-dns-feature	Asked now: %(servers)s, through WireGuard
+split-dns-feature	Asked now: %(servers)s, this network’s DNS server
+split-dns-feature	Asked now: %(servers)s, over the local rule
+split-dns-feature	Like other domains: no private DNS server here

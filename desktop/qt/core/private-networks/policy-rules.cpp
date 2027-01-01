@@ -226,7 +226,8 @@ std::optional<LocalRule> ruleOf(const Policy &policy, const std::optional<QStrin
 }
 
 SplitDnsReport splitDnsReport(const std::optional<LocalStatus> &status) {
-    return status ? SplitDnsReport{status->splitDns, status->blockedDns} : SplitDnsReport();
+    return status ? SplitDnsReport{status->splitDns, status->blockedDns, status->splitDnsAnswers}
+                  : SplitDnsReport();
 }
 
 bool splitDnsNeedsAttention(PolicyCondition condition, const SplitDnsReport &report) {

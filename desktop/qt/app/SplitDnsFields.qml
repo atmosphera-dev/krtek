@@ -96,7 +96,7 @@ ColumnLayout {
     }
 
     Note {
-        text: Tr.now.text("split-dns-feature", "If the server can’t be reached, Krtek won’t ask another DNS server.")
+        text: Tr.now.text("split-dns-feature", "Away from home, Krtek won’t ask any other DNS server.")
     }
 
     Note {

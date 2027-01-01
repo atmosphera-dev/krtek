@@ -552,8 +552,8 @@ msgid "The GitHub link on the Report a problem page opens Krtek's public issues 
 msgstr "GitHub-linket på siden Rapporter et problem åbner Krteks offentlige issues i din browser. Krtek udfylder ikke en rapport og uploader ikke dine logfiler."
 
 msgctxt "privacy-policy-view"
-msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS."
-msgstr "Uden \"Dirigér gennem Mullvad\" opretter en WireGuard-tunnel forbindelse direkte til den server, du angiver, og et værtsnavn slås op med dit aktuelle netværks DNS. Med indstillingen går både forbindelsen og opslaget gennem Mullvads tunnel og bruger tunnelens DNS. Når Split DNS er slået til, sendes matchende navne kun til den valgte Split DNS-server og mislykkes, hvis den ikke kan nås; andre navne bruger din sædvanlige DNS."
+msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached. On networks that pause WireGuard, they can go to the network’s own private DNS server instead, or to your usual DNS if there is none. Other names use your usual DNS."
+msgstr "Uden \"Dirigér gennem Mullvad\" opretter en WireGuard-tunnel forbindelse direkte til den server, du angiver, og et værtsnavn slås op med dit aktuelle netværks DNS. Med indstillingen går både forbindelsen og opslaget gennem Mullvads tunnel og bruger tunnelens DNS. Når Split DNS er slået til, sendes matchende navne kun til den valgte Split DNS-server og mislykkes, hvis den ikke kan nås. På netværk, der sætter WireGuard på pause, kan de i stedet gå til netværkets egen private DNS-server eller til din sædvanlige DNS, hvis der ikke er nogen. Andre navne bruger din sædvanlige DNS."
 
 msgctxt "select-location-view"
 msgid "Click “...“ on a location to add it to a list"
@@ -612,8 +612,24 @@ msgid "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn 
 msgstr "Apps med deres egen sikre DNS (for eksempel Chrome) springer Split DNS over. Slå den fra for at bruge Split DNS."
 
 msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, over the local rule"
+msgstr "Spørges nu: %(servers)s, via den lokale regel"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, this network’s DNS server"
+msgstr "Spørges nu: %(servers)s, dette netværks DNS-server"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, through WireGuard"
+msgstr "Spørges nu: %(servers)s, gennem WireGuard"
+
+msgctxt "split-dns-feature"
 msgid "Automatic"
 msgstr "Automatisk"
+
+msgctxt "split-dns-feature"
+msgid "Away from home, Krtek won’t ask any other DNS server."
+msgstr "Når du er ude, spørger Krtek ingen anden DNS-server."
 
 msgctxt "split-dns-feature"
 msgid "Changing"
@@ -696,16 +712,16 @@ msgid "From your WireGuard profile."
 msgstr "Fra din WireGuard-profil."
 
 msgctxt "split-dns-feature"
-msgid "If the server can’t be reached, Krtek won’t ask another DNS server."
-msgstr "Hvis serveren ikke kan nås, spørger Krtek ikke en anden DNS-server."
-
-msgctxt "split-dns-feature"
 msgid "Import WireGuard tunnel"
 msgstr "Importér WireGuard-tunnel"
 
 msgctxt "split-dns-feature"
 msgid "Includes subdomains, like nas.%(domain)s."
 msgstr "Inkluderer underdomæner som nas.%(domain)s."
+
+msgctxt "split-dns-feature"
+msgid "Like other domains: no private DNS server here"
+msgstr "Som andre domæner: ingen privat DNS-server her"
 
 msgctxt "split-dns-feature"
 msgid "Local network"
@@ -746,6 +762,10 @@ msgstr "Til, men en DNS-server er blokeret: den er også angivet for %(domain)s"
 msgctxt "split-dns-feature"
 msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
 msgstr "Til, men en anden DNS-server på denne computer bruger port 53, så systemets DNS er uændret"
+
+msgctxt "split-dns-feature"
+msgid "Only asked through WireGuard."
+msgstr "Spørges kun gennem WireGuard."
 
 msgctxt "split-dns-feature"
 msgid "Remove domain %(position)d"
@@ -800,8 +820,8 @@ msgid "Use Split DNS"
 msgstr "Brug Split DNS"
 
 msgctxt "split-dns-feature"
-msgid "Use WireGuard for these domains, even at home."
-msgstr "Brug WireGuard til disse domæner, også hjemme."
+msgid "Use WireGuard for these domains, except where it is paused."
+msgstr "Brug WireGuard til disse domæner, undtagen hvor det er sat på pause."
 
 msgctxt "split-dns-feature"
 msgid "Use the local network at home and WireGuard when away."
@@ -824,8 +844,8 @@ msgid "Used on any Wi-Fi or wired network"
 msgstr "Bruges på ethvert Wi-Fi eller kablet netværk"
 
 msgctxt "split-dns-feature"
-msgid "WireGuard is off."
-msgstr "WireGuard er slået fra."
+msgid "WireGuard is off. Away from home, these domains have no answer."
+msgstr "WireGuard er slået fra. Når du er ude, får disse domæner intet svar."
 
 msgctxt "split-dns-feature"
 msgid "WireGuard tunnel"

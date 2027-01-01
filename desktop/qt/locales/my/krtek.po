@@ -552,8 +552,8 @@ msgid "The GitHub link on the Report a problem page opens Krtek's public issues 
 msgstr "\"ပြဿနာကို ရီပို့(တ်)လုပ်ရန်\" စာမျက်နှာရှိ GitHub လင့်ခ်သည် Krtek ၏ အများမြင် ပြဿနာစာရင်းကို သင့်ဘရောက်ဇာတွင် ဖွင့်ပေးပါသည်။ Krtek သည် ရီပို့တ်ကို မဖြည့်ပေးပါ၊ သင့်မှတ်တမ်းများကိုလည်း အပ်လုဒ်မလုပ်ပါ။"
 
 msgctxt "privacy-policy-view"
-msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS."
-msgstr "\"Mullvad မှတစ်ဆင့် လမ်းကြောင်းပေးရန်\" ကို မသုံးပါက WireGuard Tunnel သည် သင် သတ်မှတ်ထားသော ဆာဗာသို့ တိုက်ရိုက် ချိတ်ဆက်ပြီး ဟို့စ်အမည်ကို သင့်လက်ရှိကွန်ရက်၏ DNS ဖြင့် ရှာဖွေပါသည်။ သုံးပါက ချိတ်ဆက်မှုနှင့် ရှာဖွေမှု နှစ်ခုလုံးသည် Mullvad ၏ Tunnel ကို ဖြတ်ပြီး ထို Tunnel ၏ DNS ကို သုံးပါသည်။ Split DNS ဖွင့်ထားပါက ကိုက်ညီသည့် အမည်များကို သင် ရွေးထားသော Split DNS ဆာဗာသို့သာ ပို့ပြီး ၎င်းကို ဆက်သွယ်၍ မရပါက မအောင်မြင်ပါ။ အခြားအမည်များသည် သင့်ပုံမှန် DNS ကို သုံးပါသည်။"
+msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached. On networks that pause WireGuard, they can go to the network’s own private DNS server instead, or to your usual DNS if there is none. Other names use your usual DNS."
+msgstr "\"Mullvad မှတစ်ဆင့် လမ်းကြောင်းပေးရန်\" ကို မသုံးပါက WireGuard Tunnel သည် သင် သတ်မှတ်ထားသော ဆာဗာသို့ တိုက်ရိုက် ချိတ်ဆက်ပြီး ဟို့စ်အမည်ကို သင့်လက်ရှိကွန်ရက်၏ DNS ဖြင့် ရှာဖွေပါသည်။ သုံးပါက ချိတ်ဆက်မှုနှင့် ရှာဖွေမှု နှစ်ခုလုံးသည် Mullvad ၏ Tunnel ကို ဖြတ်ပြီး ထို Tunnel ၏ DNS ကို သုံးပါသည်။ Split DNS ဖွင့်ထားပါက ကိုက်ညီသည့် အမည်များကို သင် ရွေးထားသော Split DNS ဆာဗာသို့သာ ပို့ပြီး ၎င်းကို ဆက်သွယ်၍ မရပါက မအောင်မြင်ပါ။ WireGuard ကို ခေတ္တရပ်သည့် ကွန်ရက်များတွင် ၎င်းတို့ကို ကွန်ရက်၏ သီးသန့် DNS ဆာဗာသို့ သို့မဟုတ် မရှိပါက သင့်ပုံမှန် DNS သို့ ပို့နိုင်ပါသည်။ အခြားအမည်များသည် သင့်ပုံမှန် DNS ကို သုံးပါသည်။"
 
 msgctxt "select-location-view"
 msgid "Click “...“ on a location to add it to a list"
@@ -612,8 +612,24 @@ msgid "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn 
 msgstr "ကိုယ်ပိုင် လုံခြုံသော DNS ရှိသည့် အက်ပ်များ (ဥပမာ Chrome) သည် Split DNS ကို ကျော်သွားပါသည်။ Split DNS ကို သုံးရန် အက်ပ်ရှိ လုံခြုံသော DNS ကို ပိတ်ပါ။"
 
 msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, over the local rule"
+msgstr "ယခု မေးနေသည်- %(servers)s၊ လိုကယ် စည်းမျဉ်းဖြင့်"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, this network’s DNS server"
+msgstr "ယခု မေးနေသည်- %(servers)s၊ ဤကွန်ရက်၏ DNS ဆာဗာ"
+
+msgctxt "split-dns-feature"
+msgid "Asked now: %(servers)s, through WireGuard"
+msgstr "ယခု မေးနေသည်- %(servers)s၊ WireGuard မှတစ်ဆင့်"
+
+msgctxt "split-dns-feature"
 msgid "Automatic"
 msgstr "အလိုအလျောက်"
+
+msgctxt "split-dns-feature"
+msgid "Away from home, Krtek won’t ask any other DNS server."
+msgstr "အိမ်ပြင်ပတွင် Krtek သည် အခြား DNS ဆာဗာကို မမေးပါ။"
 
 msgctxt "split-dns-feature"
 msgid "Changing"
@@ -696,16 +712,16 @@ msgid "From your WireGuard profile."
 msgstr "သင့် WireGuard ပရိုဖိုင်မှ ဖြစ်ပါသည်။"
 
 msgctxt "split-dns-feature"
-msgid "If the server can’t be reached, Krtek won’t ask another DNS server."
-msgstr "ဆာဗာကို ဆက်သွယ်၍ မရပါက Krtek သည် အခြား DNS ဆာဗာကို မမေးပါ။"
-
-msgctxt "split-dns-feature"
 msgid "Import WireGuard tunnel"
 msgstr "WireGuard Tunnel ထည့်သွင်းရန်"
 
 msgctxt "split-dns-feature"
 msgid "Includes subdomains, like nas.%(domain)s."
 msgstr "nas.%(domain)s ကဲ့သို့သော ဒိုမိန်းခွဲများ ပါဝင်ပါသည်။"
+
+msgctxt "split-dns-feature"
+msgid "Like other domains: no private DNS server here"
+msgstr "အခြားဒိုမိန်းများကဲ့သို့- ဤနေရာတွင် သီးသန့် DNS ဆာဗာ မရှိပါ"
 
 msgctxt "split-dns-feature"
 msgid "Local network"
@@ -746,6 +762,10 @@ msgstr "ဖွင့်ထားသော်လည်း DNS ဆာဗာတစ�
 msgctxt "split-dns-feature"
 msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
 msgstr "ဖွင့်ထားသော်လည်း ဤကွန်ပျူတာရှိ အခြား DNS ဆာဗာတစ်ခုက ပေါ့တ် 53 ကို သုံးနေသဖြင့် စနစ် DNS မပြောင်းလဲပါ"
+
+msgctxt "split-dns-feature"
+msgid "Only asked through WireGuard."
+msgstr "WireGuard မှတစ်ဆင့်သာ မေးသည်။"
 
 msgctxt "split-dns-feature"
 msgid "Remove domain %(position)d"
@@ -800,8 +820,8 @@ msgid "Use Split DNS"
 msgstr "Split DNS ကို သုံးရန်"
 
 msgctxt "split-dns-feature"
-msgid "Use WireGuard for these domains, even at home."
-msgstr "အိမ်တွင်ပင် ဤဒိုမိန်းများအတွက် WireGuard ကို သုံးပါ။"
+msgid "Use WireGuard for these domains, except where it is paused."
+msgstr "ခေတ္တရပ်ထားသည့် နေရာများမှလွဲ၍ ဤဒိုမိန်းများအတွက် WireGuard ကို သုံးပါ။"
 
 msgctxt "split-dns-feature"
 msgid "Use the local network at home and WireGuard when away."
@@ -824,8 +844,8 @@ msgid "Used on any Wi-Fi or wired network"
 msgstr "မည်သည့် Wi-Fi သို့မဟုတ် ကြိုးသုံးကွန်ရက်တွင်မဆို သုံးသည်"
 
 msgctxt "split-dns-feature"
-msgid "WireGuard is off."
-msgstr "WireGuard ပိတ်နေပါသည်။"
+msgid "WireGuard is off. Away from home, these domains have no answer."
+msgstr "WireGuard ပိတ်နေပါသည်။ အိမ်ပြင်ပတွင် ဤဒိုမိန်းများအတွက် အဖြေ မရပါ။"
 
 msgctxt "split-dns-feature"
 msgid "WireGuard tunnel"

@@ -348,6 +348,32 @@ private slots:
         QVERIFY(page.warning.endsWith(u"Edit them to fix this."_s) && !page.canSwitch);
     }
 
+    void saysAtTheServerWhoIsAsked() {
+        const SplitDns stored{.enabled = true,
+                              .suffixes = {u"home.arpa."_s},
+                              .resolver = u"10.8.0.1"_s,
+                              .tunnel = SplitDns::Tunnel{tunnel.id},
+                              .path = SplitDnsPath::Tunnel};
+        SplitDnsInput input{.policy = policyWith({rule}, {tunnel}, stored)};
+        const auto note = [&input] { return splitDnsPage(input, catalog).resolverNote; };
+        const QString tunnelOnly = u"Only asked through WireGuard."_s;
+        QCOMPARE(note(), tunnelOnly);
+        input.report.answers = SplitDnsAnswers{SplitDnsWay::WireGuard, {u"10.8.0.1"_s}};
+        QCOMPARE(note(), tunnelOnly);
+        input.isTunnelConnected = true;
+        QCOMPARE(note(), u"Asked now: 10.8.0.1, through WireGuard"_s);
+        // Also while something is wrong with other servers.
+        input.report.state = SplitDnsState::Active;
+        input.report.blocked = {{BlockedDnsReason::OneLabel, u"home"_s}};
+        input.report.answers = SplitDnsAnswers{SplitDnsWay::ThisNetwork, {u"10.4.10.53"_s}};
+        QCOMPARE(note(), u"Asked now: 10.4.10.53, this network\u2019s DNS server"_s);
+        QVERIFY(splitDnsPage(input, catalog).status.startsWith(u"On, but a DNS server"_s));
+        input.policy->splitDns.enabled = false;
+        QCOMPARE(note(), tunnelOnly);
+        input.policy->splitDns.path = SplitDnsPath::Local;
+        QCOMPARE(note(), QString());
+    }
+
     void choosesTheStepOfTheSplitDnsPage() {
         using enum SplitDnsStep;
         const auto ready = PolicyCondition::Ready;
@@ -376,7 +402,8 @@ private slots:
         QCOMPARE(valuesOf(fields.paths),
                  (QVariantList{int(SplitDnsPath::Automatic), int(SplitDnsPath::Tunnel),
                                int(SplitDnsPath::Local)}));
-        QCOMPARE(fields.notes, QStringList{u"WireGuard is off."_s});
+        QCOMPARE(fields.notes,
+                 QStringList{u"WireGuard is off. Away from home, these domains have no answer."_s});
         QVERIFY(fields.hasRules && fields.canChooseRule && !fields.offersLocalRules);
         QCOMPARE(fields.rule, rule.id);
         QCOMPARE(fields.rules.first().toMap()[u"text"_s], u"Home - Wi-Fi: Burrow"_s);
@@ -390,7 +417,10 @@ private slots:
         QCOMPARE(fields.paths.size(), 2);
 
         // What it used is gone.
+        QVERIFY(fields.resolverHint.startsWith(u"Enter the IP address"_s));
         draft.path = SplitDnsPath::Tunnel;
+        QCOMPARE(splitDnsFields(draft, {}, catalog).resolverHint,
+                 u"Only asked through WireGuard."_s);
         draft.tunnelId = otherRuleId;
         fields = splitDnsFields(draft, {.rules = {rule}}, catalog);
         QVERIFY(!fields.path.isValid() && !fields.rule.isValid() && !fields.canChooseRule);

@@ -578,13 +578,31 @@ def rules(service):
          "ssid_ids": ["U2hlZA=="]}]})
 
 
+def split_dns_through_tunnel(service, server):
+    update(service.settings.local_network_access, {"split_dns": {
+        "enabled": True, "suffixes": ["home.arpa"], "home_resolver": server,
+        "home_tunnel": {"profile_id": TUNNEL}, "path_mode": "SPLIT_DNS_PATH_MODE_TUNNEL"}})
+
+
 @scene
 def split_dns(service):
     """Split DNS asks a server at home through the tunnel"""
     tunnel_connected(service)
-    update(service.settings.local_network_access, {"split_dns": {
-        "enabled": True, "suffixes": ["home.arpa"], "home_resolver": "10.8.0.1",
-        "home_tunnel": {"profile_id": TUNNEL}, "path_mode": "SPLIT_DNS_PATH_MODE_TUNNEL"}})
+    split_dns_through_tunnel(service, "10.8.0.1")
+
+
+@scene
+def split_dns_at_home(service):
+    """WireGuard is paused, and the DNS server of this network is asked"""
+    tunnel_paused_on_ethernet(service)
+    split_dns_through_tunnel(service, "192.168.200.53")
+
+
+@scene
+def split_dns_at_home_public_dns(service):
+    """WireGuard is paused, and this network hands out no private DNS server"""
+    split_dns_at_home(service)
+    service.network_dns = []
 
 
 def split_dns_blocked_by(reason, domain=""):

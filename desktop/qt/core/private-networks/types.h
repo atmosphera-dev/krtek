@@ -285,6 +285,17 @@ struct BlockedDns {
     bool operator==(const BlockedDns &) const = default;
 };
 
+// Who answers the names of split DNS. At home that is not the server in the settings.
+enum class SplitDnsWay { Nobody, WireGuard, ThisNetwork, LocalRule, LikeOtherNames };
+Q_ENUM_NS(SplitDnsWay)
+
+struct SplitDnsAnswers {
+    SplitDnsWay way = SplitDnsWay::Nobody;
+    QStringList servers{}; // in the order in which they are asked
+
+    bool operator==(const SplitDnsAnswers &) const = default;
+};
+
 // What closes the local networks when this computer moves to another one.
 enum class LocalGuard { NotReported, Closed, System, BestEffort, SeveralCables };
 Q_ENUM_NS(LocalGuard)
@@ -319,6 +330,8 @@ public:
     // The conditions say that this is home, so the ranges of the tunnel are reached without it. Also
     // while it is switched off.
     bool rangesDirect = false;
+    // Missing while split DNS is not in place, and with an older service.
+    std::optional<SplitDnsAnswers> splitDnsAnswers{};
 
     bool operator==(const LocalStatus &) const = default;
 };
@@ -327,6 +340,7 @@ public:
 struct SplitDnsReport {
     SplitDnsState state = SplitDnsState::NotReported;
     QList<BlockedDns> blocked{};
+    std::optional<SplitDnsAnswers> answers{};
 };
 SplitDnsReport splitDnsReport(const std::optional<LocalStatus> &status);
 
