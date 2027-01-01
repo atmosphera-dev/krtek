@@ -63,6 +63,9 @@ rtnetlink = { workspace = true }
 talpid-dbus = { workspace = true }
 talpid-time = { path = "../talpid-time" }
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+nix = { workspace = true, features = ["sched"] }
+
 [target."cfg(unix)".dependencies]
 libc = "0.2.150"
 nix = { workspace = true, features = ["fs"] }

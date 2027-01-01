@@ -420,6 +420,57 @@ fn only_a_different_network_means_a_new_connection() {
     assert!(network_changed(None, Some(&first)));
 }
 
+/// The network becomes another one while the system gets ready for the first connection.
+#[derive(Default)]
+struct Arriving(AtomicUsize);
+
+impl HomeSystem for Arriving {
+    async fn open(&self, _: HomeLink) -> io::Result<()> {
+        if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
+            ip(&["link", "set", "lo", "mtu", "1500"]);
+        }
+        Ok(())
+    }
+}
+
+fn ip(arguments: &[&str]) {
+    let done = std::process::Command::new("ip").args(arguments).status();
+    assert!(done.unwrap().success(), "ip {arguments:?}");
+}
+
+/// The server drops a handshake that comes right after another one.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn the_server_gets_one_handshake_when_the_network_changes_meanwhile() {
+    nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNET).expect("needs root");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        ip(&["link", "set", "lo", "up"]);
+        let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let mut config = config("127.0.0.1", false);
+        config.endpoint_port = server.local_addr().unwrap().port();
+        let system = Arc::new(Arriving::default());
+        let (_mullvad, changes) = watch::channel(None);
+        let home = HomeNative::spawn(config, names(), system.clone(), changes, Arc::default());
+
+        let mut frame = [0; 2048];
+        let first = tokio::time::timeout(TIMEOUT, server.recv(&mut frame)).await;
+        assert!(is_request(&frame[..first.unwrap().unwrap()]));
+        // By itself it asks again after five seconds.
+        let second = tokio::time::timeout(Duration::from_secs(2), server.recv(&mut frame)).await;
+        assert!(second.is_err(), "another one right after the first");
+        assert_eq!(
+            system.0.load(Ordering::SeqCst),
+            2,
+            "the network changed once"
+        );
+        home.stop().await.unwrap();
+    });
+}
+
 #[test]
 fn an_endpoint_has_moved_only_if_its_address_is_no_longer_listed() {
     let ip = |last| IpAddr::from([192, 0, 2, last]);
