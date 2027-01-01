@@ -165,15 +165,15 @@ function beside_network_manager {
 }
 
 function networkd_state {
-    networkctl --json=short status "$1" | grep --only-matching '"AdministrativeState":"[a-z]*"'
+    networkctl --json=short status "$1" | sed -n 's/.*"AdministrativeState":"\([a-z]*\)".*/\1/p'
 }
 
 function networkd_ignores {
-    networkd_state "$1" | grep unmanaged
+    [[ $(networkd_state "$1") == unmanaged ]]
 }
 
 function networkd_manages {
-    networkd_state "$1" | grep --extended-regexp 'configured|configuring'
+    [[ $(networkd_state "$1") =~ ^(configured|configuring)$ ]]
 }
 
 function interface_of_user {
