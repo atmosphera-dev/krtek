@@ -118,6 +118,15 @@ impl Server {
     }
 }
 
+/// Another one than what may be going on now. Can be dropped.
+async fn change_begins(plan: &mut watch::Receiver<DnsPlan>) {
+    let is_over = plan.wait_for(|plan| !plan.is_changing).await.is_ok();
+    if !is_over || plan.wait_for(|plan| plan.is_changing).await.is_err() {
+        // The forwarder is ending, which closes it too.
+        std::future::pending().await
+    }
+}
+
 async fn ends(is_ending: &mut watch::Receiver<bool>) {
     // The sender only goes with the one that waits here.
     let _ = is_ending.wait_for(|is_ending| *is_ending).await;
@@ -247,6 +256,9 @@ async fn serve_tcp(
 }
 
 /// One question after the other, each with a decision of its own.
+///
+/// It closes when a change begins. The client's address can be that of a tunnel that is about to go, and
+/// then nothing could tell it any more.
 async fn serve_connection(
     stream: TcpStream,
     client: SocketAddr,
@@ -254,6 +266,7 @@ async fn serve_connection(
     plan: watch::Receiver<DnsPlan>,
     mut is_ending: watch::Receiver<bool>,
 ) {
+    let mut changes = plan.clone();
     let (mut questions, mut answers) =
         tcp::TcpStream::from_stream(AsyncIoTokioAsStd(stream), client);
     loop {
@@ -262,6 +275,7 @@ async fn serve_connection(
             biased;
             question = timeout(IDLE, questions.next()) => question,
             () = ends(&mut is_ending) => return,
+            () = change_begins(&mut changes) => return,
         };
         let Ok(Some(Ok(question))) = question else {
             return;

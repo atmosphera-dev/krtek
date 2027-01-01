@@ -5,7 +5,7 @@ use hickory_proto::{
     op::{MessageType, Query},
     rr::{Name, RData, Record, RecordType, rdata::TXT},
 };
-use std::{net::Ipv4Addr, sync::Mutex, time::Duration};
+use std::{io, net::Ipv4Addr, sync::Mutex, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, UdpSocket},
@@ -32,9 +32,7 @@ impl Servers {
         let asked = Arc::<Mutex<Vec<_>>>::default();
         let mut ports = vec![];
         for id in [HOME, LAN, MULLVAD, UNKNOWING, SILENT] {
-            let tcp = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-            let port = tcp.local_addr().unwrap().port();
-            let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).await.unwrap();
+            let (tcp, udp, port) = on_one_port().await;
             ports.push((id, port));
             tokio::spawn(serve_udp(udp, id, long, asked.clone()));
             tokio::spawn(serve_tcp(tcp, id, long, asked.clone()));
@@ -82,6 +80,18 @@ impl Servers {
 
     fn asked(&self) -> Vec<(u8, Protocol)> {
         std::mem::take(&mut *self.asked.lock().unwrap())
+    }
+}
+
+/// Another test may have the port over UDP that is free over TCP.
+async fn on_one_port() -> (TcpListener, UdpSocket, u16) {
+    loop {
+        let tcp = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let port = tcp.local_addr().unwrap().port();
+        match UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).await {
+            Ok(udp) => return (tcp, udp, port),
+            Err(error) => assert_eq!(error.kind(), io::ErrorKind::AddrInUse),
+        }
     }
 }
 

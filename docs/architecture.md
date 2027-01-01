@@ -351,6 +351,11 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   more questions, answers those that it has, and closes its connections before it gives up their
   address. Otherwise systemd-resolved would wait ten seconds for an answer that does not come, and send
   other questions into the same dead connection.
+- **No DNS connection stays open without a way.** The forwarder closes those that wait for a question
+  when a change begins, because the client can have the address of a tunnel that is about to go. One that
+  an app has opened past the forwarder can't be redirected later. The firewall ends it with a reset
+  (`older_dns_connections`): an open TCP connection ignores every other refusal and waits. Other
+  connections into a range that closes are refused as before, and hang until their program gives up.
 - **After a crash**, and while an update replaces the service, `krtek-names` and its claims stay
   with systemd-resolved: listed names have no answer, and it goes on with all others. While Mullvad
   is on, the link claims every name, so none has an answer then. The link

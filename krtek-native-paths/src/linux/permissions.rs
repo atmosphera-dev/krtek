@@ -197,6 +197,9 @@ impl Permissions {
             rules.extend(self.carrier_rule(chain));
             rules.push(Rule::block(chain, [Match::Mark(DIRECT_CARRIER_MARK)]));
             rules.extend(self.excluded_rules(chain));
+            if chain == Chain::Output {
+                rules.extend(self.older_dns_connections());
+            }
             rules.extend(self.tunnel_rules(chain));
             rules.extend(self.range_rules(chain));
             rules.extend(self.lookup_rules(chain));
@@ -209,6 +212,23 @@ impl Permissions {
         rules.extend(self.arriving_dns_rules());
         rules.extend(self.excluding_rules());
         rules
+    }
+
+    /// Over TCP, the kernel does not redirect what an app has opened before. systemd-resolved sends its
+    /// next questions there until it hears that the connection is over. A packet of it may seem to be on
+    /// its way into the tunnel or a closed range by now.
+    fn older_dns_connections(&self) -> Vec<Rule> {
+        let servers = self.dns.iter().flat_map(|dns| &dns.advertised);
+        let to_server = servers.map(|server| Rule {
+            chain: Chain::Output,
+            matches: vec![
+                Match::Mark(0),
+                Match::To((*server).into()),
+                Match::ToPort(Protocol::Tcp, DNS),
+            ],
+            action: Action::Reset,
+        });
+        to_server.collect()
     }
 
     /// What refuses questions that were not redirected, in order. It outlives this process. `None`: what
@@ -264,7 +284,11 @@ impl Permissions {
                 rules.extend(to_dns(chain, *server, &[], Action::Redirect(to)));
             }
             for chain in [Chain::Output, Chain::Forward, Chain::Leaving] {
-                rules.extend(to_dns(chain, *server, &[], Action::Block));
+                let [udp, mut tcp] = to_dns(chain, *server, &[], Action::Block);
+                if chain == Chain::Output {
+                    tcp.action = Action::Reset;
+                }
+                rules.extend([udp, tcp]);
             }
         }
         if let Some(outlets) = &dns.only_over {
@@ -768,14 +792,17 @@ fn resolved_rules(gate: &ResolvedGate) -> Vec<Rule> {
             rules.push(rule(own, all, Action::Redirect(forwarder)));
         }
     }
-    // One that seems to belong to an older connection is not redirected. It is sent again.
+    // One that seems to belong to an older connection is not redirected. Over UDP it is sent again. Over
+    // TCP the connection is over, and it sends all other questions there until it knows that.
     let rest = Chain::NotRedirected;
     let redirected = Match::ConnectionMark(DNS_REDIRECTED_MARK);
     rules.push(rule(rest, vec![redirected], Action::Accept));
     rules.push(rule(rest, vec![forwarder()], Action::Accept));
     rules.push(rule(rest, vec![Match::To(on_one_link())], Action::Accept));
     for (family, _) in everywhere() {
-        rules.extend(to_dns_in(rest, family, &[of_it()], Action::Drop));
+        let [udp, tcp] = to_dns_in(rest, family, &[of_it()], Action::Drop);
+        let action = Action::Reset;
+        rules.extend([udp, Rule { action, ..tcp }]);
     }
     let out = Chain::Output;
     let accept = |matches| rule(out, matches, Action::Accept);
@@ -1056,6 +1083,9 @@ pub enum Action {
     Block,
     /// The sender hears nothing of it.
     Drop,
+    /// End the TCP connection of the packet. An open one takes every other refusal for something that
+    /// passes, and goes on trying.
+    Reset,
     Mark(u32),
     /// Set this bit of the mark, and go on.
     AddMark(u32),
@@ -1788,6 +1818,33 @@ mod tests {
     fn both_for_dns(permissions: &Permissions) -> Vec<Rule> {
         let refusals = permissions.dns_rules().unwrap();
         [refusals, permissions.redirect_rules()].concat()
+    }
+
+    /// Whatever would refuse it after that, such as the block into the tunnel, can't end a connection.
+    #[test]
+    fn a_dns_connection_from_before_ends_before_anything_else_is_looked_at() {
+        let permissions = with_dns(MullvadState::Off);
+        let rules = permissions.rules();
+        let out = rules.iter().filter(|rule| rule.chain == Chain::Output);
+        let out: Vec<_> = out.collect();
+        for server in &permissions.dns.as_ref().unwrap().advertised {
+            let of_apps = [Match::Mark(0), Match::To((*server).into())];
+            let ends = |rule: &&Rule| {
+                let is_theirs = of_apps.iter().all(|one| rule.matches.contains(one));
+                is_theirs && rule.action == Action::Reset
+            };
+            let end = out.iter().position(ends).expect("there is one for each");
+            let to_range = |rule: &&Rule| {
+                let mut matches = rule.matches.iter();
+                rule.action == Action::Block
+                    && matches.any(|one| matches!(one, Match::To(range) if range.contains(*server)))
+            };
+            assert!(
+                out.iter()
+                    .position(to_range)
+                    .is_none_or(|block| end < block)
+            );
+        }
     }
 
     #[test]
