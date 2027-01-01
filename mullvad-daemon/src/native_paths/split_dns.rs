@@ -8,7 +8,9 @@ use krtek_native_paths::{
 };
 use krtek_private_paths::{Dns, ListedPath, OtherDns, Plan, listed_path};
 use mullvad_types::settings::local_network_access::{
-    is_in_local_scope, split_dns::SplitDnsPathMode,
+    is_in_local_scope,
+    split_dns::SplitDnsPathMode,
+    status::{SplitDnsAnswers, SplitDnsWay},
 };
 use std::net::IpAddr;
 use talpid_core::private_paths::MullvadConnection;
@@ -42,6 +44,22 @@ pub fn dns_plan(
             resolveds_servers_in_ranges(system, networks),
         ]
         .concat(),
+    }
+}
+
+/// The same about listed names for the status.
+pub fn answers(listed: &Listed) -> SplitDnsAnswers {
+    let servers = listed.servers();
+    let way = match (listed, servers.first().map(|first| &first.way)) {
+        (Listed::LikeOthers, _) => SplitDnsWay::LikeOtherNames,
+        (_, Some(Way::Home(_))) => SplitDnsWay::ThisNetwork,
+        (_, Some(Way::WireGuard(_))) => SplitDnsWay::WireGuard,
+        (_, Some(Way::Local(_))) => SplitDnsWay::LocalRule,
+        (_, None | Some(Way::Network(_) | Way::Tunnel(_))) => SplitDnsWay::Nobody,
+    };
+    SplitDnsAnswers {
+        way,
+        servers: servers.iter().map(|one| one.server).collect(),
     }
 }
 
@@ -598,6 +616,13 @@ mod tests {
                 };
                 let (redirect, plan) = asks(&home, Some(&home), None);
                 assert_eq!(plan.listed_by, expected.map_or(Listed::LikeOthers, here));
+                let said = answers(&plan.listed_by);
+                let way = match expected {
+                    Some(_) => SplitDnsWay::ThisNetwork,
+                    None => SplitDnsWay::LikeOtherNames,
+                };
+                let asked = expected.unwrap_or_default().iter().copied().map(ip);
+                assert_eq!((said.way, said.servers), (way, asked.collect()));
                 // The firewall opens exactly these, and only for listed names.
                 let opened: Vec<_> = redirect
                     .home_servers
@@ -829,11 +854,18 @@ mod tests {
             let system = system_plan(1, &plan, Some(&link), Some(&networks), &mullvad, None);
             let asks = dns_plan(&plan, &system, None, &networks, Some(&networks));
             let redirect = dns_redirect(&asks, None, &networks, true, true, None);
+            let said = answers(&asks.listed_by);
             let way = asks.listed_by.servers().first();
             let way = way.map(|upstream| upstream.way.clone());
             // Only for the tunnel, which would not be asked otherwise.
             let in_tunnel = matches!(way, Some(Way::WireGuard(_)));
             assert_eq!(redirect.tunnel_server.is_some(), in_tunnel);
+            let expected = match &way {
+                None => SplitDnsWay::Nobody,
+                Some(_) if in_tunnel => SplitDnsWay::WireGuard,
+                Some(_) => SplitDnsWay::LocalRule,
+            };
+            assert_eq!(said.way, expected);
             way
         };
         use SplitDnsPathMode::{Automatic, Local};

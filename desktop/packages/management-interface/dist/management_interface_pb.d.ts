@@ -4228,6 +4228,11 @@ export class LocalNetworkStatus extends jspb.Message {
     getRangesDirect(): boolean;
     setRangesDirect(value: boolean): LocalNetworkStatus;
 
+    hasSplitDnsAnswers(): boolean;
+    clearSplitDnsAnswers(): void;
+    getSplitDnsAnswers(): SplitDnsAnswers | undefined;
+    setSplitDnsAnswers(value?: SplitDnsAnswers): LocalNetworkStatus;
+
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): LocalNetworkStatus.AsObject;
     static toObject(includeInstance: boolean, msg: LocalNetworkStatus): LocalNetworkStatus.AsObject;
@@ -4253,6 +4258,7 @@ export namespace LocalNetworkStatus {
         blockedDnsList: Array<BlockedDnsServer.AsObject>,
         mullvadTable?: LocalNetworkStatus.MullvadTableProblem,
         rangesDirect: boolean,
+        splitDnsAnswers?: SplitDnsAnswers.AsObject,
     }
 
     export enum ForwardingAvailability {
@@ -4295,6 +4301,40 @@ export namespace LocalNetworkStatus {
     export enum MullvadTableProblem {
     MULLVAD_TABLE_PROBLEM_REFUSED = 0,
     MULLVAD_TABLE_PROBLEM_OWNED_BY_ANOTHER = 1,
+    }
+
+}
+
+export class SplitDnsAnswers extends jspb.Message { 
+    getWay(): SplitDnsAnswers.Way;
+    setWay(value: SplitDnsAnswers.Way): SplitDnsAnswers;
+    clearServersList(): void;
+    getServersList(): Array<string>;
+    setServersList(value: Array<string>): SplitDnsAnswers;
+    addServers(value: string, index?: number): string;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): SplitDnsAnswers.AsObject;
+    static toObject(includeInstance: boolean, msg: SplitDnsAnswers): SplitDnsAnswers.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: SplitDnsAnswers, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): SplitDnsAnswers;
+    static deserializeBinaryFromReader(message: SplitDnsAnswers, reader: jspb.BinaryReader): SplitDnsAnswers;
+}
+
+export namespace SplitDnsAnswers {
+    export type AsObject = {
+        way: SplitDnsAnswers.Way,
+        serversList: Array<string>,
+    }
+
+    export enum Way {
+    NOBODY = 0,
+    WIREGUARD = 1,
+    THIS_NETWORK = 2,
+    LOCAL_RULE = 3,
+    LIKE_OTHER_NAMES = 4,
     }
 
 }

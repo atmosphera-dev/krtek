@@ -2,7 +2,7 @@
 //! the WireGuard engine. System DNS is in [`forwarder`].
 
 use super::{
-    split_dns::{dns_plan, dns_redirect, hides_dns_of_network},
+    split_dns::{answers, dns_plan, dns_redirect, hides_dns_of_network},
     system_plan::{Mullvad, or_off, system_plan},
 };
 use crate::settings::home_tunnel::into_runtime;
@@ -18,7 +18,7 @@ use krtek_private_paths::{
 };
 use mullvad_types::settings::local_network_access::{
     home_tunnel::{HomeTunnelProblem, HomeTunnelState},
-    status::{BlockedDnsServer, LocalGuard, SplitDnsState},
+    status::{BlockedDnsServer, LocalGuard, SplitDnsAnswers, SplitDnsState},
 };
 use std::{
     io,
@@ -361,6 +361,14 @@ impl LinuxPaths {
         let mut state = self.shared.lock();
         state.excluded_apps = apps;
         self.shared.restrict_to_state(&mut state);
+    }
+
+    /// Who answers listed names right now. `None` while split DNS is not in place.
+    pub fn split_dns_answers(&self) -> Option<SplitDnsAnswers> {
+        let is_wanted = self.shared.lock().wants_split_dns();
+        let ways = self.shared.ways();
+        let is_in_place = is_wanted && ways.is_redirecting;
+        is_in_place.then(|| answers(&ways.asks.listed_by))
     }
 
     pub fn blocked_dns_servers(&self) -> Vec<BlockedDnsServer> {

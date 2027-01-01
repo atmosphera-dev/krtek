@@ -175,6 +175,7 @@ mod tests {
             blocked_dns: vec![],
             mullvad_table: None,
             ranges_direct: false,
+            split_dns_answers: None,
         };
         assert_eq!(runtime.status(), &expected);
 

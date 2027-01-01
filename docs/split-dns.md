@@ -133,6 +133,7 @@ public-DNS finding or provide physical-phone/cellular certification.
 Turn it on with `krtek split-dns on` or in the app. Listed names go only to your own DNS
 server, or have no answer. All other names are looked up as without Krtek. On networks that pause
 WireGuard, listed names are looked up as without Krtek, too: see "What to expect".
+`krtek split-dns status` says which server is asked now.
 
 ## With systemd-resolved
 

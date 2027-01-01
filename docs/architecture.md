@@ -157,7 +157,7 @@ These questions have a way of their own (`Way::Home`), only for their mark: a ro
 mark, rules in both firewall tables, and the gate that closes with the network. So a Local rule that sends
 the server's address into another network at the same time makes no difference to them, and nothing else
 gets to the server because of them. A server that a VPN has brought along and this machine itself don't
-count as servers of the network.
+count as servers of the network. `LocalNetworkStatus.split_dns_answers` says who is asked.
 
 Android decides with the same crate and keeps its ranges blocked (`RangesAtHome::Blocked`): its data path
 has no gate that closes with the network.
