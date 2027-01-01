@@ -1,7 +1,12 @@
 //! With the real NetworkManager, which manages this machine's DNS.
 #![cfg(target_os = "linux")]
 
-use std::{net::IpAddr, process::Command, time::Duration};
+use std::{
+    net::IpAddr,
+    process::Command,
+    sync::{Mutex, MutexGuard},
+    time::Duration,
+};
 use talpid_dbus::network_manager::{DeviceConfig, NetworkManager, RefArg, Variant, VariantMap};
 use talpid_dns::{DnsConfig, DnsMonitor, ResolvedDnsConfig};
 
@@ -101,10 +106,15 @@ fn config_of(server: IpAddr) -> ResolvedDnsConfig {
 struct Machine {
     runtime: tokio::runtime::Runtime,
     manager: NetworkManager,
+    /// There is only one NetworkManager, and one connection of Krtek's.
+    _alone: MutexGuard<'static, ()>,
 }
+
+static ALONE: Mutex<()> = Mutex::new(());
 
 impl Machine {
     fn new() -> Self {
+        let alone = ALONE.lock().unwrap();
         sh(
             "nmcli connection add type dummy con-name krtek-test-net ifname krtek-test-net \
             ipv4.method manual ipv4.addresses 192.0.2.2/24 ipv4.dns 192.0.2.53",
@@ -113,7 +123,11 @@ impl Machine {
         let manager = NetworkManager::new().unwrap();
         manager.create_dns_device(NAME, config()).unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        Machine { runtime, manager }
+        Machine {
+            runtime,
+            manager,
+            _alone: alone,
+        }
     }
 
     fn monitor(&self) -> DnsMonitor {
