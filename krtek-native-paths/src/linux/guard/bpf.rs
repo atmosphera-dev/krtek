@@ -136,6 +136,14 @@ impl<K: Plain, V: Plain> Map<K, V> {
         })
     }
 
+    #[cfg(test)]
+    pub fn of(descriptor: OwnedFd) -> Self {
+        Map {
+            descriptor,
+            content: std::marker::PhantomData,
+        }
+    }
+
     /// For [`super::program`]. Valid as long as this is.
     pub fn descriptor(&self) -> RawFd {
         self.descriptor.as_raw_fd()

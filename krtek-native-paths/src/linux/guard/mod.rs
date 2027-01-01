@@ -26,8 +26,8 @@ use nix::{
     time::{ClockId, clock_gettime},
 };
 use program::{
-    Counts, DeviceKey, Interface, LICENSE, Namespace, Offsets, RangeKey, Tables, counter, gate,
-    learner,
+    Counts, DeviceKey, IS_ON, Interface, LICENSE, Namespace, Offsets, RangeKey, Tables, counter,
+    gate, learner,
 };
 use std::{
     collections::BTreeMap,
@@ -146,11 +146,38 @@ enum Wifi {
     Unused,
     /// A thread is at it.
     Attaching,
-    Counting(#[expect(dead_code, reason = "the programs run until it is dropped")] Links),
+    Counting(#[expect(dead_code, reason = "the programs run until it is dropped")] Switched),
     /// It does not work with the module that has these types.
     Failed {
         module: u32,
     },
+}
+
+/// Programs that count nothing any more from the moment when this is dropped. The kernel can take them off
+/// much later. If one of them can't be attached, the others would go on counting until then, and close a
+/// network that is open without a count.
+struct Switched {
+    functions: Links,
+    is_on: Map<u32, u32>,
+}
+
+impl Switched {
+    fn new() -> io::Result<Self> {
+        let is_on = Map::new(MapKind::Hash, 1, "krtek_is_on")?;
+        is_on.set(IS_ON, 1)?;
+        Ok(Switched {
+            functions: Links::new()?,
+            is_on,
+        })
+    }
+}
+
+impl Drop for Switched {
+    fn drop(&mut self) {
+        if let Err(error) = self.is_on.remove(IS_ON) {
+            log::error!("The kernel goes on counting for a while: {error}");
+        }
+    }
 }
 
 /// What to do about the programs for Wi-Fi.
@@ -450,7 +477,7 @@ impl Programs {
             let place = Attachment::new(kernel, None, functions);
             place.and_then(program).map_err(explain).is_ok()
         };
-        let has_carrier = attach(&|place| place.count(CARRIER_FUNCTION, &counts));
+        let has_carrier = attach(&|place| place.count(CARRIER_FUNCTION, &counts, None));
         let has_learner = attach(&|place| place.learn(NEIGHBOUR_FUNCTION, counted, &devices));
         // The same for devices that ask. Without it they are only known once this machine has asked
         // them, which can take the kernel some seconds.
@@ -647,7 +674,7 @@ fn attach_to_wifi(counts: &Map<u32, u64>) -> Wifi {
     }
 }
 
-fn count_wifi(module: Option<&ModuleTypes>, counts: &Map<u32, u64>) -> io::Result<Links> {
+fn count_wifi(module: Option<&ModuleTypes>, counts: &Map<u32, u64>) -> io::Result<Switched> {
     let types = kernel_types()?.ok_or_else(|| io::Error::other("it does not describe itself"))?;
     let module_types = match module {
         Some(_) => Some(Types::read_module(
@@ -657,12 +684,12 @@ fn count_wifi(module: Option<&ModuleTypes>, counts: &Map<u32, u64>) -> io::Resul
         None => None,
     };
     let kernel = Kernel::new(&types, module_types.as_ref());
-    let functions = Links::new()?;
-    let place = Attachment::new(&kernel, module, &functions)?;
+    let programs = Switched::new()?;
+    let place = Attachment::new(&kernel, module, &programs.functions)?;
     for name in WIFI_FUNCTIONS {
-        place.count(name, counts)?;
+        place.count(name, counts, Some(&programs.is_on))?;
     }
-    Ok(functions)
+    Ok(programs)
 }
 
 /// `None` if the kernel was built without them.
@@ -707,11 +734,17 @@ impl<'a> Attachment<'a> {
         })
     }
 
-    fn count(&self, name: &str, counts: &Map<u32, u64>) -> io::Result<()> {
+    fn count(
+        &self,
+        name: &str,
+        counts: &Map<u32, u64>,
+        is_on: Option<&Map<u32, u32>>,
+    ) -> io::Result<()> {
         let function = self.kernel.function(name, "net_device");
         let function = function.ok_or_else(|| no_function(name))?;
         let descriptor = counts.descriptor();
-        let program = counter(function.argument, self.offsets, self.own, descriptor);
+        let is_on = is_on.map(Map::descriptor);
+        let program = counter(function.argument, self.offsets, self.own, descriptor, is_on);
         self.attach(function, name, &program, "krtek_count")
     }
 
@@ -857,8 +890,10 @@ mod tests {
     #[test]
     fn programs_for_wifi_stay_as_long_as_there_is_an_interface() {
         use WifiStep::{Attach, Nothing, TakeOff};
-        let links = || Links {
-            files: std::fs::File::open("/dev/null").unwrap().into(),
+        let nothing = || std::fs::File::open("/dev/null").unwrap().into();
+        let programs = || Switched {
+            functions: Links { files: nothing() },
+            is_on: Map::of(nothing()),
         };
         let failed = || Wifi::Failed { module: 7 };
         for (wifi, is_needed, has_interfaces, module, expected) in [
@@ -867,10 +902,10 @@ mod tests {
             (Wifi::Unused, false, true, 7, Nothing),
             (Wifi::Attaching, true, true, 7, Nothing),
             (Wifi::Attaching, true, false, 7, Nothing),
-            (Wifi::Counting(links()), true, true, 7, Nothing),
-            (Wifi::Counting(links()), false, true, 7, Nothing),
-            (Wifi::Counting(links()), true, false, 7, TakeOff),
-            (Wifi::Counting(links()), false, false, 7, TakeOff),
+            (Wifi::Counting(programs()), true, true, 7, Nothing),
+            (Wifi::Counting(programs()), false, true, 7, Nothing),
+            (Wifi::Counting(programs()), true, false, 7, TakeOff),
+            (Wifi::Counting(programs()), false, false, 7, TakeOff),
             (failed(), true, true, 7, Nothing),
             (failed(), true, true, 8, Attach),
             (failed(), false, true, 8, Nothing),
@@ -882,7 +917,7 @@ mod tests {
         // Nobody may take it for a network that the kernel can't guard.
         assert_eq!(Wifi::Unused.can_count(), None);
         assert_eq!(Wifi::Attaching.can_count(), None);
-        assert_eq!(Wifi::Counting(links()).can_count(), Some(true));
+        assert_eq!(Wifi::Counting(programs()).can_count(), Some(true));
         assert_eq!(failed().can_count(), Some(false));
     }
 
@@ -900,6 +935,45 @@ mod tests {
         let range = "192.168.7.0/24".parse().unwrap();
         assert!(guard.open(&[(connection, range)]).is_err());
         assert!(guard.open(&[]).unwrap());
+    }
+
+    fn ip(arguments: &str) {
+        let done = std::process::Command::new("ip")
+            .args(arguments.split(' '))
+            .status();
+        assert!(done.unwrap().success(), "ip {arguments}");
+    }
+
+    /// The kernel can take them off much later.
+    #[test]
+    #[ignore = "needs root in a disposable machine"]
+    fn programs_that_were_given_up_count_nothing_any_more() {
+        nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNET).expect("needs root");
+        ip("link add one type veth peer name other");
+        ip("link set one up");
+        ip("link set other up");
+        let link = nix::net::if_::if_nametoindex("one").unwrap();
+        let counts = Map::new(MapKind::Hash, 1, "krtek_counts").unwrap();
+        counts.set(link, 0u64).unwrap();
+        let lose_carrier = || {
+            ip("link set other down");
+            ip("link set other up");
+            counts.get(link).unwrap().unwrap()
+        };
+
+        let types = kernel_types().unwrap().unwrap();
+        let kernel = Kernel::new(&types, None);
+        let programs = Switched::new().unwrap();
+        let place = Attachment::new(&kernel, None, &programs.functions).unwrap();
+        let attach = |name| place.count(name, &counts, Some(&programs.is_on));
+        attach(CARRIER_FUNCTION).unwrap();
+        assert!(attach("no_such_function").is_err());
+        assert_eq!(lose_carrier(), 1);
+
+        // As long as this is there, the kernel leaves them on.
+        let _files = programs.functions.files.try_clone().unwrap();
+        drop(programs);
+        assert_eq!(lose_carrier(), 1);
     }
 
     /// The lock is free meanwhile, and whoever follows the networks is told at the end.
