@@ -151,7 +151,8 @@ tunnel and is only asked there.
 |---|---|
 | A private server, in a range or not | That one, also while Mullvad is on |
 | Only public ones, or none | `Listed::LikeOthers`: nothing special. Mullvad answers them while it is on, else the system's server |
-| Not known for certain, and nothing private so far | No answer, for about a second after a change |
+| Nothing private so far, and not known for certain | They wait for an answer, for about a second after a change |
+| Not read since the last change, so what is known is of the network before | The same |
 
 These questions have a way of their own (`Way::Home`), only for their mark: a route in the table of the
 mark, rules in both firewall tables, and the gate that closes with the network. So a Local rule that sends

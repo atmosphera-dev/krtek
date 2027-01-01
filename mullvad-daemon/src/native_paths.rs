@@ -508,6 +508,7 @@ mod tests {
         same.list[1].count = Some(7);
         same.unsettled = vec![same.list[0].interface];
         same.just_changed = same.unsettled.clone();
+        same.with_old_servers = same.unsettled.clone();
         same.is_dns_outdated = true;
         assert!(!is_another(&at_home, &same));
 

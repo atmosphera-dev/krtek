@@ -26,6 +26,8 @@ const READINGS: [Duration; 4] = [
 pub struct DnsServers {
     /// `None`: nobody has answered yet.
     known: Option<DnsServersInUse>,
+    /// When the reading began that they are from.
+    known_since: Option<Instant>,
     reading: Option<Reading>,
     /// Asked for while another reading was going on.
     again: bool,
@@ -129,6 +131,7 @@ impl DnsServers {
                 self.just_changed.retain(|_, changed| is_open(changed));
                 self.set_at = self.set_at.filter(is_open);
                 self.known = Some(servers);
+                self.known_since = Some(since);
                 self.is_outdated = self.again;
             }
             Err(NoAnswer) => self.not_before = Some(Instant::now() + RETRY_PAUSE),
@@ -155,6 +158,9 @@ impl DnsServers {
         networks.own_dns_servers = each_once(all.filter(|server| is_own(**server)));
         networks.unsettled = self.unsettled();
         networks.just_changed = self.just_changed.keys().copied().collect();
+        let is_old = |changed: &Instant| self.known_since.is_none_or(|since| since <= *changed);
+        let old = self.just_changed.iter().filter(|(_, one)| is_old(one));
+        networks.with_old_servers = old.map(|(interface, _)| *interface).collect();
         let selected = networks.selected;
         for network in &mut networks.list {
             let own = known.of_interfaces.iter();
@@ -327,6 +333,7 @@ mod tests {
             });
             servers.read().await;
             servers.add_to(&mut networks);
+            assert_eq!(networks.with_old_servers, []);
             (networks.unsettled.clone(), networks.just_changed.clone())
         };
         let (before, after) = (SETTLING * 3 / 4, SETTLING);
@@ -427,6 +434,39 @@ mod tests {
         assert!(Instant::now() > start + 10 * SETTLING);
         read(&mut servers).await;
         assert!(unsettled(&servers).is_empty());
+    }
+
+    /// The list from before stays until there is another one, which can take long.
+    #[tokio::test(start_paused = true)]
+    async fn servers_are_old_until_they_were_read_after_the_change() {
+        let mut networks = networks_of(&[3]);
+        let mut servers = DnsServers::default();
+        let old = |servers: &DnsServers, networks: &mut Networks| {
+            servers.add_to(networks);
+            networks.with_old_servers.clone()
+        };
+        let read = async |servers: &mut DnsServers, found| {
+            tokio::time::sleep(READINGS[0]).await;
+            servers.reading = Some(Reading {
+                since: Instant::now(),
+                servers: tokio::spawn(async { found }),
+            });
+            servers.read().await;
+        };
+        let interface = InterfaceIndex(3);
+        servers.follow(None, &networks_of(&[3]), Instant::now());
+        for _ in 0..20 {
+            assert_eq!(old(&servers, &mut networks), [interface]);
+            read(&mut servers, Err(NoAnswer)).await;
+        }
+        assert_eq!(old(&servers, &mut networks), [interface]);
+        read(&mut servers, Ok(DnsServersInUse::default())).await;
+        assert_eq!(old(&servers, &mut networks), []);
+        // The same socket, and another network behind it.
+        let mut another = networks_of(&[3]);
+        another.list[0].carrier_losses = Some(1);
+        servers.follow(Some(&networks_of(&[3])), &another, Instant::now());
+        assert_eq!(old(&servers, &mut another), [interface]);
     }
 
     /// Such as in a container.

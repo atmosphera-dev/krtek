@@ -99,6 +99,7 @@ impl Listed {
             is_dns_outdated: false,
             unsettled: vec![],
             just_changed: vec![],
+            with_old_servers: vec![],
             with_counts: false,
         }
     }

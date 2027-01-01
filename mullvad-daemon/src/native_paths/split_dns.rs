@@ -119,6 +119,10 @@ fn through_tunnel(dns: &Dns, system: &SystemPlan) -> Option<Upstream> {
 /// no names of its own, so there the listed ones are nothing special.
 fn at_home(plan: &Plan, interface: i32, networks: &Networks, open: Option<&Networks>) -> Listed {
     let interface = InterfaceIndex(interface.try_into().unwrap_or_default());
+    if networks.with_old_servers.contains(&interface) {
+        // They belong to the network before.
+        return Listed::default();
+    }
     let servers = private_servers(networks, interface);
     if servers.is_empty() && !networks.just_changed.contains(&interface) {
         return Listed::LikeOthers;
@@ -659,6 +663,11 @@ mod tests {
                 let mut changed = servers_set.clone();
                 changed.just_changed = vec![InterfaceIndex(3)];
                 let (_, plan) = asks(&changed, Some(&changed), None);
+                let mut old = changed.clone();
+                old.with_old_servers = vec![InterfaceIndex(3)];
+                let (redirect, before) = asks(&old, Some(&old), None);
+                assert_eq!(before.listed_by, here(&[]), "those are of another network");
+                assert!(redirect.home_servers.is_empty());
                 assert_eq!(plan.listed_by, here(expected.unwrap_or_default()));
                 // Not opened yet, or being closed.
                 let (redirect, plan) = asks(&home, None, None);

@@ -22,6 +22,8 @@ pub struct Networks {
     /// Those among them that have changed themselves. The servers that are known may be the ones of
     /// the network before.
     pub just_changed: Vec<InterfaceIndex>,
+    /// Those among them whose servers nobody has read since. What is known here is from before.
+    pub with_old_servers: Vec<InterfaceIndex>,
     /// Ways into something else than a network: tunnels, containers and virtual machines.
     pub other_outlets: Vec<Outlet>,
     /// All other links. There may be DNS servers behind them of which nobody knows.
@@ -60,6 +62,7 @@ impl fmt::Debug for Networks {
             .field("selected", &self.selected)
             .field("unsettled", &self.unsettled)
             .field("just_changed", &self.just_changed)
+            .field("with_old_servers", &self.with_old_servers)
             .field("other_outlets", &self.other_outlets)
             .field("unread_links", &self.unread_links)
             .field("vpns", &self.vpns)
