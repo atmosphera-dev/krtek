@@ -1,7 +1,7 @@
 FROM docker.io/library/debian:13
 RUN apt-get update && apt-get install --yes --no-install-recommends \
-    ca-certificates curl dbus iproute2 iputils-ping network-manager nftables openssl procps python3 systemd \
-    systemd-resolved systemd-sysv udev wireguard-tools
+    ca-certificates curl dbus iproute2 iputils-ping libpam-systemd network-manager nftables openssl polkitd \
+    procps python3 python3-dbus python3-gi systemd systemd-resolved systemd-sysv udev wireguard-tools
 # Only one of the tests uses each of them.
 RUN systemctl disable systemd-resolved
 RUN systemctl mask NetworkManager systemd-udevd systemd-udev-trigger
