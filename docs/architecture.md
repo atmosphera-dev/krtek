@@ -322,6 +322,8 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   back until they are there. Refusing them would make it repeat each lookup at once, up to 24 times,
   and with many lookups it has no time for the claims. Then they are reset until each one has
   tried again, or a lookup from before would go on. Only after that servers are open (`Start`).
+  The same goes for names that Krtek takes back and that are wanted again before split DNS is
+  off: systemd-resolved may read a question from before only when nobody has a claim to it.
   Where the listed names are nothing special, Krtek claims none while Mullvad is off. Then
   systemd-resolved chooses for them by the user's settings, such as an encrypted server for the system.
   A lookup stays

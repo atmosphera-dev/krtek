@@ -136,10 +136,11 @@ impl State {
         }
     }
 
-    pub fn leave_names(&mut self, leaves_names: bool) {
+    pub fn leave_names(&mut self, leaves_names: bool, listed: &SuffixMatcher) {
         let did_leave_names = std::mem::replace(&mut self.leaves_names, leaves_names);
         if did_leave_names && !leaves_names {
-            self.claims.start_again();
+            // It may have asked others for them a moment ago, as at the start.
+            self.claims.are_unclaimed(entries(listed));
         }
     }
 
@@ -174,7 +175,10 @@ impl State {
         let takes_nothing_away = names.is_some()
             && self.names_in_place.is_none()
             && self.claims.placing != Placing::Changing;
-        self.names_in_place = None;
+        let before = self.names_in_place.take();
+        let mut lost = before.map_or_else(|| self.claims.seen().to_vec(), |names| names.listed);
+        lost.retain(|name| names.is_none_or(|names| !names.listed.contains(name)));
+        self.claims.are_unclaimed(lost);
         self.claims.placing = match takes_nothing_away {
             true => Placing::Settled,
             false => Placing::Changing,
@@ -189,7 +193,14 @@ impl State {
 
     /// It has none of Krtek's names any more.
     fn names_were_taken_back(&mut self) {
-        self.claims = Claims::taken_back();
+        self.claims.were_taken_back();
+    }
+
+    /// The forwarder is gone. What was looked up until now could go to others, if it is not wanted again.
+    fn was_turned_off(&mut self) {
+        if !self.is_wanted {
+            self.claims.were_given_up();
+        }
     }
 
     /// The system asks for the names of the latest settings.
@@ -525,6 +536,7 @@ impl Shared {
         if let Some(forwarder) = forwarder {
             forwarder.end().await;
         }
+        self.lock().dns.was_turned_off();
         settled
     }
 
@@ -684,6 +696,18 @@ mod tests {
         assert!(!state.answers_listed_names());
     }
 
+    /// As systemd-resolved shows Krtek's claim.
+    fn krteks_claim(name: &str) -> Scope {
+        Scope {
+            domains: vec![name.to_owned()],
+            endpoints: vec![Endpoint {
+                address: (DNS_ADDRESS, 53).into(),
+                is_encrypted: false,
+            }],
+            ..Scope::default()
+        }
+    }
+
     /// Of systemd-resolved, with a server that has these claims.
     fn resolved(claims: &[&str]) -> DnsManager {
         let server = Endpoint {
@@ -762,14 +786,7 @@ mod tests {
                 // What began before ends once they are claimed again.
                 let mut claimed = state.networks.clone();
                 if let DnsManager::Resolved(resolved) = &mut claimed.dns_manager {
-                    resolved.scopes.push(Scope {
-                        domains: vec!["home".to_owned()],
-                        endpoints: vec![Endpoint {
-                            address: (DNS_ADDRESS, 53).into(),
-                            is_encrypted: false,
-                        }],
-                        ..Scope::default()
-                    });
+                    resolved.scopes.push(krteks_claim("home"));
                 }
                 state.networks = claimed;
                 state.look_at_claims();
@@ -932,6 +949,43 @@ mod tests {
         assert_eq!(state.claims.placing, Placing::Settled);
         state.will_be_told(Some(&ClaimedNames::default()));
         assert_eq!(state.claims.placing, Placing::Changing);
+    }
+
+    /// systemd-resolved reads some questions from before only when it has taken them back.
+    #[test]
+    fn lookups_end_if_the_names_are_wanted_again_before_it_is_off() {
+        let names = || ClaimedNames {
+            listed: vec!["home.test".to_owned()],
+            all: false,
+        };
+        let listed = SuffixMatcher::compile(["home.test"]).unwrap();
+        let mut networks = Networks {
+            dns_manager: resolved(&["."]),
+            ..Networks::default()
+        };
+        if let DnsManager::Resolved(resolved) = &mut networks.dns_manager {
+            resolved.scopes.push(krteks_claim("home.test"));
+        }
+        for is_through in [false, true] {
+            let mut state = State::default();
+            state.want(true, names());
+            state.will_be_told(Some(&names()));
+            state.was_told_names(names());
+            state.want(false, ClaimedNames::default());
+            state.will_be_told(None);
+            state.names_were_taken_back();
+            if is_through {
+                state.was_turned_off();
+            }
+            state.want(true, names());
+            state.was_turned_off();
+            state.will_be_told(Some(&names()));
+            state.was_told_names(names());
+            let now = Instant::now();
+            state.claims.observe(&listed, &networks, now);
+            let gate = state.gate(&listed, &networks).unwrap();
+            assert_eq!(gate.resets, !is_through);
+        }
     }
 
     #[test]

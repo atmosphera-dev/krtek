@@ -184,6 +184,8 @@ such as a browser with its own secure DNS, are not concerned.
 - **On, and new domains, count from the moment that the status says "On"**, which takes a
   fraction of a second. What was asked before that has been asked already. systemd-resolved goes on
   with such a lookup for up to two minutes, so a server with encryption can get the name a little later.
+  What was asked while it was on stays at home also when you turn it off and on again at once. Servers
+  with encryption are not asked then until about two seconds after that.
 - **At the start of the computer** no name of your domains gets out, either. While Krtek's service
   starts, systemd-resolved can't ask servers with encryption at all, for about two seconds.
 

@@ -181,18 +181,22 @@ function company_vpn {
 }
 
 # systemd-resolved hears late that Krtek's names are to go, and somebody turns split DNS on again meanwhile.
+# What was asked while it was on may be read only when the names are gone, and has to stay at home, too.
 function off_and_on_while_resolved_is_slow {
     local pid
     for _ in 1 2 3 4 5; do
         pid=$(systemctl show --property MainPID --value systemd-resolved)
         kill -STOP "$pid"
-        phase turned-off
+        sleep 0.1
         krtek split-dns off > /dev/null
+        # Not before that: until then the status says that it is on.
+        phase turned-off
         (sleep 0.7; kill -CONT "$pid") &
         krtek split-dns on > /dev/null
         within 20 split_dns_is_on
         phase on-again
-        sleep 1.5
+        # Until the servers that are asked with encryption are open again, and a moment more.
+        sleep 3.5
     done
 }
 

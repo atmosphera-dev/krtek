@@ -229,8 +229,10 @@ impl State {
         let is_wanted = self.wants_split_dns() || self.apps_need_forwarder(&next);
         // While Mullvad is on, they are claimed with all others.
         let chooses = system_chooses(&self.plan.dns, &self.networks);
-        self.dns
-            .leave_names(chooses && asks.listed_by == Listed::LikeOthers);
+        self.dns.leave_names(
+            chooses && asks.listed_by == Listed::LikeOthers,
+            &asks.listed,
+        );
         let names = self.claimed_names();
         self.dns.want(is_wanted, names);
         if self.dns.is_redirecting() {
