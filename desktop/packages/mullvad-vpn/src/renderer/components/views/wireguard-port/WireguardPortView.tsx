@@ -18,14 +18,14 @@ export function WireguardPortView() {
     <View backgroundColor="darkBlue">
       <BackAction action={pop}>
         <NavigationContainer>
-          <View.Content>
-            <AppNavigationHeader
-              title={sprintf(messages.pgettext('wireguard-settings-view', '%(wireGuard)s port'), {
-                wireGuard: strings.wireguard,
-              })}
-            />
+          <AppNavigationHeader
+            title={sprintf(messages.pgettext('wireguard-settings-view', '%(wireGuard)s port'), {
+              wireGuard: strings.wireguard,
+            })}
+          />
 
-            <NavigationScrollbars>
+          <NavigationScrollbars>
+            <View.Content>
               <View.Container horizontalMargin="medium" flexDirection="column" gap="medium">
                 <HeaderTitle>
                   {sprintf(
@@ -38,8 +38,8 @@ export function WireguardPortView() {
                 </HeaderTitle>
                 <PortSetting />
               </View.Container>
-            </NavigationScrollbars>
-          </View.Content>
+            </View.Content>
+          </NavigationScrollbars>
         </NavigationContainer>
       </BackAction>
     </View>

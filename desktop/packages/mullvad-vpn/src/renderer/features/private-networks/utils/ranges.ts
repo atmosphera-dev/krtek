@@ -1,10 +1,17 @@
 import {
+  Cidr,
   formatCidr,
   networkContaining,
   parseAddress,
   parseNetwork,
+  subtractCidrs,
 } from '../../../../shared/private-networks/cidr';
-import { ImportPreview, LocalNetworkAccess } from '../../../../shared/private-networks/types';
+import {
+  ImportPreview,
+  LocalNetworkAccess,
+  WireGuardTunnel,
+} from '../../../../shared/private-networks/types';
+import { sameValue } from './same-value';
 
 export type RangeProblem = 'range-invalid' | 'default-route' | 'range-duplicate' | 'range-is-local';
 
@@ -65,6 +72,44 @@ export function rangesProblem(
     seen.add(canonical);
   }
   return undefined;
+}
+
+/** Whether the daemon keeps the tunnel off, although it is on, until something is put right. */
+export function isTunnelDamaged(tunnel: WireGuardTunnel, policy: LocalNetworkAccess): boolean {
+  const { enabled, wifiNames, cidrs } = tunnel.conditions;
+  // The daemon doesn't mind a range that is there twice, but what is behind it counts.
+  const ranges = [...new Set(tunnel.routedPrefixes)];
+  return (
+    rangesProblem(ranges, policy) !== undefined ||
+    cidrs.some((cidr) => canonicalRange(cidr) !== cidr) ||
+    (enabled && wifiNames.length + cidrs.length === 0) ||
+    new Set(wifiNames).size !== wifiNames.length ||
+    new Set(cidrs).size !== cidrs.length
+  );
+}
+
+/**
+ * The parts of the ranges that the tunnel can't carry, because the peer's allowed IPs leave them
+ * out. They are blocked all the same.
+ */
+export function rangesOutside(ranges: string[], allowedIps: string[]): string[] {
+  const allowed = parseNetworks(allowedIps);
+  return parseNetworks(ranges)
+    .flatMap((range) => subtractCidrs(range, allowed))
+    .map(formatCidr);
+}
+
+function parseNetworks(ranges: string[]): Cidr[] {
+  return ranges.flatMap((range) => {
+    const parsed = parseNetwork(range);
+    return parsed.type === 'cidr' ? [parsed.cidr] : [];
+  });
+}
+
+/** Whether these are the same ranges in the same order, however they are spelled. */
+export function sameRanges(a: string[], b: string[]): boolean {
+  const canonical = (ranges: string[]) => ranges.map((range) => canonicalRange(range) ?? range);
+  return sameValue(canonical(a), canonical(b));
 }
 
 // The same range can be spelled in different ways in IPv6.

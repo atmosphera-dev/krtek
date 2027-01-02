@@ -2,9 +2,15 @@ use anyhow::Result;
 use clap::Parser;
 #[cfg(all(unix, not(target_os = "android")))]
 use clap::ValueEnum;
+#[cfg(unix)]
+use nix::sys::signal::SigHandler;
 
 mod cmds;
 mod format;
+#[cfg(target_os = "linux")]
+mod network_manager;
+#[cfg(target_os = "linux")]
+mod service;
 use cmds::*;
 
 use crate::cmds::{reset::SettingsKey, split_tunnel::shared::SplitTunnel};
@@ -157,6 +163,38 @@ enum Cli {
     #[clap(subcommand)]
     Tunnel(tunnel::Tunnel),
 
+    /// Manage your own WireGuard tunnel, for example to your home.
+    ///
+    /// It works beside Mullvad and without a Mullvad account.
+    #[clap(subcommand)]
+    Wireguard(wireguard::Wireguard),
+
+    /// Manage rules for devices on your local networks, which are reached directly.
+    #[clap(subcommand)]
+    LocalNetwork(local_network::LocalNetwork),
+
+    /// Look up your own domains only at your own DNS server.
+    ///
+    /// They are never looked up anywhere else, also when that server can't be reached.
+    #[clap(subcommand)]
+    SplitDns(split_dns::SplitDns),
+
+    /// Send pings and show which way they take
+    Ping {
+        /// IP address or hostname
+        host: String,
+
+        /// How many to send
+        #[arg(long, short = 'c', default_value_t = 4)]
+        count: u32,
+    },
+
+    /// Look up a domain and show which DNS server answers, and which way the question takes
+    DnsCheck {
+        /// For example nas.home.example
+        domain: String,
+    },
+
     /// Show information about the current Krtek version
     /// and available versions
     Version,
@@ -209,6 +247,11 @@ enum Cli {
     /// Manage logs and tracing
     #[clap(subcommand)]
     Log(log::Log),
+
+    /// Show and switch Krtek in the menus of NetworkManager. Only its service runs this
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    NetworkManager,
 }
 
 #[tokio::main]
@@ -217,9 +260,46 @@ async fn main() -> Result<()> {
     // https://stackoverflow.com/questions/65755853/simple-word-count-rust-program-outputs-valid-stdout-but-panicks-when-piped-to-he/65760807
     // https://github.com/typst/typst/pull/5444
     #[cfg(unix)]
-    handle_sigpipe().unwrap();
+    set_sigpipe(SigHandler::SigDfl).unwrap();
 
-    match Cli::parse() {
+    let command = Cli::parse();
+    #[cfg(unix)]
+    if notices_a_closed_pipe(&command) {
+        set_sigpipe(SigHandler::SigIgn).unwrap();
+    }
+    #[cfg(target_os = "linux")]
+    let is_watched = is_watched(&command);
+    let command = run(command);
+    #[cfg(target_os = "linux")]
+    let result = tokio::select! {
+        result = command => result.map_err(service::explain),
+        hanging = service::hangs(), if is_watched => {
+            // Returning would wait for a question to the user that is still open.
+            eprintln!("Error: {hanging}");
+            std::process::exit(1);
+        }
+    };
+    #[cfg(not(target_os = "linux"))]
+    let result = command.await;
+    result
+}
+
+/// Whether a service that doesn't answer ends the command.
+#[cfg(target_os = "linux")]
+fn is_watched(command: &Cli) -> bool {
+    match command {
+        // Trying a way to Mullvad's servers keeps the service busy for longer than any other command.
+        Cli::ApiAccess(_) => false,
+        // It goes on when the service is back.
+        Cli::NetworkManager => false,
+        // It says so itself.
+        Cli::Status { cmd, .. } => !matches!(cmd, Some(status::Status::Connections { .. })),
+        _ => true,
+    }
+}
+
+async fn run(command: Cli) -> Result<()> {
+    match command {
         Cli::Account(cmd) => cmd.handle().await,
         Cli::Connect { wait } => tunnel_state::connect(wait).await,
         Cli::Reconnect { wait } => tunnel_state::reconnect(wait).await,
@@ -240,12 +320,19 @@ async fn main() -> Result<()> {
         } => reset::handle_settings_reset(assume_yes, preserve).await,
         Cli::Relay(cmd) => cmd.handle().await,
         Cli::Tunnel(cmd) => cmd.handle().await,
+        Cli::Wireguard(cmd) => cmd.handle().await,
+        Cli::LocalNetwork(cmd) => cmd.handle().await,
+        Cli::SplitDns(cmd) => cmd.handle().await,
+        Cli::Ping { host, count } => tools::ping(host, count).await,
+        Cli::DnsCheck { domain } => tools::dns_check(domain).await,
         Cli::SplitTunnel(cmd) => cmd.handle().await,
         Cli::Status { cmd, args } => status::handle(cmd, args).await,
         Cli::CustomList(cmd) => cmd.handle().await,
         Cli::ImportSettings { file } => patch::import(file).await,
         Cli::ExportSettings { file } => patch::export(file).await,
         Cli::Log(cmd) => cmd.handle().await,
+        #[cfg(target_os = "linux")]
+        Cli::NetworkManager => network_manager::run().await,
 
         #[cfg(all(unix, not(target_os = "android")))]
         Cli::ShellCompletions { shell, dir } => {
@@ -260,14 +347,68 @@ async fn main() -> Result<()> {
     }
 }
 
-/// Install the default signal handler for `SIGPIPE`.
+/// Whether the command ends in order by itself when nobody reads its output any more. The signal would
+/// end it before that, with another code.
+#[cfg(unix)]
+fn notices_a_closed_pipe(command: &Cli) -> bool {
+    // A connection that the other side closes is no reason to end either.
+    #[cfg(target_os = "linux")]
+    if matches!(command, Cli::NetworkManager) {
+        return true;
+    }
+    matches!(
+        command,
+        Cli::Status {
+            cmd: Some(status::Status::Connections { .. }),
+            ..
+        }
+    )
+}
+
+/// Every command but two uses the default signal handler for `SIGPIPE`.
 ///
 /// By default, Rust replaces it with an empty handler because reasons: <https://github.com/rust-lang/rust/issues/119980>
 #[cfg(unix)]
-fn handle_sigpipe() -> Result<(), nix::errno::Errno> {
-    use nix::sys::signal::{SigHandler, Signal, signal};
+fn set_sigpipe(handler: SigHandler) -> Result<(), nix::errno::Errno> {
+    use nix::sys::signal::{Signal, signal};
     // SAFETY: We do not use the previous signal handler, which could cause UB if done carelessly:
     // https://pubs.opengroup.org/onlinepubs/9699919799/functions/signal.html
-    unsafe { signal(Signal::SIGPIPE, SigHandler::SigDfl) }?;
+    unsafe { signal(Signal::SIGPIPE, handler) }?;
     Ok(())
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_commands_go_on_after_a_closed_pipe() {
+        for (command, expected) in [
+            ("krtek status", false),
+            ("krtek status --json listen", false),
+            ("krtek status --json connections", true),
+            ("krtek status --json connections --listen", true),
+            ("krtek network-manager", true),
+            ("krtek relay list", false),
+        ] {
+            let parsed = Cli::try_parse_from(command.split(' ')).unwrap();
+            assert_eq!(notices_a_closed_pipe(&parsed), expected, "{command}");
+        }
+    }
+
+    #[test]
+    fn a_service_that_hangs_ends_every_command_but_three() {
+        for (command, expected) in [
+            ("krtek status", true),
+            ("krtek status --json listen", true),
+            ("krtek wireguard status", true),
+            ("krtek status --json connections", false),
+            ("krtek status --json connections --listen", false),
+            ("krtek api-access get", false),
+            ("krtek network-manager", false),
+        ] {
+            let parsed = Cli::try_parse_from(command.split(' ')).unwrap();
+            assert_eq!(is_watched(&parsed), expected, "{command}");
+        }
+    }
 }

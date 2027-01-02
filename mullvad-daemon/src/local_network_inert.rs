@@ -2,17 +2,16 @@
 
 use crate::local_network_common::publish_status;
 pub use crate::local_network_common::{ConnectContinuation, TunnelPhase};
-use mullvad_types::{
-    settings::local_network_access::{LocalNetworkAccess, status::LocalNetworkStatus},
-    states::TargetState,
+use mullvad_types::settings::local_network_access::{
+    LocalNetworkAccess, status::LocalNetworkStatus,
 };
+#[cfg(any(not(target_os = "linux"), test))]
+use mullvad_types::states::TargetState;
 use std::{
     future::{Pending, Ready, pending, ready},
     io,
-    sync::Arc,
 };
 use talpid_core::tunnel_state_machine::TunnelCommand;
-use tokio::sync::Notify;
 
 pub struct LocalNetworkRuntime {
     status: LocalNetworkStatus,
@@ -29,11 +28,18 @@ impl LocalNetworkRuntime {
         }
     }
 
+    /// Returns the sample, with its revision, if it is a new one.
+    #[cfg(target_os = "linux")]
+    pub fn publish_sample(&mut self, sample: LocalNetworkStatus) -> Option<LocalNetworkStatus> {
+        publish_status(&mut self.status, sample)
+    }
+
     pub fn notifications(&mut self) -> (Pending<()>, Pending<()>, Pending<()>) {
         (pending(), pending(), pending())
     }
 
-    pub fn home_status_notifier(&self) -> Option<Arc<Notify>> {
+    #[cfg(any(not(target_os = "linux"), test))]
+    pub fn home_status_notifier(&self) -> Option<std::sync::Arc<tokio::sync::Notify>> {
         None
     }
 
@@ -41,6 +47,7 @@ impl LocalNetworkRuntime {
         &self.status
     }
 
+    #[cfg(any(not(target_os = "linux"), test))]
     pub fn update(
         &mut self,
         policy: &LocalNetworkAccess,
@@ -50,6 +57,7 @@ impl LocalNetworkRuntime {
         ready(self.publish(policy))
     }
 
+    #[cfg(any(not(target_os = "linux"), test))]
     pub fn internal_update(
         &mut self,
         policy: &LocalNetworkAccess,
@@ -59,6 +67,7 @@ impl LocalNetworkRuntime {
         ready(self.publish(policy))
     }
 
+    #[cfg(any(not(target_os = "linux"), test))]
     pub fn owner_changed(
         &mut self,
         policy: &LocalNetworkAccess,
@@ -68,11 +77,10 @@ impl LocalNetworkRuntime {
         self.publish(policy)
     }
 
+    #[cfg(any(not(target_os = "linux"), test))]
     fn publish(&mut self, policy: &LocalNetworkAccess) -> Option<LocalNetworkStatus> {
-        publish_status(
-            &mut self.status,
-            LocalNetworkStatus::from_observation(policy, None),
-        )
+        let sample = LocalNetworkStatus::from_observation(policy, None);
+        publish_status(&mut self.status, sample)
     }
 
     pub fn initialize_transport(&mut self, phase: TunnelPhase) -> ConnectContinuation {
@@ -161,7 +169,13 @@ mod tests {
                 state: RuleState::Inactive(InactiveReason::ObserverUnavailable),
             }],
             unprotected: None,
+            split_dns: Default::default(),
+            local_guard: Default::default(),
             settings_source: Default::default(),
+            blocked_dns: vec![],
+            mullvad_table: None,
+            ranges_direct: false,
+            split_dns_answers: None,
         };
         assert_eq!(runtime.status(), &expected);
 

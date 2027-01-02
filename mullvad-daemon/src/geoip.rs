@@ -16,18 +16,25 @@ use talpid_future::retry::{ExponentialBackoff, Jittered, retry_future};
 
 use crate::DaemonEventSender;
 
+/// Android's app sets it itself, with this name.
+const CONNCHECK_HOST_VAR: &str = if cfg!(target_os = "android") {
+    "MULLVAD_CONNCHECK_HOST"
+} else {
+    "KRTEK_CONNCHECK_HOST"
+};
+
 // Define the Mullvad connection checking api endpoint.
 //
 // In a development build the host name for the connection checking endpoint can
-// be overridden by defining the env variable `MULLVAD_CONNCHECK_HOST`.
+// be overridden by defining the env variable [`CONNCHECK_HOST_VAR`].
 //
-// If `MULLVAD_CONNCHECK_HOST` is set when running `mullvad-daemon` in a
+// If it is set when running `mullvad-daemon` in a
 // production build, a warning will be logged and the env variable *won´t* have
 // any effect on the api call. The default host name `am.i.mullvad.net` will
 // always be used in release mode.
 static MULLVAD_CONNCHECK_HOST: LazyLock<String> = LazyLock::new(|| {
     const DEFAULT_CONNCHECK_HOST: &str = "am.i.mullvad.net";
-    let conncheck_host_var = std::env::var("MULLVAD_CONNCHECK_HOST").ok();
+    let conncheck_host_var = std::env::var(CONNCHECK_HOST_VAR).ok();
     let host = if cfg!(feature = "api-override") {
         match conncheck_host_var.as_deref() {
             Some(host) => {
@@ -38,7 +45,7 @@ static MULLVAD_CONNCHECK_HOST: LazyLock<String> = LazyLock::new(|| {
         }
     } else {
         if conncheck_host_var.is_some() {
-            log::warn!("These variables are ignored in production builds: MULLVAD_CONNCHECK_HOST");
+            log::warn!("These variables are ignored in production builds: {CONNCHECK_HOST_VAR}");
         };
         DEFAULT_CONNCHECK_HOST
     };

@@ -8,6 +8,7 @@ export * from './daemon-disconnected';
 export * from './error';
 export * from './inconsistent-version';
 export * from './notification';
+export * from './ranges-unprotected';
 export * from './reconnecting';
 export * from './unsupported-version';
 export * from './update-available';

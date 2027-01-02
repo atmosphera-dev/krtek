@@ -36,5 +36,13 @@ data class HomeTunnel(
     override fun toString() = "HomeTunnel(enabled=$enabled)"
 }
 
+/**
+ * Whether the name of a Wi-Fi network matters now. Conditions that pause the tunnel say where home
+ * is, also while it is off. The others only decide about a tunnel that is on.
+ */
+val HomeTunnel.usesWifiNames: Boolean
+    get() =
+        conditions.usesWifiNames && (enabled || conditions.mode == HomeConditionMode.PauseOnMatch)
+
 /** Presence selects the tunnel path even when a disabled draft has no profile ID. */
 data class HomeTunnelDnsAssociation(val profileId: UUID?)

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   convertFromDnsCheckAnswer,
   convertFromImportPreview,
+  convertFromImportResult,
   convertFromLocalNetworkAccess,
   convertFromLocalNetworkStatus,
   convertFromToolRoute,
@@ -22,7 +23,8 @@ import {
   convertToToolError,
 } from '../../../src/main/private-networks/grpc-conversions';
 import { PolicyStore } from '../../../src/main/private-networks/policy-store';
-import { LocalNetworkAccess } from '../../../src/shared/private-networks/types';
+import { importErrorText } from '../../../src/renderer/features/private-networks/utils/texts';
+import { ImportError, LocalNetworkAccess } from '../../../src/shared/private-networks/types';
 import { binaryName, burrow, ruleId, secretRef, tunnelId } from './fixtures';
 
 const publicKey = Uint8Array.from({ length: 32 }, () => 9);
@@ -117,6 +119,7 @@ describe('Local network settings', () => {
       tunnels: [
         {
           id: tunnelId,
+          importId: expect.stringMatching(/^[0-9a-f]{64}$/),
           enabled: true,
           routeThroughMullvad: false,
           routedPrefixes: ['10.3.0.0/16', '10.3.0.0/16'],
@@ -126,6 +129,7 @@ describe('Local network settings', () => {
           endpointPort: 51820,
           persistentKeepalive: 0,
           mtu: undefined,
+          amneziaWg: false,
           dnsServers: ['10.0.0.1'],
           conditions: {
             enabled: true,
@@ -157,6 +161,19 @@ describe('Local network settings', () => {
     const shown = JSON.stringify(read(storedPolicy()));
     expect(shown).not.toContain(Buffer.from(publicKey).toString('base64'));
     expect(shown).not.toContain(secretRef);
+  });
+
+  it('should tell another import of a tunnel from a change of it', () => {
+    const importId = (change: (tunnel: grpcTypes.HomeTunnel) => unknown) => {
+      const policy = storedPolicy();
+      change(policy.getHomeTunnelsList()[0]);
+      return read(policy).tunnels[0].importId;
+    };
+    const first = importId(() => undefined);
+    expect(importId((tunnel) => tunnel.setEnabled(false))).toBe(first);
+    expect(importId((tunnel) => tunnel.setRoutedPrefixesList([]))).toBe(first);
+    // The daemon keeps the ID of the tunnel, and the server can be the same one.
+    expect(importId((tunnel) => tunnel.setSecretRef(ruleId))).not.toBe(first);
   });
 
   it('should report settings that it does not understand instead of showing them as off', () => {
@@ -289,6 +306,52 @@ describe('WireGuard status', () => {
     });
   });
 
+  it('should read what keeps the tunnel from connecting', () => {
+    const problem = (value: number) =>
+      convertFromWireGuardStatus(
+        status((status) => {
+          status.setConnecting(new Empty());
+          status.setProblem(value as grpcTypes.HomeTunnelStatus.Problem);
+        }),
+      )?.problem;
+    expect(problem(grpcTypes.HomeTunnelStatus.Problem.NO_PROBLEM)).toBeUndefined();
+    expect(problem(grpcTypes.HomeTunnelStatus.Problem.KEYS_UNREADABLE)).toBe('keys-unreadable');
+    expect(problem(grpcTypes.HomeTunnelStatus.Problem.MULLVAD_NOT_CONNECTED)).toBe(
+      'mullvad-not-connected',
+    );
+    expect(problem(99)).toBeUndefined();
+  });
+
+  it('should name a part of the group that pauses it', () => {
+    const { Network } = grpcTypes.HomeConditionGroup;
+    const pausedBy = (network: number, ssidHex?: string, cidr?: string) =>
+      convertFromWireGuardStatus(
+        status((status) => {
+          const group = new grpcTypes.HomeConditionGroup();
+          group.setNetwork(network as ReturnType<typeof group.getNetwork>);
+          if (ssidHex !== undefined) {
+            group.setSsidHex(ssidHex);
+          }
+          if (cidr !== undefined) {
+            group.setCidr(cidr);
+          }
+          const pause = new grpcTypes.HomeConditionPause();
+          pause.setMatchingGroup(group);
+          status.setPausedByCondition(pause);
+        }),
+      )?.state;
+    const paused = (reason: object) => ({ type: 'paused', reason });
+    const range = '10.4.0.0/16';
+    expect(pausedBy(Network.WIFI, '616c70696e65', range)).toEqual(
+      paused({ type: 'wifi', wifiName: '616c70696e65' }),
+    );
+    expect(pausedBy(Network.ETHERNET, undefined, range)).toEqual(
+      paused({ type: 'range', cidr: range }),
+    );
+    expect(pausedBy(Network.ANY_WIFI)).toEqual(paused({ type: 'this-kind' }));
+    expect(pausedBy(Network.ETHERNET, undefined, 'home')).toBeUndefined();
+  });
+
   it('should read why it is paused and on which network', () => {
     const paused = status((status) => {
       const pause = new grpcTypes.HomeConditionPause();
@@ -364,6 +427,51 @@ describe('Local network status', () => {
     }
   });
 
+  it('should read what holds the ranges, split DNS and the local networks', () => {
+    const { UnprotectedReason, SplitDnsState, LocalGuard } = grpcTypes.LocalNetworkStatus;
+    const wifi = new grpcTypes.ConnectedWifi();
+    wifi.setUnknown(grpcTypes.ConnectedWifi.UnknownReason.NOT_ON_WIFI);
+    const status = new grpcTypes.LocalNetworkStatus();
+    status.setCurrentWifi(wifi);
+    const read = () => {
+      const sent = grpcTypes.LocalNetworkStatus.deserializeBinary(status.serializeBinary());
+      const { unprotected, splitDns, localGuard } = convertFromLocalNetworkStatus(sent);
+      return [unprotected, splitDns, localGuard];
+    };
+    expect(read()).toEqual([undefined, undefined, undefined]);
+    status.setUnprotected(UnprotectedReason.INTERRUPTED);
+    status.setSplitDns(SplitDnsState.SPLIT_DNS_PORT_IN_USE);
+    status.setLocalGuard(LocalGuard.LOCAL_GUARD_SEVERAL_CABLES);
+    expect(read()).toEqual(['interrupted', 'port-in-use', 'several-cables']);
+    status.setUnprotected(UnprotectedReason.VPN_PERMISSION_MISSING);
+    status.setSplitDns(SplitDnsState.SPLIT_DNS_FAILED);
+    status.setLocalGuard(LocalGuard.LOCAL_GUARD_CLOSED);
+    expect(read()).toEqual(['vpn-permission-missing', 'failed', 'closed']);
+    status.setUnprotected(99 as grpcTypes.LocalNetworkStatus.UnprotectedReason);
+    expect(read()[0]).toBe('interrupted');
+  });
+
+  it('should read why DNS servers are blocked', () => {
+    const { Reason } = grpcTypes.BlockedDnsServer;
+    const wifi = new grpcTypes.ConnectedWifi();
+    wifi.setUnknown(grpcTypes.ConnectedWifi.UnknownReason.NOT_ON_WIFI);
+    const status = new grpcTypes.LocalNetworkStatus();
+    status.setCurrentWifi(wifi);
+    for (const reason of [Reason.SAME_DOMAIN, Reason.ONE_LABEL, Reason.EARLIER_LOOKUPS]) {
+      const server = new grpcTypes.BlockedDnsServer();
+      server.setAddress('192.0.2.1:853');
+      server.setReason(reason);
+      server.setDomain('nas');
+      status.addBlockedDns(server);
+    }
+    const sent = grpcTypes.LocalNetworkStatus.deserializeBinary(status.serializeBinary());
+    expect(convertFromLocalNetworkStatus(sent).blockedDns).toEqual([
+      { type: 'same-domain', domain: 'nas' },
+      { type: 'one-label', entry: 'nas' },
+      { type: 'earlier-lookups' },
+    ]);
+  });
+
   it('should keep the revision of a status that it does not understand', () => {
     const status = new grpcTypes.LocalNetworkStatus();
     status.setRevision(7);
@@ -371,7 +479,7 @@ describe('Local network status', () => {
     expect(convertFromLocalNetworkStatus(status)).toEqual({
       revision: 7,
       observerAvailable: false,
-      forwarding: 'not-available',
+      forwarding: 'unknown',
       connectedWifi: { type: 'unknown', reason: 'pending' },
       rules: [],
     });
@@ -424,7 +532,78 @@ describe('Imports', () => {
       endpointHost: 'vpn.example.net',
       mtu: 1380,
       persistentKeepalive: undefined,
+      amneziaWg: false,
     });
+    preview.setAmneziaWg(true);
+    expect(convertFromImportPreview(preview).amneziaWg).toBe(true);
+  });
+});
+
+describe('AmneziaWG', () => {
+  it('should keep the settings of a tunnel without showing them', () => {
+    const amnezia = new grpcTypes.HomeAmnezia();
+    amnezia.setParameters('Jc = 4');
+    amnezia.setHeaderProtection(true);
+    const tunnel = storedTunnel();
+    tunnel.setAmnezia(amnezia);
+    const stored = new grpcTypes.LocalNetworkAccess();
+    stored.setHomeTunnelsList([tunnel]);
+
+    const policy = convertFromLocalNetworkAccess(stored) as LocalNetworkAccess;
+    expect(policy.tunnels[0].amneziaWg).toBe(true);
+    expect(JSON.stringify(policy)).not.toContain('Jc');
+    const tunnels = [{ ...policy.tunnels[0], enabled: false }];
+    const [saved] = convertToLocalNetworkAccess(stored, {
+      ...policy,
+      tunnels,
+    }).getHomeTunnelsList();
+    expect(saved.getEnabled()).toBe(false);
+    expect(saved.getAmnezia()!.toObject()).toEqual(amnezia.toObject());
+  });
+});
+
+describe('Refused imports', () => {
+  const { Reason } = grpcTypes.HomeImportRefusal;
+  const { Fault } = grpcTypes.HomeImportRefusal;
+  const readRefusal = (
+    reason: grpcTypes.HomeImportRefusal.Reason,
+    field = '',
+    fault: grpcTypes.HomeImportRefusal.Fault = Fault.WRONG,
+  ) => {
+    const refusal = new grpcTypes.HomeImportRefusal();
+    refusal.setReason(reason);
+    refusal.setField(field);
+    refusal.setFault(fault);
+    const result = new grpcTypes.HomeImportResult();
+    result.setRefusal(refusal);
+    try {
+      return convertFromImportResult(result);
+    } catch (error) {
+      return convertToImportError(error);
+    }
+  };
+
+  it('should have a text of its own for every reason', () => {
+    const texts = Object.values(Reason).map((reason) => {
+      const error = readRefusal(reason as grpcTypes.HomeImportRefusal.Reason, 'Jmin/Jmax');
+      return importErrorText(error as ImportError);
+    });
+    expect(texts).toHaveLength(10);
+    expect(new Set(texts).size).toBe(texts.length);
+    expect(texts[Reason.INVALID_FIELD]).toBe('Jmin/Jmax has a wrong value.');
+  });
+
+  it('should say what is wrong with a setting', () => {
+    const text = (fault: grpcTypes.HomeImportRefusal.Fault) =>
+      importErrorText(readRefusal(Reason.INVALID_FIELD, 'MTU', fault) as ImportError);
+    expect(text(Fault.MISSING)).toBe('MTU is missing.');
+    expect(text(Fault.TWICE)).toBe('MTU is there twice.');
+    expect(text(99 as grpcTypes.HomeImportRefusal.Fault)).toBe('MTU has a wrong value.');
+  });
+
+  it('should not promise a name or a reason that it does not have', () => {
+    expect(readRefusal(Reason.INVALID_FIELD)).toBe('invalid-input');
+    expect(readRefusal(99 as grpcTypes.HomeImportRefusal.Reason)).toBe('invalid-input');
   });
 });
 
@@ -492,6 +671,25 @@ describe('Errors', () => {
     expect(convertToImportError(error(status.UNAVAILABLE))).toBe('unavailable');
     expect(convertToImportError(new Error('no code'))).toBe('unexpected');
     expect(convertToToolError(error(status.UNAVAILABLE))).toBe('failed');
+  });
+
+  it('should read why nothing was saved', () => {
+    const refused = (details: string, code = status.INTERNAL) => {
+      const metadata = new grpc.Metadata();
+      metadata.set('grpc-status-details-bin', Buffer.from(details));
+      return Object.assign(new Error(), { code, metadata });
+    };
+    for (const [details, problem] of [
+      ['not_saved_disk_full', 'disk-full'],
+      ['not_saved_disk_not_writable', 'disk-not-writable'],
+      ['range_used_twice', 'range-used-twice'],
+    ]) {
+      expect(convertToPolicyChangeError(refused(details))).toBe(problem);
+      expect(convertToDeleteTunnelError(refused(details))).toBe(problem);
+      expect(convertToImportError(refused(details))).toBe(problem);
+    }
+    // One that only a newer daemon knows.
+    expect(convertToPolicyChangeError(refused('else', status.ABORTED))).toBe('conflict');
   });
 
   it('should treat a call that the daemon does not know as unsupported', () => {

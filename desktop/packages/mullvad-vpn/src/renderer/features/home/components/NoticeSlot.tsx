@@ -14,12 +14,15 @@ import {
 } from '../../../components/NotificationBanner';
 import { NotificationSubtitle } from '../../../components/NotificationSubtitle';
 import { colors, krtekType } from '../../../lib/foundations';
-import { useHistory } from '../../../lib/history';
 import { useExclusiveTask } from '../../../lib/hooks/use-exclusive-task';
-import { MaterialIcon } from '../../../lib/krtek';
-import { useLeaveRemovedDevice } from '../../mullvad-access';
-import { useHomeState } from '../hooks';
-import { getNotice, getTrafficNoteLabel } from '../utils';
+import { MaterialIcon, TextButton } from '../../../lib/krtek';
+import { addTimeRoutes, useLeaveRemovedDevice } from '../../mullvad-access';
+import { unprotectedText } from '../../private-networks/utils/texts';
+import { useOpenFromShell } from '../../shell/hooks';
+import { useWireGuard } from '../../wireguard';
+import { NoticeAction, useHomeState, useUnblock } from '../hooks';
+import { useMullvadAction } from '../MullvadActionContext';
+import { getNotice, getTrafficNoteLabel, mullvadName, wireGuardName } from '../utils';
 import { NoticeBox, noticeTextStyles } from './NoticeBox';
 
 // The space is always there, so nothing moves when a notice comes or goes. The heights leave room
@@ -44,9 +47,11 @@ const StyledBlockedReason = styled(NotificationSubtitle)(krtekType.text, noteSty
   WebkitLineClamp: 6,
 });
 
-const StyledBlockedAction = styled.div({
+const StyledNoteActions = styled.div({
   display: 'flex',
+  alignItems: 'center',
   justifyContent: 'center',
+  gap: '16px',
   marginTop: '4px',
 });
 
@@ -76,16 +81,22 @@ export function NoticeSlot() {
 }
 
 function Notice() {
-  const { known, mullvad, access, trafficNote } = useHomeState();
+  const { known, mullvad, access, unprotected, trafficNote } = useHomeState();
+  const { problemText: wireGuardProblem } = useWireGuard();
+  const { problemText: mullvadProblem } = useMullvadAction();
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
   const closeDialog = React.useCallback(() => setIsDialogOpen(false), []);
   const notification = useInAppNotification(closeDialog);
+  const unblock = useUnblock();
 
   const notice = getNotice({
     known,
     mullvad,
     access,
     trafficNote,
+    unprotected,
+    mullvadProblem,
+    wireGuardProblem,
     hasNotification: notification !== undefined,
   });
 
@@ -98,6 +109,29 @@ function Notice() {
   );
 
   switch (notice?.type) {
+    case 'ranges-unprotected':
+      return (
+        <NoticeBox
+          icon={blockIcon}
+          // TRANSLATORS: Title of the notice about private addresses that should be blocked.
+          title={messages.pgettext('home-view', 'Private ranges are not protected')}
+          titleTestId="notificationTitle"
+          maxLines={5}
+          action={unblock}>
+          {unprotectedText()}
+        </NoticeBox>
+      );
+    case 'mullvad-problem':
+    case 'wireguard-problem':
+      return (
+        <NoticeBox
+          icon={blockIcon}
+          title={notice.type === 'mullvad-problem' ? mullvadName : wireGuardName}
+          titleTestId="title"
+          action={unblock}>
+          {notice.text}
+        </NoticeBox>
+      );
     case 'device-removed':
       return <DeviceRemovedNotice unblocks={notice.unblocks} />;
     case 'out-of-time':
@@ -112,20 +146,47 @@ function Notice() {
             subtitle={notification?.subtitle}
             data-testid="notificationSubTitle"
           />
-          {notificationAction && <StyledBlockedAction>{notificationAction}</StyledBlockedAction>}
+          <NoteActions unblock={unblock}>{notificationAction}</NoteActions>
         </>
       );
     case 'notification':
       return (
         notification && (
-          <NotificationNotice notification={notification} action={notificationAction} />
+          <NotificationNotice
+            notification={notification}
+            sideAction={notificationAction}
+            action={unblock}
+          />
         )
       );
     case 'traffic-note':
-      return <StyledNote data-testid="traffic-note">{getTrafficNoteLabel(notice.note)}</StyledNote>;
+      return (
+        <>
+          <StyledNote data-testid="traffic-note">{getTrafficNoteLabel(notice.note)}</StyledNote>
+          <NoteActions unblock={unblock} />
+        </>
+      );
     case undefined:
       return null;
   }
+}
+
+// The buttons below a note that has no box.
+function NoteActions({ unblock, children }: React.PropsWithChildren<{ unblock?: NoticeAction }>) {
+  if (!unblock && !children) {
+    return null;
+  }
+
+  return (
+    <StyledNoteActions>
+      {children}
+      {unblock && (
+        <TextButton type="button" onClick={unblock.onClick} disabled={unblock.disabled}>
+          {unblock.label}
+        </TextButton>
+      )}
+    </StyledNoteActions>
+  );
 }
 
 function DeviceRemovedNotice({ unblocks }: { unblocks: boolean }) {
@@ -159,8 +220,7 @@ function DeviceRemovedNotice({ unblocks }: { unblocks: boolean }) {
 }
 
 function OutOfTimeNotice() {
-  const history = useHistory();
-  const addTime = React.useCallback(() => history.push(RoutePath.expired), [history]);
+  const addTime = useOpenFromShell(RoutePath.expired, addTimeRoutes);
 
   return (
     <NoticeBox
@@ -192,19 +252,22 @@ function ConnectingNotice() {
 
 interface NotificationNoticeProps {
   notification: InAppNotification;
-  action: React.ReactNode;
+  sideAction: React.ReactNode;
+  action?: NoticeAction;
 }
 
-function NotificationNotice({ notification, action }: NotificationNoticeProps) {
+function NotificationNotice({ notification, sideAction, action }: NotificationNoticeProps) {
   return (
     <NoticeBox
       icon={<StyledIndicator $type={notification.indicator} data-testid="notificationIndicator" />}
       borderColor={notification.indicator ? indicatorBorders[notification.indicator] : colors.edge}
       title={notification.title}
       titleTestId="notificationTitle"
-      titleMaxLines={2}
+      // With a button there is a line less.
+      titleMaxLines={action ? 1 : 2}
       maxLines={5}
-      sideAction={action}>
+      sideAction={sideAction}
+      action={action}>
       {notification.subtitle && (
         <StyledNotificationText
           subtitle={notification.subtitle}

@@ -61,15 +61,19 @@ const StyledSubtitle = styled.span<{ $color: string }>(krtekType.text, singleLin
   color: props.$color,
 }));
 
-const StyledValue = styled.span<{ $last: boolean }>(krtekType.text, singleLine, (props) => ({
-  flex: 1,
-  minWidth: 0,
-  maxWidth: '190px',
-  marginLeft: 'auto',
-  textAlign: 'right',
-  color: colors.value,
-  paddingRight: props.$last ? '8px' : 0,
-}));
+const StyledValue = styled.span<{ $last: boolean; $color: string }>(
+  krtekType.text,
+  singleLine,
+  (props) => ({
+    flex: 1,
+    minWidth: 0,
+    maxWidth: '190px',
+    marginLeft: 'auto',
+    textAlign: 'right',
+    color: props.$color,
+    paddingRight: props.$last ? '8px' : 0,
+  }),
+);
 
 interface RowContentProps {
   icon?: MaterialIconName;
@@ -108,11 +112,17 @@ export function RowContent({
   );
 }
 
+// The drawing starts a third into the icon. A long title can use that space, a value keeps the gap.
+const StyledChevron = styled(MaterialIcon)<{ $besideValue: boolean }>((props) => ({
+  marginLeft: props.$besideValue ? 0 : '-6px',
+}));
+
 export interface ActionRowProps extends Pick<React.AriaAttributes, 'aria-label'> {
   icon?: MaterialIconName;
   title: string;
   subtitle?: string;
   value?: string;
+  valueColor?: string;
   // Whether the row opens a page.
   opensPage?: boolean;
   // A row that doesn't apply right now is dimmed and does nothing. It is never removed.
@@ -126,6 +136,7 @@ export function ActionRow({
   title,
   subtitle,
   value,
+  valueColor = colors.value,
   opensPage = false,
   disabled = false,
   onClick,
@@ -140,11 +151,17 @@ export function ActionRow({
         dimmed={disabled}
         besideValue={value !== undefined}>
         {value && (
-          <StyledValue $last={!opensPage} data-testid="row-value">
+          <StyledValue $last={!opensPage} $color={valueColor} data-testid="row-value">
             {value}
           </StyledValue>
         )}
-        {opensPage && <MaterialIcon name="keyboard-arrow-right" color={colors.chevron} />}
+        {opensPage && (
+          <StyledChevron
+            name="keyboard-arrow-right"
+            color={colors.chevron}
+            $besideValue={value !== undefined}
+          />
+        )}
       </RowContent>
     </StyledRowButton>
   );

@@ -2,25 +2,31 @@ import { sprintf } from 'sprintf-js';
 
 import { messages } from '../../../../shared/gettext';
 import {
+  BlockedDnsReason,
   CurrentNetwork,
   DeleteTunnelError,
   ImportError,
+  LocalGuard,
   LocalNetworkAccess,
   LocalNetworkStatus,
   LocalRule,
   LocalRuleInactiveReason,
   LocalRuleState,
   PauseReason,
+  SaveProblem,
+  SettingFault,
   SplitDnsPath,
+  SplitDnsState,
   WifiUnknownReason,
+  WireGuardProblem,
   WireGuardState,
   WireGuardStatus,
   WireGuardTunnel,
 } from '../../../../shared/private-networks/types';
 import { wifiNameText } from '../../../../shared/private-networks/wifi-name';
 import { ConditionEntryProblem, ConditionsPreview, ConditionsProblem } from './conditions';
-import { PolicyCondition } from './policy';
-import { RangeProblem } from './ranges';
+import { PolicyCondition, splitDnsNeedsAttention } from './policy';
+import { RangeProblem, rangesOutside } from './ranges';
 import { SplitDnsProblem } from './split-dns-draft';
 import { domainText, normalizeDomain } from './split-dns-policy';
 
@@ -31,8 +37,9 @@ export type EditorProblem =
   | 'conflict'
   | 'invalid-rule'
   | 'save-failed'
+  | 'service-away'
   | 'unsupported'
-  | 'conditions-save-failed'
+  | SaveProblem
   | 'split-dns-incomplete'
   | RangeProblem
   | SplitDnsProblem
@@ -42,9 +49,10 @@ export type EditorProblem =
 export function problemText(problem: EditorProblem): string {
   switch (problem) {
     case 'conflict':
+      // New wording.
       return messages.pgettext(
         'local-network-rules-feature',
-        'This list changed. Review and save again.',
+        'This was also changed somewhere else. Your changes are still here. Save replaces the other change.',
       );
     case 'invalid-rule':
       return messages.pgettext(
@@ -54,7 +62,22 @@ export function problemText(problem: EditorProblem): string {
     case 'save-failed':
       return messages.pgettext(
         'local-network-rules-feature',
-        'Could not save the rules. Try again.',
+        'Not saved. The settings from before still apply.',
+      );
+    case 'disk-full':
+      return messages.pgettext(
+        'local-network-rules-feature',
+        'Not saved: the disk is full. The settings from before still apply.',
+      );
+    case 'disk-not-writable':
+      return messages.pgettext(
+        'local-network-rules-feature',
+        'Not saved: the disk can’t be written to. The settings from before still apply.',
+      );
+    case 'service-away':
+      return messages.pgettext(
+        'local-network-rules-feature',
+        'Krtek’s service does not answer. This may not be saved.',
       );
     case 'unsupported':
       // New wording.
@@ -62,8 +85,6 @@ export function problemText(problem: EditorProblem): string {
         'wireguard-tunnel-feature',
         'This is not available in this version yet.',
       );
-    case 'conditions-save-failed':
-      return messages.pgettext('wireguard-tunnel-feature', 'Could not save changes. Try again.');
     case 'range-invalid':
       return messages.pgettext(
         'wireguard-tunnel-feature',
@@ -77,6 +98,7 @@ export function problemText(problem: EditorProblem): string {
     case 'range-duplicate':
       return messages.pgettext('wireguard-tunnel-feature', 'Remove the duplicate routed range.');
     case 'range-is-local':
+    case 'range-used-twice':
       return messages.pgettext(
         'wireguard-tunnel-feature',
         'A routed range is already used by a local network rule.',
@@ -139,46 +161,99 @@ export function policyConditionText(condition: PolicyCondition): string | undefi
     case 'unreadable':
       return messages.pgettext(
         'local-network-rules-feature',
-        'Local rules could not be read. Editing is unavailable; stored rules have not been changed.',
+        'This version of Krtek can’t read your saved WireGuard and local settings. They have not been changed. Update Krtek.',
       );
-    case 'invalid':
+    // Its own page says so.
     case 'split-dns-invalid':
-      return messages.pgettext(
-        'local-network-rules-feature',
-        'Stored Local rules are invalid. Editing is unavailable; stored rules have not been changed.',
-      );
     case 'loading':
     case 'ready':
       return undefined;
   }
 }
 
+function settingFaultText(fault: SettingFault): string {
+  switch (fault) {
+    case 'missing':
+      // TRANSLATORS: Available placeholders:
+      // TRANSLATORS: %(setting)s - the name of a setting in a WireGuard configuration, such as "MTU"
+      return messages.pgettext('wireguard-tunnel-feature', '%(setting)s is missing.');
+    case 'wrong':
+      // TRANSLATORS: Available placeholders:
+      // TRANSLATORS: %(setting)s - the name of a setting in a WireGuard configuration, such as "MTU"
+      return messages.pgettext('wireguard-tunnel-feature', '%(setting)s has a wrong value.');
+    case 'twice':
+      // TRANSLATORS: Available placeholders:
+      // TRANSLATORS: %(setting)s - the name of a setting in a WireGuard configuration, such as "MTU"
+      return messages.pgettext('wireguard-tunnel-feature', '%(setting)s is there twice.');
+  }
+}
+
 export function importErrorText(error: ImportError): string {
+  if (typeof error === 'object') {
+    return sprintf(settingFaultText(error.fault), { setting: error.name });
+  }
   switch (error) {
     case 'invalid-input':
       return messages.pgettext(
         'wireguard-tunnel-feature',
-        'Check your WireGuard configuration and try again.',
+        'This is not a WireGuard or AmneziaWG configuration.',
       );
     case 'input-too-large':
+      return messages.pgettext('wireguard-tunnel-feature', 'This configuration is too large.');
+    case 'link-damaged':
       return messages.pgettext(
         'wireguard-tunnel-feature',
-        'This WireGuard configuration is too large.',
+        'This link is cut off or changed. Copy the whole link again.',
       );
+    case 'link-too-new':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This link was made by a newer Amnezia version.',
+      );
+    case 'subscription-link':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'Amnezia Premium and Free keys aren’t supported.',
+      );
+    case 'admin-link':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This link gives full access to a server. Share a connection instead.',
+      );
+    case 'unsupported-protocol':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This link uses a protocol Krtek doesn’t support.',
+      );
+    case 'several-connections':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This link has several connections. Share just one.',
+      );
+    case 'no-client-configuration':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This link has no connection to import.',
+      );
+    case 'picture-too-large':
+      return messages.pgettext('wireguard-tunnel-feature', 'This picture is too large.');
     case 'file-unreadable':
-      return messages.pgettext(
-        'wireguard-tunnel-feature',
-        'Couldn’t read the configuration file. Choose a .conf file and try again.',
-      );
+      return messages.pgettext('wireguard-tunnel-feature', 'This file can’t be opened.');
+    case 'no-qr-code':
+      return messages.pgettext('wireguard-tunnel-feature', 'There is no QR code in this picture.');
     case 'preview-expired':
       return messages.pgettext(
         'wireguard-tunnel-feature',
         'This review expired. Cancel and import the configuration again.',
       );
+    // The daemon keeps the import, and saves it if that is asked for again.
     case 'policy-changed':
       return problemText('conflict');
     case 'unsupported':
-      return problemText('unsupported');
+    case 'disk-full':
+    case 'disk-not-writable':
+    case 'range-used-twice':
+      return problemText(error);
     case 'unavailable':
     case 'unexpected':
       return messages.pgettext(
@@ -188,17 +263,20 @@ export function importErrorText(error: ImportError): string {
   }
 }
 
-/** The error on the review page. Android shows one text there, whatever went wrong. */
+/** The error on the review page. */
 export function importSaveErrorText(error: ImportError): string {
-  return error === 'unsupported'
-    ? problemText('unsupported')
-    : messages.pgettext(
-        'wireguard-tunnel-feature',
-        'Couldn’t save your settings. Review them and try again.',
-      );
+  switch (error) {
+    case 'unavailable':
+      return problemText('service-away');
+    case 'invalid-input':
+    case 'unexpected':
+      return problemText('save-failed');
+    default:
+      return importErrorText(error);
+  }
 }
 
-export function deleteTunnelErrorText(error: DeleteTunnelError): string {
+export function deleteTunnelErrorText(error: DeleteTunnelError | 'service-away'): string {
   switch (error) {
     case 'conflict':
       return messages.pgettext(
@@ -211,12 +289,22 @@ export function deleteTunnelErrorText(error: DeleteTunnelError): string {
         'Split DNS uses the WireGuard tunnel. Change the split DNS path or turn off split DNS before deleting the tunnel.',
       );
     case 'unsupported':
-      return problemText('unsupported');
-    case 'failed':
+    case 'range-used-twice':
+      return problemText(error);
+    case 'disk-full':
+      return messages.pgettext('wireguard-tunnel-feature', 'Not deleted: the disk is full.');
+    case 'disk-not-writable':
       return messages.pgettext(
         'wireguard-tunnel-feature',
-        'The app could not finish deleting the WireGuard tunnel.',
+        'Not deleted: the disk can’t be written to.',
       );
+    case 'service-away':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'Krtek’s service does not answer. The tunnel may not be deleted.',
+      );
+    case 'failed':
+      return messages.pgettext('wireguard-tunnel-feature', 'The tunnel was not deleted.');
   }
 }
 
@@ -236,6 +324,7 @@ function pausedOn(reason: PauseReason, network?: CurrentNetwork): string {
       return wifiNameText(reason.wifiName);
     case 'range':
       return reason.cidr;
+    case 'this-kind':
     case 'no-match':
     case 'unknown':
       if (network?.wifiName !== undefined) {
@@ -252,25 +341,132 @@ export function wireGuardStatusText(
   tunnel: WireGuardTunnel,
   status: WireGuardStatus | undefined,
   now: number,
+  observesNetworks = true,
+  isUnprotected = false,
 ): string {
   if (!tunnel.enabled) {
-    return messages.pgettext('wireguard-tunnel-feature', 'Off');
+    // A tunnel that has to be imported again says so while it is off, too.
+    return status?.state.type === 'keys-unavailable'
+      ? stateText(status.state)
+      : messages.pgettext('wireguard-tunnel-feature', 'Off');
+  } else if (isUnprotected) {
+    return messages.pgettext('wireguard-tunnel-feature', 'Not protected');
   }
   switch (status?.state.type) {
     case 'connected':
       return handshakeText(now - status.state.lastHandshake);
     case 'paused':
       return pausedText(status.state.reason, status.network);
+    case 'waiting-for-network':
+      return observesNetworks
+        ? stateText(status.state)
+        : // New wording.
+          messages.pgettext(
+            'wireguard-tunnel-feature',
+            'Waiting. Conditions are not available yet.',
+          );
+    case 'connecting':
+    case 'failed':
+      return status.problem === undefined
+        ? stateText(status.state)
+        : wireGuardProblemText(status.problem);
     default:
       return stateText(status?.state);
   }
 }
 
+export function damagedTunnelText(): string {
+  return messages.pgettext(
+    'wireguard-tunnel-feature',
+    'A damaged setting keeps this tunnel off. Check its ranges and conditions.',
+  );
+}
+
+/** Why the tunnel doesn't connect yet. */
+function wireGuardProblemText(problem: WireGuardProblem): string {
+  switch (problem) {
+    case 'keys-unreadable':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'The keys of this tunnel can’t be read now. Krtek keeps trying.',
+      );
+    case 'server-not-found':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'The server’s name was not found. Krtek keeps trying.',
+      );
+    case 'no-network':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'There is no network. Krtek keeps trying.',
+      );
+    case 'no-answer':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'No answer from the server. Krtek keeps trying.',
+      );
+    case 'system-refused':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'The system refused the tunnel. Krtek keeps trying.',
+      );
+    case 'configuration-unusable':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This configuration can’t be used here. Krtek keeps trying.',
+      );
+    case 'mullvad-not-connected':
+      return stateText({ type: 'waiting-for-mullvad' });
+  }
+}
+
+/** What the switch does to the ranges of the tunnel. They are only blocked while that works. */
+export function tunnelScopeText(isUnprotected: boolean): string {
+  return isUnprotected
+    ? // New wording: Android has its longer text here, which would move the buttons below.
+      messages.pgettext(
+        'wireguard-tunnel-feature',
+        'Not protected: traffic to these ranges can go out directly.',
+      )
+    : messages.pgettext(
+        'wireguard-tunnel-feature',
+        'If the WireGuard tunnel is off or unavailable, its traffic is blocked.',
+      );
+}
+
+/** Why WireGuard and local ranges are not blocked. On computers there is only one reason. */
+export function unprotectedText(): string {
+  // New wording: Android's reasons are about its VPN interface.
+  return messages.pgettext(
+    'local-network-rules-feature',
+    'The system refused Krtek’s firewall rules. Until they are in place, traffic to your WireGuard and local ranges can go out directly.',
+  );
+}
+
+const MAX_BLOCKED_RANGES = 4;
+
+/** What a tunnel can't carry of its ranges, or undefined if it carries all of them. */
+export function blockedRangesText(ranges: string[], allowedIps: string[]): string | undefined {
+  const blocked = rangesOutside(ranges, allowedIps);
+  // The rest of a large range can be in many pieces.
+  const shown = blocked.slice(0, MAX_BLOCKED_RANGES);
+  return blocked.length === 0
+    ? undefined
+    : sprintf(
+        // New wording.
+        // TRANSLATORS: Available placeholders:
+        // TRANSLATORS: %(ranges)s - one or more address ranges, such as "192.168.1.0/24"
+        messages.pgettext(
+          'wireguard-tunnel-feature',
+          'Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s',
+        ),
+        { ranges: shown.concat(blocked.length > shown.length ? ['...'] : []).join(', ') },
+      );
+}
+
 // The states that read the same everywhere.
 function stateText(state?: WireGuardState): string {
   switch (state?.type) {
-    case 'connecting':
-      return messages.pgettext('wireguard-tunnel-feature', 'Connecting...');
     case 'waiting-for-mullvad':
       return messages.pgettext('wireguard-tunnel-feature', 'Waiting for Mullvad');
     case 'waiting-for-network':
@@ -278,18 +474,16 @@ function stateText(state?: WireGuardState): string {
     case 'failed':
       return messages.pgettext(
         'wireguard-tunnel-feature',
-        'Couldn’t connect to the WireGuard tunnel.',
+        'Can’t start the tunnel. Krtek keeps trying.',
       );
     case 'keys-unavailable':
       return messages.pgettext(
         'wireguard-tunnel-feature',
-        'Tunnel keys are unavailable. Import the configuration again.',
+        'The keys of this tunnel are gone or damaged. Import the configuration again.',
       );
+    // The daemon starts it, or has not answered yet and is asked again.
     default:
-      return messages.pgettext(
-        'wireguard-tunnel-feature',
-        'WireGuard tunnel status is unavailable.',
-      );
+      return messages.pgettext('wireguard-tunnel-feature', 'Connecting...');
   }
 }
 
@@ -438,8 +632,12 @@ export function forwardingText(
   policy: LocalNetworkAccess,
   status?: LocalNetworkStatus,
 ): string | undefined {
+  if (status?.unprotected !== undefined) {
+    return unprotectedText();
+  }
   switch (status?.forwarding) {
     case undefined:
+    case 'unknown':
       return undefined;
     case 'not-available':
       return messages.pgettext(
@@ -466,6 +664,31 @@ export function forwardingText(
   }
 }
 
+/**
+ * What the user has to know about leaving a local network. Empty if there is nothing, and undefined
+ * if this daemon never says.
+ */
+export function localGuardText(guard?: LocalGuard): string | undefined {
+  // New wording, the same as on the command line.
+  switch (guard) {
+    case undefined:
+      return undefined;
+    case 'closed':
+    case 'system':
+      return '';
+    case 'best-effort':
+      return messages.pgettext(
+        'local-network-rules-feature',
+        'Best effort: this system can’t tell at once when it is on another network',
+      );
+    case 'several-cables':
+      return messages.pgettext(
+        'local-network-rules-feature',
+        'Best effort: with several cables, one that is moved is not noticed',
+      );
+  }
+}
+
 function forwardingOffText(policy: LocalNetworkAccess): string {
   if (!policy.enabled) {
     return messages.pgettext(
@@ -483,17 +706,31 @@ function forwardingOffText(policy: LocalNetworkAccess): string {
   return messages.pgettext('local-network-rules-feature', 'Local delivery is off.');
 }
 
-/** The body of "Enable local network rules?". Android adds how the phone handles the rest. */
+/** The body of "Enable local network rules?", in paragraphs. */
 export function enableRulesText(status?: LocalNetworkStatus): string {
-  return status === undefined || status.forwarding === 'not-available'
-    ? messages.pgettext(
-        'local-network-rules-feature',
-        'You can add rules now. Local forwarding is not available in this version yet.',
-      )
-    : messages.pgettext(
-        'local-network-rules-feature',
-        'Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect.',
-      );
+  if (status?.forwarding === 'not-available') {
+    return messages.pgettext(
+      'local-network-rules-feature',
+      'You can add rules now. Local forwarding is not available in this version yet.',
+    );
+  }
+  const delivery = messages.pgettext(
+    'local-network-rules-feature',
+    'Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect.',
+  );
+  // New wording: Android names its own "Block connections without VPN".
+  const rest = messages.pgettext(
+    'local-network-rules-feature',
+    'While Mullvad is disconnected, other connections are blocked with Lockdown mode on, and sent normally with it off.',
+  );
+  return `${delivery}\n\n${rest}`;
+}
+
+/** In place of the state of a rule, on one line. */
+export function damagedRuleText(canOnlyBeDeleted: boolean): string {
+  return canOnlyBeDeleted
+    ? messages.pgettext('local-network-rules-feature', 'Damaged, so it is off. Delete it.')
+    : messages.pgettext('local-network-rules-feature', 'Damaged, so it is off. Edit or delete it.');
 }
 
 export function ruleStateText(state?: LocalRuleState): string {
@@ -659,6 +896,61 @@ export function splitDnsUsedOnText(rule: LocalRule): string {
       );
 }
 
+/** What keeps split DNS from being used, or undefined if nothing does. */
+export function splitDnsStateText(
+  state?: SplitDnsState,
+  blocked: BlockedDnsReason[] = [],
+): string | undefined {
+  // New wording, the same as on the command line.
+  switch (state) {
+    case 'changing':
+      return messages.pgettext('split-dns-feature', 'Changing');
+    case 'port-in-use':
+      return messages.pgettext(
+        'split-dns-feature',
+        'On, but another DNS server on this computer uses port 53, so system DNS is unchanged',
+      );
+    case 'failed':
+      return messages.pgettext('split-dns-feature', 'Failed, trying again. The log says why');
+    case 'active':
+      return blocked.length > 0 ? blockedDnsText(blocked[0]) : undefined;
+    case 'off':
+    case undefined:
+      return undefined;
+  }
+}
+
+/** The command line also says which server it is. */
+function blockedDnsText(reason: BlockedDnsReason): string {
+  switch (reason.type) {
+    case 'same-domain':
+      return sprintf(
+        // TRANSLATORS: Available placeholders:
+        // TRANSLATORS: %(domain)s - a domain, for example "home.example"
+        messages.pgettext(
+          'split-dns-feature',
+          'On, but a DNS server is blocked: it is also set for %(domain)s',
+        ),
+        { domain: reason.domain },
+      );
+    case 'one-label':
+      return sprintf(
+        // TRANSLATORS: Available placeholders:
+        // TRANSLATORS: %(name)s - a name without a dot, for example "nas"
+        messages.pgettext(
+          'split-dns-feature',
+          'On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would send it "%(name)s"',
+        ),
+        { name: reason.entry },
+      );
+    case 'earlier-lookups':
+      return messages.pgettext(
+        'split-dns-feature',
+        'On, but a DNS server is blocked for two minutes: earlier lookups could still reach it',
+      );
+  }
+}
+
 /** On the split DNS page, where the settings can be repaired. Other pages can't be edited. */
 export function splitDnsRepairText(): string {
   return messages.pgettext(
@@ -668,8 +960,13 @@ export function splitDnsRepairText(): string {
 }
 
 /** The value of the "Split DNS" rows in the WireGuard page and in Settings. */
-export function splitDnsRowText(condition: PolicyCondition, enabled: boolean): string {
-  if (condition === 'unreadable' || condition === 'split-dns-invalid') {
+export function splitDnsRowText(
+  condition: PolicyCondition,
+  enabled: boolean,
+  state?: SplitDnsState,
+  blocked?: BlockedDnsReason[],
+): string {
+  if (splitDnsNeedsAttention(condition, state, blocked)) {
     return messages.pgettext('split-dns-feature', 'Needs attention');
   }
   return enabled

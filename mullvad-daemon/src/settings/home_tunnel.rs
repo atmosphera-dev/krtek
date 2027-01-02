@@ -2,8 +2,10 @@
 
 use super::{Error, MadeChanges, SettingsPersister};
 use krtek_private_paths::import_candidate;
-pub use krtek_private_paths::{CredentialRef, Credentials, Unavailable, Vault};
-#[cfg(any(target_os = "android", test))]
+pub use krtek_private_paths::{
+    CredentialRef, Credentials, KeyError, StoreError, Unavailable, Vault,
+};
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 use krtek_private_paths::{DeletionRefusal, deletable_profile};
 pub use mullvad_types::settings::local_network_access::home_tunnel::PolicyError;
 use mullvad_types::settings::local_network_access::{
@@ -12,7 +14,7 @@ use mullvad_types::settings::local_network_access::{
 #[cfg(any(target_os = "android", target_os = "linux", test))]
 use talpid_error::ErrorExt;
 use uuid::Uuid;
-#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+#[cfg(any(target_os = "android", target_os = "linux"))]
 use {
     ipnetwork::IpNetwork,
     mullvad_types::settings::local_network_access::home_tunnel::HomeAmnezia,
@@ -26,7 +28,7 @@ use {
 };
 
 /// Keys and addresses as the WireGuard engine takes them.
-#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+#[cfg(any(target_os = "android", target_os = "linux"))]
 pub(super) struct RuntimeParts {
     pub(super) private_key: PrivateKey,
     pub(super) psk: Option<PresharedKey>,
@@ -36,7 +38,7 @@ pub(super) struct RuntimeParts {
     pub(super) amnezia: Option<(AmneziaConfig, Option<HeaderProtectionKey>)>,
 }
 
-#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+#[cfg(any(target_os = "android", target_os = "linux"))]
 pub(super) fn runtime_parts(
     credentials: &Credentials,
     addresses: &[IpNetwork],
@@ -64,12 +66,12 @@ pub(super) fn runtime_parts(
 
 /// Fails if the keys and the AmneziaWG settings cannot be read or do not match. The tunnel
 /// must not start then.
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "linux"))]
 pub(crate) fn into_runtime(
     credentials: Credentials,
     profile: HomeTunnel,
-) -> Result<talpid_wireguard::home_tunnel::HomeRoamingConfig, Unavailable> {
-    use talpid_wireguard::home_tunnel::{Amnezia, HomeRoamingConfig};
+) -> Result<talpid_wireguard::home_carrier::HomeRoamingConfig, Unavailable> {
+    use talpid_wireguard::home_carrier::{Amnezia, HomeRoamingConfig};
 
     let parts = runtime_parts(&credentials, &profile.addresses, profile.amnezia.as_ref())?;
     let amnezia = parts
@@ -93,7 +95,7 @@ pub(crate) fn into_runtime(
 }
 
 /// Errors from the dedicated Home deletion transaction.
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 #[derive(Debug, thiserror::Error)]
 pub enum DeleteError {
     /// The confirmation no longer describes the current policy.
@@ -110,7 +112,7 @@ pub enum DeleteError {
     Vault(#[from] Unavailable),
 }
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 impl From<DeletionRefusal> for DeleteError {
     fn from(refusal: DeletionRefusal) -> Self {
         match refusal {
@@ -241,7 +243,7 @@ enum OrphanedKeysError {
     Vault(#[from] Unavailable),
 }
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 impl SettingsPersister {
     /// Journal the exact profile before publishing removal. Never retire its
     /// secrets until the settings rename is durable. A restart can resume
@@ -409,7 +411,7 @@ impl SettingsPersister {
     }
 }
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 fn is_damaged(error: &Error) -> bool {
     matches!(error, Error::ReadError(_, error) if error.kind() == std::io::ErrorKind::InvalidData)
 }
@@ -531,23 +533,19 @@ mod tests {
             &self,
             reference: CredentialRef,
             credentials: &Credentials,
-        ) -> Result<(), Unavailable> {
+        ) -> Result<(), StoreError> {
             self.0.lock().unwrap().insert(
                 reference,
-                Some(Credentials::decode(credentials.as_bytes())?),
+                Some(Credentials::decode(credentials.as_bytes()).unwrap()),
             );
             Ok(())
         }
 
-        fn read(&self, reference: CredentialRef) -> Result<Credentials, Unavailable> {
+        fn read(&self, reference: CredentialRef) -> Result<Credentials, KeyError> {
             let entries = self.0.lock().unwrap();
-            Credentials::decode(
-                entries
-                    .get(&reference)
-                    .and_then(Option::as_ref)
-                    .ok_or(Unavailable)?
-                    .as_bytes(),
-            )
+            let stored = entries.get(&reference).and_then(Option::as_ref);
+            let stored = stored.ok_or(KeyError::Missing)?;
+            Ok(Credentials::decode(stored.as_bytes())?)
         }
 
         fn discard(&self, reference: CredentialRef) {
@@ -1186,11 +1184,11 @@ mod tests {
     async fn a_deletion_or_import_that_cannot_start_looks_for_room_later() {
         struct Full;
         impl Vault for Full {
-            fn stage(&self, _: CredentialRef, _: &Credentials) -> Result<(), Unavailable> {
-                Err(Unavailable)
+            fn stage(&self, _: CredentialRef, _: &Credentials) -> Result<(), StoreError> {
+                Err(StoreError::Full)
             }
-            fn read(&self, _: CredentialRef) -> Result<Credentials, Unavailable> {
-                Err(Unavailable)
+            fn read(&self, _: CredentialRef) -> Result<Credentials, KeyError> {
+                Err(KeyError::Unreadable)
             }
             fn discard(&self, _: CredentialRef) {}
             fn retire_profile(&self, _: Uuid) -> Result<(), Unavailable> {
@@ -1238,10 +1236,10 @@ mod tests {
         /// Looks at the files at the moment when keys are deleted.
         struct Watching(FakeVault, std::path::PathBuf, Mutex<Vec<(bool, bool)>>);
         impl Vault for Watching {
-            fn stage(&self, key: CredentialRef, keys: &Credentials) -> Result<(), Unavailable> {
+            fn stage(&self, key: CredentialRef, keys: &Credentials) -> Result<(), StoreError> {
                 self.0.stage(key, keys)
             }
-            fn read(&self, key: CredentialRef) -> Result<Credentials, Unavailable> {
+            fn read(&self, key: CredentialRef) -> Result<Credentials, KeyError> {
                 self.0.read(key)
             }
             fn discard(&self, key: CredentialRef) {

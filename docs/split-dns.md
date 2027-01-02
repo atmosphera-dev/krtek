@@ -127,3 +127,93 @@ remain necessary; DNS does not rewrite URLs, SNI or service identity.
 Existing [Android limitations](known-issues.md), including capture transition
 gaps and OS bypasses, remain. This work does not resolve the separate fragmented
 public-DNS finding or provide physical-phone/cellular certification.
+
+# Linux split DNS
+
+Turn it on with `krtek split-dns on` or in the app. Listed names go only to your own DNS
+server, or have no answer. All other names are looked up as without Krtek. On networks that pause
+WireGuard, listed names are looked up as without Krtek, too: see "What to expect".
+`krtek split-dns status` says which server is asked now.
+
+## With systemd-resolved
+
+systemd-resolved chooses a DNS server for each name: the one with the closest claim to it,
+such as `Domains=~home.example`. If several have the same claim, it asks them all. While
+Mullvad is off, Krtek claims your domains and nothing else, so your other settings, VPNs and
+`resolved.conf` keep working. Two things follow from the way it chooses.
+
+A server that is asked over port 53 is no problem: Krtek sees each question, and sends those
+for your domains to your server. It can't look into questions to a server with encryption
+(`DNSOverTLS=`), with a port of its own, or with an address of one link (`fe80::`). Such a
+server is **blocked** for systemd-resolved
+while it would get names of your domains:
+
+| # | Why | What you can do |
+|---|---|---|
+| 1 | Another connection or `resolved.conf` has one of your domains, or one below it, as its own | Take the domain away there or from your list |
+| 2 | `ResolveUnicastSingleLabel=yes`, and an entry without a dot, such as `nas`, is on your list. systemd-resolved then asks every server for the name `nas` | Turn the setting off, or list a longer name |
+| 3 | One of these was true a moment ago, or systemd-resolved had lost Krtek's claims. It goes on with a lookup for up to two minutes | Wait, or `systemctl restart systemd-resolved` |
+
+`krtek split-dns status` names each blocked server with the reason, and the app says why.
+Names that only this server knows are not found meanwhile. Other programs that use it,
+such as a browser with its own secure DNS, are not concerned.
+
+## What to expect
+
+- **The first lookup at an encrypted server can take a second longer** after a change: when
+  split DNS or a VPN is turned on, or systemd-resolved restarts. Krtek holds its first packet
+  until it is sure about the claims. systemd-resolved sends data with that packet (TCP Fast
+  Open), and Linux only repeats such a packet after a second. Krtek does not turn Fast Open
+  off, because that would concern the whole system.
+- **On the networks that pause WireGuard**, your domains are looked up as without Krtek, by the DNS
+  server that the network hands out. You don't have to set it, and another part of your home can have
+  another one. That is also so while WireGuard is off, and with Mullvad on. The server in the settings is
+  only asked through WireGuard, when you are away. If the network hands out no private DNS server, such
+  as 192.168.1.1, but only public ones, your domains are looked up like all others: by Mullvad while it
+  is on.
+  Then the settings of systemd-resolved count for them as without Krtek, for example an encrypted
+  server for the whole system.
+- **For about a second after a change of the network**, names wait for their answer if the new network's
+  DNS server has an address in one of your ranges. Until then it can still be the one of the network
+  before. Where WireGuard pauses, your domains wait for that server, too.
+- **While Krtek's service is not running after a crash**, your domains have no answer, and
+  all other lookups through systemd-resolved go on, unless Mullvad was on: then Krtek answers every
+  name, and none has an answer. Programs that ask your network's or your
+  VPN's DNS server directly are refused, and so is a server on port 53 with a claim to your
+  domains. This ends when the service is back, or when you turn split DNS off or remove Krtek.
+- **On, and new domains, count from the moment that the status says "On"**, which takes a
+  fraction of a second. What was asked before that has been asked already. systemd-resolved goes on
+  with such a lookup for up to two minutes, so a server with encryption can get the name a little later.
+  What was asked while it was on stays at home also when you turn it off and on again at once. Servers
+  with encryption are not asked then until about two seconds after that.
+- **At the start of the computer** no name of your domains gets out, either. While Krtek's service
+  starts, systemd-resolved can't ask servers with encryption at all, for about two seconds.
+
+## Known limits on Linux
+
+- **A server that systemd-resolved knows already gets one of your domains while everything
+  runs.** This needs a server that Krtek can't look into, see above. systemd-resolved uses the
+  new claim before anybody hears of it, so names of your domains can go there until Krtek has
+  noticed. In the package tests that was up to about 0.1 s after each change to an encrypted
+  server, and nothing for one that only has a port of its own. A new connection, a new server and a
+  restart of systemd-resolved have no such gap. The same goes for somebody who takes Krtek's
+  claim away by hand, with `resolvectl revert krtek-names`. While Krtek's service is dead,
+  nobody notices such a change until it is back.
+- **A name without a dot, after a setting was deleted without loading that.** Such a name of
+  yours can go to a DNS server that Krtek can't look into, if `ResolveUnicastSingleLabel=yes` was
+  loaded from the file `/run/systemd/resolved.conf` or the folder `/run/systemd/resolved.conf.d`,
+  and that file or whole folder was deleted before Krtek first looked. Nothing tells what
+  systemd-resolved has loaded then: the time of `/run/systemd` changes with every startup. It
+  ends when systemd-resolved is reloaded or restarted.
+- **A program can ask for one connection by name**, as `resolvectl query -i eth0` does. Then
+  systemd-resolved leaves out all claims. If Krtek can't look into the questions to that
+  connection's DNS server, it gets the name, also one of your domains.
+- **systemd-resolved runs, but the system doesn't use it:** `/etc/resolv.conf` is a file of its own
+  instead of a link to that of systemd-resolved. Krtek sets that file then, and has no claims in
+  systemd-resolved. Programs that ask it all the same, as `resolvectl query` does and on many systems
+  every program (`resolve` in `/etc/nsswitch.conf`), get your domains from the servers in
+  `resolved.conf`. Make the file a link, or turn systemd-resolved off:
+  `ln -sf ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf`.
+- **Another program has port 53 on every address**, which the status says. Then Krtek has no claims,
+  either, and a server with encryption in the settings of systemd-resolved gets your domains.
+- Programs with their own encrypted DNS skip split DNS, as everywhere.

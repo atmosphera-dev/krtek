@@ -47,6 +47,8 @@ import { DaemonRpc, SubscriptionListener } from './daemon-rpc';
 import Expectation from './expectation';
 import { ConnectionObserver } from './grpc-client';
 import { IpcMainEventChannel } from './ipc-event-channel';
+import { isServiceTurnedOff } from './krtek-service';
+import { LatestRequest, sendExpecting } from './latest-request';
 import { findIconPath } from './linux-desktop-entry';
 import { loadTranslations } from './load-translations';
 import {
@@ -59,7 +61,6 @@ import {
   IpcInput,
   OLD_LOG_FILES,
 } from './logging';
-import { isMullvadRunning } from './mullvad-service';
 import NotificationController, {
   NotificationControllerDelegate,
   NotificationSender,
@@ -84,7 +85,7 @@ const execAsync = util.promisify(exec);
 const ALLOWED_PERMISSIONS = ['clipboard-sanitized-write'];
 
 const SANDBOX_DISABLED = app.commandLine.hasSwitch('no-sandbox');
-const UPDATE_NOTIFICATION_DISABLED = process.env.MULLVAD_DISABLE_UPDATE_NOTIFICATION === '1';
+const UPDATE_NOTIFICATION_DISABLED = process.env.KRTEK_DISABLE_UPDATE_NOTIFICATION === '1';
 
 const GEO_DIR = path.resolve(import.meta.dirname, 'assets/geo');
 
@@ -110,6 +111,7 @@ class ApplicationMain
   private privateNetworks: PrivateNetworks;
   private userInterface?: UserInterface;
   private tunnelState = new TunnelStateHandler(this);
+  private mullvadRequest = new LatestRequest();
 
   private daemonEventListener?: SubscriptionListener<DaemonEvent>;
   private daemonAppUpgradeEventListener?: SubscriptionListener<DaemonAppUpgradeEvent>;
@@ -117,7 +119,8 @@ class ApplicationMain
   private beforeFirstDaemonConnection = true;
   private isPerformingPostUpgrade = false;
   private daemonAllowed?: boolean;
-  private mullvadRunning?: boolean;
+  private serviceTurnedOff?: boolean;
+  private lastServiceCheck = 0;
   private quitInitiated = false;
 
   private linuxSplitTunneling?: typeof import('./linux-split-tunneling');
@@ -162,9 +165,14 @@ class ApplicationMain
     this.settings = new Settings(this, this.daemonRpc, this.version.currentVersion);
     this.account = new Account(this, this.daemonRpc);
     this.appUpgrade = new AppUpgrade(this.daemonRpc);
-    this.privateNetworks = new PrivateNetworks(this.daemonRpc, readQrCode, (state) =>
-      IpcMainEventChannel.privateNetworks.notify?.(state),
-    );
+    this.privateNetworks = new PrivateNetworks(this.daemonRpc, readQrCode, (state) => {
+      this.notificationController.notifyRangesUnprotected(
+        state.localNetworkStatus,
+        this.userInterface?.isWindowVisible() ?? false,
+        this.settings.gui.enableSystemNotifications,
+      );
+      IpcMainEventChannel.privateNetworks.notify?.(state);
+    });
   }
 
   public run() {
@@ -256,30 +264,16 @@ class ApplicationMain
     }
   }
 
-  public connectTunnel = async (): Promise<void> => {
-    if (this.tunnelState.allowConnect(this.daemonRpc.isConnected, this.account.isLoggedIn())) {
-      this.tunnelState.expectNextTunnelState('connecting');
-      await this.daemonRpc.connectTunnel();
-    }
-  };
-
-  public reconnectTunnel = async (): Promise<void> => {
-    if (this.tunnelState.allowReconnect(this.daemonRpc.isConnected, this.account.isLoggedIn())) {
-      this.tunnelState.expectNextTunnelState('connecting');
-      await this.daemonRpc.reconnectTunnel();
-    }
-  };
-
-  public disconnectTunnel = async (source: DisconnectSource): Promise<void> => {
-    if (this.tunnelState.allowDisconnect(this.daemonRpc.isConnected)) {
-      this.tunnelState.expectNextTunnelState('disconnecting');
-      await this.daemonRpc.disconnectTunnel(source);
-    }
-  };
+  // For the tray, which has no place for a problem.
+  public connectTunnel = () => this.logFailure(this.requestConnect());
+  public reconnectTunnel = () => this.logFailure(this.requestReconnect());
+  public disconnectTunnel = (source: DisconnectSource) =>
+    this.logFailure(this.requestDisconnect(source));
 
   public isLoggedIn = () => this.account.isLoggedIn();
 
   public disconnectAndQuit = async (source: DisconnectSource) => {
+    this.mullvadRequest.replace();
     if (this.daemonRpc.isConnected) {
       try {
         await this.daemonRpc.disconnectTunnel(source);
@@ -451,7 +445,7 @@ class ApplicationMain
     await this.loadSplitTunneling();
 
     this.connectToDaemon();
-    void this.checkMullvadService();
+    void this.checkService();
 
     if (process.platform === 'darwin') {
       await this.updateMacOsScrollbarVisibility();
@@ -553,11 +547,9 @@ class ApplicationMain
     this.beforeFirstDaemonConnection = false;
 
     log.info('Connected to the daemon');
-    void this.checkMullvadService();
+    void this.checkService();
 
-    this.notificationController.closeNotificationsInCategory(
-      SystemNotificationCategory.tunnelState,
-    );
+    this.notificationController.forgetTunnelState();
 
     // subscribe to events
     try {
@@ -723,6 +715,7 @@ class ApplicationMain
     // again before this if-statement is reached.
     if (this.daemonRpc.isConnected) {
       IpcMainEventChannel.daemon.notifyConnected?.();
+      this.privateNetworks.onDaemonReady();
     }
 
     if (firstDaemonConnection) {
@@ -735,6 +728,56 @@ class ApplicationMain
     }
   };
 
+  private requestConnect(): Promise<void> {
+    const isAllowed = this.tunnelState.allowConnect(true, this.account.isLoggedIn());
+    const connect = () => this.daemonRpc.connectTunnel();
+    return this.requestMullvad('connecting', isAllowed, connect, this.isLoggedIn);
+  }
+
+  private requestReconnect(): Promise<void> {
+    const isAllowed = this.tunnelState.allowReconnect(true, this.account.isLoggedIn());
+    const reconnect = () => this.daemonRpc.reconnectTunnel();
+    return this.requestMullvad('connecting', isAllowed, reconnect, this.isLoggedIn);
+  }
+
+  private requestDisconnect(source: DisconnectSource): Promise<void> {
+    const isAllowed = this.tunnelState.allowDisconnect(true);
+    const disconnect = () => this.daemonRpc.disconnectTunnel(source);
+    return this.requestMullvad('disconnecting', isAllowed, disconnect);
+  }
+
+  private async requestMullvad(
+    state: 'connecting' | 'disconnecting',
+    isAllowed: boolean,
+    request: () => Promise<void>,
+    isStillAllowed?: () => boolean,
+  ): Promise<void> {
+    if (!isAllowed) {
+      this.mullvadRequest.replace();
+      return;
+    }
+    const send = async () => {
+      this.checkDaemon();
+      await request();
+    };
+    await sendExpecting(this.mullvadRequest, this.tunnelState, state, send, isStillAllowed);
+  }
+
+  private checkDaemon() {
+    if (!this.daemonRpc.isConnected) {
+      throw new Error('The daemon is not connected');
+    }
+  }
+
+  private async logFailure(request: Promise<void>): Promise<void> {
+    try {
+      await request;
+    } catch (e) {
+      const error = e as Error;
+      log.error(`Failed to change the tunnel: ${error.message}`);
+    }
+  }
+
   private onDaemonDisconnected = (wasConnected: boolean, error?: Error, planned?: boolean) => {
     if (this.daemonEventListener) {
       this.daemonRpc.unsubscribeDaemonEventListener(this.daemonEventListener);
@@ -746,9 +789,7 @@ class ApplicationMain
     this.daemonEventListener = undefined;
     this.daemonAppUpgradeEventListener = undefined;
 
-    this.notificationController.closeNotificationsInCategory(
-      SystemNotificationCategory.tunnelState,
-    );
+    this.notificationController.forgetTunnelState();
 
     if (this.tunnelState.tunnelState.state !== 'disconnected' && !planned) {
       this.notificationController.notifyDaemonDisconnected(
@@ -784,7 +825,7 @@ class ApplicationMain
     if (process.platform === 'darwin') {
       void this.checkMacOsLaunchDaemon();
     }
-    void this.checkMullvadService();
+    void this.checkService();
   };
 
   private connectToDaemon() {
@@ -891,7 +932,7 @@ class ApplicationMain
       settings: this.settings.all,
       isPerformingPostUpgrade: this.isPerformingPostUpgrade,
       daemonAllowed: this.daemonAllowed,
-      mullvadRunning: this.mullvadRunning,
+      serviceTurnedOff: this.serviceTurnedOff,
       deviceState: this.account.deviceState,
       relayList: this.relayList,
       currentVersion: this.version.currentVersion,
@@ -925,9 +966,9 @@ class ApplicationMain
       };
     });
 
-    IpcMainEventChannel.tunnel.handleConnect(this.connectTunnel);
-    IpcMainEventChannel.tunnel.handleReconnect(this.reconnectTunnel);
-    IpcMainEventChannel.tunnel.handleDisconnect((source) => this.disconnectTunnel(source));
+    IpcMainEventChannel.tunnel.handleConnect(() => this.requestConnect());
+    IpcMainEventChannel.tunnel.handleReconnect(() => this.requestReconnect());
+    IpcMainEventChannel.tunnel.handleDisconnect((source) => this.requestDisconnect(source));
 
     IpcMainEventChannel.guiSettings.handleSetPreferredLocale((locale: string) => {
       this.settings.gui.preferredLocale = locale;
@@ -1162,10 +1203,17 @@ class ApplicationMain
     return this.settings.gui.unpinnedWindow && !this.settings.gui.startMinimized;
   }
 
-  // Krtek's daemon doesn't start while Mullvad VPN is running, and the user needs to know why.
-  private async checkMullvadService(): Promise<void> {
-    this.mullvadRunning = await isMullvadRunning();
-    IpcMainEventChannel.daemon.notifyMullvadRunning?.(this.mullvadRunning);
+  // The daemon doesn't run before somebody has turned it on. The user needs to know that.
+  private async checkService(): Promise<void> {
+    const check = ++this.lastServiceCheck;
+    const serviceTurnedOff = await isServiceTurnedOff();
+    // Another check has begun since, and knows better.
+    if (check !== this.lastServiceCheck) {
+      return;
+    }
+
+    this.serviceTurnedOff = serviceTurnedOff;
+    IpcMainEventChannel.daemon.notifyServiceTurnedOff?.(serviceTurnedOff);
   }
 
   private checkMacOsLaunchDaemon(): Promise<void> {

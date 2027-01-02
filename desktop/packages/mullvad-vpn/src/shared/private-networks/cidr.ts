@@ -129,6 +129,28 @@ export function cidrContains(cidr: Cidr, address: number[]): boolean {
   );
 }
 
+export function cidrCovers(outer: Cidr, inner: Cidr): boolean {
+  return outer.prefix <= inner.prefix && cidrContains(outer, inner.address);
+}
+
+/** What is left of a network without the others, in as few networks as possible. */
+export function subtractCidrs(cidr: Cidr, others: Cidr[]): Cidr[] {
+  if (others.some((other) => cidrCovers(other, cidr))) {
+    return [];
+  }
+  const inside = others.filter((other) => cidrCovers(cidr, other));
+  return inside.length === 0
+    ? [cidr]
+    : halvesOf(cidr).flatMap((half) => subtractCidrs(half, inside));
+}
+
+function halvesOf({ address, prefix }: Cidr): Cidr[] {
+  const nextBit = 0x80 >> prefix % 8;
+  const position = Math.floor(prefix / 8);
+  const upper = address.map((byte, index) => (index === position ? byte | nextBit : byte));
+  return [address, upper].map((address) => ({ address, prefix: prefix + 1 }));
+}
+
 /** An address with a prefix length. Host bits are kept. */
 export function parsePrefix(text: string): Cidr | undefined {
   const [addressText, prefixText, ...rest] = text.split('/');

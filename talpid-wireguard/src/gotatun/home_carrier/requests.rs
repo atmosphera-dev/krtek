@@ -49,8 +49,8 @@ impl Requests {
         self.waiting_since(|since| *since.get_or_insert(now));
     }
 
-    /// There was a new handshake.
-    pub(in crate::gotatun) fn answered(&self) {
+    /// There was a new handshake, or the engine was told to stop asking.
+    pub(in crate::gotatun) fn clear(&self) {
         self.waiting_since(|since| *since = None);
     }
 
@@ -75,7 +75,7 @@ pub(in crate::gotatun) fn is_silent(waiting: Option<Duration>) -> bool {
 }
 
 /// `packet` as the engine makes it, before AmneziaWG changes how it looks.
-fn is_request(packet: &[u8]) -> bool {
+pub(in crate::gotatun) fn is_request(packet: &[u8]) -> bool {
     packet.len() == REQUEST_SIZE && packet.starts_with(&REQUEST_TYPE)
 }
 
@@ -146,7 +146,7 @@ mod tests {
         assert!(!silent(11));
         assert!(silent(12));
 
-        requests.answered();
+        requests.clear();
         assert!(!silent(1000));
         requests.sent(Duration::from_secs(1000));
         assert!(!silent(1011));

@@ -54,7 +54,7 @@ export function SelectLanguageView() {
                     {locales.map(({ code, name }, idx) => (
                       <Listbox.Options.Option
                         key={code}
-                        level={1}
+                        level={0}
                         value={code}
                         position={idx === 0 ? 'first' : undefined}>
                         <Listbox.Options.Option.Trigger>

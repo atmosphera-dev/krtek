@@ -4,6 +4,7 @@ import styled, { css, keyframes } from 'styled-components';
 import { NOTIFICATION_AREA_ID } from '../../../components/NotificationBanner';
 import { colors, krtekRadius, krtekType } from '../../../lib/foundations';
 import { TextButton } from '../../../lib/krtek';
+import { NoticeAction } from '../hooks';
 
 const StyledBox = styled.div<{ $borderColor: string }>((props) => ({
   marginTop: '4px',
@@ -102,7 +103,7 @@ interface NoticeBoxProps {
   maxLines?: number;
   // Shown next to the text, for actions that are an icon.
   sideAction?: React.ReactNode;
-  action?: { label: string; onClick: () => void; disabled?: boolean };
+  action?: NoticeAction;
   inProgress?: boolean;
 }
 

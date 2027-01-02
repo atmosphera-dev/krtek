@@ -50,6 +50,8 @@ export class FakePrivateNetworks {
         forwarding: this.policy.enabled ? 'active' : 'off',
         connectedWifi: { type: 'known', wifiName },
         rules: this.policy.rules.map((rule) => ({ id: rule.id, state: this.ruleState(rule) })),
+        splitDns: this.policy.splitDns.enabled ? 'active' : 'off',
+        localGuard: this.policy.enabled ? 'system' : 'closed',
       },
       support: {
         importTunnel: 'supported',
@@ -78,17 +80,23 @@ export class FakePrivateNetworks {
       this.save({ ...this.policy, tunnels: [] });
       return Promise.resolve({ type: 'success', value: undefined });
     });
+    privateNetworks.handleReadPolicy(() =>
+      Promise.resolve({ policy: this.policy, reconnected: false }),
+    );
     privateNetworks.handlePreviewImport((source) => Promise.resolve(this.previewImport(source)));
     privateNetworks.handleConfirmImport(({ draftId, routedPrefixes, splitDns }) => {
       const draft = this.draft;
       if (draft?.preview.draftId !== draftId) {
         return Promise.resolve({ type: 'error', error: 'preview-expired' });
       }
-      this.draft = undefined;
+      // Like the daemon, which saves it when asked again.
       if (draft.snapshot !== this.policy.snapshot) {
+        draft.snapshot = this.policy.snapshot;
         return Promise.resolve({ type: 'error', error: 'policy-changed' });
       }
-      const tunnel = importedTunnel(draft.preview, routedPrefixes);
+      this.draft = undefined;
+      const [replaced] = this.policy.tunnels;
+      const tunnel = importedTunnel(draft.preview, replaced?.id ?? randomUUID(), routedPrefixes);
       this.save({
         ...this.policy,
         tunnels: [tunnel],
@@ -165,6 +173,7 @@ export class FakePrivateNetworks {
       endpointPort: 51820,
       dnsServers: ['10.8.0.1'],
       dnsSearch: [],
+      amneziaWg: source.type === 'text' && /^\s*Jc\s*=/m.test(source.text),
       ignored: [],
     };
     this.draft = { preview, snapshot: this.policy.snapshot };
@@ -172,10 +181,15 @@ export class FakePrivateNetworks {
   }
 }
 
-function importedTunnel(preview: ImportPreview, routedPrefixes?: string[]): WireGuardTunnel {
+function importedTunnel(
+  preview: ImportPreview,
+  id: string,
+  routedPrefixes?: string[],
+): WireGuardTunnel {
   return {
     ...preview,
-    id: randomUUID(),
+    id,
+    importId: randomUUID(),
     enabled: false,
     routeThroughMullvad: false,
     routedPrefixes: routedPrefixes ?? preview.routedPrefixes,

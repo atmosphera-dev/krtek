@@ -3,6 +3,10 @@ use super::{
     LocalNetworkAccess, SsidIdentity,
     eligibility::{NetworkObservation, PhysicalTransport, condition_readiness},
 };
+use std::{
+    fmt,
+    net::{IpAddr, SocketAddr},
+};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -47,10 +51,41 @@ pub enum ForwardingAvailability {
 /// Why ranges that should be held are not. Traffic for them can go out directly.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum UnprotectedReason {
-    /// The interface was lost or could not be set up. It is tried again.
+    /// The interface was lost or could not be set up, or on Linux the system refused the firewall
+    /// rules that block the ranges. It is tried again.
     Interrupted,
     OtherVpn,
     VpnPermissionMissing,
+}
+
+/// Whether split DNS is in place. It says nothing about the path to its server.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum SplitDnsState {
+    #[default]
+    NotReported,
+    Off,
+    /// It is being turned on or off.
+    Changing,
+    Active,
+    /// Listed names are private, but another DNS server on this computer keeps Krtek from being
+    /// the system's.
+    PortInUse,
+    Failed,
+}
+
+/// What closes the local networks when this machine moves to another one.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum LocalGuard {
+    #[default]
+    NotReported,
+    /// None is open.
+    Closed,
+    /// The system itself, before a packet can get into the next network.
+    System,
+    /// Only Krtek, once it has noticed. This system can't do it.
+    BestEffort,
+    /// The same, for a connection over several cables. When one of them is moved, nobody notices.
+    SeveralCables,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -90,8 +125,92 @@ pub struct LocalNetworkStatus {
     pub rules: Vec<LocalRuleStatus>,
     /// Concerns the WireGuard ranges as well, also while WireGuard is off.
     pub unprotected: Option<UnprotectedReason>,
+    pub split_dns: SplitDnsState,
+    pub local_guard: LocalGuard,
     /// Concerns all settings, not only these.
     pub settings_source: SettingsSource,
+    /// Only on Linux, where systemd-resolved asks several servers by itself.
+    pub blocked_dns: Vec<BlockedDnsServer>,
+    /// Concerns everything, not only these settings, in every state of Mullvad's tunnel. Only on Linux.
+    pub mullvad_table: Option<MullvadTableProblem>,
+    /// The ranges of the WireGuard tunnel go directly into the network of this machine, because the
+    /// conditions of the tunnel say that it is home. Also while the tunnel is off. Public addresses in
+    /// them stay blocked. Only on Linux.
+    pub ranges_direct: bool,
+    /// Who answers listed names right now. `None` while split DNS is not in place. Only on Linux.
+    pub split_dns_answers: Option<SplitDnsAnswers>,
+}
+
+/// Who answers listed names.
+#[derive(Clone, Eq, PartialEq)]
+pub struct SplitDnsAnswers {
+    pub way: SplitDnsWay,
+    /// In the order in which they are asked. None for `Nobody` and `LikeOtherNames`.
+    pub servers: Vec<IpAddr>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SplitDnsWay {
+    Nobody,
+    /// The server in the settings. It can only answer while the tunnel is connected.
+    WireGuard,
+    /// This is home, so the servers that this network hands out.
+    ThisNetwork,
+    /// The server in the settings, over the network of the Local rule.
+    LocalRule,
+    /// This is home, and the network hands out no private server. So whoever answers all other names.
+    LikeOtherNames,
+}
+
+/// Addresses stay out of logs.
+impl fmt::Debug for SplitDnsAnswers {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SplitDnsAnswers")
+            .field("way", &self.way)
+            .field("server_count", &self.servers.len())
+            .finish()
+    }
+}
+
+/// Why Mullvad's firewall table is not in place although it should be. So nothing is blocked.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MullvadTableProblem {
+    /// The system refuses it.
+    Refused,
+    /// Another program has a table with the same name, and nobody else can change that.
+    OwnedByAnother,
+}
+
+/// A DNS server that systemd-resolved may not ask, because it would get listed names there without
+/// Krtek seeing it. So names that only this server knows are not found.
+#[derive(Clone, Eq, PartialEq)]
+pub struct BlockedDnsServer {
+    pub address: SocketAddr,
+    /// The name of its connection. `None`: it is from the settings of systemd-resolved.
+    pub connection: Option<String>,
+    pub reason: BlockedDnsReason,
+}
+
+#[derive(Clone, Eq, PartialEq)]
+pub enum BlockedDnsReason {
+    /// It is also set for this domain, which is on the list or below an entry of it.
+    SameDomain(String),
+    /// `ResolveUnicastSingleLabel=yes` has this entry, a name without a dot, looked up everywhere.
+    OneLabel(String),
+    /// One of the two was true a moment ago, or systemd-resolved had lost the list. Lookups from that
+    /// time can go on for two minutes, or until it is restarted.
+    EarlierLookups,
+}
+
+/// Names and addresses stay out of logs.
+impl fmt::Debug for BlockedDnsServer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self.reason {
+            BlockedDnsReason::SameDomain(_) => "SameDomain(redacted)",
+            BlockedDnsReason::OneLabel(_) => "OneLabel(redacted)",
+            BlockedDnsReason::EarlierLookups => "EarlierLookups",
+        })
+    }
 }
 
 pub fn rule_statuses(
@@ -101,10 +220,11 @@ pub fn rule_statuses(
     policy
         .rules
         .iter()
-        .map(|rule| {
+        .enumerate()
+        .map(|(index, rule)| {
             let readiness = if !policy.enabled {
                 Err(InactiveReason::PolicyOff)
-            } else if !rule.enabled {
+            } else if !rule.enabled || policy.rule_fault(index).is_some() {
                 Err(InactiveReason::RuleOff)
             } else {
                 observation
@@ -213,7 +333,13 @@ impl LocalNetworkStatus {
             current_wifi: current_wifi(observation),
             rules: rule_statuses(policy, observation),
             unprotected: None,
+            split_dns: SplitDnsState::default(),
+            local_guard: LocalGuard::default(),
             settings_source: SettingsSource::default(),
+            blocked_dns: vec![],
+            mullvad_table: None,
+            ranges_direct: false,
+            split_dns_answers: None,
         }
     }
 }
@@ -283,6 +409,21 @@ mod tests {
     }
     fn inactive(reason: InactiveReason) -> RuleState {
         RuleState::Inactive(reason)
+    }
+
+    #[test]
+    fn a_damaged_rule_is_shown_as_off_and_the_other_as_it_is() {
+        let mut policy = policy(false);
+        let mut damaged = policy.rules[0].clone();
+        damaged.id = Uuid::from_u128(1);
+        damaged.name = "n".repeat(65);
+        policy.rules.push(damaged);
+        let state = |rule: &LocalRuleStatus| rule.state.clone();
+        let states: Vec<_> = rule_statuses(&policy, None).iter().map(state).collect();
+        assert_eq!(
+            states,
+            [InactiveReason::ObserverUnavailable, InactiveReason::RuleOff].map(RuleState::Inactive)
+        );
     }
 
     #[test]

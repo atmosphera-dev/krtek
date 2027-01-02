@@ -54,6 +54,8 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.AppUpgradeEvent.Eve
 goog.exportSymbol('proto.mullvad_daemon.management_interface.AppUpgradeVerifiedInstaller', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.AppUpgradeVerifyingInstaller', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.AppVersionInfo', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.BlockedDnsServer', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.BlockedDnsServer.Reason', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.Bridge', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.BridgeEndpointData', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.BridgeList', null, global);
@@ -104,6 +106,8 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.FeatureIndicators',
 goog.exportSymbol('proto.mullvad_daemon.management_interface.GeoIpLocation', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.GeographicLocationConstraint', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeAmnezia', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeConditionGroup', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeConditionGroup.Network', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeConditionNetwork', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeConditionNetwork.Transport', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeConditionPause', null, global);
@@ -117,6 +121,7 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportManual', 
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportPreview', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportRefusal', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportRefusal.Fault', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportRefusal.Reason', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportRequest', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportRequest.SourceCase', null, global);
@@ -126,6 +131,7 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportRoutes', 
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeTunnel', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeTunnelStatus', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeTunnelStatus.Error', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeTunnelStatus.Problem', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeTunnelStatus.StateCase', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.IpVersion', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LeakInfo', null, global);
@@ -134,7 +140,10 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkAccess'
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.ForwardingAvailability', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.LocalGuard', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.MullvadTableProblem', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.SplitDnsState', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.UnprotectedReason', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalRuleInactiveReason', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalRuleStatus', null, global);
@@ -192,6 +201,8 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.ShadowsocksEndpoint
 goog.exportSymbol('proto.mullvad_daemon.management_interface.Socks5Local', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.Socks5Remote', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.SocksAuth', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.SplitDnsAnswers', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.SplitDnsAnswers.Way', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.SplitDnsPathMode', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.SplitDnsPolicy', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.SplitFilterMigration', null, global);
@@ -1769,6 +1780,27 @@ if (goog.DEBUG && !COMPILED) {
  * @extends {jspb.Message}
  * @constructor
  */
+proto.mullvad_daemon.management_interface.HomeConditionGroup = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, null, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.HomeConditionGroup, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.HomeConditionGroup.displayName = 'proto.mullvad_daemon.management_interface.HomeConditionGroup';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
 proto.mullvad_daemon.management_interface.HomeImportRequest = function(opt_data) {
   jspb.Message.initialize(this, opt_data, 0, -1, null, proto.mullvad_daemon.management_interface.HomeImportRequest.oneofGroups_);
 };
@@ -2787,6 +2819,48 @@ if (goog.DEBUG && !COMPILED) {
    * @override
    */
   proto.mullvad_daemon.management_interface.LocalNetworkStatus.displayName = 'proto.mullvad_daemon.management_interface.LocalNetworkStatus';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.SplitDnsAnswers = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, proto.mullvad_daemon.management_interface.SplitDnsAnswers.repeatedFields_, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.SplitDnsAnswers, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.SplitDnsAnswers.displayName = 'proto.mullvad_daemon.management_interface.SplitDnsAnswers';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, null, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.BlockedDnsServer, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.BlockedDnsServer.displayName = 'proto.mullvad_daemon.management_interface.BlockedDnsServer';
 }
 /**
  * Generated by JsPbCodeGenerator.
@@ -19045,7 +19119,7 @@ proto.mullvad_daemon.management_interface.HomeAmnezia.prototype.setHeaderProtect
  * @private {!Array<number>}
  * @const
  */
-proto.mullvad_daemon.management_interface.HomeConditions.repeatedFields_ = [3,4];
+proto.mullvad_daemon.management_interface.HomeConditions.repeatedFields_ = [3,4,5];
 
 
 
@@ -19081,7 +19155,9 @@ proto.mullvad_daemon.management_interface.HomeConditions.toObject = function(inc
     enabled: jspb.Message.getBooleanFieldWithDefault(msg, 1, false),
     mode: jspb.Message.getFieldWithDefault(msg, 2, 0),
     ssidHexList: (f = jspb.Message.getRepeatedField(msg, 3)) == null ? undefined : f,
-    cidrsList: (f = jspb.Message.getRepeatedField(msg, 4)) == null ? undefined : f
+    cidrsList: (f = jspb.Message.getRepeatedField(msg, 4)) == null ? undefined : f,
+    groupsList: jspb.Message.toObjectList(msg.getGroupsList(),
+    proto.mullvad_daemon.management_interface.HomeConditionGroup.toObject, includeInstance)
   };
 
   if (includeInstance) {
@@ -19133,6 +19209,11 @@ proto.mullvad_daemon.management_interface.HomeConditions.deserializeBinaryFromRe
     case 4:
       var value = /** @type {string} */ (reader.readString());
       msg.addCidrs(value);
+      break;
+    case 5:
+      var value = new proto.mullvad_daemon.management_interface.HomeConditionGroup;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.HomeConditionGroup.deserializeBinaryFromReader);
+      msg.addGroups(value);
       break;
     default:
       reader.skipField();
@@ -19189,6 +19270,14 @@ proto.mullvad_daemon.management_interface.HomeConditions.serializeBinaryToWriter
     writer.writeRepeatedString(
       4,
       f
+    );
+  }
+  f = message.getGroupsList();
+  if (f.length > 0) {
+    writer.writeRepeatedMessage(
+      5,
+      f,
+      proto.mullvad_daemon.management_interface.HomeConditionGroup.serializeBinaryToWriter
     );
   }
 };
@@ -19309,6 +19398,280 @@ proto.mullvad_daemon.management_interface.HomeConditions.prototype.addCidrs = fu
  */
 proto.mullvad_daemon.management_interface.HomeConditions.prototype.clearCidrsList = function() {
   return this.setCidrsList([]);
+};
+
+
+/**
+ * repeated HomeConditionGroup groups = 5;
+ * @return {!Array<!proto.mullvad_daemon.management_interface.HomeConditionGroup>}
+ */
+proto.mullvad_daemon.management_interface.HomeConditions.prototype.getGroupsList = function() {
+  return /** @type{!Array<!proto.mullvad_daemon.management_interface.HomeConditionGroup>} */ (
+    jspb.Message.getRepeatedWrapperField(this, proto.mullvad_daemon.management_interface.HomeConditionGroup, 5));
+};
+
+
+/**
+ * @param {!Array<!proto.mullvad_daemon.management_interface.HomeConditionGroup>} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeConditions} returns this
+*/
+proto.mullvad_daemon.management_interface.HomeConditions.prototype.setGroupsList = function(value) {
+  return jspb.Message.setRepeatedWrapperField(this, 5, value);
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.HomeConditionGroup=} opt_value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.HomeConditionGroup}
+ */
+proto.mullvad_daemon.management_interface.HomeConditions.prototype.addGroups = function(opt_value, opt_index) {
+  return jspb.Message.addToRepeatedWrapperField(this, 5, opt_value, proto.mullvad_daemon.management_interface.HomeConditionGroup, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.HomeConditions} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeConditions.prototype.clearGroupsList = function() {
+  return this.setGroupsList([]);
+};
+
+
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.HomeConditionGroup.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.HomeConditionGroup.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.HomeConditionGroup} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeConditionGroup.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    network: jspb.Message.getFieldWithDefault(msg, 1, 0),
+    ssidHex: jspb.Message.getFieldWithDefault(msg, 2, ""),
+    cidr: jspb.Message.getFieldWithDefault(msg, 3, "")
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.HomeConditionGroup}
+ */
+proto.mullvad_daemon.management_interface.HomeConditionGroup.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.HomeConditionGroup;
+  return proto.mullvad_daemon.management_interface.HomeConditionGroup.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.HomeConditionGroup} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.HomeConditionGroup}
+ */
+proto.mullvad_daemon.management_interface.HomeConditionGroup.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.HomeConditionGroup.Network} */ (reader.readEnum());
+      msg.setNetwork(value);
+      break;
+    case 2:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setSsidHex(value);
+      break;
+    case 3:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setCidr(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.HomeConditionGroup.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.HomeConditionGroup.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.HomeConditionGroup} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeConditionGroup.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getNetwork();
+  if (f !== 0.0) {
+    writer.writeEnum(
+      1,
+      f
+    );
+  }
+  f = /** @type {string} */ (jspb.Message.getField(message, 2));
+  if (f != null) {
+    writer.writeString(
+      2,
+      f
+    );
+  }
+  f = /** @type {string} */ (jspb.Message.getField(message, 3));
+  if (f != null) {
+    writer.writeString(
+      3,
+      f
+    );
+  }
+};
+
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.HomeConditionGroup.Network = {
+  ANY: 0,
+  ANY_WIFI: 1,
+  WIFI: 2,
+  ETHERNET: 3
+};
+
+/**
+ * optional Network network = 1;
+ * @return {!proto.mullvad_daemon.management_interface.HomeConditionGroup.Network}
+ */
+proto.mullvad_daemon.management_interface.HomeConditionGroup.prototype.getNetwork = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.HomeConditionGroup.Network} */ (jspb.Message.getFieldWithDefault(this, 1, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.HomeConditionGroup.Network} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeConditionGroup} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeConditionGroup.prototype.setNetwork = function(value) {
+  return jspb.Message.setProto3EnumField(this, 1, value);
+};
+
+
+/**
+ * optional string ssid_hex = 2;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeConditionGroup.prototype.getSsidHex = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 2, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeConditionGroup} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeConditionGroup.prototype.setSsidHex = function(value) {
+  return jspb.Message.setField(this, 2, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.HomeConditionGroup} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeConditionGroup.prototype.clearSsidHex = function() {
+  return jspb.Message.setField(this, 2, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeConditionGroup.prototype.hasSsidHex = function() {
+  return jspb.Message.getField(this, 2) != null;
+};
+
+
+/**
+ * optional string cidr = 3;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeConditionGroup.prototype.getCidr = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 3, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeConditionGroup} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeConditionGroup.prototype.setCidr = function(value) {
+  return jspb.Message.setField(this, 3, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.HomeConditionGroup} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeConditionGroup.prototype.clearCidr = function() {
+  return jspb.Message.setField(this, 3, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeConditionGroup.prototype.hasCidr = function() {
+  return jspb.Message.getField(this, 3) != null;
 };
 
 
@@ -21696,7 +22059,8 @@ proto.mullvad_daemon.management_interface.HomeImportRefusal.prototype.toObject =
 proto.mullvad_daemon.management_interface.HomeImportRefusal.toObject = function(includeInstance, msg) {
   var f, obj = {
     reason: jspb.Message.getFieldWithDefault(msg, 1, 0),
-    field: jspb.Message.getFieldWithDefault(msg, 2, "")
+    field: jspb.Message.getFieldWithDefault(msg, 2, ""),
+    fault: jspb.Message.getFieldWithDefault(msg, 3, 0)
   };
 
   if (includeInstance) {
@@ -21741,6 +22105,10 @@ proto.mullvad_daemon.management_interface.HomeImportRefusal.deserializeBinaryFro
       var value = /** @type {string} */ (reader.readString());
       msg.setField(value);
       break;
+    case 3:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.HomeImportRefusal.Fault} */ (reader.readEnum());
+      msg.setFault(value);
+      break;
     default:
       reader.skipField();
       break;
@@ -21784,6 +22152,13 @@ proto.mullvad_daemon.management_interface.HomeImportRefusal.serializeBinaryToWri
       f
     );
   }
+  f = message.getFault();
+  if (f !== 0.0) {
+    writer.writeEnum(
+      3,
+      f
+    );
+  }
 };
 
 
@@ -21801,6 +22176,15 @@ proto.mullvad_daemon.management_interface.HomeImportRefusal.Reason = {
   AMBIGUOUS: 7,
   INCOMPLETE: 8,
   INVALID_FIELD: 9
+};
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRefusal.Fault = {
+  WRONG: 0,
+  MISSING: 1,
+  TWICE: 2
 };
 
 /**
@@ -21836,6 +22220,24 @@ proto.mullvad_daemon.management_interface.HomeImportRefusal.prototype.getField =
  */
 proto.mullvad_daemon.management_interface.HomeImportRefusal.prototype.setField = function(value) {
   return jspb.Message.setProto3StringField(this, 2, value);
+};
+
+
+/**
+ * optional Fault fault = 3;
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportRefusal.Fault}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRefusal.prototype.getFault = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.HomeImportRefusal.Fault} */ (jspb.Message.getFieldWithDefault(this, 3, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportRefusal.Fault} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportRefusal} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportRefusal.prototype.setFault = function(value) {
+  return jspb.Message.setProto3EnumField(this, 3, value);
 };
 
 
@@ -30840,7 +31242,8 @@ proto.mullvad_daemon.management_interface.HomeTunnelStatus.toObject = function(i
     error: jspb.Message.getFieldWithDefault(msg, 5, 0),
     pausedByCondition: (f = msg.getPausedByCondition()) && proto.mullvad_daemon.management_interface.HomeConditionPause.toObject(includeInstance, f),
     waitingForNetwork: (f = msg.getWaitingForNetwork()) && google_protobuf_empty_pb.Empty.toObject(includeInstance, f),
-    network: (f = msg.getNetwork()) && proto.mullvad_daemon.management_interface.HomeConditionNetwork.toObject(includeInstance, f)
+    network: (f = msg.getNetwork()) && proto.mullvad_daemon.management_interface.HomeConditionNetwork.toObject(includeInstance, f),
+    problem: jspb.Message.getFieldWithDefault(msg, 9, 0)
   };
 
   if (includeInstance) {
@@ -30913,6 +31316,10 @@ proto.mullvad_daemon.management_interface.HomeTunnelStatus.deserializeBinaryFrom
       var value = new proto.mullvad_daemon.management_interface.HomeConditionNetwork;
       reader.readMessage(value,proto.mullvad_daemon.management_interface.HomeConditionNetwork.deserializeBinaryFromReader);
       msg.setNetwork(value);
+      break;
+    case 9:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.HomeTunnelStatus.Problem} */ (reader.readEnum());
+      msg.setProblem(value);
       break;
     default:
       reader.skipField();
@@ -31004,6 +31411,13 @@ proto.mullvad_daemon.management_interface.HomeTunnelStatus.serializeBinaryToWrit
       proto.mullvad_daemon.management_interface.HomeConditionNetwork.serializeBinaryToWriter
     );
   }
+  f = message.getProblem();
+  if (f !== 0.0) {
+    writer.writeEnum(
+      9,
+      f
+    );
+  }
 };
 
 
@@ -31015,6 +31429,20 @@ proto.mullvad_daemon.management_interface.HomeTunnelStatus.Error = {
   CREDENTIALS_UNAVAILABLE: 1,
   CARRIER_FAILED: 2,
   WAITING_FOR_MULLVAD: 3
+};
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.Problem = {
+  NO_PROBLEM: 0,
+  KEYS_UNREADABLE: 1,
+  SERVER_NOT_FOUND: 2,
+  NO_NETWORK: 3,
+  NO_ANSWER: 4,
+  SYSTEM_REFUSED: 5,
+  CONFIGURATION_UNUSABLE: 6,
+  MULLVAD_NOT_CONNECTED: 7
 };
 
 /**
@@ -31292,6 +31720,24 @@ proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.hasNetwork 
 };
 
 
+/**
+ * optional Problem problem = 9;
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnelStatus.Problem}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.getProblem = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.HomeTunnelStatus.Problem} */ (jspb.Message.getFieldWithDefault(this, 9, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.HomeTunnelStatus.Problem} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnelStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.setProblem = function(value) {
+  return jspb.Message.setProto3EnumField(this, 9, value);
+};
+
+
 
 /**
  * Oneof group definitions for this message. Each group defines the field
@@ -31301,7 +31747,7 @@ proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.hasNetwork 
  * @private {!Array<!Array<number>>}
  * @const
  */
-proto.mullvad_daemon.management_interface.HomeConditionPause.oneofGroups_ = [[1,2,3,4]];
+proto.mullvad_daemon.management_interface.HomeConditionPause.oneofGroups_ = [[1,2,3,4,5]];
 
 /**
  * @enum {number}
@@ -31311,7 +31757,8 @@ proto.mullvad_daemon.management_interface.HomeConditionPause.ReasonCase = {
   MATCHING_SSID_HEX: 1,
   MATCHING_CIDR: 2,
   NO_MATCH: 3,
-  UNKNOWN: 4
+  UNKNOWN: 4,
+  MATCHING_GROUP: 5
 };
 
 /**
@@ -31355,7 +31802,8 @@ proto.mullvad_daemon.management_interface.HomeConditionPause.toObject = function
     matchingSsidHex: jspb.Message.getFieldWithDefault(msg, 1, ""),
     matchingCidr: jspb.Message.getFieldWithDefault(msg, 2, ""),
     noMatch: (f = msg.getNoMatch()) && google_protobuf_empty_pb.Empty.toObject(includeInstance, f),
-    unknown: (f = msg.getUnknown()) && google_protobuf_empty_pb.Empty.toObject(includeInstance, f)
+    unknown: (f = msg.getUnknown()) && google_protobuf_empty_pb.Empty.toObject(includeInstance, f),
+    matchingGroup: (f = msg.getMatchingGroup()) && proto.mullvad_daemon.management_interface.HomeConditionGroup.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -31409,6 +31857,11 @@ proto.mullvad_daemon.management_interface.HomeConditionPause.deserializeBinaryFr
       var value = new google_protobuf_empty_pb.Empty;
       reader.readMessage(value,google_protobuf_empty_pb.Empty.deserializeBinaryFromReader);
       msg.setUnknown(value);
+      break;
+    case 5:
+      var value = new proto.mullvad_daemon.management_interface.HomeConditionGroup;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.HomeConditionGroup.deserializeBinaryFromReader);
+      msg.setMatchingGroup(value);
       break;
     default:
       reader.skipField();
@@ -31467,6 +31920,14 @@ proto.mullvad_daemon.management_interface.HomeConditionPause.serializeBinaryToWr
       4,
       f,
       google_protobuf_empty_pb.Empty.serializeBinaryToWriter
+    );
+  }
+  f = message.getMatchingGroup();
+  if (f != null) {
+    writer.writeMessage(
+      5,
+      f,
+      proto.mullvad_daemon.management_interface.HomeConditionGroup.serializeBinaryToWriter
     );
   }
 };
@@ -31615,6 +32076,43 @@ proto.mullvad_daemon.management_interface.HomeConditionPause.prototype.clearUnkn
  */
 proto.mullvad_daemon.management_interface.HomeConditionPause.prototype.hasUnknown = function() {
   return jspb.Message.getField(this, 4) != null;
+};
+
+
+/**
+ * optional HomeConditionGroup matching_group = 5;
+ * @return {?proto.mullvad_daemon.management_interface.HomeConditionGroup}
+ */
+proto.mullvad_daemon.management_interface.HomeConditionPause.prototype.getMatchingGroup = function() {
+  return /** @type{?proto.mullvad_daemon.management_interface.HomeConditionGroup} */ (
+    jspb.Message.getWrapperField(this, proto.mullvad_daemon.management_interface.HomeConditionGroup, 5));
+};
+
+
+/**
+ * @param {?proto.mullvad_daemon.management_interface.HomeConditionGroup|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeConditionPause} returns this
+*/
+proto.mullvad_daemon.management_interface.HomeConditionPause.prototype.setMatchingGroup = function(value) {
+  return jspb.Message.setOneofWrapperField(this, 5, proto.mullvad_daemon.management_interface.HomeConditionPause.oneofGroups_[0], value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.HomeConditionPause} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeConditionPause.prototype.clearMatchingGroup = function() {
+  return this.setMatchingGroup(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeConditionPause.prototype.hasMatchingGroup = function() {
+  return jspb.Message.getField(this, 5) != null;
 };
 
 
@@ -31868,7 +32366,7 @@ proto.mullvad_daemon.management_interface.HomeConditionNetwork.prototype.clearAd
  * @private {!Array<number>}
  * @const
  */
-proto.mullvad_daemon.management_interface.LocalNetworkStatus.repeatedFields_ = [5];
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.repeatedFields_ = [5,11];
 
 
 
@@ -31909,7 +32407,14 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.toObject = function
     proto.mullvad_daemon.management_interface.LocalRuleStatus.toObject, includeInstance),
     observationSequence: jspb.Message.getFieldWithDefault(msg, 6, 0),
     unprotected: jspb.Message.getFieldWithDefault(msg, 7, 0),
-    settingsSource: jspb.Message.getFieldWithDefault(msg, 10, 0)
+    splitDns: jspb.Message.getFieldWithDefault(msg, 8, 0),
+    localGuard: jspb.Message.getFieldWithDefault(msg, 9, 0),
+    settingsSource: jspb.Message.getFieldWithDefault(msg, 10, 0),
+    blockedDnsList: jspb.Message.toObjectList(msg.getBlockedDnsList(),
+    proto.mullvad_daemon.management_interface.BlockedDnsServer.toObject, includeInstance),
+    mullvadTable: jspb.Message.getFieldWithDefault(msg, 12, 0),
+    rangesDirect: jspb.Message.getBooleanFieldWithDefault(msg, 13, false),
+    splitDnsAnswers: (f = msg.getSplitDnsAnswers()) && proto.mullvad_daemon.management_interface.SplitDnsAnswers.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -31976,9 +32481,35 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.deserializeBinaryFr
       var value = /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.UnprotectedReason} */ (reader.readEnum());
       msg.setUnprotected(value);
       break;
+    case 8:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SplitDnsState} */ (reader.readEnum());
+      msg.setSplitDns(value);
+      break;
+    case 9:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.LocalGuard} */ (reader.readEnum());
+      msg.setLocalGuard(value);
+      break;
     case 10:
       var value = /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource} */ (reader.readEnum());
       msg.setSettingsSource(value);
+      break;
+    case 11:
+      var value = new proto.mullvad_daemon.management_interface.BlockedDnsServer;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.BlockedDnsServer.deserializeBinaryFromReader);
+      msg.addBlockedDns(value);
+      break;
+    case 12:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.MullvadTableProblem} */ (reader.readEnum());
+      msg.setMullvadTable(value);
+      break;
+    case 13:
+      var value = /** @type {boolean} */ (reader.readBool());
+      msg.setRangesDirect(value);
+      break;
+    case 14:
+      var value = new proto.mullvad_daemon.management_interface.SplitDnsAnswers;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.SplitDnsAnswers.deserializeBinaryFromReader);
+      msg.setSplitDnsAnswers(value);
       break;
     default:
       reader.skipField();
@@ -32060,11 +32591,55 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.serializeBinaryToWr
       f
     );
   }
+  f = message.getSplitDns();
+  if (f !== 0.0) {
+    writer.writeEnum(
+      8,
+      f
+    );
+  }
+  f = message.getLocalGuard();
+  if (f !== 0.0) {
+    writer.writeEnum(
+      9,
+      f
+    );
+  }
   f = message.getSettingsSource();
   if (f !== 0.0) {
     writer.writeEnum(
       10,
       f
+    );
+  }
+  f = message.getBlockedDnsList();
+  if (f.length > 0) {
+    writer.writeRepeatedMessage(
+      11,
+      f,
+      proto.mullvad_daemon.management_interface.BlockedDnsServer.serializeBinaryToWriter
+    );
+  }
+  f = /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.MullvadTableProblem} */ (jspb.Message.getField(message, 12));
+  if (f != null) {
+    writer.writeEnum(
+      12,
+      f
+    );
+  }
+  f = message.getRangesDirect();
+  if (f) {
+    writer.writeBool(
+      13,
+      f
+    );
+  }
+  f = message.getSplitDnsAnswers();
+  if (f != null) {
+    writer.writeMessage(
+      14,
+      f,
+      proto.mullvad_daemon.management_interface.SplitDnsAnswers.serializeBinaryToWriter
     );
   }
 };
@@ -32093,10 +32668,41 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.UnprotectedReason =
 /**
  * @enum {number}
  */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.SplitDnsState = {
+  SPLIT_DNS_NOT_REPORTED: 0,
+  SPLIT_DNS_OFF: 1,
+  SPLIT_DNS_CHANGING: 2,
+  SPLIT_DNS_ACTIVE: 3,
+  SPLIT_DNS_PORT_IN_USE: 4,
+  SPLIT_DNS_FAILED: 5
+};
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.LocalGuard = {
+  LOCAL_GUARD_NOT_REPORTED: 0,
+  LOCAL_GUARD_CLOSED: 1,
+  LOCAL_GUARD_SYSTEM: 2,
+  LOCAL_GUARD_BEST_EFFORT: 3,
+  LOCAL_GUARD_SEVERAL_CABLES: 4
+};
+
+/**
+ * @enum {number}
+ */
 proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource = {
   SETTINGS_SOURCE_FILE: 0,
   SETTINGS_SOURCE_COPY: 1,
   SETTINGS_SOURCE_DEFAULTS: 2
+};
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.MullvadTableProblem = {
+  MULLVAD_TABLE_PROBLEM_REFUSED: 0,
+  MULLVAD_TABLE_PROBLEM_OWNED_BY_ANOTHER: 1
 };
 
 /**
@@ -32283,6 +32889,42 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.hasUnprot
 
 
 /**
+ * optional SplitDnsState split_dns = 8;
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SplitDnsState}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getSplitDns = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SplitDnsState} */ (jspb.Message.getFieldWithDefault(this, 8, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SplitDnsState} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setSplitDns = function(value) {
+  return jspb.Message.setProto3EnumField(this, 8, value);
+};
+
+
+/**
+ * optional LocalGuard local_guard = 9;
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.LocalGuard}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getLocalGuard = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.LocalGuard} */ (jspb.Message.getFieldWithDefault(this, 9, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.LocalGuard} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setLocalGuard = function(value) {
+  return jspb.Message.setProto3EnumField(this, 9, value);
+};
+
+
+/**
  * optional SettingsSource settings_source = 10;
  * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource}
  */
@@ -32297,6 +32939,579 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getSettin
  */
 proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setSettingsSource = function(value) {
   return jspb.Message.setProto3EnumField(this, 10, value);
+};
+
+
+/**
+ * repeated BlockedDnsServer blocked_dns = 11;
+ * @return {!Array<!proto.mullvad_daemon.management_interface.BlockedDnsServer>}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getBlockedDnsList = function() {
+  return /** @type{!Array<!proto.mullvad_daemon.management_interface.BlockedDnsServer>} */ (
+    jspb.Message.getRepeatedWrapperField(this, proto.mullvad_daemon.management_interface.BlockedDnsServer, 11));
+};
+
+
+/**
+ * @param {!Array<!proto.mullvad_daemon.management_interface.BlockedDnsServer>} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+*/
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setBlockedDnsList = function(value) {
+  return jspb.Message.setRepeatedWrapperField(this, 11, value);
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.BlockedDnsServer=} opt_value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.BlockedDnsServer}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.addBlockedDns = function(opt_value, opt_index) {
+  return jspb.Message.addToRepeatedWrapperField(this, 11, opt_value, proto.mullvad_daemon.management_interface.BlockedDnsServer, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.clearBlockedDnsList = function() {
+  return this.setBlockedDnsList([]);
+};
+
+
+/**
+ * optional MullvadTableProblem mullvad_table = 12;
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.MullvadTableProblem}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getMullvadTable = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.MullvadTableProblem} */ (jspb.Message.getFieldWithDefault(this, 12, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.MullvadTableProblem} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setMullvadTable = function(value) {
+  return jspb.Message.setField(this, 12, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.clearMullvadTable = function() {
+  return jspb.Message.setField(this, 12, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.hasMullvadTable = function() {
+  return jspb.Message.getField(this, 12) != null;
+};
+
+
+/**
+ * optional bool ranges_direct = 13;
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getRangesDirect = function() {
+  return /** @type {boolean} */ (jspb.Message.getBooleanFieldWithDefault(this, 13, false));
+};
+
+
+/**
+ * @param {boolean} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setRangesDirect = function(value) {
+  return jspb.Message.setProto3BooleanField(this, 13, value);
+};
+
+
+/**
+ * optional SplitDnsAnswers split_dns_answers = 14;
+ * @return {?proto.mullvad_daemon.management_interface.SplitDnsAnswers}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getSplitDnsAnswers = function() {
+  return /** @type{?proto.mullvad_daemon.management_interface.SplitDnsAnswers} */ (
+    jspb.Message.getWrapperField(this, proto.mullvad_daemon.management_interface.SplitDnsAnswers, 14));
+};
+
+
+/**
+ * @param {?proto.mullvad_daemon.management_interface.SplitDnsAnswers|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+*/
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setSplitDnsAnswers = function(value) {
+  return jspb.Message.setWrapperField(this, 14, value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.clearSplitDnsAnswers = function() {
+  return this.setSplitDnsAnswers(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.hasSplitDnsAnswers = function() {
+  return jspb.Message.getField(this, 14) != null;
+};
+
+
+
+/**
+ * List of repeated fields within this message type.
+ * @private {!Array<number>}
+ * @const
+ */
+proto.mullvad_daemon.management_interface.SplitDnsAnswers.repeatedFields_ = [2];
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsAnswers.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.SplitDnsAnswers.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.SplitDnsAnswers} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.SplitDnsAnswers.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    way: jspb.Message.getFieldWithDefault(msg, 1, 0),
+    serversList: (f = jspb.Message.getRepeatedField(msg, 2)) == null ? undefined : f
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsAnswers}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsAnswers.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.SplitDnsAnswers;
+  return proto.mullvad_daemon.management_interface.SplitDnsAnswers.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.SplitDnsAnswers} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsAnswers}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsAnswers.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.SplitDnsAnswers.Way} */ (reader.readEnum());
+      msg.setWay(value);
+      break;
+    case 2:
+      var value = /** @type {string} */ (reader.readString());
+      msg.addServers(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsAnswers.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.SplitDnsAnswers.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.SplitDnsAnswers} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.SplitDnsAnswers.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getWay();
+  if (f !== 0.0) {
+    writer.writeEnum(
+      1,
+      f
+    );
+  }
+  f = message.getServersList();
+  if (f.length > 0) {
+    writer.writeRepeatedString(
+      2,
+      f
+    );
+  }
+};
+
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsAnswers.Way = {
+  NOBODY: 0,
+  WIREGUARD: 1,
+  THIS_NETWORK: 2,
+  LOCAL_RULE: 3,
+  LIKE_OTHER_NAMES: 4
+};
+
+/**
+ * optional Way way = 1;
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsAnswers.Way}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsAnswers.prototype.getWay = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.SplitDnsAnswers.Way} */ (jspb.Message.getFieldWithDefault(this, 1, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.SplitDnsAnswers.Way} value
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsAnswers} returns this
+ */
+proto.mullvad_daemon.management_interface.SplitDnsAnswers.prototype.setWay = function(value) {
+  return jspb.Message.setProto3EnumField(this, 1, value);
+};
+
+
+/**
+ * repeated string servers = 2;
+ * @return {!Array<string>}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsAnswers.prototype.getServersList = function() {
+  return /** @type {!Array<string>} */ (jspb.Message.getRepeatedField(this, 2));
+};
+
+
+/**
+ * @param {!Array<string>} value
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsAnswers} returns this
+ */
+proto.mullvad_daemon.management_interface.SplitDnsAnswers.prototype.setServersList = function(value) {
+  return jspb.Message.setField(this, 2, value || []);
+};
+
+
+/**
+ * @param {string} value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsAnswers} returns this
+ */
+proto.mullvad_daemon.management_interface.SplitDnsAnswers.prototype.addServers = function(value, opt_index) {
+  return jspb.Message.addToRepeatedField(this, 2, value, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsAnswers} returns this
+ */
+proto.mullvad_daemon.management_interface.SplitDnsAnswers.prototype.clearServersList = function() {
+  return this.setServersList([]);
+};
+
+
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.BlockedDnsServer.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.BlockedDnsServer} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    address: jspb.Message.getFieldWithDefault(msg, 1, ""),
+    connection: jspb.Message.getFieldWithDefault(msg, 2, ""),
+    reason: jspb.Message.getFieldWithDefault(msg, 3, 0),
+    domain: jspb.Message.getFieldWithDefault(msg, 4, "")
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.BlockedDnsServer}
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.BlockedDnsServer;
+  return proto.mullvad_daemon.management_interface.BlockedDnsServer.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.BlockedDnsServer} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.BlockedDnsServer}
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setAddress(value);
+      break;
+    case 2:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setConnection(value);
+      break;
+    case 3:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.BlockedDnsServer.Reason} */ (reader.readEnum());
+      msg.setReason(value);
+      break;
+    case 4:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setDomain(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.BlockedDnsServer.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.BlockedDnsServer} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getAddress();
+  if (f.length > 0) {
+    writer.writeString(
+      1,
+      f
+    );
+  }
+  f = /** @type {string} */ (jspb.Message.getField(message, 2));
+  if (f != null) {
+    writer.writeString(
+      2,
+      f
+    );
+  }
+  f = message.getReason();
+  if (f !== 0.0) {
+    writer.writeEnum(
+      3,
+      f
+    );
+  }
+  f = message.getDomain();
+  if (f.length > 0) {
+    writer.writeString(
+      4,
+      f
+    );
+  }
+};
+
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer.Reason = {
+  SAME_DOMAIN: 0,
+  ONE_LABEL: 1,
+  EARLIER_LOOKUPS: 2
+};
+
+/**
+ * optional string address = 1;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer.prototype.getAddress = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 1, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.BlockedDnsServer} returns this
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer.prototype.setAddress = function(value) {
+  return jspb.Message.setProto3StringField(this, 1, value);
+};
+
+
+/**
+ * optional string connection = 2;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer.prototype.getConnection = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 2, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.BlockedDnsServer} returns this
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer.prototype.setConnection = function(value) {
+  return jspb.Message.setField(this, 2, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.BlockedDnsServer} returns this
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer.prototype.clearConnection = function() {
+  return jspb.Message.setField(this, 2, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer.prototype.hasConnection = function() {
+  return jspb.Message.getField(this, 2) != null;
+};
+
+
+/**
+ * optional Reason reason = 3;
+ * @return {!proto.mullvad_daemon.management_interface.BlockedDnsServer.Reason}
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer.prototype.getReason = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.BlockedDnsServer.Reason} */ (jspb.Message.getFieldWithDefault(this, 3, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.BlockedDnsServer.Reason} value
+ * @return {!proto.mullvad_daemon.management_interface.BlockedDnsServer} returns this
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer.prototype.setReason = function(value) {
+  return jspb.Message.setProto3EnumField(this, 3, value);
+};
+
+
+/**
+ * optional string domain = 4;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer.prototype.getDomain = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 4, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.BlockedDnsServer} returns this
+ */
+proto.mullvad_daemon.management_interface.BlockedDnsServer.prototype.setDomain = function(value) {
+  return jspb.Message.setProto3StringField(this, 4, value);
 };
 
 

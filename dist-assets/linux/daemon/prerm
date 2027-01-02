@@ -15,9 +15,15 @@ fi
 
 # the user might've disabled or stopped the service themselves already
 systemctl stop krtek-daemon.service || true
+# It ends by itself then, but deletes its entries in NetworkManager first.
+systemctl stop krtek-network-manager.service || true
 systemctl disable krtek-daemon.service || true
 systemctl stop krtek-early-boot-blocking.service || true
 systemctl disable krtek-early-boot-blocking.service || true
 
-/opt/Krtek/resources/krtek-setup reset-firewall || echo "Failed to reset firewall"
-/opt/Krtek/resources/krtek-setup remove-device || echo "Failed to remove device from account"
+# The daemon creates these when it runs for the first time. Without any of them there is nothing to
+# take back.
+if [[ -d /etc/krtek || -d /var/log/krtek || -d /var/cache/krtek ]]; then
+    /opt/Krtek/resources/krtek-setup reset-firewall || echo "Failed to reset firewall"
+    /opt/Krtek/resources/krtek-setup remove-device || echo "Failed to remove device from account"
+fi

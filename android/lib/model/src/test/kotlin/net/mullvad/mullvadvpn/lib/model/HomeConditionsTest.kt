@@ -9,9 +9,18 @@ class HomeConditionsTest {
     private val names =
         HomeConditions(
             enabled = true,
-            ssids = listOf(checkNotNull(SsidIdentity.fromUserText("Home"))),
+            groups =
+                listOf(
+                    HomeConditionGroup(
+                        GroupNetwork.Wifi(checkNotNull(SsidIdentity.fromUserText("Home")))
+                    )
+                ),
         )
-    private val ranges = HomeConditions(enabled = true, cidrs = listOf("10.4.0.0/16"))
+    private val ranges =
+        HomeConditions(
+            enabled = true,
+            groups = listOf(HomeConditionGroup(GroupNetwork.Any, "10.4.0.0/16")),
+        )
 
     private fun home(enabled: Boolean, conditions: HomeConditions) =
         LocalNetworkAccess(

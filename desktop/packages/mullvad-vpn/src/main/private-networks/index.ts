@@ -1,23 +1,33 @@
 import {
+  daemonReturnTimeout,
   DnsCheckResult,
   ImportConfirmation,
   ImportConfirmResult,
+  ImportError,
   ImportPreviewResult,
   ImportSource,
   LocalNetworkStatus,
+  NewestPolicy,
   PingProbe,
   PrivateNetworkState,
   PrivateNetworkSupport,
+  SentOver,
   Support,
+  ToolError,
   ToolRouteResult,
   unknownSupport,
   WireGuardStatus,
 } from '../../shared/private-networks/types';
+import { growingPauses, tryAgain } from '../../shared/try-again';
 import { IpcMainEventChannel } from '../ipc-event-channel';
-import { convertToImportConfiguration, unavailableLocalNetworkStatus } from './grpc-conversions';
+import { convertToImportConfiguration } from './grpc-conversions';
 import { readImportFile, readImportText, ReadQrCode } from './import-file';
 import { ping } from './ping';
 import type { PrivateNetworksRpc } from './rpc';
+
+// The daemon may only be busy for a moment, so the first ones are short.
+const firstStatusPause = 500;
+const longestStatusPause = 30_000;
 
 /**
  * What the daemon reports about the WireGuard tunnel and local network, for the time of one
@@ -28,6 +38,8 @@ export default class PrivateNetworks {
   private stateValue: PrivateNetworkState = { support: unknownSupport };
   private connection = 0;
   private learned: Partial<PrivateNetworkSupport> = {};
+  private isReady = false;
+  private waitingForDaemon = new Set<() => void>();
 
   public constructor(
     private rpc: PrivateNetworksRpc,
@@ -42,8 +54,13 @@ export default class PrivateNetworks {
 
   public registerIpcListeners() {
     const { privateNetworks, tools } = IpcMainEventChannel;
-    privateNetworks.handleSetPolicy((policy) => this.rpc.setLocalNetworkAccess(policy));
-    privateNetworks.handleDeleteTunnel((snapshot) => this.rpc.deleteTunnel(snapshot));
+    privateNetworks.handleSetPolicy((policy) =>
+      this.sentOver(() => this.rpc.setLocalNetworkAccess(policy)),
+    );
+    privateNetworks.handleDeleteTunnel((snapshot) =>
+      this.sentOver(() => this.rpc.deleteTunnel(snapshot)),
+    );
+    privateNetworks.handleReadPolicy((change) => this.readPolicy(change));
     privateNetworks.handlePreviewImport((source) => this.previewImport(source));
     privateNetworks.handleConfirmImport((confirmation) => this.confirmImport(confirmation));
     privateNetworks.handleCancelImport((draftId) => this.rpc.cancelImport(draftId));
@@ -57,20 +74,26 @@ export default class PrivateNetworks {
     const connection = this.reset();
     const isCurrent = () => connection === this.connection;
     await Promise.all([
-      this.rpc
-        .getWireGuardStatus()
-        .catch(() => undefined)
-        .then((status) => isCurrent() && this.handleWireGuardStatus(status)),
-      this.rpc
-        .getLocalNetworkStatus()
-        .catch(() => unavailableLocalNetworkStatus(0))
-        .then((status) => isCurrent() && this.handleLocalNetworkStatus(status)),
+      this.askForStatus(
+        () => this.rpc.getWireGuardStatus(),
+        () => isCurrent() && this.stateValue.wireGuardStatus === undefined,
+      ).then((status) => isCurrent() && this.handleWireGuardStatus(status)),
+      this.askForStatus(
+        () => this.rpc.getLocalNetworkStatus(),
+        () => isCurrent() && this.stateValue.localNetworkStatus === undefined,
+      ).then((status) => isCurrent() && status && this.handleLocalNetworkStatus(status)),
       this.rpc
         .getSupport()
         .then(
           (support) => isCurrent() && this.update({ support: { ...support, ...this.learned } }),
         ),
     ]);
+  };
+
+  /** Call once the renderer knows that the daemon is there and has its settings. */
+  public onDaemonReady = () => {
+    this.isReady = true;
+    this.waitingForDaemon.forEach((read) => read());
   };
 
   public onDaemonDisconnected = () => {
@@ -93,8 +116,14 @@ export default class PrivateNetworks {
     }
   }
 
+  /** Until there is an answer, or until an event has brought the status meanwhile. */
+  private askForStatus<T>(ask: () => Promise<T | undefined>, isMissing: () => boolean) {
+    return tryAgain(ask, growingPauses(firstStatusPause, longestStatusPause), isMissing);
+  }
+
   private reset(): number {
     this.connection += 1;
+    this.isReady = false;
     this.learned = {};
     this.stateValue = { support: unknownSupport };
     this.notify(this.stateValue);
@@ -104,6 +133,36 @@ export default class PrivateNetworks {
   private update(change: Partial<PrivateNetworkState>) {
     this.stateValue = { ...this.stateValue, ...change };
     this.notify(this.stateValue);
+  }
+
+  private async sentOver<R>(send: () => Promise<R>): Promise<R & SentOver> {
+    const connection = this.connection;
+    return { ...(await send()), connection };
+  }
+
+  /**
+   * Asks the daemon for its settings, and again whenever it comes back. The answer waits until the
+   * renderer knows that the daemon is there, because a page may close as soon as it has the answer.
+   */
+  private readPolicy({ connection }: SentOver): Promise<NewestPolicy> {
+    return new Promise((resolve) => {
+      const finish = (newest: NewestPolicy) => {
+        clearTimeout(timeout);
+        this.waitingForDaemon.delete(read);
+        resolve(newest);
+      };
+      const read = async () => {
+        const policy = this.isReady
+          ? await this.rpc.getLocalNetworkAccess().catch(() => undefined)
+          : undefined;
+        if (policy !== undefined && this.isReady) {
+          finish({ policy, reconnected: connection !== this.connection });
+        }
+      };
+      const timeout = setTimeout(() => finish({ reconnected: false }), daemonReturnTimeout);
+      this.waitingForDaemon.add(read);
+      void read();
+    });
   }
 
   private async previewImport(source: ImportSource): Promise<ImportPreviewResult> {
@@ -156,10 +215,9 @@ export default class PrivateNetworks {
   }
 
   /** A real answer beats what was found out when connecting, but only for the same connection. */
-  private async learn<R extends { type: 'success' } | { type: 'error'; error: string }>(
-    feature: keyof PrivateNetworkSupport,
-    call: () => Promise<R>,
-  ): Promise<R> {
+  private async learn<
+    R extends { type: 'success' } | { type: 'error'; error: ImportError | ToolError },
+  >(feature: keyof PrivateNetworkSupport, call: () => Promise<R>): Promise<R> {
     const connection = this.connection;
     const result = await call();
     const support: Support | undefined =

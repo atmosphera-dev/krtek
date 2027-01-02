@@ -10,13 +10,15 @@ DefaultDependencies=no
 Before=network-pre.target krtek-daemon.service
 # Mount local filesystems (/var) before starting the early-boot service,
 # else persisting logs will fail.
-After=local-fs.target
+# nftables.service starts by removing every firewall table, so it has to be done by then.
+After=local-fs.target nftables.service
 
 [Service]
 Type=oneshot
+# Starting or enabling the daemon starts this too, also when the daemon is running. Nobody would take the
+# block back then.
+ExecCondition=/bin/sh -c '! systemctl --quiet is-active krtek-daemon.service'
 ExecStart=/usr/bin/krtek-daemon -v --initialize-early-boot-firewall
-# Exit code 3: Mullvad VPN runs on this computer, so Krtek leaves the firewall alone
-SuccessExitStatus=3
 
 [Install]
 WantedBy=krtek-daemon.service

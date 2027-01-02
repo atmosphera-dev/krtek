@@ -40,9 +40,17 @@ impl From<&LocalNetworkStatus> for proto::LocalNetworkStatus {
             unprotected: status
                 .unprotected
                 .map(|reason| proto::local_network_status::UnprotectedReason::from(reason) as i32),
+            split_dns: proto::local_network_status::SplitDnsState::from(status.split_dns) as i32,
+            local_guard: proto::local_network_status::LocalGuard::from(status.local_guard) as i32,
             settings_source: proto::local_network_status::SettingsSource::from(
                 status.settings_source,
             ) as i32,
+            blocked_dns: status.blocked_dns.iter().map(From::from).collect(),
+            mullvad_table: status.mullvad_table.map(|problem| {
+                proto::local_network_status::MullvadTableProblem::from(problem) as i32
+            }),
+            ranges_direct: status.ranges_direct,
+            split_dns_answers: status.split_dns_answers.as_ref().map(From::from),
         }
     }
 }
@@ -104,6 +112,12 @@ impl TryFrom<proto::LocalNetworkStatus> for LocalNetworkStatus {
                     .map_err(|_| invalid())
             })
             .transpose()?;
+        let split_dns = proto::local_network_status::SplitDnsState::try_from(status.split_dns)
+            .map_err(|_| invalid())?
+            .into();
+        let local_guard = proto::local_network_status::LocalGuard::try_from(status.local_guard)
+            .map_err(|_| invalid())?
+            .into();
         let settings_source =
             proto::local_network_status::SettingsSource::try_from(status.settings_source)
                 .map_err(|_| invalid())?
@@ -116,7 +130,101 @@ impl TryFrom<proto::LocalNetworkStatus> for LocalNetworkStatus {
             current_wifi,
             rules,
             unprotected,
+            split_dns,
+            local_guard,
             settings_source,
+            blocked_dns: status
+                .blocked_dns
+                .into_iter()
+                .map(BlockedDnsServer::try_from)
+                .collect::<Result<_, _>>()?,
+            ranges_direct: status.ranges_direct,
+            split_dns_answers: status
+                .split_dns_answers
+                .map(SplitDnsAnswers::try_from)
+                .transpose()?,
+            mullvad_table: status
+                .mullvad_table
+                .map(|problem| {
+                    proto::local_network_status::MullvadTableProblem::try_from(problem)
+                        .map(MullvadTableProblem::from)
+                        .map_err(|_| invalid())
+                })
+                .transpose()?,
+        })
+    }
+}
+
+impl From<&SplitDnsAnswers> for proto::SplitDnsAnswers {
+    fn from(answers: &SplitDnsAnswers) -> Self {
+        use proto::split_dns_answers::Way;
+        let way = match answers.way {
+            SplitDnsWay::Nobody => Way::Nobody,
+            SplitDnsWay::WireGuard => Way::Wireguard,
+            SplitDnsWay::ThisNetwork => Way::ThisNetwork,
+            SplitDnsWay::LocalRule => Way::LocalRule,
+            SplitDnsWay::LikeOtherNames => Way::LikeOtherNames,
+        };
+        Self {
+            way: way as i32,
+            servers: answers.servers.iter().map(ToString::to_string).collect(),
+        }
+    }
+}
+
+impl TryFrom<proto::SplitDnsAnswers> for SplitDnsAnswers {
+    type Error = FromProtobufTypeError;
+
+    fn try_from(answers: proto::SplitDnsAnswers) -> Result<Self, Self::Error> {
+        use proto::split_dns_answers::Way;
+        let invalid = || FromProtobufTypeError::invalid_argument("invalid split DNS answers");
+        let way = match Way::try_from(answers.way).map_err(|_| invalid())? {
+            Way::Nobody => SplitDnsWay::Nobody,
+            Way::Wireguard => SplitDnsWay::WireGuard,
+            Way::ThisNetwork => SplitDnsWay::ThisNetwork,
+            Way::LocalRule => SplitDnsWay::LocalRule,
+            Way::LikeOtherNames => SplitDnsWay::LikeOtherNames,
+        };
+        let servers = answers.servers.iter();
+        let servers = servers.map(|server| server.parse().map_err(|_| invalid()));
+        Ok(Self {
+            way,
+            servers: servers.collect::<Result<_, _>>()?,
+        })
+    }
+}
+
+impl From<&BlockedDnsServer> for proto::BlockedDnsServer {
+    fn from(server: &BlockedDnsServer) -> Self {
+        use proto::blocked_dns_server::Reason;
+        let (reason, domain) = match &server.reason {
+            BlockedDnsReason::SameDomain(domain) => (Reason::SameDomain, domain.clone()),
+            BlockedDnsReason::OneLabel(entry) => (Reason::OneLabel, entry.clone()),
+            BlockedDnsReason::EarlierLookups => (Reason::EarlierLookups, String::new()),
+        };
+        Self {
+            address: server.address.to_string(),
+            connection: server.connection.clone(),
+            reason: reason as i32,
+            domain,
+        }
+    }
+}
+
+impl TryFrom<proto::BlockedDnsServer> for BlockedDnsServer {
+    type Error = FromProtobufTypeError;
+
+    fn try_from(server: proto::BlockedDnsServer) -> Result<Self, Self::Error> {
+        use proto::blocked_dns_server::Reason;
+        let invalid = || FromProtobufTypeError::invalid_argument("invalid blocked DNS server");
+        Ok(Self {
+            address: super::arg_from_str(&server.address, "invalid address of a DNS server")?,
+            connection: server.connection,
+            reason: match Reason::try_from(server.reason).map_err(|_| invalid())? {
+                Reason::SameDomain => BlockedDnsReason::SameDomain(server.domain),
+                Reason::OneLabel => BlockedDnsReason::OneLabel(server.domain),
+                Reason::EarlierLookups => BlockedDnsReason::EarlierLookups,
+            },
         })
     }
 }
@@ -140,12 +248,66 @@ enum_conversion!(
     PausedWhileConnected,
     Failed
 );
+impl From<LocalGuard> for proto::local_network_status::LocalGuard {
+    fn from(guard: LocalGuard) -> Self {
+        match guard {
+            LocalGuard::NotReported => Self::NotReported,
+            LocalGuard::Closed => Self::Closed,
+            LocalGuard::System => Self::System,
+            LocalGuard::BestEffort => Self::BestEffort,
+            LocalGuard::SeveralCables => Self::SeveralCables,
+        }
+    }
+}
+impl From<proto::local_network_status::LocalGuard> for LocalGuard {
+    fn from(guard: proto::local_network_status::LocalGuard) -> Self {
+        use proto::local_network_status::LocalGuard as Wire;
+        match guard {
+            Wire::NotReported => Self::NotReported,
+            Wire::Closed => Self::Closed,
+            Wire::System => Self::System,
+            Wire::BestEffort => Self::BestEffort,
+            Wire::SeveralCables => Self::SeveralCables,
+        }
+    }
+}
+impl From<SplitDnsState> for proto::local_network_status::SplitDnsState {
+    fn from(state: SplitDnsState) -> Self {
+        match state {
+            SplitDnsState::NotReported => Self::SplitDnsNotReported,
+            SplitDnsState::Off => Self::SplitDnsOff,
+            SplitDnsState::Changing => Self::SplitDnsChanging,
+            SplitDnsState::Active => Self::SplitDnsActive,
+            SplitDnsState::PortInUse => Self::SplitDnsPortInUse,
+            SplitDnsState::Failed => Self::SplitDnsFailed,
+        }
+    }
+}
+impl From<proto::local_network_status::SplitDnsState> for SplitDnsState {
+    fn from(state: proto::local_network_status::SplitDnsState) -> Self {
+        use proto::local_network_status::SplitDnsState as Wire;
+        match state {
+            Wire::SplitDnsNotReported => Self::NotReported,
+            Wire::SplitDnsOff => Self::Off,
+            Wire::SplitDnsChanging => Self::Changing,
+            Wire::SplitDnsActive => Self::Active,
+            Wire::SplitDnsPortInUse => Self::PortInUse,
+            Wire::SplitDnsFailed => Self::Failed,
+        }
+    }
+}
 enum_conversion!(
     UnprotectedReason,
     proto::local_network_status::UnprotectedReason,
     Interrupted,
     OtherVpn,
     VpnPermissionMissing
+);
+enum_conversion!(
+    MullvadTableProblem,
+    proto::local_network_status::MullvadTableProblem,
+    Refused,
+    OwnedByAnother
 );
 enum_conversion!(
     SettingsSource,
@@ -229,9 +391,53 @@ mod tests {
                 }))
                 .collect(),
                 unprotected: None,
+                split_dns: SplitDnsState::NotReported,
+                local_guard: LocalGuard::NotReported,
                 settings_source: SettingsSource::File,
+                blocked_dns: vec![],
+                mullvad_table: None,
+                ranges_direct: false,
+                split_dns_answers: None,
             })
             .collect()
+    }
+
+    #[test]
+    fn who_answers_listed_names_is_an_additional_field_that_others_leave_out() {
+        let policy = Default::default();
+        let servers = ["10.4.10.53", "fd00::53"].map(|server| server.parse().unwrap());
+        for (number, way) in [
+            (0, SplitDnsWay::Nobody),
+            (1, SplitDnsWay::WireGuard),
+            (2, SplitDnsWay::ThisNetwork),
+            (3, SplitDnsWay::LocalRule),
+            (4, SplitDnsWay::LikeOtherNames),
+        ] {
+            let answers = SplitDnsAnswers {
+                way,
+                servers: servers.into(),
+            };
+            assert!(!format!("{answers:?}").contains("10.4"));
+            let sample = LocalNetworkStatus {
+                split_dns_answers: Some(answers),
+                ..LocalNetworkStatus::from_observation(&policy, None)
+            };
+            let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+            let wire = proto::LocalNetworkStatus::decode(encoded.as_slice()).unwrap();
+            assert_eq!(wire.split_dns_answers.as_ref().unwrap().way, number);
+            assert_eq!(LocalNetworkStatus::try_from(wire.clone()).unwrap(), sample);
+            for change in [
+                |answers: &mut proto::SplitDnsAnswers| answers.way = 99,
+                |answers: &mut proto::SplitDnsAnswers| answers.servers.push("home".into()),
+            ] {
+                let mut wire = wire.clone();
+                change(wire.split_dns_answers.as_mut().unwrap());
+                assert!(LocalNetworkStatus::try_from(wire).is_err());
+            }
+        }
+        let without = LocalNetworkStatus::from_observation(&policy, None);
+        let wire = proto::LocalNetworkStatus::from(&without);
+        assert_eq!(wire.split_dns_answers, None);
     }
 
     #[test]
@@ -310,6 +516,139 @@ mod tests {
         );
     }
 
+    /// Android 0.1.1 already reads it.
+    #[test]
+    fn unprotected_keeps_its_published_field_and_numbers() {
+        let mut sample = samples().remove(0);
+        for (number, reason) in [
+            (0, UnprotectedReason::Interrupted),
+            (1, UnprotectedReason::OtherVpn),
+            (2, UnprotectedReason::VpnPermissionMissing),
+        ] {
+            sample.unprotected = Some(reason);
+            let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+            assert!(encoded.ends_with(&[0x38, number])); // Field 7.
+            let wire = proto::LocalNetworkStatus::decode(encoded.as_slice()).unwrap();
+            assert_eq!(LocalNetworkStatus::try_from(wire).unwrap(), sample);
+        }
+    }
+
+    #[test]
+    fn split_dns_is_an_additional_field_that_older_ones_leave_out() {
+        let mut sample = samples().remove(0);
+        for state in [
+            SplitDnsState::Off,
+            SplitDnsState::Changing,
+            SplitDnsState::Active,
+            SplitDnsState::PortInUse,
+            SplitDnsState::Failed,
+        ] {
+            sample.split_dns = state;
+            let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+            let (rest, field) = encoded.split_at(encoded.len() - 2);
+            assert_eq!(field[0], 0x40); // Field 8.
+            let decode = |bytes| {
+                let wire = proto::LocalNetworkStatus::decode(bytes).unwrap();
+                LocalNetworkStatus::try_from(wire).unwrap()
+            };
+            assert_eq!(decode(encoded.as_slice()), sample);
+            assert_eq!(decode(rest).split_dns, SplitDnsState::NotReported);
+        }
+    }
+
+    #[test]
+    fn blocked_dns_servers_round_trip_and_invalid_ones_are_refused() {
+        let reasons = [
+            BlockedDnsReason::SameDomain("lab.home.example".to_owned()),
+            BlockedDnsReason::OneLabel("nas".to_owned()),
+            BlockedDnsReason::EarlierLookups,
+        ];
+        let servers = reasons.into_iter().zip([None, Some("corp"), None]);
+        let servers = servers.map(|(reason, connection)| BlockedDnsServer {
+            address: "[2001:db8::1]:853".parse().unwrap(),
+            connection: connection.map(str::to_owned),
+            reason,
+        });
+        let sample = LocalNetworkStatus {
+            blocked_dns: servers.collect(),
+            ..samples().remove(0)
+        };
+        assert!(!format!("{sample:?}").contains("example"));
+        let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+        let wire = proto::LocalNetworkStatus::decode(encoded.as_slice()).unwrap();
+        assert_eq!(LocalNetworkStatus::try_from(wire.clone()).unwrap(), sample);
+        for change in [
+            |server: &mut proto::BlockedDnsServer| server.reason = 99,
+            |server: &mut proto::BlockedDnsServer| server.address = "192.0.2.1".to_owned(),
+        ] {
+            let mut wire = wire.clone();
+            change(&mut wire.blocked_dns[0]);
+            assert!(LocalNetworkStatus::try_from(wire).is_err());
+        }
+    }
+
+    #[test]
+    fn that_the_ranges_go_directly_is_an_additional_field_that_others_leave_out() {
+        let policy = Default::default();
+        for ranges_direct in [true, false] {
+            let sample = LocalNetworkStatus {
+                ranges_direct,
+                ..LocalNetworkStatus::from_observation(&policy, None)
+            };
+            let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+            assert_eq!(encoded.ends_with(&[13 << 3, 1]), ranges_direct);
+            let decoded = proto::LocalNetworkStatus::decode(encoded.as_slice()).unwrap();
+            let read = LocalNetworkStatus::try_from(decoded).unwrap();
+            assert_eq!(read.ranges_direct, ranges_direct);
+        }
+    }
+
+    #[test]
+    fn a_missing_mullvad_table_is_an_additional_field_that_others_leave_out() {
+        for (number, problem) in [
+            (0, MullvadTableProblem::Refused),
+            (1, MullvadTableProblem::OwnedByAnother),
+        ] {
+            let sample = LocalNetworkStatus {
+                mullvad_table: Some(problem),
+                ..samples().remove(0)
+            };
+            let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+            let (rest, field) = encoded.split_at(encoded.len() - 2);
+            assert_eq!(field, [0x60, number]); // Field 12.
+            for (bytes, expected) in [(&encoded[..], Some(problem)), (rest, None)] {
+                let wire = proto::LocalNetworkStatus::decode(bytes).unwrap();
+                let status = LocalNetworkStatus::try_from(wire).unwrap();
+                assert_eq!(status.mullvad_table, expected);
+            }
+        }
+        let mut wire = proto::LocalNetworkStatus::from(&samples()[0]);
+        wire.mullvad_table = Some(99);
+        assert!(LocalNetworkStatus::try_from(wire).is_err());
+    }
+
+    #[test]
+    fn the_guard_is_an_additional_field_that_older_ones_leave_out() {
+        let mut sample = samples().remove(0);
+        for guard in [
+            LocalGuard::Closed,
+            LocalGuard::System,
+            LocalGuard::BestEffort,
+            LocalGuard::SeveralCables,
+        ] {
+            sample.local_guard = guard;
+            let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+            let (rest, field) = encoded.split_at(encoded.len() - 2);
+            assert_eq!(field[0], 0x48); // Field 9.
+            let decode = |bytes| {
+                let wire = proto::LocalNetworkStatus::decode(bytes).unwrap();
+                LocalNetworkStatus::try_from(wire).unwrap()
+            };
+            assert_eq!(decode(encoded.as_slice()), sample);
+            assert_eq!(decode(rest).local_guard, LocalGuard::NotReported);
+        }
+    }
+
     #[test]
     fn forwarding_values_and_rule_states_round_trip_without_changing_legacy_fixtures() {
         for availability in [
@@ -341,7 +680,7 @@ mod tests {
     #[test]
     fn local_status_rejects_incoherent_or_unknown_wire_values_without_payloads() {
         let original = proto::LocalNetworkStatus::from(&samples()[0]);
-        for case in 0..6 {
+        for case in 0..7 {
             let mut wire = original.clone();
             match case {
                 0 => wire.forwarding = 99,
@@ -352,6 +691,7 @@ mod tests {
                 }
                 3 => wire.rules[0].reason = Some(0),
                 4 => wire.rules[1].reason = None,
+                5 => wire.split_dns = 99,
                 _ => wire.rules[1].reason = Some(99),
             }
             let error = LocalNetworkStatus::try_from(wire).unwrap_err();

@@ -19,7 +19,10 @@ use mullvad_types::{
     features::FeatureIndicators,
     relay_constraints::{AllowedIps, ObfuscationSettings, RelayOverride, RelaySettings},
     relay_list::BridgeList,
-    settings::{DnsOptions, SettingsKeyList},
+    settings::{
+        DnsOptions, SettingsKeyList,
+        local_network_access::{LocalNetworkAccess, home_tunnel::HomeTunnelStatus},
+    },
     wireguard::{PublicKey, QuantumResistantState, RotationInterval},
 };
 use std::net::IpAddr;
@@ -270,6 +273,89 @@ impl MullvadProxyClient {
             .into_inner()
             .try_into()
             .map_err(Error::InvalidResponse)
+    }
+
+    /// Replace the policy, if it is still the expected one.
+    pub async fn set_local_network_access(
+        &mut self,
+        policy: &LocalNetworkAccess,
+        expected: &LocalNetworkAccess,
+    ) -> Result<()> {
+        let update = types::LocalNetworkPolicyUpdate {
+            policy: Some(policy.into()),
+            expected: Some(expected.into()),
+        };
+        self.0.set_local_network_access(update).await?;
+        Ok(())
+    }
+
+    pub async fn get_home_tunnel_status(&mut self) -> Result<HomeTunnelStatus> {
+        self.0
+            .get_home_tunnel_status(())
+            .await?
+            .into_inner()
+            .try_into()
+            .map_err(Error::InvalidResponse)
+    }
+
+    /// Which way a ping to `destination` takes now.
+    pub async fn inspect_ping_route(
+        &mut self,
+        destination: IpAddr,
+    ) -> Result<types::ToolRouteInfo> {
+        let destination = destination.to_string();
+        let request = types::PingRouteRequest { destination };
+        Ok(self.0.inspect_ping_route(request).await?.into_inner())
+    }
+
+    /// Look up the addresses of `domain` the way an app would.
+    pub async fn run_dns_check(&mut self, domain: String) -> Result<types::DnsCheckResponse> {
+        let request = types::DnsCheckRequest { domain };
+        Ok(self.0.run_dns_check(request).await?.into_inner())
+    }
+
+    /// Have the daemon read a WireGuard configuration. It answers with a draft, which is saved by
+    /// [`Self::confirm_home_import`], or with the reason why it can't be imported.
+    pub async fn preview_home_import(
+        &mut self,
+        configuration: Vec<u8>,
+    ) -> Result<types::HomeImportResult> {
+        use types::home_import_request::Source;
+        let configuration = types::HomeImportConfiguration {
+            utf8: configuration,
+        };
+        let request = types::HomeImportRequest {
+            source: Some(Source::Configuration(configuration)),
+        };
+        Ok(self.0.preview_home_import(request).await?.into_inner())
+    }
+
+    /// Save the tunnel of a preview, with the ranges that the preview showed.
+    pub async fn confirm_home_import(
+        &mut self,
+        draft: Option<types::HomeImportDraft>,
+    ) -> Result<()> {
+        let request = types::HomeImportConfirm {
+            draft,
+            routes: None,
+            split_dns: None,
+        };
+        self.0.confirm_home_import(request).await?;
+        Ok(())
+    }
+
+    pub async fn cancel_home_import(&mut self, draft: types::HomeImportDraft) -> Result<()> {
+        self.0.cancel_home_import(draft).await?;
+        Ok(())
+    }
+
+    /// Delete the tunnel and its keys, if the policy is still the expected one.
+    pub async fn delete_home_tunnel(&mut self, expected: &LocalNetworkAccess) -> Result<()> {
+        let request = types::DeleteHomeTunnelRequest {
+            expected: Some(expected.into()),
+        };
+        self.0.delete_home_tunnel(request).await?;
+        Ok(())
     }
 
     pub async fn reset_settings(&mut self, preserved: SettingsKeyList) -> Result<()> {

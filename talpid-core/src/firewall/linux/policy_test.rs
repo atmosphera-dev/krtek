@@ -1,7 +1,8 @@
 //! The complete table that is sent to the kernel in every state, as text.
 //!
-//! The snapshots were taken from upstream's code. A difference means that Mullvad's own rules
-//! changed. Accept it only when upstream changed them.
+//! The snapshots were taken from upstream's code. They have another mark for the connections of
+//! excluded apps, which is Krtek's own, and remove the old table with messages that have no flags. A difference means that Mullvad's own rules changed. Accept
+//! it only when upstream changed them.
 
 use super::*;
 use std::{fmt::Write, net::Ipv6Addr};
@@ -20,7 +21,15 @@ fn generate(policy: &FirewallPolicy, firewall: &Firewall) -> FinalizedBatch {
         "The snapshots need TALPID_FIREWALL_DEBUG unset"
     );
     let table = Table::new(TABLE_NAME, ProtoFamily::Inet);
-    openings::generate(&table, firewall, policy, &Openings::default()).unwrap()
+    openings::generate(
+        &table,
+        Life::Open,
+        firewall,
+        policy,
+        &Openings::default(),
+        None,
+    )
+    .unwrap()
 }
 
 /// As while the daemon runs, with app exclusion through a v1 cgroup.

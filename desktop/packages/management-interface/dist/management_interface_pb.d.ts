@@ -2331,6 +2331,10 @@ export class HomeConditions extends jspb.Message {
     getCidrsList(): Array<string>;
     setCidrsList(value: Array<string>): HomeConditions;
     addCidrs(value: string, index?: number): string;
+    clearGroupsList(): void;
+    getGroupsList(): Array<HomeConditionGroup>;
+    setGroupsList(value: Array<HomeConditionGroup>): HomeConditions;
+    addGroups(value?: HomeConditionGroup, index?: number): HomeConditionGroup;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): HomeConditions.AsObject;
@@ -2348,11 +2352,52 @@ export namespace HomeConditions {
         mode: HomeConditions.Mode,
         ssidHexList: Array<string>,
         cidrsList: Array<string>,
+        groupsList: Array<HomeConditionGroup.AsObject>,
     }
 
     export enum Mode {
     PAUSE_ON_MATCH = 0,
     CONNECT_ONLY_ON_MATCH = 1,
+    }
+
+}
+
+export class HomeConditionGroup extends jspb.Message { 
+    getNetwork(): HomeConditionGroup.Network;
+    setNetwork(value: HomeConditionGroup.Network): HomeConditionGroup;
+
+    hasSsidHex(): boolean;
+    clearSsidHex(): void;
+    getSsidHex(): string | undefined;
+    setSsidHex(value: string): HomeConditionGroup;
+
+    hasCidr(): boolean;
+    clearCidr(): void;
+    getCidr(): string | undefined;
+    setCidr(value: string): HomeConditionGroup;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): HomeConditionGroup.AsObject;
+    static toObject(includeInstance: boolean, msg: HomeConditionGroup): HomeConditionGroup.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: HomeConditionGroup, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): HomeConditionGroup;
+    static deserializeBinaryFromReader(message: HomeConditionGroup, reader: jspb.BinaryReader): HomeConditionGroup;
+}
+
+export namespace HomeConditionGroup {
+    export type AsObject = {
+        network: HomeConditionGroup.Network,
+        ssidHex?: string,
+        cidr?: string,
+    }
+
+    export enum Network {
+    ANY = 0,
+    ANY_WIFI = 1,
+    WIFI = 2,
+    ETHERNET = 3,
     }
 
 }
@@ -2683,6 +2728,8 @@ export class HomeImportRefusal extends jspb.Message {
     setReason(value: HomeImportRefusal.Reason): HomeImportRefusal;
     getField(): string;
     setField(value: string): HomeImportRefusal;
+    getFault(): HomeImportRefusal.Fault;
+    setFault(value: HomeImportRefusal.Fault): HomeImportRefusal;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): HomeImportRefusal.AsObject;
@@ -2698,6 +2745,7 @@ export namespace HomeImportRefusal {
     export type AsObject = {
         reason: HomeImportRefusal.Reason,
         field: string,
+        fault: HomeImportRefusal.Fault,
     }
 
     export enum Reason {
@@ -2711,6 +2759,12 @@ export namespace HomeImportRefusal {
     AMBIGUOUS = 7,
     INCOMPLETE = 8,
     INVALID_FIELD = 9,
+    }
+
+    export enum Fault {
+    WRONG = 0,
+    MISSING = 1,
+    TWICE = 2,
     }
 
 }
@@ -3976,6 +4030,8 @@ export class HomeTunnelStatus extends jspb.Message {
     clearNetwork(): void;
     getNetwork(): HomeConditionNetwork | undefined;
     setNetwork(value?: HomeConditionNetwork): HomeTunnelStatus;
+    getProblem(): HomeTunnelStatus.Problem;
+    setProblem(value: HomeTunnelStatus.Problem): HomeTunnelStatus;
 
     getStateCase(): HomeTunnelStatus.StateCase;
 
@@ -3999,6 +4055,7 @@ export namespace HomeTunnelStatus {
         pausedByCondition?: HomeConditionPause.AsObject,
         waitingForNetwork?: google_protobuf_empty_pb.Empty.AsObject,
         network?: HomeConditionNetwork.AsObject,
+        problem: HomeTunnelStatus.Problem,
     }
 
     export enum Error {
@@ -4006,6 +4063,17 @@ export namespace HomeTunnelStatus {
     CREDENTIALS_UNAVAILABLE = 1,
     CARRIER_FAILED = 2,
     WAITING_FOR_MULLVAD = 3,
+    }
+
+    export enum Problem {
+    NO_PROBLEM = 0,
+    KEYS_UNREADABLE = 1,
+    SERVER_NOT_FOUND = 2,
+    NO_NETWORK = 3,
+    NO_ANSWER = 4,
+    SYSTEM_REFUSED = 5,
+    CONFIGURATION_UNUSABLE = 6,
+    MULLVAD_NOT_CONNECTED = 7,
     }
 
 
@@ -4043,6 +4111,11 @@ export class HomeConditionPause extends jspb.Message {
     getUnknown(): google_protobuf_empty_pb.Empty | undefined;
     setUnknown(value?: google_protobuf_empty_pb.Empty): HomeConditionPause;
 
+    hasMatchingGroup(): boolean;
+    clearMatchingGroup(): void;
+    getMatchingGroup(): HomeConditionGroup | undefined;
+    setMatchingGroup(value?: HomeConditionGroup): HomeConditionPause;
+
     getReasonCase(): HomeConditionPause.ReasonCase;
 
     serializeBinary(): Uint8Array;
@@ -4061,6 +4134,7 @@ export namespace HomeConditionPause {
         matchingCidr: string,
         noMatch?: google_protobuf_empty_pb.Empty.AsObject,
         unknown?: google_protobuf_empty_pb.Empty.AsObject,
+        matchingGroup?: HomeConditionGroup.AsObject,
     }
 
     export enum ReasonCase {
@@ -4069,6 +4143,7 @@ export namespace HomeConditionPause {
         MATCHING_CIDR = 2,
         NO_MATCH = 3,
         UNKNOWN = 4,
+        MATCHING_GROUP = 5,
     }
 
 }
@@ -4135,8 +4210,28 @@ export class LocalNetworkStatus extends jspb.Message {
     clearUnprotected(): void;
     getUnprotected(): LocalNetworkStatus.UnprotectedReason | undefined;
     setUnprotected(value: LocalNetworkStatus.UnprotectedReason): LocalNetworkStatus;
+    getSplitDns(): LocalNetworkStatus.SplitDnsState;
+    setSplitDns(value: LocalNetworkStatus.SplitDnsState): LocalNetworkStatus;
+    getLocalGuard(): LocalNetworkStatus.LocalGuard;
+    setLocalGuard(value: LocalNetworkStatus.LocalGuard): LocalNetworkStatus;
     getSettingsSource(): LocalNetworkStatus.SettingsSource;
     setSettingsSource(value: LocalNetworkStatus.SettingsSource): LocalNetworkStatus;
+    clearBlockedDnsList(): void;
+    getBlockedDnsList(): Array<BlockedDnsServer>;
+    setBlockedDnsList(value: Array<BlockedDnsServer>): LocalNetworkStatus;
+    addBlockedDns(value?: BlockedDnsServer, index?: number): BlockedDnsServer;
+
+    hasMullvadTable(): boolean;
+    clearMullvadTable(): void;
+    getMullvadTable(): LocalNetworkStatus.MullvadTableProblem | undefined;
+    setMullvadTable(value: LocalNetworkStatus.MullvadTableProblem): LocalNetworkStatus;
+    getRangesDirect(): boolean;
+    setRangesDirect(value: boolean): LocalNetworkStatus;
+
+    hasSplitDnsAnswers(): boolean;
+    clearSplitDnsAnswers(): void;
+    getSplitDnsAnswers(): SplitDnsAnswers | undefined;
+    setSplitDnsAnswers(value?: SplitDnsAnswers): LocalNetworkStatus;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): LocalNetworkStatus.AsObject;
@@ -4157,7 +4252,13 @@ export namespace LocalNetworkStatus {
         rulesList: Array<LocalRuleStatus.AsObject>,
         observationSequence: number,
         unprotected?: LocalNetworkStatus.UnprotectedReason,
+        splitDns: LocalNetworkStatus.SplitDnsState,
+        localGuard: LocalNetworkStatus.LocalGuard,
         settingsSource: LocalNetworkStatus.SettingsSource,
+        blockedDnsList: Array<BlockedDnsServer.AsObject>,
+        mullvadTable?: LocalNetworkStatus.MullvadTableProblem,
+        rangesDirect: boolean,
+        splitDnsAnswers?: SplitDnsAnswers.AsObject,
     }
 
     export enum ForwardingAvailability {
@@ -4174,10 +4275,105 @@ export namespace LocalNetworkStatus {
     VPN_PERMISSION_MISSING = 2,
     }
 
+    export enum SplitDnsState {
+    SPLIT_DNS_NOT_REPORTED = 0,
+    SPLIT_DNS_OFF = 1,
+    SPLIT_DNS_CHANGING = 2,
+    SPLIT_DNS_ACTIVE = 3,
+    SPLIT_DNS_PORT_IN_USE = 4,
+    SPLIT_DNS_FAILED = 5,
+    }
+
+    export enum LocalGuard {
+    LOCAL_GUARD_NOT_REPORTED = 0,
+    LOCAL_GUARD_CLOSED = 1,
+    LOCAL_GUARD_SYSTEM = 2,
+    LOCAL_GUARD_BEST_EFFORT = 3,
+    LOCAL_GUARD_SEVERAL_CABLES = 4,
+    }
+
     export enum SettingsSource {
     SETTINGS_SOURCE_FILE = 0,
     SETTINGS_SOURCE_COPY = 1,
     SETTINGS_SOURCE_DEFAULTS = 2,
+    }
+
+    export enum MullvadTableProblem {
+    MULLVAD_TABLE_PROBLEM_REFUSED = 0,
+    MULLVAD_TABLE_PROBLEM_OWNED_BY_ANOTHER = 1,
+    }
+
+}
+
+export class SplitDnsAnswers extends jspb.Message { 
+    getWay(): SplitDnsAnswers.Way;
+    setWay(value: SplitDnsAnswers.Way): SplitDnsAnswers;
+    clearServersList(): void;
+    getServersList(): Array<string>;
+    setServersList(value: Array<string>): SplitDnsAnswers;
+    addServers(value: string, index?: number): string;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): SplitDnsAnswers.AsObject;
+    static toObject(includeInstance: boolean, msg: SplitDnsAnswers): SplitDnsAnswers.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: SplitDnsAnswers, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): SplitDnsAnswers;
+    static deserializeBinaryFromReader(message: SplitDnsAnswers, reader: jspb.BinaryReader): SplitDnsAnswers;
+}
+
+export namespace SplitDnsAnswers {
+    export type AsObject = {
+        way: SplitDnsAnswers.Way,
+        serversList: Array<string>,
+    }
+
+    export enum Way {
+    NOBODY = 0,
+    WIREGUARD = 1,
+    THIS_NETWORK = 2,
+    LOCAL_RULE = 3,
+    LIKE_OTHER_NAMES = 4,
+    }
+
+}
+
+export class BlockedDnsServer extends jspb.Message { 
+    getAddress(): string;
+    setAddress(value: string): BlockedDnsServer;
+
+    hasConnection(): boolean;
+    clearConnection(): void;
+    getConnection(): string | undefined;
+    setConnection(value: string): BlockedDnsServer;
+    getReason(): BlockedDnsServer.Reason;
+    setReason(value: BlockedDnsServer.Reason): BlockedDnsServer;
+    getDomain(): string;
+    setDomain(value: string): BlockedDnsServer;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): BlockedDnsServer.AsObject;
+    static toObject(includeInstance: boolean, msg: BlockedDnsServer): BlockedDnsServer.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: BlockedDnsServer, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): BlockedDnsServer;
+    static deserializeBinaryFromReader(message: BlockedDnsServer, reader: jspb.BinaryReader): BlockedDnsServer;
+}
+
+export namespace BlockedDnsServer {
+    export type AsObject = {
+        address: string,
+        connection?: string,
+        reason: BlockedDnsServer.Reason,
+        domain: string,
+    }
+
+    export enum Reason {
+    SAME_DOMAIN = 0,
+    ONE_LABEL = 1,
+    EARLIER_LOOKUPS = 2,
     }
 
 }

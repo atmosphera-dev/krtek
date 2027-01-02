@@ -90,6 +90,14 @@ impl AccountHistory {
         self.save_to_disk().await
     }
 
+    /// Removes `number` from the history, and leaves any other number there
+    pub async fn forget(&mut self, number: &str) -> Result<()> {
+        if self.number.as_deref() == Some(number) {
+            self.clear().await?;
+        }
+        Ok(())
+    }
+
     /// Without a number there is no file, so that forgetting it needs no room.
     async fn save_to_disk(&mut self) -> Result<()> {
         match &self.number {
@@ -150,5 +158,55 @@ mod tests {
         let history = AccountHistory::new(&dir.0, current()).await;
         assert_eq!(history.get(), current());
         assert!(unreadable.exists());
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::{AccountHistory, Error};
+
+    /// Another account may have been logged in to while the first one was being deleted.
+    #[tokio::test]
+    async fn test_forget_only_the_given_number() {
+        let directory =
+            std::env::temp_dir().join(format!("krtek-history-{:016x}", rand::random::<u64>()));
+        std::fs::create_dir_all(&directory).unwrap();
+
+        let mut history =
+            AccountHistory::new(&directory, Some("1234123412341234".to_owned())).await;
+        history.forget("4321432143214321").await.unwrap();
+        assert_eq!(history.get().as_deref(), Some("1234123412341234"));
+        history.forget("1234123412341234").await.unwrap();
+        assert_eq!(history.get(), None);
+
+        // Opening it again shows what was saved.
+        drop(history);
+        let history = AccountHistory::new(&directory, None).await;
+        assert_eq!(history.get(), None);
+
+        drop(history);
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// The number must not be offered anymore, even if it could not be removed from the file.
+    #[tokio::test]
+    async fn test_forget_with_unwritable_file() {
+        let directory =
+            std::env::temp_dir().join(format!("krtek-history-{:016x}", rand::random::<u64>()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let number = "1234123412341234".to_owned();
+        let mut history = AccountHistory::new(&directory, Some(number)).await;
+        // Something that can't be deleted like a file.
+        let path = history.file.path().to_owned();
+        history.file.delete().await.unwrap();
+        std::fs::create_dir_all(path.join("in the way")).unwrap();
+        assert!(matches!(
+            history.forget("1234123412341234").await,
+            Err(Error::Write(_))
+        ));
+        assert_eq!(history.get(), None);
+
+        drop(history);
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 }

@@ -16,6 +16,7 @@ serde = { workspace = true }
 serde_json = { workspace = true, features = ["raw_value"] }
 talpid-types = { path = "../talpid-types" }
 thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
 uuid = { version = "1.4.1", features = ["v4"] }
 zeroize = { workspace = true }
 

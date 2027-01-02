@@ -5,12 +5,12 @@ static ENV_DESC: LazyLock<String> = LazyLock::new(|| {
     format!(
 "ENV:
 
-    MULLVAD_RESOURCE_DIR       Resource directory (i.e used to locate a root CA certificate)
+    KRTEK_RESOURCE_DIR         Resource directory (i.e used to locate a root CA certificate)
                                [Default: {}]
-    MULLVAD_SETTINGS_DIR       Directory path for storing settings. [Default: {}]
-    MULLVAD_CACHE_DIR          Directory path for storing cache. [Default: {}]
-    MULLVAD_LOG_DIR            Directory path for storing logs. [Default: {}]
-    MULLVAD_RPC_SOCKET_PATH    Location of the management interface device.
+    KRTEK_SETTINGS_DIR         Directory path for storing settings. [Default: {}]
+    KRTEK_CACHE_DIR            Directory path for storing cache. [Default: {}]
+    KRTEK_LOG_DIR              Directory path for storing logs. [Default: {}]
+    KRTEK_RPC_SOCKET_PATH      Location of the management interface device.
                                It refers to Unix domain socket on Unix based platforms, and named pipe on Windows.
                                [Default: {}]
 
@@ -58,6 +58,11 @@ pub struct CommandFlags {
     #[arg(long)]
     initialize_early_boot_firewall: bool,
 
+    /// Give the system its own DNS servers back after the daemon was killed, and exit
+    #[cfg(target_os = "linux")]
+    #[arg(long)]
+    restore_dns: bool,
+
     /// Check the status of the launch daemon. The exit code represents the current status
     #[cfg(target_os = "macos")]
     #[arg(long)]
@@ -82,6 +87,10 @@ pub enum Command {
     #[cfg(target_os = "linux")]
     InitializeEarlyBootFirewall,
 
+    /// Give the system its own DNS servers back after the daemon was killed, and exit
+    #[cfg(target_os = "linux")]
+    RestoreDns,
+
     /// Run the daemon as a system service.
     #[cfg(target_os = "windows")]
     RunAsService,
@@ -103,6 +112,8 @@ impl From<CommandFlags> for Command {
                 f.initialize_early_boot_firewall,
                 Command::InitializeEarlyBootFirewall,
             ),
+            #[cfg(target_os = "linux")]
+            (f.restore_dns, Command::RestoreDns),
             #[cfg(target_os = "windows")]
             (f.run_as_service, Command::RunAsService),
             #[cfg(target_os = "windows")]

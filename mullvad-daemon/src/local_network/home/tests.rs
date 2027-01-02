@@ -4,12 +4,12 @@ use super::*;
 use crate::{
     local_delivery::DeliveryBuffers,
     local_network::ensure_home_worker,
-    settings::home_tunnel::{CredentialRef, Unavailable},
+    settings::home_tunnel::{CredentialRef, KeyError, StoreError, Unavailable},
 };
 use futures::FutureExt;
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, SsidIdentity,
-    home_tunnel::{HomeAmnezia, HomeConditionMode, HomeConditions, HomePauseReason},
+    home_tunnel::{HomeAmnezia, HomeConditionMode, HomeConditions, HomePauseReason, OldConditions},
     split_dns::SplitDnsPolicy,
 };
 use std::{
@@ -91,10 +91,10 @@ impl World {
 }
 
 impl Vault for World {
-    fn stage(&self, _: CredentialRef, _: &Credentials) -> Result<(), Unavailable> {
+    fn stage(&self, _: CredentialRef, _: &Credentials) -> Result<(), StoreError> {
         panic!("the policy never writes keys")
     }
-    fn read(&self, reference: CredentialRef) -> Result<Credentials, Unavailable> {
+    fn read(&self, reference: CredentialRef) -> Result<Credentials, KeyError> {
         let keys = *self.keys.lock().unwrap();
         let gate = self.read_gate.lock().unwrap().take();
         self.record(Read(reference.secret.as_u128()));
@@ -103,7 +103,7 @@ impl Vault for World {
         }
         match keys {
             Keys::Available => Ok(Credentials::new(&[7; 32], None)),
-            Keys::Missing => Err(Unavailable),
+            Keys::Missing => Err(KeyError::Missing),
             Keys::Broken => panic!("test key store failure"),
         }
     }
@@ -360,16 +360,38 @@ fn home_ssid() -> SsidIdentity {
     SsidIdentity::from_bytes(b"home".to_vec()).unwrap()
 }
 
+/// The reason of a group that is only the name "home", or only the range of [`conditional`].
+fn matching(old: OldConditions) -> HomePauseReason {
+    HomePauseReason::MatchingGroup(old.groups().remove(0))
+}
+
+fn by_name() -> HomePauseReason {
+    matching(OldConditions {
+        ssids: vec![home_ssid()],
+        cidrs: vec![],
+    })
+}
+
+fn by_range() -> HomePauseReason {
+    matching(OldConditions {
+        ssids: vec![],
+        cidrs: vec!["10.4.0.0/16".parse().unwrap()],
+    })
+}
+
 fn conditional(mode: HomeConditionMode, ssids: bool, cidrs: bool) -> LocalNetworkAccess {
     let mut policy = enabled(1);
     policy.home_tunnels[0].conditions = HomeConditions {
         enabled: true,
         mode,
-        ssids: ssids.then(home_ssid).into_iter().collect(),
-        cidrs: cidrs
-            .then(|| "10.4.0.0/16".parse().unwrap())
-            .into_iter()
-            .collect(),
+        groups: OldConditions {
+            ssids: ssids.then(home_ssid).into_iter().collect(),
+            cidrs: cidrs
+                .then(|| "10.4.0.0/16".parse().unwrap())
+                .into_iter()
+                .collect(),
+        }
+        .groups(),
     };
     assert!(policy.validate().is_ok());
     policy
@@ -480,13 +502,21 @@ fn home_policy_commit_restarts_only_for_the_enabled_tunnel_and_its_resolver() {
         rules: vec![rule.clone()],
         ..enabled(1)
     };
-    // Same tunnel as the step before it, so only validity can restart it.
-    let invalid_rule = {
+    // The same tunnel as in the step before them.
+    let damaged_rule = {
         let mut policy = LocalNetworkAccess {
             rules: vec![rule.clone()],
             ..enabled(2)
         };
         policy.rules[0].cidrs.clear();
+        assert!(policy.validate().is_err());
+        policy
+    };
+    let damaged_tunnel = {
+        let mut policy = enabled(2);
+        policy.home_tunnels[0]
+            .routed_prefixes
+            .push("::/0".parse().unwrap());
         assert!(policy.validate().is_err());
         policy
     };
@@ -505,8 +535,9 @@ fn home_policy_commit_restarts_only_for_the_enabled_tunnel_and_its_resolver() {
         ("DNS by Local rule only", &dns_by_rule, RESTART),
         ("DNS off", &enabled(1), NOTHING),
         ("new key", &enabled(2), RESTART),
-        ("invalid policy counts as off", &invalid_rule, RESTART),
-        ("still invalid", &invalid_rule, NOTHING),
+        ("a damaged rule", &damaged_rule, NOTHING),
+        ("a damaged tunnel counts as off", &damaged_tunnel, RESTART),
+        ("still damaged", &damaged_tunnel, NOTHING),
         ("valid again", &enabled(2), RESTART),
         ("off", &disabled(2), RESTART),
         ("removed while off", &removed, STATUS_ONLY),
@@ -590,16 +621,8 @@ fn home_policy_conditions_restart_only_when_crossing_allow() {
     use HomeConditionDecision::{Allow, Pause, WaitForNetwork};
     let pause_on_match = [
         (wifi(OTHER_WIFI), Allow),
-        (
-            wifi(HOME_WIFI),
-            Pause(HomePauseReason::MatchingSsid(home_ssid())),
-        ),
-        (
-            selected(3, ETHERNET, "10.4.1.2"),
-            Pause(HomePauseReason::MatchingCidr(
-                "10.4.0.0/16".parse().unwrap(),
-            )),
-        ),
+        (wifi(HOME_WIFI), Pause(by_name())),
+        (selected(3, ETHERNET, "10.4.1.2"), Pause(by_range())),
         (None, WaitForNetwork),
     ];
     let connect_on_match = [
@@ -648,15 +671,12 @@ fn home_policy_network_changes_without_a_profile_wake_nobody() {
     );
     // What was seen before the commit still decides.
     harness.commit(&conditional(HomeConditionMode::PauseOnMatch, true, false));
-    assert_eq!(
-        harness.decision(),
-        HomeConditionDecision::Pause(HomePauseReason::MatchingSsid(home_ssid()))
-    );
+    assert_eq!(harness.decision(), HomeConditionDecision::Pause(by_name()));
 }
 
 #[test]
 fn home_policy_incomplete_sample_can_pause_but_not_resume() {
-    let paused = HomeConditionDecision::Pause(HomePauseReason::MatchingSsid(home_ssid()));
+    let paused = HomeConditionDecision::Pause(by_name());
     let harness = Harness::new();
     harness.commit(&conditional(HomeConditionMode::PauseOnMatch, true, false));
     harness.sample(inventory(None));
@@ -685,7 +705,7 @@ fn home_policy_incomplete_sample_can_pause_but_not_resume() {
 
 #[test]
 fn home_policy_pending_wifi_name_keeps_a_pause() {
-    let paused = HomeConditionDecision::Pause(HomePauseReason::MatchingSsid(home_ssid()));
+    let paused = HomeConditionDecision::Pause(by_name());
     let paused_with_pending_name = |ssids, cidrs| {
         let harness = Harness::new();
         harness.commit(&conditional(HomeConditionMode::PauseOnMatch, ssids, cidrs));
@@ -753,7 +773,7 @@ fn home_policy_range_match_resumes_while_the_wifi_name_is_pending() {
 /// Today's behavior in three corners that look surprising. Kept as they are.
 #[test]
 fn home_policy_missing_wifi_name_today() {
-    let paused = HomeConditionDecision::Pause(HomePauseReason::MatchingSsid(home_ssid()));
+    let paused = HomeConditionDecision::Pause(by_name());
 
     // "Pause on this Wi-Fi" resumes when the observer goes away.
     for lost in [

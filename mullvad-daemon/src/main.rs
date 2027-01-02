@@ -2,8 +2,6 @@ use std::{path::PathBuf, thread, time::Duration};
 
 #[cfg(not(windows))]
 use mullvad_daemon::cleanup_old_rpc_socket;
-#[cfg(target_os = "linux")]
-use mullvad_daemon::mullvad_service;
 use mullvad_daemon::{
     Daemon, DaemonCommandChannel, DaemonConfig, exception_logging,
     logging::{self, LogLocation},
@@ -27,12 +25,6 @@ mod system_service;
 const EARLY_BOOT_LOG_FILENAME: &str = "early-boot-fw.log";
 
 fn main() {
-    #[cfg(target_os = "linux")]
-    if mullvad_is_in_the_way(&cli::get_config().command) {
-        eprintln!("{}", mullvad_service::CONFLICT_MESSAGE);
-        std::process::exit(mullvad_service::CONFLICT_EXIT_CODE);
-    }
-
     let runtime = new_runtime();
     let exit_code = match runtime.block_on(run()) {
         Ok(_) => 0,
@@ -50,19 +42,6 @@ fn main() {
     log::debug!("Process exiting with code {exit_code}");
     runtime.shutdown_timeout(Duration::from_millis(100));
     std::process::exit(exit_code);
-}
-
-/// Both commands put up firewall rules, which would block a running Mullvad VPN.
-#[cfg(target_os = "linux")]
-fn mullvad_is_in_the_way(command: &cli::Command) -> bool {
-    match command {
-        cli::Command::Daemon => mullvad_service::is_running(),
-        // Runs before any daemon. If Mullvad starts next, Krtek's daemon won't, and nothing would
-        // remove the early rules.
-        cli::Command::InitializeEarlyBootFirewall => {
-            mullvad_service::is_running() || mullvad_service::starts_at_boot()
-        }
-    }
 }
 
 fn new_runtime() -> tokio::runtime::Runtime {
@@ -88,8 +67,6 @@ async fn run() -> Result<(), String> {
             assert_unique().await?;
             let (log_location, log_handle) = init_daemon_logging(config)?;
             log::trace!("Using configuration: {:?}", config);
-            #[cfg(target_os = "linux")]
-            mullvad_service::log_leftover_firewall();
 
             let log_dir = log_location.map(|l| l.directory);
             run_standalone(log_dir, log_handle).await
@@ -102,6 +79,13 @@ async fn run() -> Result<(), String> {
             crate::early_boot_firewall::initialize_firewall()
                 .await
                 .map_err(|err| format!("{err}"))
+        }
+
+        #[cfg(target_os = "linux")]
+        cli::Command::RestoreDns => {
+            init_logger(config, None)?;
+            krtek_native_paths::restore_dns()
+                .map_err(|error| error.display_chain_with_msg("Failed to restore system DNS"))
         }
 
         #[cfg(target_os = "windows")]
@@ -230,6 +214,8 @@ async fn run_standalone(
 
     #[cfg(target_os = "linux")]
     mullvad_daemon::shutdown::install_sigusr1_shutdown_handler(&daemon)?;
+    #[cfg(target_os = "linux")]
+    mullvad_daemon::watchdog::start(daemon.watched());
 
     let shutdown_handle = daemon.shutdown_handle();
     #[cfg(any(target_os = "linux", target_os = "macos"))]

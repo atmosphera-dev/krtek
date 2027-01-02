@@ -15,8 +15,8 @@ pub const NET_CLS_DIR_OVERRIDE_ENV_VAR: &str = "TALPID_NET_CLS_MOUNT_DIR";
 pub const DEFAULT_NET_CLS_DIR: &str = "/sys/fs/cgroup/net_cls";
 
 /// Identifies packets coming from the cgroup.
-/// This should be an arbitrary but unique integer.
-pub const NET_CLS_CLASSID: u32 = 0x4d9f41;
+/// This should be an arbitrary but unique integer, also not the one of the Mullvad VPN app.
+pub const NET_CLS_CLASSID: u32 = 0x6b7274;
 
 /// A handle to a v1 net_cls cgroup
 pub struct CGroup1 {

@@ -6,8 +6,9 @@
 
 use super::{Error, Result, RouteManagerImpl};
 use crate::imp::{Error as HandleError, RouteManagerCommand, RouteManagerHandle};
-use futures::{StreamExt, channel::oneshot};
-use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_REQUEST, NetlinkMessage, NetlinkPayload};
+use futures::channel::oneshot;
+use krtek_netlink::{answer, confirmation};
+use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_REQUEST, NetlinkMessage};
 use netlink_packet_route::{
     AddressFamily, RouteNetlinkMessage,
     rule::{RuleAttribute, RuleFlags, RuleMessage},
@@ -107,7 +108,7 @@ impl RouteManagerImpl {
     async fn remove_first_rules(&mut self) -> Result<()> {
         let existing = self.get_rules().await?;
         for rule in matching(&existing, &self.first_rules.known()) {
-            match self.handle.rule().del(rule.clone()).execute().await {
+            match answer(self.handle.rule().del(rule.clone()).execute()).await {
                 Err(rtnetlink::Error::NetlinkError(error)) if error.raw_code() == -libc::ENOENT => {
                 }
                 result => result.map_err(Error::Netlink)?,
@@ -131,13 +132,8 @@ impl RouteManagerImpl {
         let mut request = NetlinkMessage::from(RouteNetlinkMessage::NewRule(rule.clone()));
         request.header.flags = NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE;
         let mut handle = self.handle.clone();
-        let mut response = handle.request(request).map_err(Error::Netlink)?;
-        while let Some(message) = response.next().await {
-            if let NetlinkPayload::Error(error) = message.payload {
-                return Err(Error::Netlink(rtnetlink::Error::NetlinkError(error)));
-            }
-        }
-        Ok(())
+        let response = handle.request(request).map_err(Error::Netlink)?;
+        confirmation(response).await.map_err(Error::Netlink)
     }
 }
 
@@ -200,6 +196,7 @@ fn same_rule(a: &RuleMessage, b: &RuleMessage) -> bool {
             == (b.header.src_len, b.header.dst_len, b.header.tos)
         && inverted(a) == inverted(b)
         && table(a) == table(b)
+        && mark(a) == mark(b)
         && covers(a, b)
         && covers(b, a)
 }
@@ -215,15 +212,34 @@ fn table(rule: &RuleMessage) -> u32 {
         .unwrap_or(rule.header.table.into())
 }
 
-/// What the kernel adds to a rule when it lists it, without a meaning of its own. The table is
-/// compared separately.
+/// The mark and its mask. `None` if packets with any mark are selected.
+///
+/// The defaults are the kernel's: without a mask all bits of a mark count, but the mark zero alone
+/// selects nothing. Only a mask makes it a rule for packets without a mark.
+fn mark(rule: &RuleMessage) -> Option<(u32, u32)> {
+    let (mut mark, mut mask) = (None, None);
+    for attribute in &rule.attributes {
+        match attribute {
+            RuleAttribute::FwMark(value) => mark = Some(*value),
+            RuleAttribute::FwMask(value) => mask = Some(*value),
+            _ => (),
+        }
+    }
+    let mark = mark.unwrap_or(0);
+    let mask = mask.unwrap_or(if mark == 0 { 0 } else { u32::MAX });
+    (mask != 0).then_some((mark, mask))
+}
+
+/// What the kernel adds to a rule when it lists it, without a meaning of its own. The table and
+/// the mark are compared separately.
 fn is_bookkeeping(attribute: &RuleAttribute) -> bool {
     matches!(
         attribute,
         RuleAttribute::Priority(_)
             | RuleAttribute::Table(_)
             | RuleAttribute::Protocol(_)
-            | RuleAttribute::FwMask(u32::MAX)
+            | RuleAttribute::FwMark(_)
+            | RuleAttribute::FwMask(_)
             | RuleAttribute::SuppressPrefixLen(u32::MAX)
             | RuleAttribute::SuppressIfGroup(u32::MAX)
             // Unknown to this version. A newer kernel may list it with every rule.
@@ -258,6 +274,10 @@ mod test {
             .attributes
             .iter()
             .any(|attribute| matches!(attribute, RuleAttribute::FwMark(_)));
+        let masked = rule
+            .attributes
+            .iter()
+            .any(|attribute| matches!(attribute, RuleAttribute::FwMask(_)));
         let suppresses = rule
             .attributes
             .iter()
@@ -268,7 +288,7 @@ mod test {
         if priority > 0 {
             rule.attributes.push(RuleAttribute::Priority(priority));
         }
-        if marked {
+        if marked && !masked {
             rule.attributes.push(RuleAttribute::FwMask(u32::MAX));
         }
         if !suppresses {
@@ -324,7 +344,8 @@ mod test {
     fn mullvad_does_not_find_first_rules() {
         let [_, _, mullvad, _] = all_rules(MULLVAD, MULLVAD);
         let mut similar = mullvad.clone();
-        similar.attributes.push(RuleAttribute::FwMark(HOME));
+        let further = RuleAttribute::Iifname("lan".to_owned());
+        similar.attributes.push(further);
         let existing = vec![listed(similar.clone(), 32764), listed(mullvad, 32765)];
         let mullvads = existing[1].clone();
         assert_eq!(others(existing, &[similar]), [mullvads]);
@@ -363,6 +384,25 @@ mod test {
                 assert_eq!(same_rule(a, b), at == other, "{a:?} {b:?}");
             }
         }
+    }
+
+    #[test]
+    fn only_a_mask_makes_the_mark_zero_a_selector() {
+        let marked = |mark: &[RuleAttribute]| {
+            rule(
+                AddressFamily::Inet,
+                &[&[RuleAttribute::Table(HOME)], mark].concat(),
+            )
+        };
+        let any = home(AddressFamily::Inet);
+        for selects_nothing in [RuleAttribute::FwMark(0), RuleAttribute::FwMask(0)] {
+            assert!(same_rule(&any, &marked(&[selects_nothing])));
+        }
+        let zero = marked(&[RuleAttribute::FwMark(0), RuleAttribute::FwMask(u32::MAX)]);
+        // As the kernel lists it.
+        let listed_zero = marked(&[RuleAttribute::FwMask(u32::MAX)]);
+        assert!(same_rule(&zero, &listed_zero));
+        assert!(!same_rule(&any, &listed_zero));
     }
 
     #[test]

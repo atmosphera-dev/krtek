@@ -1,4 +1,4 @@
-use krtek_private_paths::replace_policy;
+use krtek_private_paths::{StoreError, replace_policy};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, PolicyError, status::SettingsSource,
 };
@@ -25,7 +25,7 @@ use tokio::{
 
 #[cfg(target_os = "linux")]
 pub mod file_vault;
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 pub(crate) mod home_import;
 pub mod home_tunnel;
 pub mod patch;
@@ -65,9 +65,10 @@ pub enum Error {
 impl From<Error> for mullvad_management_interface::Status {
     fn from(error: Error) -> mullvad_management_interface::Status {
         use mullvad_management_interface::{Code, Status};
+        let details = error.not_saved_because().unwrap_or_default();
         match error {
             Error::DeleteError(..) | Error::WriteError(..) | Error::ReadError(..) => {
-                Status::new(Code::FailedPrecondition, error.to_string())
+                Status::with_details(Code::FailedPrecondition, error.to_string(), details.into())
             }
             Error::UpdateFailed(err)
                 if err
@@ -88,14 +89,55 @@ impl From<Error> for mullvad_management_interface::Status {
                 } else {
                     Code::InvalidArgument
                 };
-                Status::new(code, error.to_string())
+                Status::with_details(code, error.to_string(), details.into())
             }
             Error::SerializeError(..)
             | Error::ParseError(..)
             | Error::UpdateFailed(..)
-            | Error::ParseIp(..) => Status::new(Code::Internal, error.to_string()),
+            | Error::ParseIp(..) => {
+                Status::with_details(Code::Internal, error.to_string(), details.into())
+            }
         }
     }
+}
+
+impl Error {
+    /// The reason as the word that the apps know, if there is one for it.
+    pub(crate) fn not_saved_because(&self) -> Option<&'static [u8]> {
+        use mullvad_management_interface::{
+            NOT_SAVED_DISK_FULL_DETAILS as FULL,
+            NOT_SAVED_DISK_NOT_WRITABLE_DETAILS as NOT_WRITABLE, RANGE_USED_TWICE_DETAILS as TWICE,
+        };
+        match self {
+            Self::WriteError(_, error) | Self::DeleteError(_, error) if is_full(error) => {
+                Some(FULL)
+            }
+            // Nothing was tried, since the file has other settings. See `storage::save`.
+            Self::WriteError(_, error) if error.kind() == io::ErrorKind::Other => None,
+            Self::WriteError(..) | Self::DeleteError(..) => Some(NOT_WRITABLE),
+            Self::UpdateFailed(error) => match error.downcast_ref::<StoreError>() {
+                Some(StoreError::Full) => Some(FULL),
+                Some(StoreError::NotWritable) => Some(NOT_WRITABLE),
+                Some(StoreError::Unknown) => None,
+                None => matches!(
+                    error.downcast_ref::<PolicyError>(),
+                    Some(PolicyError::HomeTunnel(
+                        home_tunnel::PolicyError::LocalCollision
+                    ))
+                )
+                .then_some(TWICE),
+            },
+            _ => None,
+        }
+    }
+}
+
+/// Whether it helps to free some space.
+fn is_full(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+    )
 }
 
 fn handle_api_access_method_error(
@@ -143,13 +185,13 @@ type ChangeListener =
 /// Whether the daemon should enable lockdown mode as a safety measure if
 /// it fails to parse the settings file. Defaults to true.
 ///
-/// Setting the `MULLVAD_LOCKDOWN_ON_INVALID_SETTINGS` environment
+/// Setting the `KRTEK_LOCKDOWN_ON_INVALID_SETTINGS` environment
 /// variable to `false` disables the fallback, causing the daemon to disconnect
 /// and leak. As we do not support downgrading settings to older formats,
 /// this can be useful for developers that frequently run different builds.
 static LOCKDOWN_ON_INVALID_SETTINGS: std::sync::LazyLock<bool> =
     std::sync::LazyLock::new(
-        || match std::env::var("MULLVAD_LOCKDOWN_ON_INVALID_SETTINGS") {
+        || match std::env::var("KRTEK_LOCKDOWN_ON_INVALID_SETTINGS") {
             Ok(value) => value != "false" && value != "0",
             Err(_) => true,
         },
@@ -170,14 +212,14 @@ impl SettingsPersister {
     pub async fn load(settings_dir: &Path) -> Self {
         Self::load_impl(
             settings_dir,
-            #[cfg(any(target_os = "android", test))]
+            #[cfg(any(target_os = "android", target_os = "linux", test))]
             None,
         )
         .await
     }
 
     /// Resume durable credential retirement before any startup settings rewrite.
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", target_os = "linux", test))]
     pub(crate) async fn load_with_home_retirement(
         settings_dir: &Path,
         vault: &dyn home_tunnel::Vault,
@@ -187,13 +229,20 @@ impl SettingsPersister {
 
     async fn load_impl(
         settings_dir: &Path,
-        #[cfg(any(target_os = "android", test))] vault: Option<&dyn home_tunnel::Vault>,
+        #[cfg(any(target_os = "android", target_os = "linux", test))] vault: Option<
+            &dyn home_tunnel::Vault,
+        >,
     ) -> Self {
         let path = settings_dir.join(SETTINGS_FILE);
         let loaded = storage::load(&path).await;
         let source = loaded.source;
         let unreadable = loaded.unreadable;
-        #[cfg(any(target_os = "android", test))]
+        // `test` must not stand in for Linux. Its tests would pass without this in the daemon.
+        #[cfg(any(
+            target_os = "android",
+            target_os = "linux",
+            all(test, not(target_os = "linux"))
+        ))]
         let was_read = source == SettingsSource::File && loaded.settings.is_ok();
         let LoadSettingsResult {
             settings,
@@ -221,7 +270,7 @@ impl SettingsPersister {
             persister.save_at_start().await;
         }
 
-        #[cfg(any(target_os = "android", test))]
+        #[cfg(any(target_os = "android", target_os = "linux", test))]
         if let Some(vault) = vault
             && let Err(error) = persister.finish_home_retirement(vault).await
         {
@@ -239,7 +288,11 @@ impl SettingsPersister {
         }
 
         // If the settings were damaged or missing, somebody may still bring the old ones back.
-        #[cfg(any(target_os = "android", test))]
+        #[cfg(any(
+            target_os = "android",
+            target_os = "linux",
+            all(test, not(target_os = "linux"))
+        ))]
         if let Some(vault) = vault
             && was_read
         {
@@ -518,13 +571,20 @@ impl SettingsPersister {
         if self.settings.local_network_access.home_tunnels.is_empty()
             && let Some(settings_dir) = self.path.parent()
         {
-            let vault = file_vault::FileVault::new(settings_dir);
-            vault
-                .clear()
-                .map_err(|error| Error::DeleteError(vault.root().display().to_string(), error))?;
+            self.delete_unused_keys(&file_vault::FileVault::new(settings_dir))
+                .await?;
         }
 
         Ok(())
+    }
+
+    /// Only once the settings that no longer name a profile would survive a power failure.
+    #[cfg(target_os = "linux")]
+    async fn delete_unused_keys(&self, vault: &file_vault::FileVault) -> Result<(), Error> {
+        self.sync_home_settings_directory().await?;
+        vault
+            .clear()
+            .map_err(|error| Error::DeleteError(vault.root().display().to_string(), error))
     }
 
     pub const fn settings(&self) -> &Settings {
@@ -852,6 +912,98 @@ mod test {
     use super::*;
     use mullvad_types::{custom_list::CustomList, settings::SettingsVersion};
 
+    #[tokio::test]
+    async fn a_rule_stays_as_the_user_left_it_when_another_one_is_deleted() {
+        use mullvad_types::settings::local_network_access::LocalBypassRule;
+        let rule = |number: u128, enabled| LocalBypassRule {
+            id: uuid::Uuid::from_u128(number),
+            name: format!("Rule {number}"),
+            enabled,
+            cidrs: vec![format!("10.{number}.0.0/16").parse().unwrap()],
+            ssid_ids: vec![],
+        };
+        for enabled in [true, false] {
+            // One more than the limit, and two with the same ID.
+            let one_more: Vec<_> = (1..=65).map(|number| rule(number, enabled)).collect();
+            let mut same_id = vec![rule(1, enabled), rule(2, enabled)];
+            same_id[1].id = same_id[0].id;
+            for (rules, is_replaced) in [
+                (one_more.clone(), true),
+                (one_more, false),
+                (same_id.clone(), true),
+                (same_id, false),
+            ] {
+                let saved = LocalNetworkAccess {
+                    enabled: true,
+                    rules,
+                    ..Default::default()
+                };
+                let address = saved.rules.last().unwrap().cidrs[0].network().ip();
+                assert_eq!(saved.permitting_rules(address).count(), 0);
+                let mut next = saved.clone();
+                next.rules.remove(0);
+
+                let directory = local_fixture_directory("deleted-rule");
+                std::fs::create_dir(&directory).unwrap();
+                let settings = Settings {
+                    local_network_access: saved.clone(),
+                    ..Settings::default()
+                };
+                let bytes = serde_json::to_vec_pretty(&settings).unwrap();
+                std::fs::write(directory.join(SETTINGS_FILE), bytes).unwrap();
+                let mut loaded = SettingsPersister::load(&directory).await;
+                let wanted = next.clone();
+                if is_replaced {
+                    let replaced = loaded.set_local_network_access(wanted, Some(saved));
+                    replaced.await.unwrap();
+                } else {
+                    let updated = loaded.update(|settings| settings.local_network_access = wanted);
+                    updated.await.unwrap();
+                }
+                let stored = SettingsPersister::read_only(&directory).await;
+                assert_eq!(stored.local_network_access.rules, next.rules);
+                let permitting = stored.local_network_access.permitting_rules(address);
+                assert_eq!(permitting.count(), usize::from(enabled));
+                std::fs::remove_dir_all(&directory).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn a_failed_save_gives_its_reason_as_one_word() {
+        use io::ErrorKind::*;
+        use mullvad_management_interface::{
+            Code, NOT_SAVED_DISK_FULL_DETAILS as FULL,
+            NOT_SAVED_DISK_NOT_WRITABLE_DETAILS as LOCKED, RANGE_USED_TWICE_DETAILS as TWICE,
+            Status,
+        };
+        let write = |kind: io::ErrorKind| Error::WriteError("/secret/path".into(), kind.into());
+        let refused = |error| Error::UpdateFailed(Box::new(error));
+        let twice = PolicyError::from(home_tunnel::PolicyError::LocalCollision);
+        let invalid = PolicyError::from(home_tunnel::PolicyError::InvalidRoute);
+        for (error, code, details) in [
+            (write(StorageFull), Code::FailedPrecondition, FULL),
+            (write(QuotaExceeded), Code::FailedPrecondition, FULL),
+            (write(ReadOnlyFilesystem), Code::FailedPrecondition, LOCKED),
+            (write(PermissionDenied), Code::FailedPrecondition, LOCKED),
+            (write(Other), Code::FailedPrecondition, b""),
+            (refused(twice), Code::InvalidArgument, TWICE),
+            (refused(invalid), Code::InvalidArgument, b""),
+            (refused(PolicyError::Conflict), Code::Aborted, b""),
+        ] {
+            let status = Status::from(error);
+            assert_eq!((status.code(), status.details()), (code, details));
+        }
+        for (error, details) in [
+            (StoreError::Full, FULL),
+            (StoreError::NotWritable, LOCKED),
+            (StoreError::Unknown, b""),
+        ] {
+            let status = Status::from(Error::UpdateFailed(Box::new(error)));
+            assert_eq!((status.code(), status.details()), (Code::Internal, details));
+        }
+    }
+
     #[test]
     #[should_panic]
     fn test_deserialization_failure_version_too_small() {
@@ -1009,14 +1161,8 @@ mod test {
             rules: vec![rule.clone()],
             ..lost.clone()
         };
-        assert!(
-            loaded
-                .set_local_network_access(rule_only.clone(), Some(expected.clone()))
-                .await
-                .is_err()
-        );
-        assert_eq!(loaded.settings, original);
-        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        // The rule could also be saved alone. Split DNS stays damaged then.
+        assert_eq!(rule_only.validate_replacement(&expected), Ok(()));
 
         let repaired = LocalNetworkAccess {
             split_dns: SplitDnsPolicy {
@@ -1118,13 +1264,13 @@ mod test {
             Some(&original.local_network_access)
         );
         assert!(
-            loaded
+            !loaded
                 .set_local_network_access(
                     original.local_network_access.clone(),
                     Some(original.local_network_access.clone())
                 )
                 .await
-                .is_err()
+                .unwrap()
         );
         let conflicting = LocalNetworkAccess {
             enabled: true,
@@ -1232,11 +1378,12 @@ mod test {
         ))
         .unwrap();
         assert_eq!(expected, stored.local_network_access);
+        // Nothing changes, so nothing is refused or written.
         assert!(
-            loaded
+            !loaded
                 .set_local_network_access(expected.clone(), Some(expected.clone()))
                 .await
-                .is_err()
+                .unwrap()
         );
         assert_eq!(std::fs::read(&path).unwrap(), original);
         let mut stale = expected.clone();

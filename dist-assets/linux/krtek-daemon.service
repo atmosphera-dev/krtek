@@ -3,9 +3,8 @@
 [Unit]
 Description=Krtek daemon
 Before=network-online.target
-# Mullvad VPN and Krtek can't run at the same time. When both are enabled, let Mullvad start first
-# so that Krtek notices it and steps back. This only sets the order, it doesn't start Mullvad.
-After=krtek-early-boot-blocking.service network.target mullvad-daemon.service
+After=krtek-early-boot-blocking.service network.target
+Wants=krtek-network-manager.service
 
 StartLimitBurst=5
 StartLimitIntervalSec=20
@@ -15,11 +14,17 @@ RequiresMountsFor=/opt/Krtek/resources/
 Restart=always
 RestartSec=1
 ExecStart=/usr/bin/krtek-daemon -vv --disable-stdout-timestamps
-Environment="MULLVAD_RESOURCE_DIR=/opt/Krtek/resources/"
-
-# Exit code 3: Mullvad VPN is running, so Krtek did not start. Trying again would not help.
-RestartPreventExitStatus=3
-SuccessExitStatus=3
+Environment="KRTEK_RESOURCE_DIR=/opt/Krtek/resources/"
+# The daemon says every ten seconds that it still answers. If it hangs, it is killed and started again.
+# What it blocks stays blocked meanwhile. Not SIGABRT: a stopped process would not get it, and a core dump
+# would have the keys.
+WatchdogSec=60
+WatchdogSignal=SIGKILL
+# Stopping takes about one second. One that hangs would never do it.
+TimeoutStopSec=15
+# Runs after every stop, also when the daemon was killed. System DNS would then still point to its
+# DNS forwarder. After an orderly stop there is nothing left to do.
+ExecStopPost=-/usr/bin/krtek-daemon -v --restore-dns
 
 # SIGUSR1 causes the daemon to enter lockdown mode before stopping.
 # Lockdown mode is cleared when the daemon is started again.
@@ -28,3 +33,5 @@ RestartKillSignal=SIGUSR1
 
 [Install]
 WantedBy=multi-user.target
+# Turned on and off together, so that the user needs one command.
+Also=krtek-early-boot-blocking.service

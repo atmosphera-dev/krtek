@@ -14,6 +14,7 @@ import {
   CustomProxy,
   DaemonAppUpgradeEvent,
   DaemonEvent,
+  DeleteAccountResult,
   DeviceState,
   DisconnectSource,
   IAppVersionInfo,
@@ -40,6 +41,7 @@ import {
   ImportConfirmResult,
   ImportPreviewResult,
   LocalNetworkAccess,
+  LocalNetworkAccessReading,
   LocalNetworkStatus,
   ManualTunnelInput,
   PolicyChangeResult,
@@ -322,6 +324,25 @@ export class DaemonRpc extends GrpcClient<ManagementServiceClient> implements Pr
   public async logoutAccount(source: LogoutSource): Promise<void> {
     const prefixedSource = `desktop ${source}`;
     await this.callString(this.client.logoutAccount, prefixedSource);
+  }
+
+  public async deleteAccount(accountNumber: AccountNumber): Promise<DeleteAccountResult> {
+    try {
+      await this.callString(this.client.deleteAccount, accountNumber);
+      return { type: 'success' };
+    } catch (e) {
+      const error = e as grpc.ServiceError;
+      switch (error.code) {
+        case grpc.status.INVALID_ARGUMENT:
+          return { type: 'error', error: 'number-differs' };
+        case grpc.status.DEADLINE_EXCEEDED:
+          return { type: 'error', error: 'unknown' };
+        case grpc.status.UNAVAILABLE:
+          return { type: 'error', error: 'unreachable' };
+        default:
+          return { type: 'error', error: 'failed' };
+      }
+    }
   }
 
   // TODO: Custom tunnel configurations are not supported by the GUI.
@@ -694,6 +715,10 @@ export class DaemonRpc extends GrpcClient<ManagementServiceClient> implements Pr
       this.isSupported(this.client.runDnsCheck, new grpcTypes.DnsCheckRequest()),
     ]);
     return { importTunnel, deleteTunnel, ping, dnsCheck };
+  }
+
+  public async getLocalNetworkAccess(): Promise<LocalNetworkAccessReading> {
+    return (await this.getSettings()).localNetworkAccess ?? 'unreadable';
   }
 
   public async setLocalNetworkAccess(policy: LocalNetworkAccess): Promise<PolicyChangeResult> {

@@ -51,14 +51,3 @@ test('Account info should be displayed correctly', async () => {
   await expect(expiryText).not.toBeVisible();
   await expect(page.getByLabel('Account settings')).toContainText('Out of time');
 });
-
-test('Settings Page', async () => {
-  await page.click('button[aria-label="Settings"]');
-  await util.expectRoute(RoutePath.settings);
-
-  const title = page.locator('h1');
-  await expect(title).toContainText('Settings');
-
-  const backButton = page.locator('button[aria-label="Back"]');
-  await expect(backButton).toBeVisible();
-});

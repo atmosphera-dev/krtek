@@ -332,27 +332,27 @@ fn every_error_becomes_a_reason_that_names_at_most_the_setting() {
         (config() + "[Peer]\n", Refusal::Unrecognized),
         (
             config().replace(&private, "canary"),
-            Refusal::InvalidField("PrivateKey"),
+            Refusal::InvalidField("PrivateKey", Fault::Wrong),
         ),
         (
             config().replace(ENDPOINT, ""),
-            Refusal::InvalidField("Endpoint"),
+            Refusal::InvalidField("Endpoint", Fault::Missing),
         ),
         (
             with_interface_lines("MTU = 1420\n"),
-            Refusal::InvalidField("MTU"),
+            Refusal::InvalidField("MTU", Fault::Twice),
         ),
         (
             config() + "PersistentKeepalive = 25\n",
-            Refusal::InvalidField("PersistentKeepalive"),
+            Refusal::InvalidField("PersistentKeepalive", Fault::Twice),
         ),
         (
             with_interface_lines("Jc = 4711\n"),
-            Refusal::InvalidField("Jc"),
+            Refusal::InvalidField("Jc", Fault::Wrong),
         ),
         (
             with_interface_lines("H1 = 5-9\nH3 = 7\n"),
-            Refusal::InvalidField("H1"),
+            Refusal::InvalidField("H1", Fault::Wrong),
         ),
     ] {
         assert_eq!(Refusal::from(&refusal(&input)), reason);

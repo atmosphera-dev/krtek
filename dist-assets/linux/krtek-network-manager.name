@@ -1,0 +1,12 @@
+# NetworkManager starts "program" for each connection and then waits for a name on the bus.
+# krtek-network-manager.service runs already and takes that name.
+[VPN Connection]
+name=krtek
+service=org.freedesktop.NetworkManager.krtek
+program=/usr/bin/true
+supports-multiple-connections=true
+
+# GNOME's settings ask this program for passwords before they show an entry. Without one they wait for
+# ever. There are none, so it has nothing to do.
+[GNOME]
+auth-dialog=/usr/bin/true

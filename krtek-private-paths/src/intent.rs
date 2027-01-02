@@ -121,6 +121,26 @@ impl WireGuardIntent {
         }
     }
 
+    /// A sample that also says which network is selected, for a system that reports both at once.
+    /// Nothing is decided on a selected network together with the sample before it.
+    pub fn observe_both(
+        &mut self,
+        observation: NetworkObservation,
+        complete: bool,
+    ) -> IntentChange {
+        self.observation.selected_home = observation.selected_home.clone();
+        let networks = self.observe_networks(observation, complete);
+        if complete {
+            return networks;
+        }
+        // Without the Wi-Fi name, the rest of the selected network still counts.
+        let selected = self.update_decision(self.evaluate(&self.observation));
+        IntentChange {
+            restart: networks.restart || selected.restart,
+            status: networks.status || selected.status,
+        }
+    }
+
     /// Nothing may start any more.
     pub fn stop(&mut self) -> IntentChange {
         self.stopped = true;
@@ -182,7 +202,7 @@ impl WireGuardIntent {
             && self.profile.as_ref().is_some_and(|profile| {
                 profile.conditions.enabled
                     && profile.conditions.mode == HomeConditionMode::PauseOnMatch
-                    && !profile.conditions.ssids.is_empty()
+                    && profile.conditions.looks_at_names()
             })
             && self
                 .observation
@@ -193,16 +213,17 @@ impl WireGuardIntent {
     }
 }
 
-/// The tunnel that should run. An invalid policy counts as off.
+/// The tunnel that should run. A damaged one counts as off. Damaged rules or split DNS settings
+/// don't concern it.
 fn enabled_profile(policy: &LocalNetworkAccess) -> Option<&HomeTunnel> {
     policy
         .home_tunnels
         .first()
-        .filter(|profile| profile.enabled && policy.validate().is_ok())
+        .filter(|profile| profile.enabled && policy.tunnel_fault().is_none())
 }
 
 /// The split DNS server, if listed names may go through this tunnel.
-fn tunnel_resolver(policy: &LocalNetworkAccess, profile: &HomeTunnel) -> Option<IpAddr> {
+pub(crate) fn tunnel_resolver(policy: &LocalNetworkAccess, profile: &HomeTunnel) -> Option<IpAddr> {
     let dns = &policy.split_dns;
     (dns.enabled
         && dns
@@ -215,11 +236,14 @@ fn tunnel_resolver(policy: &LocalNetworkAccess, profile: &HomeTunnel) -> Option<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::home_profile;
+    use crate::fixtures::{condition, home_profile};
     use mullvad_types::settings::local_network_access::{
         SsidIdentity,
         eligibility::{PermissionState, PhysicalNetwork, PhysicalTransport},
-        home_tunnel::{HomeAmnezia, HomeConditions, HomePauseReason, HomeTunnelState},
+        home_tunnel::{
+            GroupNetwork, HomeAmnezia, HomeConditionGroup, HomeConditions, HomePauseReason,
+            HomeTunnelState,
+        },
         split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
     };
     use uuid::Uuid;
@@ -257,8 +281,11 @@ mod tests {
         }
     }
 
-    fn home_ssid() -> SsidIdentity {
-        SsidIdentity::from_bytes(b"home".to_vec()).unwrap()
+    fn by_name() -> HomeConditionGroup {
+        HomeConditionGroup {
+            network: GroupNetwork::Wifi(SsidIdentity::from_bytes(b"home".to_vec()).unwrap()),
+            cidr: None,
+        }
     }
 
     fn pause_at_home() -> LocalNetworkAccess {
@@ -266,8 +293,7 @@ mod tests {
         policy.home_tunnels[0].conditions = HomeConditions {
             enabled: true,
             mode: HomeConditionMode::PauseOnMatch,
-            ssids: vec![home_ssid()],
-            cidrs: vec![],
+            groups: vec![by_name()],
         };
         policy
     }
@@ -322,10 +348,10 @@ mod tests {
                 "DNS of an unknown tunnel",
                 &with_dns(None),
                 RESTART,
-                false,
+                true,
                 false,
             ),
-            ("invalid route", &invalid, NOTHING, false, false),
+            ("invalid route", &invalid, RESTART, false, false),
             ("valid again", &policy(true), RESTART, true, false),
             ("removed", &removed, RESTART, false, false),
         ] {
@@ -411,7 +437,7 @@ mod tests {
             assert_eq!(intent.commit(policy), change, "{step}");
             assert_eq!(intent.target().profile.is_some(), runs, "{step}");
             assert_eq!(
-                intent.sample_status(|| true, || None).0.state,
+                intent.sample_status(|| true, || None, None).0.state,
                 state,
                 "{step}"
             );
@@ -434,7 +460,7 @@ mod tests {
         for input in inputs {
             assert_eq!(input(&mut intent), STATUS_ONLY);
             assert_eq!(
-                intent.sample_status(|| true, || None).0.state,
+                intent.sample_status(|| true, || None, None).0.state,
                 HomeTunnelState::CredentialsUnavailable
             );
         }
@@ -457,11 +483,79 @@ mod tests {
         assert_eq!(intent.observe_selected(wifi()), STATUS_ONLY);
         assert_eq!(
             intent.decision,
-            HomeConditionDecision::Pause(HomePauseReason::MatchingSsid(home_ssid()))
+            HomeConditionDecision::Pause(HomePauseReason::MatchingGroup(by_name()))
         );
 
         assert_eq!(intent.observe_networks(sample("cafe"), true), RESTART);
         assert!(intent.target().profile.is_some());
+    }
+
+    /// The Wi-Fi network of [`sample`], selected, with this address.
+    fn both(name: &str, address: &str) -> NetworkObservation {
+        let selected = wifi().map(|network| SelectedNetwork {
+            addresses: vec![address.parse().unwrap()],
+            ..network
+        });
+        NetworkObservation {
+            selected_home: selected,
+            ..sample(name)
+        }
+    }
+
+    #[test]
+    fn a_sample_with_its_selected_network_is_decided_at_once() {
+        let mut intent = WireGuardIntent::default();
+        assert_eq!(intent.commit(&pause_at_home()), RESTART);
+        let elsewhere = "192.0.2.5/24";
+        assert_eq!(intent.observe_both(both("cafe", elsewhere), true), RESTART);
+        assert!(intent.target().profile.is_some());
+
+        // Another handle, as when a second interface takes over. The old one is not in the
+        // sample, and that alone is no reason to replace the carrier.
+        let mut other = both("bar", elsewhere);
+        other.networks[0].handle = 2;
+        other.selected_home.as_mut().unwrap().handle = 2;
+        assert_eq!(intent.observe_both(other, true), STATUS_ONLY);
+
+        assert_eq!(intent.observe_both(both("home", elsewhere), true), RESTART);
+        assert!(intent.target().profile.is_none());
+        assert_eq!(
+            intent.observe_both(NetworkObservation::default(), true),
+            STATUS_ONLY
+        );
+        assert_eq!(intent.decision, HomeConditionDecision::WaitForNetwork);
+    }
+
+    #[test]
+    fn without_the_name_a_pause_stays_and_a_range_still_counts() {
+        let elsewhere = "192.0.2.5/24";
+        let mut intent = WireGuardIntent::default();
+        let _ = intent.commit(&pause_at_home());
+        let _ = intent.observe_both(both("home", elsewhere), true);
+        let unnamed = |address| {
+            let mut sample = both("home", address);
+            sample.networks[0].ssid = None;
+            sample
+        };
+        assert_eq!(intent.observe_both(unnamed(elsewhere), false), STATUS_ONLY);
+        assert!(intent.target().profile.is_none(), "it may still be home");
+        assert_eq!(intent.observe_both(both("cafe", elsewhere), true), RESTART);
+        assert!(intent.target().profile.is_some());
+
+        let mut only_at_work = pause_at_home();
+        only_at_work.home_tunnels[0].conditions = HomeConditions {
+            enabled: true,
+            mode: HomeConditionMode::ConnectOnlyOnMatch,
+            groups: vec![by_name(), condition("10.4.0.0/16").groups.remove(0)],
+        };
+        let _ = intent.commit(&only_at_work);
+        let _ = intent.observe_both(unnamed(elsewhere), false);
+        assert_eq!(
+            intent.decision,
+            HomeConditionDecision::Pause(HomePauseReason::Unknown)
+        );
+        assert_eq!(intent.observe_both(unnamed("10.4.1.2/24"), false), RESTART);
+        assert_eq!(intent.decision, HomeConditionDecision::Allow);
     }
 
     #[test]

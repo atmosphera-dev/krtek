@@ -89,9 +89,9 @@ service ManagementService {
 
   // Android only; uses the current daemon-owned DNS and HTTPS route.
   rpc FetchWeather(WeatherRequest) returns (WeatherResponse) {}
-  // Android only; inspect the route to a literal destination.
+  // Android and Linux; inspect the route to a literal destination.
   rpc InspectPingRoute(PingRouteRequest) returns (ToolRouteInfo) {}
-  // Android only; query A and AAAA under the current DNS admission.
+  // Android and Linux; query A and AAAA under the current DNS admission.
   rpc RunDnsCheck(DnsCheckRequest) returns (DnsCheckResponse) {}
 
   // Control the daemon and receive events
@@ -153,8 +153,9 @@ service ManagementService {
   rpc ClearAccountHistory(google.protobuf.Empty) returns (google.protobuf.Empty) {}
   rpc GetWwwAuthToken(google.protobuf.Empty) returns (google.protobuf.StringValue) {}
   rpc SubmitVoucher(google.protobuf.StringValue) returns (VoucherSubmission) {}
-  // Android only
-  rpc DeleteAccount(google.protobuf.Empty) returns (google.protobuf.Empty) {}
+  // Takes the number that the user confirmed, and refuses any other than the current account's.
+  // DEADLINE_EXCEEDED means that the account may be deleted.
+  rpc DeleteAccount(google.protobuf.StringValue) returns (google.protobuf.Empty) {}
 
   // Device management
   rpc GetDevice(google.protobuf.Empty) returns (DeviceState) {}
@@ -720,8 +721,31 @@ message HomeConditions {
 
   bool enabled = 1;
   Mode mode = 2;
+  // The closest old form of the groups, for clients that don't know them. It pauses at least where
+  // the groups do, on networks with an IPv4 address. Ignored if there are groups. Without any, an
+  // unchanged old form keeps the saved groups, and another one replaces them. That is for a new
+  // policy. An expected one has to have the groups as they were read, or it is not the saved one.
   repeated string ssid_hex = 3 [ (redacted) = true ];
   repeated string cidrs = 4 [ (redacted) = true ];
+  // One of them is enough.
+  repeated HomeConditionGroup groups = 5 [ (redacted) = true ];
+}
+
+// All parts have to match.
+message HomeConditionGroup {
+  enum Network {
+    // Only together with a range.
+    ANY = 0;
+    ANY_WIFI = 1;
+    WIFI = 2;
+    ETHERNET = 3;
+  }
+
+  Network network = 1;
+  // Exactly with WIFI.
+  optional string ssid_hex = 2 [ (redacted) = true ];
+  // IPv4, canonical.
+  optional string cidr = 3 [ (redacted) = true ];
 }
 
 message HomeImportRequest {
@@ -809,6 +833,14 @@ message HomeImportRefusal {
   Reason reason = 1;
   // The fixed name of a setting, only with INVALID_FIELD.
   string field = 2;
+
+  enum Fault {
+    WRONG = 0;
+    MISSING = 1;
+    TWICE = 2;
+  }
+  // What is wrong with that setting.
+  Fault fault = 3;
 }
 
 message LocalNetworkPolicyUpdate {
@@ -1107,14 +1139,31 @@ message HomeTunnelStatus {
   }
 
   HomeConditionNetwork network = 8 [ (redacted) = true ];
+
+  // Why the tunnel does not connect, while Krtek keeps trying.
+  enum Problem {
+    NO_PROBLEM = 0;
+    KEYS_UNREADABLE = 1;
+    SERVER_NOT_FOUND = 2;
+    NO_NETWORK = 3;
+    NO_ANSWER = 4;
+    SYSTEM_REFUSED = 5;
+    CONFIGURATION_UNUSABLE = 6;
+    MULLVAD_NOT_CONNECTED = 7;
+  }
+  Problem problem = 9;
 }
 
 message HomeConditionPause {
   oneof reason {
+    // A group that is only a Wi-Fi name.
     string matching_ssid_hex = 1 [ (redacted) = true ];
+    // A group that is only a range, on any network.
     string matching_cidr = 2 [ (redacted) = true ];
     google.protobuf.Empty no_match = 3;
     google.protobuf.Empty unknown = 4;
+    // Every other group.
+    HomeConditionGroup matching_group = 5 [ (redacted) = true ];
   }
 }
 
@@ -1154,6 +1203,31 @@ message LocalNetworkStatus {
   }
   // Present while Local or WireGuard ranges that should be held are not.
   optional UnprotectedReason unprotected = 7;
+  // Whether split DNS is in place. It says nothing about the path to its server.
+  enum SplitDnsState {
+    SPLIT_DNS_NOT_REPORTED = 0;
+    SPLIT_DNS_OFF = 1;
+    SPLIT_DNS_CHANGING = 2;
+    SPLIT_DNS_ACTIVE = 3;
+    // Listed names are private, but another DNS server on this computer keeps
+    // Krtek from being the system's.
+    SPLIT_DNS_PORT_IN_USE = 4;
+    SPLIT_DNS_FAILED = 5;
+  }
+  SplitDnsState split_dns = 8;
+  // What closes the local networks when this machine moves to another one.
+  enum LocalGuard {
+    LOCAL_GUARD_NOT_REPORTED = 0;
+    // None is open.
+    LOCAL_GUARD_CLOSED = 1;
+    // The system itself, before a packet can get into the next network.
+    LOCAL_GUARD_SYSTEM = 2;
+    // Only Krtek, once it has noticed. This system can't do it.
+    LOCAL_GUARD_BEST_EFFORT = 3;
+    // The same, for a connection over several cables.
+    LOCAL_GUARD_SEVERAL_CABLES = 4;
+  }
+  LocalGuard local_guard = 9;
   // Where the settings came from when the daemon started.
   enum SettingsSource {
     // Also for a new installation.
@@ -1165,6 +1239,66 @@ message LocalNetworkStatus {
   }
   // 8 and 9 are used on Linux.
   SettingsSource settings_source = 10;
+  // DNS servers that systemd-resolved may not ask, because it would get listed
+  // names there without Krtek seeing it. Only on Linux.
+  repeated BlockedDnsServer blocked_dns = 11;
+  enum MullvadTableProblem {
+    // The system refuses it. The daemon keeps trying.
+    MULLVAD_TABLE_PROBLEM_REFUSED = 0;
+    // Another program has a table with the same name, and only that one can
+    // change it. The daemon blocks again as soon as it is gone.
+    MULLVAD_TABLE_PROBLEM_OWNED_BY_ANOTHER = 1;
+  }
+  // Present while Mullvad's firewall table should be there and is not, so that
+  // nothing is blocked, whatever the tunnel state says. Only on Linux.
+  optional MullvadTableProblem mullvad_table = 12;
+  // The ranges of the WireGuard tunnel go directly into the network that this
+  // machine is on, because its conditions say that this is home. Also while the
+  // tunnel is switched off. Public addresses in them stay blocked. Only on
+  // Linux.
+  bool ranges_direct = 13;
+  // Who answers the names of split DNS right now. Missing while split DNS is
+  // not in place. Only on Linux.
+  optional SplitDnsAnswers split_dns_answers = 14;
+}
+
+message SplitDnsAnswers {
+  enum Way {
+    // They have no answer.
+    NOBODY = 0;
+    // The server in the settings, through the WireGuard tunnel. It can only
+    // answer while the tunnel is connected.
+    WIREGUARD = 1;
+    // This is home, so the DNS servers that this network hands out.
+    THIS_NETWORK = 2;
+    // The server in the settings, over the network of the Local rule.
+    LOCAL_RULE = 3;
+    // This is home, and the network hands out no private DNS server. So whoever
+    // answers all other names.
+    LIKE_OTHER_NAMES = 4;
+  }
+  Way way = 1;
+  // In the order in which they are asked. None for NOBODY and LIKE_OTHER_NAMES.
+  repeated string servers = 2 [ (redacted) = true ];
+}
+
+message BlockedDnsServer {
+  enum Reason {
+    // It is also set for "domain", which is on the list or below an entry of it.
+    SAME_DOMAIN = 0;
+    // ResolveUnicastSingleLabel=yes has "domain", an entry without a dot, looked
+    // up everywhere.
+    ONE_LABEL = 1;
+    // One of the two was true a moment ago, or systemd-resolved had lost the
+    // list. This ends when it is restarted, or after two minutes.
+    EARLIER_LOOKUPS = 2;
+  }
+  // With the port.
+  string address = 1 [ (redacted) = true ];
+  // Missing if it is from the settings of systemd-resolved.
+  optional string connection = 2;
+  Reason reason = 3;
+  string domain = 4 [ (redacted) = true ];
 }
 
 message ConnectedWifi {

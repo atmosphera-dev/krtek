@@ -23,6 +23,7 @@ import {
   problemText,
 } from '../utils/texts';
 import { useLocalNetworkAccess } from './use-local-network-access';
+import { useObservesNetworks } from './use-observes-networks';
 import { usePolicyChange } from './use-policy-change';
 
 const noConditions: WireGuardConditions = {
@@ -36,8 +37,14 @@ const noConditions: WireGuardConditions = {
 export function useConditionsEditor(opened: LocalNetworkAccess) {
   const { policy } = useLocalNetworkAccess();
   const status = useSelector((state) => state.privateNetworks.wireGuardStatus);
-  const { saving, problem, save: savePolicy, clearProblem } = usePolicyChange();
-  const [shown] = useState(opened);
+  const observesNetworks = useObservesNetworks();
+  const {
+    saving,
+    problem,
+    save: savePolicy,
+    clearProblem,
+  } = usePolicyChange({ keepsEntries: true });
+  const [shown, setShown] = useState(opened);
   const shownConditions = tunnelOf(shown)?.conditions ?? noConditions;
   const [draft, setDraft] = useState(() => conditionsDraft(shownConditions));
 
@@ -51,7 +58,15 @@ export function useConditionsEditor(opened: LocalNetworkAccess) {
   );
   /** Resolves to true when the editor can close. */
   const save = useCallback(
-    async () => (policy ? savePolicy(prepareConditions(policy, shown, draft)) : false),
+    async () =>
+      policy
+        ? savePolicy(
+            policy,
+            (policy) => prepareConditions(policy, shown, draft),
+            // The user has seen the message, so a second save may replace what is stored.
+            setShown,
+          )
+        : false,
     [policy, shown, draft, savePolicy],
   );
 
@@ -76,22 +91,23 @@ export function useConditionsEditor(opened: LocalNetworkAccess) {
     dirty: hasPendingEntry(draft) || !sameValue(draft.conditions, shownConditions),
     canSave: draftProblem === undefined && !saving,
     saving,
-    // Android has one text for every failed save on this page, and names what to correct.
+    // The text about an invalid rule names fields that are not on this page.
     errorText: problem
-      ? problemText('conditions-save-failed')
+      ? problemText(problem === 'invalid-rule' ? 'save-failed' : problem)
       : draftProblem && problemText(draftProblem),
     wifiProblemText: draft.wifiProblem && problemText(draft.wifiProblem),
     cidrProblemText: draft.cidrProblem && problemText(draft.cidrProblem),
-    networkText: currentNetworkText(network),
+    networkText: observesNetworks ? currentNetworkText(network) : problemText('unsupported'),
     liveText:
       tunnel &&
       liveConditionsText(tunnel, status?.state, previewConditions(tunnel.conditions, network)),
     /** Only while there is a change to save. Keep its line reserved. */
     futureText:
-      tunnel?.enabled && changed && draftProblem === undefined
+      observesNetworks && tunnel?.enabled && changed && draftProblem === undefined
         ? futureConditionsText(previewConditions(draft.conditions, network), tunnel, status?.state)
         : undefined,
     /** Missing hides nothing: dim "Add current Wi-Fi" and "Add current subnet" instead. */
+    currentWifi: wifiName,
     currentWifiText: wifiName && wifiNameText(wifiName),
     currentSubnet: subnet,
     update,

@@ -25,9 +25,20 @@ trait ResolveManager {
     fn dns(&self) -> Result<Vec<DnsServer>, zbus::Error>;
 
     /// ```dbus
+    /// readonly a(isb) Domains = [...];
+    /// ```
+    #[zbus(property)]
+    fn domains(&self) -> Result<Vec<(i32, String, bool)>, zbus::Error>;
+
+    /// ```dbus
     /// GetLink(in i ifindex, out o path);
     /// ```
     fn get_link(&self, ifindex: i32) -> Result<OwnedObjectPath, zbus::Error>;
+
+    /// ```dbus
+    /// ResetServerFeatures();
+    /// ```
+    fn reset_server_features(&self) -> Result<(), zbus::Error>;
 }
 
 /// <https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.resolve1.html#Link%20Object>
@@ -64,6 +75,11 @@ trait ResolveLink {
     /// SetDomains(in a(sb) domains);
     /// ```
     fn set_domains(&self, domains: &[(&str, bool)]) -> Result<(), zbus::Error>;
+
+    /// ```dbus
+    /// SetDefaultRoute(in b enable);
+    /// ```
+    fn set_default_route(&self, enable: bool) -> Result<(), zbus::Error>;
 
     /// ```dbus
     /// Revert();
@@ -294,6 +310,21 @@ impl SystemdResolved {
             .map_err(Error::SetDomainsError)
     }
 
+    /// Whether the servers of an interface are asked for a name that nobody has a claim to.
+    pub fn set_default_route(&self, interface_index: u32, is_default: bool) -> Result<(), Error> {
+        let link_object_path = self.fetch_link(interface_index)?;
+        self.as_link_object(&link_object_path)?
+            .set_default_route(is_default)
+            .map_err(Error::DBusRpcError)
+    }
+
+    /// Forget what was learned about every server, such as that one only answers over TCP.
+    pub fn reset_server_features(&self) -> Result<(), Error> {
+        self.as_manager_object()?
+            .reset_server_features()
+            .map_err(Error::DBusRpcError)
+    }
+
     /// Returns the object path to the `org.freedesktop.resolve1.Link` object corresponding to the
     /// network interface index.
     fn fetch_link(&self, interface_index: u32) -> Result<OwnedObjectPath, Error> {
@@ -373,6 +404,19 @@ impl SystemdResolved {
     }
 }
 
+/// Every DNS server that systemd-resolved uses, with the number of its interface. Zero for those of
+/// the whole system.
+///
+/// Uses a connection of its own, so it never holds up whoever changes DNS.
+pub fn servers_in_use() -> Result<Vec<(u32, IpAddr)>, Error> {
+    let servers = SystemdResolved::new()?.ensure_resolved_exists()?;
+    let servers = servers.into_iter().filter_map(|server| {
+        let interface = u32::try_from(server.iface_index).ok()?;
+        Some((interface, IpAddr::try_from(server.address).ok()?))
+    });
+    Ok(servers.collect())
+}
+
 // TODO: nuke when the whole module is converted to async-first.
 impl AsyncHandle {
     fn new(dbus_interface: SystemdResolved) -> Self {
@@ -415,11 +459,39 @@ impl AsyncHandle {
     pub async fn set_domains(
         &self,
         interface_index: u32,
-        domains: &[(&'static str, bool)],
+        domains: &[(&str, bool)],
     ) -> Result<(), Error> {
         let interface = self.dbus_interface.clone();
-        let domains = domains.to_vec();
-        tokio::task::spawn_blocking(move || interface.set_domains(interface_index, &domains))
+        let domains = domains.iter();
+        let domains =
+            domains.map(|(domain, only_for_routing)| ((*domain).to_owned(), *only_for_routing));
+        let domains: Vec<_> = domains.collect();
+        tokio::task::spawn_blocking(move || {
+            let domains = domains.iter();
+            let domains: Vec<_> = domains
+                .map(|(domain, only)| (domain.as_str(), *only))
+                .collect();
+            interface.set_domains(interface_index, &domains)
+        })
+        .await
+        .map_err(Error::AsyncTaskError)?
+    }
+
+    pub async fn set_default_route(
+        &self,
+        interface_index: u32,
+        is_default: bool,
+    ) -> Result<(), Error> {
+        let interface = self.dbus_interface.clone();
+        let set = move || interface.set_default_route(interface_index, is_default);
+        tokio::task::spawn_blocking(set)
+            .await
+            .map_err(Error::AsyncTaskError)?
+    }
+
+    pub async fn reset_server_features(&self) -> Result<(), Error> {
+        let interface = self.dbus_interface.clone();
+        tokio::task::spawn_blocking(move || interface.reset_server_features())
             .await
             .map_err(Error::AsyncTaskError)?
     }
@@ -441,6 +513,14 @@ pub struct DnsState {
     pub interface_path: OwnedObjectPath,
     pub interface_index: u32,
     pub set_servers: Vec<LinkIpAddr>,
+}
+
+impl DnsState {
+    /// Whether it has exactly these servers.
+    pub fn has_servers(&self, servers: &[IpAddr]) -> bool {
+        let servers = servers.iter().copied().map(LinkIpAddr::from);
+        self.set_servers.iter().cloned().eq(servers)
+    }
 }
 
 /// The IP address representation that systemd-resolved communicates back and forth over DBUS.
@@ -484,21 +564,13 @@ pub struct DnsAddress(Vec<u8>);
 impl TryFrom<DnsAddress> for IpAddr {
     type Error = zvariant::Error;
     fn try_from(value: DnsAddress) -> Result<Self, Self::Error> {
-        let bytes = value.0;
-        // chop of the leading i32. systemd-resolved be like that.
-        let Some((_, octets)) = bytes.as_slice().split_first_chunk::<4>() else {
-            return Err(zvariant::Error::IncorrectType);
-        };
-        match octets.len() {
-            4 => {
-                let octets = octets.first_chunk::<4>().unwrap();
-                Ok(IpAddr::V4(Ipv4Addr::from(*octets)))
-            }
-            16 => {
-                let octets = octets.first_chunk::<16>().unwrap();
-                Ok(IpAddr::V6(Ipv6Addr::from(*octets)))
-            }
-            _ => Err(zvariant::Error::OutOfBounds),
+        let bytes = value.0.as_slice();
+        if let Ok(octets) = <[u8; 4]>::try_from(bytes) {
+            Ok(IpAddr::V4(Ipv4Addr::from(octets)))
+        } else if let Ok(octets) = <[u8; 16]>::try_from(bytes) {
+            Ok(IpAddr::V6(Ipv6Addr::from(octets)))
+        } else {
+            Err(zvariant::Error::OutOfBounds)
         }
     }
 }
@@ -519,5 +591,16 @@ mod tests {
         let dns = resolved.dns().unwrap();
         println!("{dns:?}");
         assert!(!dns.is_empty(), "expect DNS to be configured");
+        assert_eq!(servers_in_use().unwrap().len(), dns.len());
+    }
+
+    #[test]
+    fn an_address_is_all_of_its_bytes() {
+        let ipv6 = Ipv6Addr::from([7; 16]);
+        let decoded = IpAddr::try_from(DnsAddress(vec![7; 16])).unwrap();
+        assert_eq!(decoded, IpAddr::V6(ipv6));
+        let ipv4 = IpAddr::try_from(DnsAddress(vec![192, 168, 1, 1])).unwrap();
+        assert_eq!(ipv4, IpAddr::from([192, 168, 1, 1]));
+        assert!(IpAddr::try_from(DnsAddress(vec![1; 5])).is_err());
     }
 }

@@ -10,6 +10,7 @@ import {
   AccountNumber,
   CustomListError,
   CustomProxy,
+  DeleteAccountResult,
   DeviceEvent,
   DeviceState,
   DisconnectSource,
@@ -49,9 +50,11 @@ import {
   ImportPreviewResult,
   ImportSource,
   LocalNetworkAccess,
+  NewestPolicy,
   PingProbe,
   PolicyChangeResult,
   PrivateNetworkState,
+  SentOver,
   ToolRouteResult,
 } from './private-networks/types';
 import { RelaySelectorPartitions, RelaySelectorPredicate } from './relay-selector-rpc-types';
@@ -85,7 +88,7 @@ export interface IAppStateSnapshot {
   settings: ISettings;
   isPerformingPostUpgrade: boolean;
   daemonAllowed?: boolean;
-  mullvadRunning?: boolean;
+  serviceTurnedOff?: boolean;
   deviceState?: DeviceState;
   relayList?: IRelayListWithEndpointData;
   currentVersion: ICurrentAppVersionInfo;
@@ -164,7 +167,7 @@ export const ipcSchema = {
   daemon: {
     isPerformingPostUpgrade: notifyRenderer<boolean>(),
     daemonAllowed: notifyRenderer<boolean>(),
-    mullvadRunning: notifyRenderer<boolean>(),
+    serviceTurnedOff: notifyRenderer<boolean>(),
     connected: notifyRenderer<void>(),
     disconnected: notifyRenderer<void>(),
     prepareRestart: send<boolean>(),
@@ -252,6 +255,7 @@ export const ipcSchema = {
     create: invoke<void, string>(),
     login: invoke<AccountNumber, AccountDataError | undefined>(),
     logout: invoke<LogoutSource, void>(),
+    delete: invoke<AccountNumber, DeleteAccountResult>(),
     getWwwAuthToken: invoke<void, string>(),
     submitVoucher: invoke<string, VoucherResponse>(),
     updateData: send<void>(),
@@ -297,6 +301,7 @@ export const ipcSchema = {
     '': notifyRenderer<PrivateNetworkState>(),
     setPolicy: invoke<LocalNetworkAccess, PolicyChangeResult>(),
     deleteTunnel: invoke<string, DeleteTunnelResult>(),
+    readPolicy: invoke<SentOver, NewestPolicy>(),
     previewImport: invoke<ImportSource, ImportPreviewResult>(),
     confirmImport: invoke<ImportConfirmation, ImportConfirmResult>(),
     cancelImport: invoke<string, void>(),

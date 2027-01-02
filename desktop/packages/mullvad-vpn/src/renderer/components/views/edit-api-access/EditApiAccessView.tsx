@@ -11,9 +11,9 @@ import { useScheduler } from '../../../../shared/scheduler';
 import { useAppContext } from '../../../context';
 import { useApiAccessMethodTest } from '../../../lib/api-access-methods';
 import { Dialog } from '../../../lib/components/dialog';
-import { FlexColumn } from '../../../lib/components/flex-column';
 import { View } from '../../../lib/components/view';
 import { useHistory } from '../../../lib/history';
+import { useLeaveSaved } from '../../../lib/krtek/editor';
 import { useLastDefinedValue } from '../../../lib/utility-hooks';
 import { useSelector } from '../../../redux/store';
 import { AppNavigationHeader } from '../../app-navigation-header';
@@ -23,6 +23,7 @@ import { NavigationContainer } from '../../NavigationContainer';
 import { NavigationScrollbars } from '../../NavigationScrollbars';
 import {
   NamedProxyForm,
+  NamedProxyFormLeaveQuestion,
   ProxyFormButtons,
   ProxyFormInner,
   ProxyFormNameField,
@@ -46,6 +47,7 @@ export function EditApiAccessView() {
 
 function AccessMethodForm() {
   const { pop } = useHistory();
+  const leaveSaved = useLeaveSaved();
   const { addApiAccessMethod, updateApiAccessMethod } = useAppContext();
   const methods = useSelector((state) => state.settings.apiAccessMethods.custom);
 
@@ -72,10 +74,10 @@ function AccessMethodForm() {
         } else {
           void updateApiAccessMethod({ ...method, id });
         }
-        pop();
+        leaveSaved(pop);
       }
     },
-    [resetTestResult, id, pop, addApiAccessMethod, updateApiAccessMethod],
+    [resetTestResult, id, pop, leaveSaved, addApiAccessMethod, updateApiAccessMethod],
   );
 
   const onSave = useCallback(
@@ -122,43 +124,35 @@ function AccessMethodForm() {
         <NavigationContainer>
           <AppNavigationHeader title={title} />
 
-          <NavigationScrollbars fillContainer>
-            <View.Content>
-              <FlexColumn>
-                <SettingsHeader>
-                  <HeaderTitle>{title}</HeaderTitle>
-                  <HeaderSubTitle>{subtitle}</HeaderSubTitle>
-                </SettingsHeader>
-
-                {id !== undefined && method === undefined ? (
-                  <span>Failed to open method</span>
-                ) : (
-                  <NamedProxyForm proxy={method} onSave={onSave} onCancel={pop}>
-                    <ProxyFormNameField
-                      rowProps={{
-                        errorMessage: messages.pgettext(
-                          'api-access-methods-view',
-                          'Please select a name for the access method not already in use.',
-                        ),
-                      }}
-                      inputProps={{ validate: onValidate }}
-                    />
+          {id !== undefined && method === undefined ? (
+            <View.Container horizontalMargin="medium">Failed to open method</View.Container>
+          ) : (
+            <NamedProxyForm proxy={method} onSave={onSave} onCancel={pop}>
+              <NavigationScrollbars fillContainer>
+                <View.Content>
+                  <View.Container horizontalMargin="medium" flexDirection="column">
+                    <SettingsHeader>
+                      <HeaderTitle>{title}</HeaderTitle>
+                      <HeaderSubTitle>{subtitle}</HeaderSubTitle>
+                    </SettingsHeader>
+                    <ProxyFormNameField inputProps={{ validate: onValidate }} />
                     <ProxyFormInner />
-                    <ProxyFormButtons />
-                  </NamedProxyForm>
-                )}
+                  </View.Container>
+                </View.Content>
+              </NavigationScrollbars>
+              <ProxyFormButtons />
+              <NamedProxyFormLeaveQuestion initialName={method?.name} />
+            </NamedProxyForm>
+          )}
 
-                <TestingDialog
-                  name={updatedMethod?.name ?? ''}
-                  newMethod={id === undefined}
-                  testing={testing}
-                  testResult={testResult}
-                  cancel={resetTestResult}
-                  save={handleDialogSave}
-                />
-              </FlexColumn>
-            </View.Content>
-          </NavigationScrollbars>
+          <TestingDialog
+            name={updatedMethod?.name ?? ''}
+            newMethod={id === undefined}
+            testing={testing}
+            testResult={testResult}
+            cancel={resetTestResult}
+            save={handleDialogSave}
+          />
         </NavigationContainer>
       </BackAction>
     </View>

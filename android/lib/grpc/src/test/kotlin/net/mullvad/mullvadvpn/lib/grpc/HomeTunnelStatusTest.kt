@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import mullvad_daemon.management_interface.ConnectedWifi
 import mullvad_daemon.management_interface.DaemonEvent
+import mullvad_daemon.management_interface.HomeConditionGroup
 import mullvad_daemon.management_interface.HomeConditionNetwork
 import mullvad_daemon.management_interface.HomeConditionPause
 import mullvad_daemon.management_interface.HomeTunnelStatus
@@ -30,11 +31,14 @@ import net.mullvad.mullvadvpn.lib.grpc.mapper.toDomainOrNull
 import net.mullvad.mullvadvpn.lib.model.ApiAccessMethodSetting
 import net.mullvad.mullvadvpn.lib.model.AppVersionInfo
 import net.mullvad.mullvadvpn.lib.model.DeviceState
+import net.mullvad.mullvadvpn.lib.model.GroupNetwork
+import net.mullvad.mullvadvpn.lib.model.HomeConditionGroup as ModelGroup
 import net.mullvad.mullvadvpn.lib.model.HomeConditionTransport
 import net.mullvad.mullvadvpn.lib.model.HomePauseReason
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.RelayList
 import net.mullvad.mullvadvpn.lib.model.Settings
+import net.mullvad.mullvadvpn.lib.model.SsidIdentity
 import net.mullvad.mullvadvpn.lib.model.TunnelState
 import org.junit.jupiter.api.Test
 
@@ -93,13 +97,67 @@ class HomeTunnelStatusTest {
             )
         val observed = HomeTunnelStatus(1, state, underlay).toDomainOrNull()
         assertEquals(
-            HomeTunnelState.PausedByCondition(HomePauseReason.MatchingCidr("10.4.200.0/26")),
+            HomeTunnelState.PausedByCondition(
+                HomePauseReason.MatchingGroup(ModelGroup(GroupNetwork.Any, "10.4.200.0/26"))
+            ),
             observed?.state,
         )
         assertEquals(HomeConditionTransport.Wifi, observed?.network?.transport)
         assertEquals("HomeWiFi", observed?.network?.ssid?.displayText())
         assertEquals(listOf("10.4.200.42/26"), observed?.network?.addresses)
         assertNull(HomeTunnelStatus(1, state, underlay.copy(ssid_hex = "xyz")).toDomainOrNull())
+    }
+
+    private fun pausedBy(reason: HomeConditionPause.Reason) =
+        (HomeTunnelStatus(
+                    1,
+                    HomeTunnelStatus.State.PausedByCondition(HomeConditionPause(reason)),
+                )
+                .toDomainOrNull()
+                ?.state as? HomeTunnelState.PausedByCondition)
+            ?.reason
+
+    @Test
+    fun `should read the three ways to name a group the same way`() {
+        val name = "486f6d6557694669"
+        val range = "10.4.0.0/16"
+        val wifi = GroupNetwork.Wifi(checkNotNull(SsidIdentity.fromUserText("HomeWiFi")))
+        fun group(group: HomeConditionGroup) =
+            pausedBy(HomeConditionPause.Reason.MatchingGroup(group))
+        fun named(network: GroupNetwork, cidr: String? = null) =
+            HomePauseReason.MatchingGroup(ModelGroup(network, cidr))
+
+        assertEquals(named(wifi), pausedBy(HomeConditionPause.Reason.MatchingSsidHex(name)))
+        assertEquals(
+            named(GroupNetwork.Any, range),
+            pausedBy(HomeConditionPause.Reason.MatchingCidr(range)),
+        )
+        assertEquals(
+            named(wifi, range),
+            group(HomeConditionGroup(HomeConditionGroup.Network.WIFI, name, range)),
+        )
+        assertEquals(
+            named(GroupNetwork.AnyWifi),
+            group(HomeConditionGroup(HomeConditionGroup.Network.ANY_WIFI)),
+        )
+        assertEquals(
+            named(GroupNetwork.Ethernet, range),
+            group(HomeConditionGroup(HomeConditionGroup.Network.ETHERNET, cidr = range)),
+        )
+    }
+
+    @Test
+    fun `should ignore a status with a damaged group`() {
+        val ethernet = HomeConditionGroup.Network.ETHERNET
+        for (reason in
+            listOf(
+                HomeConditionPause.Reason.MatchingSsidHex("home"),
+                HomeConditionPause.Reason.MatchingCidr("10.4.0.7/16"),
+                HomeConditionPause.Reason.MatchingGroup(
+                    HomeConditionGroup(ethernet, cidr = "home")
+                ),
+                HomeConditionPause.Reason.MatchingGroup(HomeConditionGroup(ethernet, "486f6d65")),
+            )) assertNull(pausedBy(reason))
     }
 
     @Test

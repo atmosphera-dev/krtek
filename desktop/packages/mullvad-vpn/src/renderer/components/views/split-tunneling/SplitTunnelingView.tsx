@@ -38,7 +38,11 @@ function SplitTunnelingInner() {
           <NavigationContainer>
             <AppNavigationHeader title={strings.splitTunneling} />
             <StyledNavigationScrollbars ref={scrollbarsRef}>
-              <View.Content>{showLinuxSettings ? <LinuxSettings /> : <Settings />}</View.Content>
+              <View.Content>
+                <View.Container horizontalMargin="medium" flexDirection="column">
+                  {showLinuxSettings ? <LinuxSettings /> : <Settings />}
+                </View.Container>
+              </View.Content>
             </StyledNavigationScrollbars>
           </NavigationContainer>
         </BackAction>

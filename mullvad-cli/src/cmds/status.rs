@@ -1,13 +1,18 @@
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use clap::{Args, Subcommand};
 use futures::StreamExt;
 use mullvad_management_interface::{MullvadProxyClient, client::DaemonEvent};
-use mullvad_types::settings::local_network_access::status::LocalNetworkStatus;
+use mullvad_types::settings::local_network_access::status::{
+    LocalNetworkStatus, MullvadTableProblem,
+};
 use mullvad_types::{device::DeviceState, states::TunnelState};
 use serde::Serialize;
 use std::fmt::Debug;
 
+use super::local_network::describe_unprotected;
 use crate::format;
+
+pub(crate) mod connections;
 
 #[derive(Subcommand, Debug, PartialEq)]
 pub enum Status {
@@ -15,6 +20,13 @@ pub enum Status {
     Listen,
     /// Display Local network rule status, even without a configured policy
     Local,
+    /// Print the state of Mullvad and of your own tunnels for other programs. Needs --json before
+    /// it
+    Connections {
+        /// Stay, and print a line for each change
+        #[arg(long)]
+        listen: bool,
+    },
 }
 
 #[derive(Args, Debug)]
@@ -69,6 +81,9 @@ impl Status {
                     print_debug_or_json(&args, "New access method", &access_method)?;
                 }
                 DaemonEvent::LocalNetworkStatus(status) => {
+                    if !args.json && !args.debug {
+                        print!("{}", describe_mullvad_table(status.mullvad_table));
+                    }
                     if local_network_summary_visible(&args, local_configured, false) {
                         print_local_network_summary(&status);
                     }
@@ -94,20 +109,33 @@ impl Status {
     }
 }
 
-pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
-    let mut rpc = MullvadProxyClient::new().await?;
-    let state = rpc.get_tunnel_state().await?;
-    let device = rpc.get_device().await?;
+/// Not the code of a command that doesn't exist, which older versions end with.
+const CONNECTIONS_NEED_JSON: &str = "This is for other programs, and only there as \"krtek status \
+    --json connections\". To read the state yourself, use \"krtek status\" and \"krtek wireguard \
+    status\"";
 
-    print_account_logged_out(&state, &device);
-
-    if !print_debug_or_json(&args, "New tunnel state", &state)? {
-        format::print_state(&state, None, args.verbose);
+/// In every state: the tunnel state doesn't tell that nothing is blocked.
+fn describe_mullvad_table(problem: Option<MullvadTableProblem>) -> &'static str {
+    match problem {
+        None => "",
+        Some(MullvadTableProblem::Refused) => {
+            "The system refused the firewall, so nothing is blocked. Krtek keeps trying\n"
+        }
+        Some(MullvadTableProblem::OwnedByAnother) => {
+            "Another program has taken over Krtek's firewall table, so nothing is blocked. Krtek \
+             blocks again when that program lets it go\n"
+        }
     }
+}
 
-    let explicit_local = cmd == Some(Status::Local);
+pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
+    if let Some(Status::Connections { listen }) = cmd {
+        ensure!(args.json, CONNECTIONS_NEED_JSON);
+        return connections::handle(listen).await;
+    }
+    let mut rpc = MullvadProxyClient::new().await?;
     let mut event_rpc = rpc.clone();
-    let (event_stream, local_configured) = subscribe_then_snapshot(
+    let (event_stream, state) = subscribe_then_snapshot(
         async {
             if cmd == Some(Status::Listen) {
                 Ok(Some(event_rpc.events_listen().await?))
@@ -115,18 +143,29 @@ pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
                 Ok(None)
             }
         },
-        async {
-            if args.json || args.debug {
-                false
-            } else {
-                rpc.get_settings()
-                    .await
-                    .ok()
-                    .is_some_and(|settings| local_policy_configured(&settings.local_network_access))
-            }
-        },
+        rpc.get_tunnel_state(),
     )
     .await?;
+    let state = state?;
+    let device = rpc.get_device().await?;
+
+    print_account_logged_out(&state, &device);
+
+    let is_text = !print_debug_or_json(&args, "New tunnel state", &state)?;
+    if is_text {
+        format::print_state(&state, None, args.verbose);
+    }
+
+    let explicit_local = cmd == Some(Status::Local);
+    let local_configured = !args.json
+        && !args.debug
+        && rpc
+            .get_settings()
+            .await
+            .is_ok_and(|settings| local_policy_configured(&settings.local_network_access));
+    if is_text && let Ok(status) = rpc.get_local_network_status().await {
+        print!("{}", describe_mullvad_table(status.mullvad_table));
+    }
     if let Some(status) = local_network_snapshot(
         &args,
         local_configured,
@@ -272,6 +311,7 @@ fn print_local_network_summary(status: &LocalNetworkStatus) {
             "unavailable"
         }
     );
+    print!("{}", describe_unprotected(status.unprotected));
 }
 
 /// Print the given value as debug or JSON output based on the provided arguments.
@@ -298,6 +338,16 @@ fn print_debug_or_json<T: Debug + Serialize>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_blocked_is_said_only_if_it_is_so() {
+        use MullvadTableProblem::{OwnedByAnother, Refused};
+        assert_eq!(describe_mullvad_table(None), "");
+        for problem in [Refused, OwnedByAnother] {
+            let text = describe_mullvad_table(Some(problem));
+            assert!(text.contains("nothing is blocked") && text.ends_with('\n'));
+        }
+    }
     use mullvad_types::settings::local_network_access::LocalNetworkAccess;
 
     #[tokio::test]

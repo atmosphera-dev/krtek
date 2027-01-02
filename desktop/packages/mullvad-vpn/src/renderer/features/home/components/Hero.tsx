@@ -55,11 +55,11 @@ const StyledSubtitle = styled.span(krtekType.body, line, {
 });
 
 export function Hero() {
-  const { known, mullvad, wireGuard } = useHomeState();
+  const { known, mullvad, wireGuard, unprotected } = useHomeState();
   const country = useSelector((state) => state.connection.country);
   const city = useSelector((state) => state.connection.city);
 
-  const headline = getHeadline(mullvad, wireGuard);
+  const headline = getHeadline(mullvad, wireGuard, unprotected);
   const headlineLabel = known ? getStatusLabel(headline) : '';
   const names = getConnectionNames(mullvad, wireGuard);
   const subtitle = names ? getConnectionNamesLabel(names) : getInternetLocation(country, city);

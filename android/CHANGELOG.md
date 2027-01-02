@@ -29,9 +29,13 @@ Line wrap the file at 100 chars.                                              Th
 - Scan the series of QR codes that Amnezia shows for a connection.
 - Say why a WireGuard setup cannot be imported.
 - Say when a saved AmneziaWG setup is damaged and has to be imported again, also while it is off.
+- Switch WireGuard by groups of conditions: a network and an IP range that both have to match, any
+  Wi-Fi, or Ethernet. Saved Wi-Fi names and ranges become groups that mean the same.
 
 ### Changed
 - Say that unprotected ranges stay blocked if Android blocks connections without VPN.
+- Say that auto-switching needs location access also while WireGuard is off, if Wi-Fi names decide
+  where it pauses.
 - Replace the form in "Report a problem" with a short page that links to Krtek's public issues on
   GitHub and to the app logs. Krtek no longer fills in or copies a report. "Report a problem" in
   Settings opens this page too.
@@ -46,6 +50,7 @@ Line wrap the file at 100 chars.                                              Th
 - Show that a ping is blocked when its address is in a routed range but not in the Allowed IPs of
   the WireGuard tunnel. Before, Ping named the tunnel and then timed out.
 - Stop Mullvad from hanging in "Disconnecting" when another VPN app takes over while it reconnects.
+- Keep the remembered account number when deleting the account fails.
 - Keep names and local devices reachable when apps talk to many local devices over UDP. About 20
   new conversations within a minute were enough to stop both for up to a minute.
 - Stop saying that WireGuard is connected when its server no longer answers, and connect again by

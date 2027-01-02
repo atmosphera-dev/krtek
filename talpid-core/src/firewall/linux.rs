@@ -1,15 +1,15 @@
 use super::{FirewallArguments, FirewallPolicy};
 use crate::split_tunnel;
 use ipnetwork::IpNetwork;
+use krtek_netfilter::{Life, TableInKernel};
 use nftnl::{
     Batch, Chain, FinalizedBatch, ProtoFamily, Rule, Table,
     expr::{self, IcmpCode, Payload, RejectionType, Verdict},
-    nft_expr, table,
+    nft_expr,
 };
 use std::{
-    collections::HashSet,
     env,
-    ffi::{CStr, CString},
+    ffi::CStr,
     fs, io,
     net::{IpAddr, Ipv4Addr},
     sync::{Arc, LazyLock},
@@ -21,10 +21,11 @@ use talpid_types::net::{
     TransportProtocol,
 };
 
+mod kept;
 mod openings;
 #[cfg(test)]
 mod policy_test;
-pub use openings::SharedOpenings;
+pub use openings::{SharedOpenings, TableStatus};
 
 /// Priority for rules that tag split tunneling packets. Equals NF_IP_PRI_MANGLE.
 const MANGLE_CHAIN_PRIORITY: i32 = libc::NF_IP_PRI_MANGLE;
@@ -158,26 +159,22 @@ impl Firewall {
     pub fn apply_policy(&mut self, policy: FirewallPolicy) -> Result<()> {
         self.openings.apply(self, &policy)?;
         Self::apply_kernel_config(&policy);
-        self.verify_tables(&[TABLE_NAME])
+        Ok(())
     }
 
     /// Remove [`TABLE_NAME`] nftable.
     pub fn reset_policy(&mut self) -> Result<()> {
-        let table = Table::new(TABLE_NAME, ProtoFamily::Inet);
-        let mut batch = Batch::new();
-
-        // Our batch will add and remove the table even though the goal is just to remove
-        // it. This because only removing it throws a strange error if the
-        // table does not exist.
-        batch.add(&table, nftnl::MsgType::Add);
-        batch.add(&table, nftnl::MsgType::Del);
-
-        let batch = batch.finalize();
-
         log::debug!("Removing table and chain from netfilter");
-        self.openings.remove_policy(&batch)?;
+        self.openings.remove_policy()?;
 
         Ok(())
+    }
+
+    fn removal() -> FinalizedBatch {
+        let table = Table::new(TABLE_NAME, ProtoFamily::Inet);
+        let mut batch = Batch::new();
+        krtek_netfilter::remove_table(&mut batch, &table);
+        batch.finalize()
     }
 
     fn apply_kernel_config(policy: &FirewallPolicy) {
@@ -209,76 +206,17 @@ impl Firewall {
 
     /// Send a [`nftnl::FinalizedBatch`] to the kernel and process the result.
     pub fn send_and_process(batch: &FinalizedBatch) -> Result<()> {
-        // Create a netlink socket to netfilter.
-        let socket = mnl::Socket::new(mnl::Bus::Netfilter).map_err(Error::NetlinkOpenError)?;
-        let portid = socket.portid();
-
-        // Send all the bytes in the batch.
-        socket.send_all(batch).map_err(Error::NetlinkSendError)?;
-
-        // TODO: this buffer must be aligned to nlmsghdr
-        let mut buffer = vec![0; nftnl::nft_nlmsg_maxsize() as usize];
-        let mut expected_seqs = batch.sequence_numbers();
-
-        // Process acknowledgment messages from netfilter.
-        while !expected_seqs.is_empty() {
-            for message in socket
-                .recv(&mut buffer[..])
-                .map_err(Error::NetlinkSendError)?
-            {
-                let message = message.map_err(Error::ProcessNetlinkError)?;
-                let expected_seq = expected_seqs.next().expect("Unexpected ACK");
-                // Validate sequence number and check for error messages
-                mnl::cb_run(message, expected_seq, portid).map_err(Error::ProcessNetlinkError)?;
-            }
-        }
-        Ok(())
+        krtek_netfilter::send(batch)
+            .map(|_port| ())
+            .map_err(Error::NetlinkSendError)
     }
 
-    /// Whether there is an nftables table with this name, no matter who made it.
-    pub fn table_exists(name: &CStr) -> Result<bool> {
-        Ok(Self::table_names()?.contains(name))
-    }
-
-    fn table_names() -> Result<HashSet<CString>> {
-        let socket = mnl::Socket::new(mnl::Bus::Netfilter).map_err(Error::NetlinkOpenError)?;
-        let portid = socket.portid();
-        let seq = 1;
-
-        let get_tables_msg = table::get_tables_nlmsg(seq);
-        socket
-            .send(&get_tables_msg)
-            .map_err(Error::NetlinkSendError)?;
-
-        let mut table_set = HashSet::new();
-        let mut buffer = vec![0; nftnl::nft_nlmsg_maxsize() as usize];
-
-        // Process acknowledgment messages from netfilter.
-        for message in socket
-            .recv(&mut buffer[..])
+    /// Mullvad's table, as the kernel has it.
+    fn verify_table() -> Result<TableInKernel> {
+        let table = krtek_netfilter::table_in_kernel(TABLE_NAME);
+        table
             .map_err(Error::NetlinkRecvError)?
-        {
-            let message = message.map_err(Error::ProcessNetlinkError)?;
-            // Validate sequence number and check for error messages
-            mnl::cb_run2(message, seq, portid, table::get_tables_cb, &mut table_set)
-                .map_err(Error::ProcessNetlinkError)?;
-        }
-        Ok(table_set)
-    }
-
-    fn verify_tables(&self, expected_tables: &[&CStr]) -> Result<()> {
-        let table_set = Self::table_names()?;
-
-        for expected_table in expected_tables {
-            if !table_set.contains(*expected_table) {
-                log::error!(
-                    "Expected '{}' netfilter table to be set, but it is not",
-                    expected_table.to_string_lossy()
-                );
-                return Err(Error::NetfilterTableNotSetError);
-            }
-        }
-        Ok(())
+            .ok_or(Error::NetfilterTableNotSetError)
     }
 }
 
@@ -290,18 +228,18 @@ struct PolicyBatch<'a> {
     prerouting_chain: Chain<'a>,
     mangle_chain: Chain<'a>,
     nat_chain: Chain<'a>,
+    /// Who may ask DNS servers. `None`: everybody, as upstream.
+    dns_marks: Option<Vec<u32>>,
 }
 
 impl<'a> PolicyBatch<'a> {
     /// Bootstrap a new nftnl message batch object and add the initial messages creating the
     /// table and chains.
-    pub fn new(table: &'a Table) -> Self {
+    pub fn new(table: &'a Table, life: Life) -> Self {
         let mut batch = Batch::new();
 
         // Create the table if it does not exist and clear it otherwise.
-        batch.add(table, nftnl::MsgType::Add);
-        batch.add(table, nftnl::MsgType::Del);
-        batch.add(table, nftnl::MsgType::Add);
+        krtek_netfilter::replace_table(&mut batch, table, life);
 
         let mut prerouting_chain = Chain::new(PREROUTING_CHAIN_NAME, table);
         prerouting_chain.set_hook(nftnl::Hook::PreRouting, PREROUTING_CHAIN_PRIORITY);
@@ -343,6 +281,7 @@ impl<'a> PolicyBatch<'a> {
             prerouting_chain,
             mangle_chain,
             nat_chain,
+            dns_marks: None,
         }
     }
 
@@ -427,6 +366,7 @@ impl<'a> PolicyBatch<'a> {
                     &tunnel.interface,
                     TransportProtocol::Udp,
                     *server,
+                    None,
                 )?;
                 self.batch.add(&allow_rule, nftnl::MsgType::Add);
                 let allow_rule = allow_tunnel_dns_rule(
@@ -434,6 +374,7 @@ impl<'a> PolicyBatch<'a> {
                     &tunnel.interface,
                     TransportProtocol::Tcp,
                     *server,
+                    None,
                 )?;
                 self.batch.add(&allow_rule, nftnl::MsgType::Add);
             }
@@ -835,8 +776,9 @@ impl<'a> PolicyBatch<'a> {
         protocol: TransportProtocol,
         host: IpAddr,
     ) -> Result<()> {
-        for chain in &[&self.out_chain, &self.forward_chain] {
-            let allow_rule = allow_tunnel_dns_rule(chain, interface, protocol, host)?;
+        let chains = [&self.out_chain, &self.forward_chain].map(|chain| (chain, Direction::Out));
+        for (chain, _, sender) in openings::with_senders(chains, &self.dns_marks) {
+            let allow_rule = allow_tunnel_dns_rule(chain, interface, protocol, host, sender)?;
             self.batch.add(&allow_rule, nftnl::MsgType::Add);
         }
         Ok(())
@@ -855,8 +797,9 @@ impl<'a> PolicyBatch<'a> {
             (&self.forward_chain, Direction::In),
         ];
 
-        for (chain, direction) in &chains {
+        for (chain, direction, sender) in &openings::with_senders(chains, &self.dns_marks) {
             let mut allow_rule = Rule::new(chain);
+            openings::check_sender(&mut allow_rule, *sender);
             let addr = match (host, direction) {
                 (IpAddr::V4(_), Direction::Out) => nft_expr!(payload ipv4 daddr),
                 (IpAddr::V6(_), Direction::Out) => nft_expr!(payload ipv6 daddr),
@@ -1025,8 +968,10 @@ fn allow_tunnel_dns_rule<'a>(
     iface: &str,
     protocol: TransportProtocol,
     host: IpAddr,
+    sender: Option<u32>,
 ) -> Result<Rule<'a>> {
     let mut rule = Rule::new(chain);
+    openings::check_sender(&mut rule, sender);
     check_iface(&mut rule, Direction::Out, iface)?;
     check_port(&mut rule, protocol, End::Dst, 53);
 

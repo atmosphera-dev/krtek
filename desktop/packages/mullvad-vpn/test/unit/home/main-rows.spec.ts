@@ -90,6 +90,22 @@ describe('Notice', () => {
     }
   });
 
+  it('should put unprotected ranges below a Mullvad error but above everything else', () => {
+    const unprotected = { ...base, unprotected: true, wireGuardProblem: 'Not saved' };
+    for (const mullvad of ['disconnected', 'connecting', 'blocked', 'connected'] as const) {
+      for (const access of ['ready', 'logged-out', 'out-of-time', 'device-removed'] as const) {
+        const input = { ...unprotected, mullvad, access, hasNotification: true };
+        expect(getNotice(input), `${mullvad} ${access}`).toEqual({ type: 'ranges-unprotected' });
+      }
+    }
+    const both = { ...base, mullvadProblem: 'Mullvad', wireGuardProblem: 'WireGuard' };
+    expect(getNotice(both)).toEqual({ type: 'mullvad-problem', text: 'Mullvad' });
+    expect(getNotice({ ...both, unprotected: true })).toEqual({ type: 'ranges-unprotected' });
+    expect(getNotice({ ...unprotected, mullvad: 'error', hasNotification: true })).toEqual({
+      type: 'notification',
+    });
+  });
+
   it('should put the account first', () => {
     const busy = { ...base, mullvad: 'connecting', hasNotification: true } as const;
 

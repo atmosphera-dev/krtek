@@ -8,6 +8,7 @@ import { readImportFile, readImportText } from '../../../src/main/private-networ
 import { parsePingOutput, ping, pingCommand } from '../../../src/main/private-networks/ping';
 import type { PrivateNetworksRpc } from '../../../src/main/private-networks/rpc';
 import {
+  daemonReturnTimeout,
   DnsCheckResult,
   ImportSource,
   LocalNetworkStatus,
@@ -17,7 +18,7 @@ import {
   ToolRouteResult,
   WireGuardStatus,
 } from '../../../src/shared/private-networks/types';
-import { deferred, importPreview, toolRoute } from './fixtures';
+import { deferred, importPreview, localNetworkAccess, toolRoute } from './fixtures';
 
 type Handler = (argument: unknown) => Promise<unknown>;
 const { handlers } = vi.hoisted(() => ({ handlers: new Map<string, unknown>() }));
@@ -58,6 +59,7 @@ function createRpc(change: Partial<PrivateNetworksRpc> = {}): PrivateNetworksRpc
     getWireGuardStatus: () => Promise.resolve(wireGuardStatus(1)),
     getLocalNetworkStatus: () => Promise.resolve(localStatus(1)),
     getSupport: () => Promise.resolve(supported),
+    getLocalNetworkAccess: vi.fn(),
     setLocalNetworkAccess: vi.fn(),
     deleteTunnel: vi.fn(),
     previewImport: vi.fn(() =>
@@ -146,15 +148,47 @@ describe('Status of one daemon connection', () => {
     expect(privateNetworks.state.localNetworkStatus).toEqual(localStatus(1));
   });
 
-  it('should go on without a status that can not be read', async () => {
-    const { privateNetworks } = create({
-      getWireGuardStatus: () => Promise.reject(new Error('old daemon')),
-      getLocalNetworkStatus: () => Promise.reject(new Error('old daemon')),
-    });
-    await privateNetworks.onDaemonConnected();
-    expect(privateNetworks.state.wireGuardStatus).toBeUndefined();
-    expect(privateNetworks.state.localNetworkStatus?.forwarding).toBe('not-available');
-    expect(privateNetworks.state.support).toEqual(supported);
+  it('should ask for the first status until there is an answer', async () => {
+    vi.useFakeTimers();
+    try {
+      const getWireGuardStatus = vi
+        .fn<PrivateNetworksRpc['getWireGuardStatus']>()
+        .mockRejectedValueOnce(new Error('on purpose'))
+        // One that can't be read.
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValue(wireGuardStatus(3));
+      const getLocalNetworkStatus = vi.fn(() => Promise.reject(new Error('on purpose')));
+      const { privateNetworks } = create({ getWireGuardStatus, getLocalNetworkStatus });
+      void privateNetworks.onDaemonConnected();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(privateNetworks.state).toEqual({ support: supported });
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(privateNetworks.state.wireGuardStatus).toEqual(wireGuardStatus(3));
+      // An event brings the other one.
+      expect(getLocalNetworkStatus).toHaveBeenCalledTimes(3);
+      privateNetworks.handleLocalNetworkStatus(localStatus(5));
+      await vi.runAllTimersAsync();
+      expect(getLocalNetworkStatus).toHaveBeenCalledTimes(3);
+      expect(getWireGuardStatus).toHaveBeenCalledTimes(3);
+      expect(privateNetworks.state.localNetworkStatus).toEqual(localStatus(5));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('should not go on asking a daemon that is gone', async () => {
+    vi.useFakeTimers();
+    try {
+      const getWireGuardStatus = vi.fn(() => Promise.reject(new Error('on purpose')));
+      const { privateNetworks } = create({ getWireGuardStatus });
+      void privateNetworks.onDaemonConnected();
+      await vi.advanceTimersByTimeAsync(0);
+      privateNetworks.onDaemonDisconnected();
+      await vi.runAllTimersAsync();
+      expect(getWireGuardStatus).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('should learn from a real call what the daemon supports', async () => {
@@ -190,6 +224,93 @@ describe('Status of one daemon connection', () => {
     answer.resolve({ type: 'error', error: 'unsupported' });
     expect(await checked).toEqual({ type: 'error', error: 'unsupported' });
     expect(privateNetworks.state.support.dnsCheck).toBe('unknown');
+  });
+});
+
+describe('Settings read for a change that was not saved', () => {
+  const lost = () => Promise.reject(new Error('No connection'));
+  const read = (connection?: number) => call('handleReadPolicy', { connection });
+
+  const connect = async (privateNetworks: PrivateNetworks) => {
+    await privateNetworks.onDaemonConnected();
+    privateNetworks.onDaemonReady();
+  };
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('should come from the daemon at once when it is there', async () => {
+    const policy = localNetworkAccess();
+    const refused = { type: 'error', error: 'conflict' } as const;
+    const { privateNetworks } = create({
+      getLocalNetworkAccess: () => Promise.resolve(policy),
+      setLocalNetworkAccess: () => Promise.resolve(refused),
+      deleteTunnel: () => Promise.resolve(refused),
+    });
+    await connect(privateNetworks);
+    for (const send of ['handleSetPolicy', 'handleDeleteTunnel']) {
+      const sent = (await call(send, undefined)) as { connection: number };
+      expect(sent).toMatchObject(refused);
+      expect(await read(sent.connection)).toEqual({ policy, reconnected: false });
+    }
+  });
+
+  it('should tell that the daemon was away, also when it is back already', async () => {
+    const policy = localNetworkAccess();
+    const { privateNetworks } = create({
+      getLocalNetworkAccess: () => Promise.resolve(policy),
+      setLocalNetworkAccess: () => Promise.resolve({ type: 'error', error: 'failed' }),
+    });
+    await connect(privateNetworks);
+    const { connection } = (await call('handleSetPolicy', policy)) as { connection: number };
+    privateNetworks.onDaemonDisconnected();
+    await connect(privateNetworks);
+    expect(await read(connection)).toEqual({ policy, reconnected: true });
+  });
+
+  it('should wait until the renderer knows that the daemon is back', async () => {
+    const policy = localNetworkAccess();
+    const { privateNetworks } = create({
+      getLocalNetworkAccess: () => Promise.resolve(policy),
+    });
+    const answered = vi.fn();
+    void read(0).then(answered);
+    await privateNetworks.onDaemonConnected();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(answered).not.toHaveBeenCalled();
+    privateNetworks.onDaemonReady();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answered).toHaveBeenCalledWith({ policy, reconnected: true });
+  });
+
+  it('should be read again when the daemon is back', async () => {
+    const policy = localNetworkAccess();
+    const getLocalNetworkAccess = vi
+      .fn<PrivateNetworksRpc['getLocalNetworkAccess']>()
+      .mockImplementationOnce(lost)
+      .mockImplementationOnce(lost)
+      .mockResolvedValue(policy);
+    const { privateNetworks } = create({ getLocalNetworkAccess });
+    await connect(privateNetworks);
+    // The connection is lost, and the app hasn't noticed yet.
+    const newest = read(1);
+    await vi.advanceTimersByTimeAsync(daemonReturnTimeout / 2);
+    await connect(privateNetworks);
+    // Gone again before it could answer.
+    await vi.advanceTimersByTimeAsync(1);
+    await connect(privateNetworks);
+    expect(await newest).toEqual({ policy, reconnected: true });
+    privateNetworks.onDaemonReady();
+    expect(getLocalNetworkAccess).toHaveBeenCalledTimes(3);
+  });
+
+  it('should be missing when the daemon stays away or never answers', async () => {
+    for (const getLocalNetworkAccess of [lost, () => new Promise<never>(() => {})]) {
+      await connect(create({ getLocalNetworkAccess }).privateNetworks);
+      const newest = read(1);
+      await vi.advanceTimersByTimeAsync(daemonReturnTimeout);
+      expect(await newest).toEqual({ reconnected: false });
+    }
   });
 });
 
@@ -290,8 +411,18 @@ describe('Import contents', () => {
     });
     expect(await readImportFile(file, () => undefined)).toEqual({
       type: 'error',
-      error: 'file-unreadable',
+      error: 'no-qr-code',
     });
+
+    // Nobody has looked for a code in this one.
+    const large = Buffer.alloc(16 * 1024 * 1024 + 1);
+    large.set(png.subarray(0, 4));
+    readQrCode.mockClear();
+    expect(await readImportFile(await write(large), readQrCode)).toEqual({
+      type: 'error',
+      error: 'picture-too-large',
+    });
+    expect(readQrCode).not.toHaveBeenCalled();
   });
 });
 

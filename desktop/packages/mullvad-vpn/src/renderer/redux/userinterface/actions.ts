@@ -31,6 +31,14 @@ export interface ISetConnectedToDaemon {
   connectedToDaemon: boolean;
 }
 
+export interface IKeepPage {
+  type: 'KEEP_PAGE';
+}
+
+export interface IReleasePage {
+  type: 'RELEASE_PAGE';
+}
+
 export interface ISetDaemonStatus {
   type: 'SET_DAEMON_STATUS';
   daemonStatus: DaemonStatus;
@@ -41,9 +49,9 @@ export interface ISetDaemonAllowed {
   daemonAllowed: boolean;
 }
 
-export interface ISetMullvadRunning {
-  type: 'SET_MULLVAD_RUNNING';
-  mullvadRunning: boolean;
+export interface ISetServiceTurnedOff {
+  type: 'SET_SERVICE_TURNED_OFF';
+  serviceTurnedOff: boolean;
 }
 
 export interface ISetChangelog {
@@ -73,9 +81,11 @@ export type UserInterfaceAction =
   | ISetWindowFocusedAction
   | ISetMacOsScrollbarVisibility
   | ISetConnectedToDaemon
+  | IKeepPage
+  | IReleasePage
   | ISetDaemonStatus
   | ISetDaemonAllowed
-  | ISetMullvadRunning
+  | ISetServiceTurnedOff
   | ISetChangelog
   | ISetIsPerformingPostUpgrade
   | ISetSelectLocationView
@@ -124,6 +134,14 @@ function setConnectedToDaemon(connectedToDaemon: boolean): ISetConnectedToDaemon
   };
 }
 
+function keepPage(): IKeepPage {
+  return { type: 'KEEP_PAGE' };
+}
+
+function releasePage(): IReleasePage {
+  return { type: 'RELEASE_PAGE' };
+}
+
 function setDaemonStatus(daemonStatus: DaemonStatus): ISetDaemonStatus {
   return {
     type: 'SET_DAEMON_STATUS',
@@ -138,10 +156,10 @@ function setDaemonAllowed(daemonAllowed: boolean): ISetDaemonAllowed {
   };
 }
 
-function setMullvadRunning(mullvadRunning: boolean): ISetMullvadRunning {
+function setServiceTurnedOff(serviceTurnedOff: boolean): ISetServiceTurnedOff {
   return {
-    type: 'SET_MULLVAD_RUNNING',
-    mullvadRunning,
+    type: 'SET_SERVICE_TURNED_OFF',
+    serviceTurnedOff,
   };
 }
 
@@ -180,9 +198,11 @@ export default {
   setWindowFocused,
   setMacOsScrollbarVisibility,
   setConnectedToDaemon,
+  keepPage,
+  releasePage,
   setDaemonStatus,
   setDaemonAllowed,
-  setMullvadRunning,
+  setServiceTurnedOff,
   setChangelog,
   setIsPerformingPostUpgrade,
   setSelectLocationView,

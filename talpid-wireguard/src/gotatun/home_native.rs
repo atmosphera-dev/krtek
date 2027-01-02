@@ -16,6 +16,7 @@ use std::{
 
 use gotatun::{
     device::{Device, DeviceBuilder},
+    tun::{IpRecv, IpSend},
     x25519::StaticSecret,
 };
 use talpid_types::{
@@ -24,21 +25,36 @@ use talpid_types::{
     relay_flow::RelaySources,
 };
 use tokio::sync::{Notify, watch};
+use tunnel_obfuscation::amnezia::Codec;
 
 use self::{
     interface::{Interface, InterfaceError, InterfaceReceive, InterfaceSend},
+    own::{Losses, Own},
+    problem::SOMEWHERE,
+    search::{Next, Search, Seen},
     socket::{InsideMullvad, OneSocket, OuterSocket, Permission},
     underlay::{Underlay, Underlays},
 };
 use super::{
     SourceFilter,
     home_carrier::{
-        HandshakeClock, HomeCarrierStatus, HomeRoamingConfig, WireUdp, home_peer, prepare,
+        HandshakeClock, HomeCarrierStatus, HomeDeviceConfig, HomeRoamingConfig, Server, WireUdp,
+        patience::{keepalive_until_answered, own_keepalive},
+        prepare,
+        requests::{NotesRequests, Requests},
         resolve_endpoint,
     },
 };
 
+pub(crate) use own::until_lost;
+pub use problem::Problem;
+pub use sleep::SleepWatch;
+
 mod interface;
+mod own;
+mod problem;
+mod search;
+mod sleep;
 mod socket;
 mod underlay;
 
@@ -118,12 +134,10 @@ pub struct HomeNative {
     worker: Option<tokio::task::JoinHandle<()>>,
 }
 
-#[derive(Default)]
 enum Observation {
-    #[default]
-    Connecting,
+    Connecting(Option<Problem>),
     Connected(Arc<Permission>, i64),
-    Failed,
+    Failed(Option<Problem>),
 }
 
 impl HomeNative {
@@ -139,7 +153,7 @@ impl HomeNative {
         let mullvad = config.route_through_mullvad.then_some(mullvad);
         let networks = Arc::<HomeNetworkFeed>::default();
         let (stop, stopping) = watch::channel(false);
-        let (observe, observation) = watch::channel(Observation::default());
+        let (observe, observation) = watch::channel(Observation::Connecting(None));
         let worker = Worker {
             config,
             names,
@@ -151,6 +165,9 @@ impl HomeNative {
             networks: networks.clone(),
             attempts: 0,
             interface: None,
+            losses: Losses::new(),
+            problem: None,
+            sleep: SleepWatch::start(),
             observe,
             status_changed,
         };
@@ -179,8 +196,17 @@ impl HomeNative {
             Observation::Connected(permission, seconds) if permission.live() => {
                 HomeCarrierStatus::Connected(*seconds)
             }
-            Observation::Failed => HomeCarrierStatus::Failed,
+            Observation::Failed(_) => HomeCarrierStatus::Failed,
             _ => HomeCarrierStatus::Connecting,
+        }
+    }
+
+    /// What keeps it from connecting. Belongs to the status of the same moment, and is only known
+    /// while that is `Connecting` or `Failed`.
+    pub fn problem(&self) -> Option<Problem> {
+        match &*self.observation.borrow() {
+            Observation::Connecting(problem) | Observation::Failed(problem) => *problem,
+            Observation::Connected(..) => None,
         }
     }
 
@@ -203,18 +229,17 @@ impl Drop for HomeNative {
     }
 }
 
-type HomeDevice = Device<(
-    WireUdp<OneSocket>,
-    InterfaceSend,
-    SourceFilter<InterfaceReceive>,
-)>;
+type DeviceOver<S, R> = Device<(NotesRequests<WireUdp<OneSocket>>, S, R)>;
+type HomeDevice = DeviceOver<InterfaceSend, SourceFilter<InterfaceReceive>>;
 
 struct Connection {
     device: HomeDevice,
+    requests: Requests,
+    server: Server,
     permission: Arc<Permission>,
     endpoint: IpAddr,
-    /// The tunnel's own interface, and what carries the outer packets.
-    interface: Option<Underlay>,
+    interface: Own,
+    /// What carries the outer packets.
     underlay: Option<Underlay>,
     underlays: Underlays,
 }
@@ -248,6 +273,10 @@ enum ConnectError {
 enum End {
     /// An input changed, or the engine has to stop.
     Changed,
+    /// The server is to be looked up and asked again, after this many searches in vain.
+    StartOver(u32),
+    /// Something took the interface away, or apart.
+    Lost,
     Failed,
 }
 
@@ -295,6 +324,11 @@ struct Worker<S> {
     attempts: i64,
     /// Kept over a reconnect, so that routes to it and open connections survive.
     interface: Option<Interface>,
+    losses: Losses,
+    /// What went wrong last. It stays the reason until the server answers or an input changes.
+    problem: Option<Problem>,
+    /// Longer than a connection, so that a sleep which ends one doesn't count for the next one too.
+    sleep: SleepWatch,
     observe: watch::Sender<Observation>,
     status_changed: Arc<Notify>,
 }
@@ -302,6 +336,7 @@ struct Worker<S> {
 impl<S: HomeSystem> Worker<S> {
     async fn run(mut self) {
         let mut failures = 0;
+        let mut unanswered = 0;
         while !*self.inputs.stopping.borrow() {
             let mullvad = match &mut self.inputs.mullvad {
                 None => None,
@@ -313,7 +348,7 @@ impl<S: HomeSystem> Worker<S> {
                     }
                     if current.is_none() {
                         self.close_interface().await;
-                        self.publish(Observation::Connecting);
+                        self.connecting(None);
                         if !self.inputs.changed().await {
                             break;
                         }
@@ -328,8 +363,11 @@ impl<S: HomeSystem> Worker<S> {
             let permission = Arc::new(Permission::new(network, self.inputs.mullvad.clone()));
             let end = match self.connect(mullvad.as_ref(), permission.clone()).await {
                 Ok(mut connection) => {
-                    self.publish(Observation::Connecting);
-                    let (end, connected) = self.observe(mullvad.as_ref(), &mut connection).await;
+                    // That the server didn't answer before is still all there is to say.
+                    self.connecting(self.problem.filter(|_| unanswered > 0));
+                    let search = Search::after(unanswered);
+                    let watched = self.observe(mullvad.as_ref(), &mut connection, search);
+                    let (end, connected) = watched.await;
                     if connected {
                         failures = 0;
                     }
@@ -343,27 +381,66 @@ impl<S: HomeSystem> Worker<S> {
                 Err(_) if !permission.live() => End::Changed,
                 Err(error) => {
                     log::warn!("The WireGuard tunnel could not start: {}", describe(&error));
+                    let is_open = self.is_open(mullvad.as_ref()).await;
+                    self.problem = Problem::of(&error, is_open, mullvad.is_some());
                     End::Failed
                 }
             };
             self.retire_network();
+            // A setup that failed says nothing about the server.
+            unanswered = 0;
             match end {
-                End::Changed => self.publish(Observation::Connecting),
+                End::Changed => self.connecting(None),
+                End::StartOver(searches) => {
+                    unanswered = searches;
+                    self.connecting(self.problem.filter(|_| searches > 0));
+                }
+                End::Lost => {
+                    let delay = self.losses.pause_after(Instant::now());
+                    self.fail(delay).await;
+                }
                 End::Failed => {
-                    self.close_interface().await;
-                    self.publish(Observation::Failed);
                     let delay = retry_delay(failures);
                     failures = failures.saturating_add(1);
-                    let _ = self.inputs.unless_changed(tokio::time::sleep(delay)).await;
+                    self.fail(delay).await;
                 }
             }
         }
         self.close_interface().await;
     }
 
+    /// Until the next try, which gets a new interface.
+    async fn fail(&mut self, delay: Duration) {
+        self.close_interface().await;
+        self.publish(Observation::Failed(self.problem));
+        let _ = self.inputs.unless_changed(tokio::time::sleep(delay)).await;
+    }
+
     fn publish(&self, observation: Observation) {
         self.observe.send_replace(observation);
         self.status_changed.notify_one();
+    }
+
+    fn connecting(&mut self, problem: Option<Problem>) {
+        self.problem = problem;
+        self.publish(Observation::Connecting(problem));
+    }
+
+    /// Whether the packets of the tunnel have any way out of this system, or into Mullvad.
+    async fn is_open(&self, mullvad: Option<&MullvadTunnel>) -> bool {
+        let Ok(underlays) = Underlays::new() else {
+            return true;
+        };
+        if let Some(mullvad) = mullvad {
+            return underlays.interface(&mullvad.interface).await.is_some();
+        }
+        for address in SOMEWHERE {
+            let way = underlays.towards(address, self.names.direct_mark).await;
+            if way.is_some() {
+                return true;
+            }
+        }
+        false
     }
 
     /// Lets one more connection send. `None` once the engine is revoked.
@@ -451,6 +528,10 @@ impl<S: HomeSystem> Worker<S> {
             .first()
             .ok_or_else(|| ConnectError::Lookup(io::ErrorKind::NotFound.into()))?;
         let underlays = Underlays::new().map_err(ConnectError::Underlay)?;
+        if mullvad.is_none() {
+            let has_address = underlays.wait_for_address(address, self.names.direct_mark);
+            self.inputs.unless_changed(has_address).await?;
+        }
         let underlay = self.underlay(&underlays, mullvad, address).await;
         let link_mtu = underlay.as_ref().and_then(|underlay| underlay.mtu);
         let (mtu, assigned) = match (mullvad, link_mtu) {
@@ -483,35 +564,32 @@ impl<S: HomeSystem> Worker<S> {
             })
             .await
             .map_err(ConnectError::System)?;
-        if !permission.live() {
+        // That took a moment, and a computer that arrives somewhere is still getting its addresses. The
+        // server drops a handshake that follows another one at once, and the next comes five seconds
+        // later. So the first one only goes out over the network that the tunnel stays on.
+        let now = self.underlay(&underlays, mullvad, address).await;
+        if !permission.live() || network_changed(underlay.as_ref(), now.as_ref()) {
             return Err(ConnectError::Changed);
         }
 
         let config = self.config.resolved(outer.endpoint, assigned, mtu);
         let interface = self.interface.as_ref().expect("opened above");
-        let device = DeviceBuilder::new()
-            .with_private_key(StaticSecret::from(config.private_key.to_bytes()))
-            .with_peer(home_peer(
-                &config.peer,
-                config.keepalive,
-                config.timer_params,
-            ))
-            .with_udp(WireUdp::new(
-                OneSocket::new(socket, permission.clone()),
-                codec,
-            ))
-            .with_ip_pair(
-                interface.sender(),
-                SourceFilter::new(interface.receiver(), assigned.ipv4, assigned.ipv6),
-            )
-            .build()
-            .await
-            .map_err(ConnectError::Device)?;
+        let receiver = SourceFilter::new(interface.receiver(), assigned.ipv4, assigned.ipv6);
+        let socket = OneSocket::new(socket, permission.clone());
+        let (device, requests, server) =
+            start_device(config, codec, socket, interface.sender(), receiver)
+                .await
+                .map_err(ConnectError::Device)?;
         Ok(Connection {
             device,
+            requests,
+            server,
             permission,
             endpoint: address,
-            interface: underlays.interface(&self.names.interface).await,
+            interface: Own::new(
+                underlays.interface(&self.names.interface).await,
+                addresses_of(assigned),
+            ),
             underlay,
             underlays,
         })
@@ -546,13 +624,15 @@ impl<S: HomeSystem> Worker<S> {
         &mut self,
         mullvad: Option<&MullvadTunnel>,
         connection: &mut Connection,
+        mut search: Search,
     ) -> (End, bool) {
+        let keepalive = self.config.keepalive;
+        self.sleep.forget();
         let mut handshakes = HandshakeClock::start();
         let mut handshake = None;
         let mut last_handshake = Instant::now();
         let mut last_lookup = Instant::now();
         let mut lookup: Option<Lookup> = None;
-        let mut offline = false;
         let is_name = self.config.endpoint_host.parse::<IpAddr>().is_err();
         let mut tick = tokio::time::interval(Duration::from_secs(1));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -561,7 +641,8 @@ impl<S: HomeSystem> Worker<S> {
                 _ = self.inputs.changed() => return (End::Changed, handshake.is_some()),
                 _ = connection.device.wait() => {
                     log::warn!("The interface of the WireGuard tunnel is gone");
-                    return (End::Failed, handshake.is_some());
+                    self.problem = Some(Problem::SystemRefused);
+                    return (End::Lost, handshake.is_some());
                 }
                 found = finished(&mut lookup) => Some(found),
                 _ = tick.tick() => None,
@@ -577,15 +658,22 @@ impl<S: HomeSystem> Worker<S> {
 
             let new = handshakes.sample(&connection.device).await;
             if new.is_some() {
+                // From now on only the profile decides about keepalives.
+                let own = own_keepalive(keepalive);
+                connection
+                    .server
+                    .set_keepalive(&connection.device, own)
+                    .await;
                 handshake = new;
                 last_handshake = Instant::now();
+                connection.requests.clear();
             }
-            let was_offline = offline;
-            // An idle device does not notice that its interface was deleted or changed.
-            let own = connection.underlays.interface(&self.names.interface).await;
-            if own.is_none() || own != connection.interface {
+            // The device does not notice that its interface was deleted or changed.
+            let look = connection.underlays.look(&self.names.interface).await;
+            if connection.interface.is_lost(&look) {
                 log::warn!("Something changed or removed the interface of the WireGuard tunnel");
-                return (End::Failed, handshake.is_some());
+                self.problem = Some(Problem::SystemRefused);
+                return (End::Lost, handshake.is_some());
             }
             // Mullvad can also lower the MTU of its interface while it is connected.
             let now = self
@@ -595,27 +683,87 @@ impl<S: HomeSystem> Worker<S> {
                 log::info!("The network under the WireGuard tunnel changed");
                 return (End::Changed, handshake.is_some());
             }
-            offline = now.is_none();
-            if new.is_some() || offline != was_offline {
-                self.publish(match handshake {
-                    Some(seconds) if !offline => {
-                        Observation::Connected(connection.permission.clone(), seconds)
+            let offline = now.is_none();
+            let now = connection.requests.now();
+            let was_silent = search.is_silent();
+            let next = search.next(Seen {
+                now,
+                waiting: connection.requests.waiting(now),
+                answered: new.is_some(),
+                online: !offline,
+                slept: self.sleep.has_slept(),
+            });
+            let ask = keepalive_until_answered(keepalive);
+            match next {
+                Next::Wait => {}
+                Next::Ask => connection.server.restart(&connection.device, ask).await,
+                Next::BeQuiet => {
+                    log::info!("The WireGuard server does not answer");
+                    connection.server.restart(&connection.device, None).await;
+                    connection.requests.clear();
+                }
+                Next::StartOver(searches) => {
+                    log::info!("Looking for the WireGuard server again");
+                    return (End::StartOver(searches), handshake.is_some());
+                }
+            }
+            let silent = search.is_silent();
+            let problem = problem_now(self.problem, offline, silent, handshake.is_some());
+            if new.is_some() || silent != was_silent || problem != self.problem {
+                match handshake {
+                    Some(seconds) if !silent => {
+                        self.problem = None;
+                        let permission = connection.permission.clone();
+                        self.publish(Observation::Connected(permission, seconds));
                     }
-                    _ => Observation::Connecting,
-                });
+                    _ => self.connecting(problem),
+                }
             }
 
+            let has_request = connection.requests.waiting(now).is_some();
+            let app_asks = search.is_quiet().then_some(has_request);
             if is_name
                 && !offline
                 && lookup.is_none()
-                && last_handshake.elapsed() >= STALE_HANDSHAKE
-                && last_lookup.elapsed() >= LOOKUP_INTERVAL
+                && wants_lookup(app_asks, last_handshake.elapsed(), last_lookup.elapsed())
             {
                 last_lookup = Instant::now();
                 lookup = Some(self.lookup(mullvad, &connection.permission));
+                if search.is_quiet() {
+                    // Until the next request, which comes only while an app needs one.
+                    connection.requests.clear();
+                }
             }
         }
     }
+}
+
+/// Start WireGuard over `socket`. With a `codec`, everything it sends is AmneziaWG, from the first
+/// handshake on.
+async fn start_device<S: IpSend, R: IpRecv>(
+    config: HomeDeviceConfig,
+    codec: Option<Arc<Codec>>,
+    socket: OneSocket,
+    send: S,
+    receive: R,
+) -> Result<(DeviceOver<S, R>, Requests, Server), gotatun::device::Error> {
+    let requests = Requests::new();
+    let server = Server {
+        peer: config.peer,
+        timer_params: config.timer_params,
+    };
+    let ask = keepalive_until_answered(config.keepalive);
+    let device = DeviceBuilder::new()
+        .with_private_key(StaticSecret::from(config.private_key.to_bytes()))
+        .with_peer(server.with_keepalive(ask))
+        .with_udp(NotesRequests {
+            inner: WireUdp::new(socket, codec),
+            requests: requests.clone(),
+        })
+        .with_ip_pair(send, receive)
+        .build()
+        .await?;
+    Ok((device, requests, server))
 }
 
 /// The result of a running lookup. Waits forever if there is none.
@@ -624,6 +772,12 @@ async fn finished(lookup: &mut Option<Lookup>) -> io::Result<Vec<IpAddr>> {
         Some(lookup) => lookup.await,
         None => std::future::pending().await,
     }
+}
+
+/// Whether the server can have another address by now. In a pause that matters only for an app,
+/// which `app_asks` tells, and which does not wait until the last handshake is old.
+fn wants_lookup(app_asks: Option<bool>, handshake: Duration, last_lookup: Duration) -> bool {
+    last_lookup >= LOOKUP_INTERVAL && app_asks.unwrap_or(handshake >= STALE_HANDSHAKE)
 }
 
 /// The profile's MTU, or else what the network under the tunnel carries, up to WireGuard's
@@ -665,6 +819,23 @@ fn addresses_of(assigned: RelaySources) -> Vec<IpAddr> {
     ipv4.into_iter()
         .chain(assigned.ipv6.map(IpAddr::from))
         .collect()
+}
+
+/// What to say about a connection that is watched, after `before`.
+fn problem_now(
+    before: Option<Problem>,
+    offline: bool,
+    silent: bool,
+    had_handshake: bool,
+) -> Option<Problem> {
+    if offline {
+        Some(Problem::NoNetwork)
+    } else if silent {
+        Some(Problem::NoAnswer)
+    } else {
+        // It is asked again, and has not answered yet.
+        before.filter(|problem| *problem == Problem::NoAnswer && !had_handshake)
+    }
 }
 
 /// Losing the network is no reason to connect again, getting a different one is.

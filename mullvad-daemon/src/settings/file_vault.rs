@@ -11,8 +11,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use super::storage::with_settings_room;
-use krtek_private_paths::{CredentialRef, Credentials, Unavailable, Vault};
+use super::{is_full, storage::with_settings_room};
+use krtek_private_paths::{CredentialRef, Credentials, KeyError, StoreError, Unavailable, Vault};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -114,20 +114,27 @@ impl FileVault {
 }
 
 impl Vault for FileVault {
-    fn stage(
-        &self,
-        reference: CredentialRef,
-        credentials: &Credentials,
-    ) -> Result<(), Unavailable> {
-        with_settings_room(&self.settings_dir, || self.write(reference, credentials))
-            .map_err(|error| unavailable("store", &error))
+    fn stage(&self, reference: CredentialRef, credentials: &Credentials) -> Result<(), StoreError> {
+        with_settings_room(&self.settings_dir, || self.write(reference, credentials)).map_err(
+            |error| {
+                unavailable("store", &error);
+                match is_full(&error) {
+                    true => StoreError::Full,
+                    false => StoreError::NotWritable,
+                }
+            },
+        )
     }
 
-    fn read(&self, reference: CredentialRef) -> Result<Credentials, Unavailable> {
-        let bytes = self
-            .load(reference)
-            .map_err(|error| unavailable("read", &error))?;
-        Credentials::decode(&bytes)
+    fn read(&self, reference: CredentialRef) -> Result<Credentials, KeyError> {
+        let bytes = self.load(reference).map_err(|error| {
+            unavailable("read", &error);
+            match error.kind() {
+                io::ErrorKind::NotFound => KeyError::Missing,
+                _ => KeyError::Unreadable,
+            }
+        })?;
+        Ok(Credentials::decode(&bytes)?)
     }
 
     fn discard(&self, reference: CredentialRef) {
@@ -346,17 +353,26 @@ mod tests {
         let path = vault.file(reference(1, 1));
 
         fs::set_permissions(&path, Permissions::from_mode(0o640)).unwrap();
-        assert_eq!(vault.read(reference(1, 1)).err(), Some(Unavailable));
+        assert_eq!(
+            vault.read(reference(1, 1)).err(),
+            Some(KeyError::Unreadable)
+        );
         fs::set_permissions(&path, Permissions::from_mode(0o600)).unwrap();
         assert!(vault.read(reference(1, 1)).is_ok());
 
         std::os::unix::fs::symlink(&path, vault.file(reference(1, 2))).unwrap();
-        assert_eq!(vault.read(reference(1, 2)).err(), Some(Unavailable));
+        assert_eq!(
+            vault.read(reference(1, 2)).err(),
+            Some(KeyError::Unreadable)
+        );
 
         let elsewhere = dir.0.join("elsewhere");
         fs::create_dir(&elsewhere).unwrap();
         std::os::unix::fs::symlink(&elsewhere, vault.profile(Uuid::from_u128(2))).unwrap();
-        assert_eq!(vault.stage(reference(2, 1), &stored), Err(Unavailable));
+        assert_eq!(
+            vault.stage(reference(2, 1), &stored),
+            Err(StoreError::NotWritable)
+        );
         assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
     }
 
@@ -372,7 +388,7 @@ mod tests {
         fs::write(&temporary, b"half a key").unwrap();
 
         assert!(vault.read(reference(1, 1)).is_ok());
-        assert_eq!(vault.read(reference(1, 2)).err(), Some(Unavailable));
+        assert_eq!(vault.read(reference(1, 2)).err(), Some(KeyError::Missing));
         let new = Credentials::new(&[2; 32], None);
         vault.stage(reference(1, 2), &new).unwrap();
         assert_eq!(
@@ -390,7 +406,7 @@ mod tests {
         vault.stage(reference(1, 1), &stored).unwrap();
         for bytes in [vec![], vec![0; 64], vec![0; SIZE_LIMIT + 1]] {
             fs::write(vault.file(reference(1, 1)), bytes).unwrap();
-            assert_eq!(vault.read(reference(1, 1)).err(), Some(Unavailable));
+            assert_eq!(vault.read(reference(1, 1)).err(), Some(KeyError::Damaged));
         }
     }
 
@@ -412,10 +428,7 @@ mod tests {
         assert!(vault.read(reference(2, 1)).is_ok());
     }
 
-    #[tokio::test]
-    async fn a_settings_reset_deletes_the_keys_unless_it_keeps_the_profile() {
-        use mullvad_types::settings::{Settings, SettingsKey, SettingsKeyList};
-
+    fn profile() -> mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel {
         let profile = serde_json::json!({
             "id": Uuid::nil(),
             "enabled": false,
@@ -428,7 +441,39 @@ mod tests {
             "dns_servers": [],
             "secret_ref": Uuid::nil(),
         });
-        let profile = serde_json::from_value(profile).unwrap();
+        serde_json::from_value(profile).unwrap()
+    }
+
+    /// The other tests of this also run where no daemon does it.
+    #[tokio::test]
+    async fn a_start_on_linux_deletes_unused_keys() {
+        use crate::settings::SettingsPersister;
+
+        let dir = TestDir::new();
+        let vault = dir.vault();
+        let keys = Credentials::new(&[1; 32], None);
+        let mut settings = SettingsPersister::load_with_home_retirement(&dir.0, &vault).await;
+        settings
+            .save_home_tunnel(&vault, profile(), &keys, &Default::default(), None)
+            .await
+            .unwrap();
+        let used = CredentialRef::from(&settings.local_network_access.home_tunnels[0]);
+        // As a killed import leaves them.
+        let orphan = reference(1, 1);
+        vault.stage(orphan, &keys).unwrap();
+        let unfinished = vault.profile(used.profile).join(".unfinished");
+        fs::write(&unfinished, "part of a key").unwrap();
+
+        SettingsPersister::load_with_home_retirement(&dir.0, &vault).await;
+        assert!(vault.read(used).is_ok());
+        assert!(vault.read(orphan).is_err());
+        assert!(!unfinished.exists());
+    }
+
+    #[tokio::test]
+    async fn a_settings_reset_deletes_the_keys_unless_it_keeps_the_profile() {
+        use mullvad_types::settings::{Settings, SettingsKey, SettingsKeyList};
+
         let dir = TestDir::new();
         let vault = dir.vault();
         let stored = Credentials::new(&[1; 32], None);
@@ -439,7 +484,7 @@ mod tests {
             storage: Default::default(),
         };
         settings
-            .save_home_tunnel(&vault, profile, &stored, &Default::default(), None)
+            .save_home_tunnel(&vault, profile(), &stored, &Default::default(), None)
             .await
             .unwrap();
         let saved = CredentialRef::from(&settings.local_network_access.home_tunnels[0]);
@@ -449,6 +494,28 @@ mod tests {
         settings.reset(keep).await.unwrap();
         assert!(vault.read(saved).is_ok());
         settings.reset(SettingsKeyList::default()).await.unwrap();
+        assert!(!vault.root().exists());
+    }
+
+    /// After a power failure the old settings may be back, and still name the tunnel.
+    #[tokio::test]
+    async fn keys_stay_until_the_settings_without_them_are_safe_on_disk() {
+        let dir = TestDir::new();
+        let vault = dir.vault();
+        vault
+            .stage(reference(1, 1), &Credentials::new(&[1; 32], None))
+            .unwrap();
+        let mut settings = crate::settings::SettingsPersister {
+            settings: Default::default(),
+            path: dir.0.join("missing").join("settings.json"),
+            on_change_listeners: vec![],
+            storage: Default::default(),
+        };
+        assert!(settings.delete_unused_keys(&vault).await.is_err());
+        assert!(vault.read(reference(1, 1)).is_ok());
+
+        settings.path = dir.0.join("settings.json");
+        settings.delete_unused_keys(&vault).await.unwrap();
         assert!(!vault.root().exists());
     }
 
@@ -464,6 +531,6 @@ mod tests {
         vault.clear().unwrap();
         assert!(!vault.root().exists());
         assert!(dir.0.join("settings.json").exists());
-        assert_eq!(vault.read(reference(1, 1)).err(), Some(Unavailable));
+        assert_eq!(vault.read(reference(1, 1)).err(), Some(KeyError::Missing));
     }
 }

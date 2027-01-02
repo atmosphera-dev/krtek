@@ -22,7 +22,7 @@ use mullvad_types::{
         ObfuscationSettings, RelayOverride, RelaySettings, allowed_ip::AllowedIps,
     },
     relay_list::RelayList,
-    settings::{DnsOptions, Settings, SettingsKeyList},
+    settings::{DnsOptions, Settings, SettingsKeyList, local_network_access::LocalNetworkAccess},
     states::{TargetState, TunnelState},
     version,
     wireguard::{RotationInterval, RotationIntervalError},
@@ -40,7 +40,7 @@ use tokio_stream::wrappers::UnboundedReceiverStream;
 
 #[cfg(test)]
 mod damaged_tunnel_tests;
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 mod home_import;
 
 const RPC_SERVER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
@@ -142,12 +142,12 @@ impl ManagementService for ManagementServiceImpl {
         &self,
         _request: Request<types::PingRouteRequest>,
     ) -> ServiceResult<types::ToolRouteInfo> {
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "linux")))]
         return Err(Status::unimplemented(
-            "Ping route inspection is Android only",
+            "Ping route inspection is not available on this system",
         ));
 
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "linux"))]
         {
             let destination = _request
                 .into_inner()
@@ -164,18 +164,20 @@ impl ManagementService for ManagementServiceImpl {
         &self,
         _request: Request<types::DnsCheckRequest>,
     ) -> ServiceResult<types::DnsCheckResponse> {
-        #[cfg(not(target_os = "android"))]
-        return Err(Status::unimplemented("DNS check is Android only"));
+        #[cfg(not(any(target_os = "android", target_os = "linux")))]
+        return Err(Status::unimplemented(
+            "DNS check is not available on this system",
+        ));
 
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "linux"))]
         {
-            let domain = crate::local_network::tools::dns_probe_name(&_request.into_inner().domain)
+            let domain = crate::tools::dns_probe_name(&_request.into_inner().domain)
                 .map_err(|_| Status::invalid_argument("Expected a DNS domain name"))?;
-            let (tx, rx) = tokio::sync::oneshot::channel();
-            self.send_command_to_daemon(DaemonCommand::RunDnsCheck(tx, domain))?;
-            rx.await
-                .map(Response::new)
-                .map_err(|_| Status::unavailable("DNS check unavailable"))
+            let answers = self.check_dns(domain.clone()).await?;
+            #[cfg(target_os = "linux")]
+            let answers =
+                crate::tools::ask_after_change(answers, || self.check_dns(domain.clone())).await?;
+            Ok(Response::new(answers))
         }
     }
 
@@ -324,7 +326,7 @@ impl ManagementService for ManagementServiceImpl {
         &self,
         request: Request<types::HomeImportRequest>,
     ) -> ServiceResult<types::HomeImportResult> {
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "linux"))]
         {
             let draft = match home_import::parse(request.into_inner())? {
                 Ok(draft) => draft,
@@ -335,10 +337,12 @@ impl ManagementService for ManagementServiceImpl {
             let preview = self.wait_for_result(rx).await??;
             Ok(Response::new(preview.into()))
         }
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "linux")))]
         {
             let _ = request;
-            Err(Status::unimplemented("Home import requires Android"))
+            Err(Status::unimplemented(
+                "Home import requires Android or Linux",
+            ))
         }
     }
 
@@ -346,7 +350,7 @@ impl ManagementService for ManagementServiceImpl {
         &self,
         request: Request<types::HomeImportConfirm>,
     ) -> ServiceResult<()> {
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "linux"))]
         {
             let request = request.into_inner();
             let id = home_import::draft_id(request.draft)?;
@@ -359,10 +363,12 @@ impl ManagementService for ManagementServiceImpl {
             self.wait_for_result(rx).await??;
             Ok(Response::new(()))
         }
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "linux")))]
         {
             let _ = request;
-            Err(Status::unimplemented("Home import requires Android"))
+            Err(Status::unimplemented(
+                "Home import requires Android or Linux",
+            ))
         }
     }
 
@@ -370,7 +376,7 @@ impl ManagementService for ManagementServiceImpl {
         &self,
         request: Request<types::HomeImportDraft>,
     ) -> ServiceResult<()> {
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "linux"))]
         {
             let id = home_import::draft_id(Some(request.into_inner()))?;
             let (tx, rx) = oneshot::channel();
@@ -378,10 +384,12 @@ impl ManagementService for ManagementServiceImpl {
             self.wait_for_result(rx).await?;
             Ok(Response::new(()))
         }
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "linux")))]
         {
             let _ = request;
-            Err(Status::unimplemented("Home import requires Android"))
+            Err(Status::unimplemented(
+                "Home import requires Android or Linux",
+            ))
         }
     }
 
@@ -411,7 +419,7 @@ impl ManagementService for ManagementServiceImpl {
         &self,
         request: Request<types::DeleteHomeTunnelRequest>,
     ) -> ServiceResult<()> {
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "linux"))]
         {
             use crate::settings::home_tunnel::DeleteError;
 
@@ -427,16 +435,19 @@ impl ManagementService for ManagementServiceImpl {
                 .map_err(|error| match error {
                     DeleteError::Conflict => Status::aborted(error.to_string()),
                     DeleteError::SplitDnsInUse => Status::failed_precondition(error.to_string()),
-                    DeleteError::Persistence(_) => Status::internal(error.to_string()),
+                    DeleteError::Persistence(ref cause) => {
+                        let details = cause.not_saved_because().unwrap_or_default();
+                        Status::with_details(Code::Internal, error.to_string(), details.into())
+                    }
                     DeleteError::Vault(_) => Status::unavailable(error.to_string()),
                 })?;
             Ok(Response::new(()))
         }
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "linux")))]
         {
             let _ = request;
             Err(Status::unimplemented(
-                "Home tunnel deletion requires Android",
+                "Home tunnel deletion requires Android or Linux",
             ))
         }
     }
@@ -446,7 +457,8 @@ impl ManagementService for ManagementServiceImpl {
         log::debug!("reset_settings");
         let (tx, rx) = oneshot::channel();
         self.send_command_to_daemon(DaemonCommand::ResetSettings(tx, preserved))?;
-        self.wait_for_result(rx).await??;
+        let result = self.wait_for_result(rx).await?;
+        result.map_err(|error| without_reason(&error.into()))?;
         Ok(Response::new(()))
     }
 
@@ -464,13 +476,15 @@ impl ManagementService for ManagementServiceImpl {
         request: Request<types::LocalNetworkPolicyUpdate>,
     ) -> ServiceResult<()> {
         let update = request.into_inner();
-        let policy = update
+        let mut policy = update
             .policy
             .ok_or_else(|| Status::invalid_argument("missing local network policy"))?;
         let expected = update
             .expected
             .map(types::local_policy_for_compare_set)
             .transpose()?;
+        self.keep_condition_groups(&mut policy, expected.as_ref())
+            .await?;
         let policy = types::local_policy_replacement(policy, expected.as_ref())?;
         log::debug!("set_local_network_access");
         let (tx, rx) = oneshot::channel();
@@ -642,25 +656,15 @@ impl ManagementService for ManagementServiceImpl {
             .map_err(map_daemon_error)
     }
 
-    #[cfg(target_os = "android")]
-    async fn delete_account(&self, _: Request<()>) -> ServiceResult<()> {
+    async fn delete_account(&self, request: Request<AccountNumber>) -> ServiceResult<()> {
         log::debug!("delete_account");
+        let account_number = request.into_inner();
         let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::DeleteAccount(tx))?;
-        let result = self
-            .wait_for_result(rx)
+        self.send_command_to_daemon(DaemonCommand::DeleteAccount(tx, account_number))?;
+        self.wait_for_result(rx)
             .await?
             .map(Response::new)
-            .map_err(map_daemon_error);
-        let (tx, _) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::ClearAccountHistory(tx))?;
-        result
-    }
-
-    #[cfg(not(target_os = "android"))]
-    async fn delete_account(&self, _: Request<()>) -> ServiceResult<()> {
-        log::error!("Called `delete_account` on non-Android platform");
-        Ok(Response::new(()))
+            .map_err(map_daemon_error)
     }
 
     async fn get_account_data(
@@ -1581,6 +1585,39 @@ impl ManagementServiceImpl {
     async fn wait_for_result<T>(&self, rx: oneshot::Receiver<T>) -> Result<T, Status> {
         rx.await.map_err(|_| Status::internal("sender was dropped"))
     }
+
+    /// For clients that don't know the groups. Only for a new policy, never for an expected one: that
+    /// says what the client has seen, and nobody here knows whether it has seen these groups.
+    ///
+    /// The groups come from the expected policy, because nothing is saved unless that is still the
+    /// saved one. What is read here can change before that.
+    async fn keep_condition_groups(
+        &self,
+        policy: &mut types::LocalNetworkAccess,
+        expected: Option<&LocalNetworkAccess>,
+    ) -> Result<(), Status> {
+        if let Some(expected) = expected {
+            types::keep_condition_groups(policy, expected);
+            return Ok(());
+        }
+        // Without an expected policy, a tunnel can't be changed anyway.
+        let (tx, rx) = oneshot::channel();
+        self.send_command_to_daemon(DaemonCommand::GetSettings(tx))?;
+        let saved = self.wait_for_result(rx).await?.local_network_access;
+        types::keep_condition_groups(policy, &saved);
+        Ok(())
+    }
+
+    #[cfg(any(target_os = "android", target_os = "linux"))]
+    async fn check_dns(
+        &self,
+        domain: hickory_proto::rr::Name,
+    ) -> Result<types::DnsCheckResponse, Status> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.send_command_to_daemon(DaemonCommand::RunDnsCheck(tx, domain))?;
+        rx.await
+            .map_err(|_| Status::unavailable("DNS check unavailable"))
+    }
 }
 
 /// The running management interface serving gRPC requests.
@@ -1677,7 +1714,7 @@ pub struct ManagementInterfaceEventBroadcaster {
 }
 
 impl ManagementInterfaceEventBroadcaster {
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "linux"))]
     pub(crate) fn notify_home_tunnel_status(
         &self,
         status: mullvad_types::settings::local_network_access::home_tunnel::HomeTunnelStatus,
@@ -1829,7 +1866,7 @@ fn map_daemon_error(error: crate::Error) -> Status {
         DaemonError::AlreadyLoggedIn => Status::already_exists(error.to_string()),
         DaemonError::LoginError(error) => map_device_error(&error),
         DaemonError::LogoutError(error) => map_device_error(&error),
-        DaemonError::DeleteAccountError(error) => map_device_error(&error),
+        DaemonError::DeleteAccountError(error) => map_deletion_error(&error),
         DaemonError::KeyRotationError(error) => map_device_error(&error),
         DaemonError::ListDevicesError(error) => map_device_error(&error),
         DaemonError::RemoveDeviceError(error) => map_device_error(&error),
@@ -1903,11 +1940,23 @@ fn map_device_error(error: &device::Error) -> Status {
         device::Error::InvalidDevice | device::Error::NoDevice => {
             Status::new(Code::NotFound, error.to_string())
         }
+        device::Error::OtherAccount => Status::new(Code::InvalidArgument, error.to_string()),
         device::Error::InvalidVoucher => Status::new(Code::NotFound, INVALID_VOUCHER_MESSAGE),
         device::Error::UsedVoucher => Status::new(Code::ResourceExhausted, USED_VOUCHER_MESSAGE),
         device::Error::DeviceIoError(_error) => Status::new(Code::Unavailable, error.to_string()),
         device::Error::OtherRestError(error) => map_rest_error(error),
         _ => Status::new(Code::Unknown, error.to_string()),
+    }
+}
+
+/// Like [`map_device_error`], but `DEADLINE_EXCEEDED` always means that the account may be deleted.
+fn map_deletion_error(error: &device::Error) -> Status {
+    match error {
+        device::Error::DeletionUnknown => Status::deadline_exceeded(error.to_string()),
+        device::Error::OtherRestError(RestError::TimeoutError) => {
+            Status::unavailable("Cannot reach the API")
+        }
+        error => map_device_error(error),
     }
 }
 
@@ -1932,8 +1981,48 @@ fn map_version_check_error(error: crate::version::Error) -> Status {
     }
 }
 
+/// The words for a failed save also say that the settings from before still apply. That is not so
+/// after a reset, which uses the default settings even if they could not be saved.
+fn without_reason(status: &Status) -> Status {
+    Status::new(status.code(), status.message())
+}
+
 fn map_protobuf_type_err(err: types::FromProtobufTypeError) -> Status {
-    match err {
-        types::FromProtobufTypeError::InvalidArgument(err) => Status::invalid_argument(err),
+    err.into()
+}
+
+#[cfg(test)]
+mod test {
+    use super::{Code, RestError, Status, map_daemon_error, without_reason};
+
+    #[test]
+    fn a_failed_reset_does_not_say_that_the_old_settings_apply() {
+        use mullvad_management_interface::NOT_SAVED_DISK_FULL_DETAILS as FULL;
+        let failed = Status::with_details(Code::FailedPrecondition, "failed", FULL.into());
+        let status = without_reason(&failed);
+        assert_eq!(
+            (status.code(), status.message()),
+            (failed.code(), failed.message())
+        );
+        assert!(status.details().is_empty());
+    }
+    use crate::{Error, device};
+
+    /// The apps only say that the number does not match when that is the reason.
+    #[test]
+    fn test_refused_deletion_codes() {
+        for (error, code) in [
+            (device::Error::OtherAccount, Code::InvalidArgument),
+            (device::Error::NoDevice, Code::NotFound),
+            (device::Error::DeletionUnknown, Code::DeadlineExceeded),
+            // The request was never sent.
+            (
+                device::Error::OtherRestError(RestError::TimeoutError),
+                Code::Unavailable,
+            ),
+        ] {
+            let status = map_daemon_error(Error::DeleteAccountError(error));
+            assert_eq!(status.code(), code);
+        }
     }
 }

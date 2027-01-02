@@ -30,12 +30,17 @@ pub use types::{RelaySelectorService, RelaySelectorServiceClient, RelaySelectorS
 use std::sync::LazyLock;
 #[cfg(unix)]
 static MULLVAD_MANAGEMENT_SOCKET_GROUP: LazyLock<Option<String>> =
-    LazyLock::new(|| env::var("MULLVAD_MANAGEMENT_SOCKET_GROUP").ok());
+    LazyLock::new(|| env::var("KRTEK_MANAGEMENT_SOCKET_GROUP").ok());
 
 pub const API_ACCESS_METHOD_EXISTS_DETAILS: &[u8] = b"api_access_method_exists";
 pub const CUSTOM_LIST_LIST_NOT_FOUND_DETAILS: &[u8] = b"custom_list_list_not_found";
 pub const CUSTOM_LIST_LIST_EXISTS_DETAILS: &[u8] = b"custom_list_list_exists";
 pub const CUSTOM_LIST_LIST_NAME_TOO_LONG_DETAILS: &[u8] = b"custom_list_list_name_too_long";
+/// Why settings were not saved.
+pub const NOT_SAVED_DISK_FULL_DETAILS: &[u8] = b"not_saved_disk_full";
+pub const NOT_SAVED_DISK_NOT_WRITABLE_DETAILS: &[u8] = b"not_saved_disk_not_writable";
+/// A range of the WireGuard tunnel is also one of a Local rule.
+pub const RANGE_USED_TWICE_DETAILS: &[u8] = b"range_used_twice";
 
 #[derive(thiserror::Error, Debug)]
 pub enum Error {
@@ -122,13 +127,27 @@ pub enum Error {
     #[error("An access method with that name already exists")]
     ApiAccessMethodExists,
 
+    #[error("Not saved: the disk is full. The settings from before still apply")]
+    DiskFull,
+
+    #[error("Not saved: the disk can't be written to. The settings from before still apply")]
+    DiskNotWritable,
+
+    #[error("Not saved: a range of the WireGuard tunnel is already used by a local network rule")]
+    RangeUsedTwice,
+
     #[error("Failed to parse IP Address")]
     IpAddr(#[from] std::net::AddrParseError),
 }
 
 impl From<tonic::Status> for Error {
     fn from(value: tonic::Status) -> Self {
-        Error::Rpc(Box::new(value))
+        match value.details() {
+            NOT_SAVED_DISK_FULL_DETAILS => Error::DiskFull,
+            NOT_SAVED_DISK_NOT_WRITABLE_DETAILS => Error::DiskNotWritable,
+            RANGE_USED_TWICE_DETAILS => Error::RangeUsedTwice,
+            _ => Error::Rpc(Box::new(value)),
+        }
     }
 }
 

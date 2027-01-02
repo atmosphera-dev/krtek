@@ -14,6 +14,9 @@ use tracing_subscriber::{
     util::SubscriberInitExt,
 };
 
+mod repeats;
+pub use repeats::leave_out_repeats;
+
 #[derive(thiserror::Error, Debug)]
 pub enum Error {
     /// Unable to open log file for writing
@@ -261,7 +264,9 @@ pub fn init_logger(
         logfile_writer: file_writer.clone(),
     };
 
-    let reg = tracing_subscriber::registry().with(user_filter);
+    let reg = tracing_subscriber::registry()
+        .with(user_filter)
+        .with(repeats::REPEATS.clone());
     let stdout_formatter = tracing_subscriber::fmt::layer()
         .with_ansi(true)
         .with_span_events(FmtSpan::NEW | FmtSpan::CLOSE);

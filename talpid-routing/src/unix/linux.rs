@@ -1,26 +1,27 @@
 use std::collections::{BTreeMap, HashSet};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
-use std::sync::LazyLock;
 
 use crate::{
     NetNode, Node, RequiredRoute, Route,
     imp::{CallbackMessage, RouteManagerCommand},
+    source::source_towards,
 };
 use netlink_packet_core::{
     Emitable, NLM_F_ACK, NLM_F_CREATE, NLM_F_DUMP, NLM_F_REPLACE, NLM_F_REQUEST, NetlinkMessage,
     NetlinkPayload,
 };
 use netlink_packet_route::route::RouteFlags;
-use rtnetlink::sys::AsyncSocket;
 use talpid_error::ErrorExt;
 
 use futures::{
     StreamExt, TryStreamExt,
     channel::mpsc::{UnboundedReceiver, UnboundedSender},
-    future::FutureExt,
+    future::{Fuse, FusedFuture, FutureExt},
+    pin_mut,
 };
 use ipnetwork::IpNetwork;
+use krtek_netlink::{Change, Changes, answer, confirmation};
 use libc::{RT_TABLE_COMPAT, RT_TABLE_MAIN};
 use netlink_packet_route::{
     AddressFamily, RouteNetlinkMessage,
@@ -31,49 +32,55 @@ use netlink_packet_route::{
     },
     rule::{RuleAction, RuleAttribute, RuleFlags, RuleHeader, RuleMessage},
 };
-use rtnetlink::{
-    Handle, RouteMessageBuilder,
-    constants::{RTMGRP_IPV4_ROUTE, RTMGRP_IPV6_ROUTE, RTMGRP_LINK, RTMGRP_NOTIFY},
-    sys::SocketAddr,
-};
+use rtnetlink::{Handle, MulticastGroup, RouteMessageBuilder};
+use std::time::Duration;
 
 mod first_rules;
 
+const GROUPS: [MulticastGroup; 4] = [
+    MulticastGroup::Link,
+    MulticastGroup::Notify,
+    MulticastGroup::Ipv4Route,
+    MulticastGroup::Ipv6Route,
+];
+
+/// Krtek's change: before the interfaces are read again, if the kernel didn't tell them.
+const READ_AGAIN: Duration = Duration::from_secs(1);
+
 /// A routing table rule that directs IPv4 packets to look up routes from the main
 /// routing table, but to skip default routes, i.e. routes with prefix length 0.
-static SUPPRESS_RULE_V4: LazyLock<RuleMessage> = LazyLock::new(|| {
-    let mut rule_msg = RuleMessage::default();
-    let header = RuleHeader {
-        family: AddressFamily::Inet,
-        action: RuleAction::ToTable, // FR_ACT_TO_TBL
-        ..RuleHeader::default()
-    };
-    let attributes = vec![
-        RuleAttribute::SuppressPrefixLen(0),
-        RuleAttribute::Table(RT_TABLE_MAIN as u32),
-    ];
-
-    rule_msg.header = header;
-    rule_msg.attributes = attributes;
+///
+/// Krtek's change: only for packets that go into the tunnel otherwise. For all others it makes no
+/// difference, and it can be told apart from the same rule of another VPN, which is not to be
+/// removed.
+fn suppress_rule_v4(fwmark: u32) -> RuleMessage {
+    let mut rule_msg = no_fwmark_rule_v4(fwmark, RT_TABLE_MAIN as u32);
     rule_msg
-});
+        .attributes
+        .insert(0, RuleAttribute::SuppressPrefixLen(0));
+    rule_msg
+}
 
 /// A routing table rule that directs IPv6 packets to look up routes from the main
 /// routing table, but to skip default routes, i.e. routes with prefix length 0.
-static SUPPRESS_RULE_V6: LazyLock<RuleMessage> = LazyLock::new(|| {
-    let mut v6_rule = SUPPRESS_RULE_V4.clone();
+fn suppress_rule_v6(fwmark: u32) -> RuleMessage {
+    let mut v6_rule = suppress_rule_v4(fwmark);
     v6_rule.header.family = AddressFamily::Inet6;
     v6_rule
-});
+}
 
 fn all_rules(fwmark: u32, table: u32) -> [RuleMessage; 4] {
     [
         no_fwmark_rule_v4(fwmark, table),
         no_fwmark_rule_v6(fwmark, table),
-        SUPPRESS_RULE_V4.clone(),
-        SUPPRESS_RULE_V6.clone(),
+        suppress_rule_v4(fwmark),
+        suppress_rule_v6(fwmark),
     ]
 }
+
+/// The bits of a mark that count for these rules. Krtek's change: the numbers beside `fwmark` belong
+/// to other packets that must not go into the tunnel either (`krtek_native_paths::names`).
+pub const FWMARK_MASK: u32 = !3;
 
 /// Create a routing rule that directs IPv4 packets without
 /// `fwmark` set to look up routes from the routing table `table`.
@@ -85,7 +92,11 @@ fn no_fwmark_rule_v4(fwmark: u32, table: u32) -> RuleMessage {
         flags: RuleFlags::Invert,    // FIB_RULE_INVERT
         ..RuleHeader::default()
     };
-    let attributes = vec![RuleAttribute::FwMark(fwmark), RuleAttribute::Table(table)];
+    let attributes = vec![
+        RuleAttribute::FwMark(fwmark & FWMARK_MASK),
+        RuleAttribute::FwMask(FWMARK_MASK),
+        RuleAttribute::Table(table),
+    ];
 
     rule_msg.header = header;
     rule_msg.attributes = attributes;
@@ -147,8 +158,9 @@ pub enum Error {
 }
 
 pub struct RouteManagerImpl {
+    /// Krtek's change: requests don't share a connection with the changes. See [`krtek_netlink`].
     handle: Handle,
-    messages: UnboundedReceiver<(NetlinkMessage<RouteNetlinkMessage>, SocketAddr)>,
+    changes: Changes,
     iface_map: BTreeMap<u32, NetworkInterface>,
     listeners: Vec<UnboundedSender<CallbackMessage>>,
 
@@ -167,24 +179,14 @@ pub struct RouteManagerImpl {
 
 impl RouteManagerImpl {
     pub async fn new(table_id: u32, fwmark: u32) -> Result<Self> {
-        let (mut connection, handle, messages) =
-            rtnetlink::new_connection().map_err(Error::Connect)?;
-
-        let mgroup_flags = RTMGRP_IPV4_ROUTE | RTMGRP_IPV6_ROUTE | RTMGRP_LINK | RTMGRP_NOTIFY;
-        let addr = SocketAddr::new(0, mgroup_flags);
-        connection
-            .socket_mut()
-            .socket_mut()
-            .bind(&addr)
-            .map_err(Error::Bind)?;
-
-        tokio::spawn(connection);
+        let handle = krtek_netlink::connection_for_requests().map_err(Error::Connect)?;
+        let changes = krtek_netlink::changes(&GROUPS).map_err(Error::Bind)?;
 
         let iface_map = Self::initialize_link_map(&handle).await?;
 
         let mut monitor = Self {
             handle,
-            messages,
+            changes,
             iface_map,
             listeners: vec![],
             added_routes: HashSet::new(),
@@ -208,13 +210,8 @@ impl RouteManagerImpl {
             let mut req = NetlinkMessage::from(RouteNetlinkMessage::NewRule((*rule).clone()));
             req.header.flags = NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_REPLACE;
 
-            let mut response = self.handle.request(req).map_err(Error::Netlink)?;
-
-            while let Some(message) = response.next().await {
-                if let NetlinkPayload::Error(error) = message.payload {
-                    return Err(Error::Netlink(rtnetlink::Error::NetlinkError(error)));
-                }
-            }
+            let response = self.handle.request(req).map_err(Error::Netlink)?;
+            confirmation(response).await.map_err(Error::Netlink)?;
         }
         Ok(())
     }
@@ -265,25 +262,27 @@ impl RouteManagerImpl {
 
         let mut response = self.handle.request(req).map_err(Error::Netlink)?;
 
-        let mut rules = vec![];
-
-        while let Some(message) = response.next().await {
-            match message.payload {
-                NetlinkPayload::InnerMessage(RouteNetlinkMessage::NewRule(rule)) => {
-                    rules.push(rule);
+        let listed = answer(async {
+            let mut rules = vec![];
+            while let Some(message) = response.next().await {
+                match message.payload {
+                    NetlinkPayload::InnerMessage(RouteNetlinkMessage::NewRule(rule)) => {
+                        rules.push(rule);
+                    }
+                    NetlinkPayload::Error(error) => {
+                        return Err(rtnetlink::Error::NetlinkError(error));
+                    }
+                    _ => (),
                 }
-                NetlinkPayload::Error(error) => {
-                    return Err(Error::Netlink(rtnetlink::Error::NetlinkError(error)));
-                }
-                _ => (),
             }
-        }
-        Ok(rules)
+            Ok(rules)
+        });
+        listed.await.map_err(Error::Netlink)
     }
 
     async fn delete_rule_if_exists(&mut self, rule: RuleMessage) -> Result<()> {
         let request = self.handle.rule().del(rule);
-        match request.execute().await {
+        match answer(request.execute()).await {
             Ok(()) => Ok(()),
             Err(rtnetlink::Error::NetlinkError(err))
                 if err.to_io().kind() != io::ErrorKind::NotFound =>
@@ -324,7 +323,10 @@ impl RouteManagerImpl {
     ) -> Result<BTreeMap<u32, NetworkInterface>> {
         let mut link_map = BTreeMap::new();
         let mut link_request = handle.link().get().execute();
-        while let Some(link) = link_request.try_next().await.map_err(Error::Netlink)? {
+        while let Some(link) = answer(link_request.try_next())
+            .await
+            .map_err(Error::Netlink)?
+        {
             if let Some((idx, device)) = Self::map_interface(link) {
                 link_map.insert(idx, device);
             }
@@ -358,18 +360,41 @@ impl RouteManagerImpl {
         manage_rx: UnboundedReceiver<RouteManagerCommand>,
     ) -> Result<()> {
         let mut manage_rx = manage_rx.fuse();
+        let read_again = Fuse::terminated();
+        pin_mut!(read_again);
         loop {
             futures::select! {
                 command = manage_rx.select_next_some() => {
                     self.process_command(command).await?;
                 },
-                (route_change, _socket) = self.messages.select_next_some().fuse() => {
-                    if let Err(error) = self.process_netlink_message(route_change) {
-                        log::error!("{}", error.display_chain_with_msg("Failed to process netlink message"));
+                change = self.changes.select_next_some() => match change {
+                    Change::To(change) => {
+                        if let Err(error) = self.process_netlink_message(change) {
+                            log::error!("{}", error.display_chain_with_msg("Failed to process netlink message"));
+                        }
+                    }
+                    // Not once more for each of them, which could put it off for ever.
+                    Change::Missed if read_again.is_terminated() => {
+                        read_again.set(tokio::time::sleep(Duration::ZERO).fuse());
+                    }
+                    Change::Missed => (),
+                },
+                () = read_again => {
+                    if let Err(error) = self.read_again().await {
+                        log::error!("{}", error.display_chain_with_msg("Failed to read the interfaces again"));
+                        read_again.set(tokio::time::sleep(READ_AGAIN).fuse());
                     }
                 }
             };
         }
+    }
+
+    /// Krtek's change: after changes were missed. A route in `added_routes` that somebody has removed
+    /// meanwhile makes no difference: removing it again is no error.
+    async fn read_again(&mut self) -> Result<()> {
+        self.iface_map = Self::initialize_link_map(&self.handle).await?;
+        self.notify_change_listeners(CallbackMessage::Missed);
+        Ok(())
     }
 
     async fn process_command(&mut self, command: RouteManagerCommand) -> Result<()> {
@@ -400,6 +425,10 @@ impl RouteManagerImpl {
             RouteManagerCommand::GetDestinationRoute(destination, mark, result_tx) => {
                 let _ = result_tx.send(self.get_destination_route(&destination, mark).await);
             }
+            RouteManagerCommand::GetSource(destination, mark, result_tx) => {
+                let source = source_towards(&self.handle, destination, mark).await;
+                let _ = result_tx.send(source.map_err(Error::GetRoute));
+            }
             RouteManagerCommand::GetMtuForRoute(ip, result_tx) => {
                 let _ = result_tx.send(self.get_mtu_for_route(ip).await);
             }
@@ -411,24 +440,24 @@ impl RouteManagerImpl {
         Ok(())
     }
 
-    fn process_netlink_message(&mut self, msg: NetlinkMessage<RouteNetlinkMessage>) -> Result<()> {
-        match msg.payload {
-            NetlinkPayload::InnerMessage(RouteNetlinkMessage::NewLink(new_link)) => {
+    fn process_netlink_message(&mut self, change: RouteNetlinkMessage) -> Result<()> {
+        match change {
+            RouteNetlinkMessage::NewLink(new_link) => {
                 if let Some((idx, name)) = Self::map_interface(new_link) {
                     self.iface_map.insert(idx, name);
                 }
             }
-            NetlinkPayload::InnerMessage(RouteNetlinkMessage::DelLink(old_link)) => {
+            RouteNetlinkMessage::DelLink(old_link) => {
                 if let Some((idx, _)) = Self::map_interface(old_link) {
                     self.iface_map.remove(&idx);
                 }
             }
-            NetlinkPayload::InnerMessage(RouteNetlinkMessage::NewRoute(new_route)) => {
+            RouteNetlinkMessage::NewRoute(new_route) => {
                 if let Some(addition) = self.parse_route_message(new_route)? {
                     self.notify_change_listeners(CallbackMessage::NewRoute(addition));
                 }
             }
-            NetlinkPayload::InnerMessage(RouteNetlinkMessage::DelRoute(old_route)) => {
+            RouteNetlinkMessage::DelRoute(old_route) => {
                 if let Some(deletion) = self.parse_route_message(old_route)? {
                     self.process_deleted_route(&deletion)?;
                     self.notify_change_listeners(CallbackMessage::DelRoute(deletion));
@@ -671,10 +700,7 @@ impl RouteManagerImpl {
                 .push(RouteAttribute::Priority(metric));
         }
 
-        self.handle
-            .route()
-            .del(route_message)
-            .execute()
+        answer(self.handle.route().del(route_message).execute())
             .await
             .map_err(Error::Netlink)
     }
@@ -765,9 +791,7 @@ impl RouteManagerImpl {
             }
         };
 
-        add_message
-            .replace()
-            .execute()
+        answer(add_message.replace().execute())
             .await
             .map_err(Error::Netlink)?;
 
@@ -849,7 +873,10 @@ impl RouteManagerImpl {
     async fn get_device_mtu(&self, device: String) -> Result<u16> {
         let mut links = self.handle.link().get().execute();
         let target_device = LinkAttribute::IfName(device);
-        while let Some(msg) = links.try_next().await.map_err(|_| Error::LinkNotFound)? {
+        while let Some(msg) = answer(links.try_next())
+            .await
+            .map_err(|_| Error::LinkNotFound)?
+        {
             let found = msg.attributes.contains(&target_device);
             if found
                 && let Some(LinkAttribute::Mtu(mtu)) = msg
@@ -898,7 +925,7 @@ impl RouteManagerImpl {
         };
 
         let mut stream = self.handle.route().get(request).execute();
-        match stream.try_next().await {
+        match answer(stream.try_next()).await {
             Ok(Some(route_msg)) => self.parse_route_message(route_msg),
             Ok(None) => Err(Error::NoRoute),
             Err(rtnetlink::Error::NetlinkError(nl_err))

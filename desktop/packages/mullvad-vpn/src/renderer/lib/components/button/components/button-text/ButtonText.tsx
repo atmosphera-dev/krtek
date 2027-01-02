@@ -9,5 +9,5 @@ export const StyledButtonText = styled(BodySmallSemiBold)``;
 
 export function ButtonText<T extends React.ElementType = 'span'>(props: ButtonTextProps<T>) {
   const { disabled } = useButtonContext();
-  return <StyledButtonText color={disabled ? 'whiteAlpha40' : 'white'} {...props} />;
+  return <StyledButtonText color={disabled ? 'value' : 'white'} {...props} />;
 }

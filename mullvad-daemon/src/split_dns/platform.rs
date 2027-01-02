@@ -1,5 +1,6 @@
 //! DNS dispatch owned by the managed capture frontend.
 use super::{home_io, transport};
+use krtek_dns::response;
 
 #[path = "capture.rs"]
 pub(crate) mod capture;
@@ -11,8 +12,6 @@ pub(crate) mod home_path;
 mod local_path;
 #[path = "managed.rs"]
 mod managed;
-#[path = "response.rs"]
-mod response;
 #[path = "system.rs"]
 mod system;
 #[path = "tcp.rs"]

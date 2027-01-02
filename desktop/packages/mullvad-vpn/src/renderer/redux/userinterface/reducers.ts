@@ -10,9 +10,11 @@ export interface IUserInterfaceReduxState {
   windowFocused: boolean;
   macOsScrollbarVisibility?: MacOsScrollbarVisibility;
   connectedToDaemon: boolean;
+  /** How many changes need the page to stay open while the daemon is away. */
+  keptPages: number;
   daemonStatus?: DaemonStatus;
   daemonAllowed?: boolean;
-  mullvadRunning: boolean;
+  serviceTurnedOff: boolean;
   changelog: IChangelog;
   isPerformingPostUpgrade: boolean;
   selectLocationView: LocationType;
@@ -25,8 +27,9 @@ const initialState: IUserInterfaceReduxState = {
   windowFocused: false,
   macOsScrollbarVisibility: undefined,
   connectedToDaemon: false,
+  keptPages: 0,
   daemonAllowed: undefined,
-  mullvadRunning: false,
+  serviceTurnedOff: false,
   changelog: [],
   isPerformingPostUpgrade: false,
   selectLocationView: LocationType.exit,
@@ -56,6 +59,12 @@ export default function (
     case 'SET_CONNECTED_TO_DAEMON':
       return { ...state, connectedToDaemon: action.connectedToDaemon };
 
+    case 'KEEP_PAGE':
+      return { ...state, keptPages: state.keptPages + 1 };
+
+    case 'RELEASE_PAGE':
+      return { ...state, keptPages: state.keptPages - 1 };
+
     case 'SET_DAEMON_STATUS':
       return {
         ...state,
@@ -65,8 +74,8 @@ export default function (
     case 'SET_DAEMON_ALLOWED':
       return { ...state, daemonAllowed: action.daemonAllowed };
 
-    case 'SET_MULLVAD_RUNNING':
-      return { ...state, mullvadRunning: action.mullvadRunning };
+    case 'SET_SERVICE_TURNED_OFF':
+      return { ...state, serviceTurnedOff: action.serviceTurnedOff };
 
     case 'SET_CHANGELOG':
       return {

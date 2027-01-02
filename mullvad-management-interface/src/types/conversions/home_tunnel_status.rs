@@ -2,8 +2,8 @@ use super::FromProtobufTypeError;
 use crate::types::{self as proto, home_tunnel_status as wire};
 use mullvad_types::settings::local_network_access::SsidIdentity;
 use mullvad_types::settings::local_network_access::home_tunnel::{
-    HomeConditionNetwork, HomeConditionTransport, HomePauseReason, HomeTunnelState,
-    HomeTunnelStatus,
+    GroupNetwork, HomeConditionGroup, HomeConditionNetwork, HomeConditionTransport,
+    HomePauseReason, HomeTunnelProblem, HomeTunnelState, HomeTunnelStatus,
 };
 
 impl From<HomeTunnelStatus> for proto::HomeTunnelStatus {
@@ -30,8 +30,40 @@ impl From<HomeTunnelStatus> for proto::HomeTunnelStatus {
             revision: status.revision,
             state: Some(state),
             network: status.network.map(Into::into),
+            problem: status
+                .problem
+                .map_or(wire::Problem::NoProblem, Into::into)
+                .into(),
         }
     }
+}
+
+impl From<HomeTunnelProblem> for wire::Problem {
+    fn from(problem: HomeTunnelProblem) -> Self {
+        match problem {
+            HomeTunnelProblem::KeysUnreadable => Self::KeysUnreadable,
+            HomeTunnelProblem::ServerNotFound => Self::ServerNotFound,
+            HomeTunnelProblem::NoNetwork => Self::NoNetwork,
+            HomeTunnelProblem::NoAnswer => Self::NoAnswer,
+            HomeTunnelProblem::SystemRefused => Self::SystemRefused,
+            HomeTunnelProblem::ConfigurationUnusable => Self::ConfigurationUnusable,
+            HomeTunnelProblem::MullvadNotConnected => Self::MullvadNotConnected,
+        }
+    }
+}
+
+/// One that only a newer service knows is none.
+fn problem(problem: i32) -> Option<HomeTunnelProblem> {
+    Some(match wire::Problem::try_from(problem).unwrap_or_default() {
+        wire::Problem::NoProblem => return None,
+        wire::Problem::KeysUnreadable => HomeTunnelProblem::KeysUnreadable,
+        wire::Problem::ServerNotFound => HomeTunnelProblem::ServerNotFound,
+        wire::Problem::NoNetwork => HomeTunnelProblem::NoNetwork,
+        wire::Problem::NoAnswer => HomeTunnelProblem::NoAnswer,
+        wire::Problem::SystemRefused => HomeTunnelProblem::SystemRefused,
+        wire::Problem::ConfigurationUnusable => HomeTunnelProblem::ConfigurationUnusable,
+        wire::Problem::MullvadNotConnected => HomeTunnelProblem::MullvadNotConnected,
+    })
 }
 
 impl TryFrom<proto::HomeTunnelStatus> for HomeTunnelStatus {
@@ -68,6 +100,7 @@ impl TryFrom<proto::HomeTunnelStatus> for HomeTunnelStatus {
         Ok(Self {
             revision: status.revision,
             state,
+            problem: problem(status.problem),
             network: status
                 .network
                 .map(HomeConditionNetwork::try_from)
@@ -80,8 +113,12 @@ impl From<HomePauseReason> for proto::HomeConditionPause {
     fn from(reason: HomePauseReason) -> Self {
         use proto::home_condition_pause::Reason;
         let reason = match reason {
-            HomePauseReason::MatchingSsid(ssid) => Reason::MatchingSsidHex(ssid.encoded_bytes()),
-            HomePauseReason::MatchingCidr(cidr) => Reason::MatchingCidr(cidr.to_string()),
+            // Old clients know these two.
+            HomePauseReason::MatchingGroup(group) => match (&group.network, group.cidr) {
+                (GroupNetwork::Wifi(ssid), None) => Reason::MatchingSsidHex(ssid.encoded_bytes()),
+                (GroupNetwork::Any, Some(cidr)) => Reason::MatchingCidr(cidr.to_string()),
+                _ => Reason::MatchingGroup((&group).into()),
+            },
             HomePauseReason::NoMatch => Reason::NoMatch(()),
             HomePauseReason::Unknown => Reason::Unknown(()),
         };
@@ -99,11 +136,17 @@ impl TryFrom<proto::HomeConditionPause> for HomePauseReason {
         let invalid = || FromProtobufTypeError::invalid_argument("invalid Home pause reason");
         Ok(match pause.reason.ok_or_else(invalid)? {
             Reason::MatchingSsidHex(ssid) => {
-                Self::MatchingSsid(SsidIdentity::from_encoded_bytes(&ssid).ok_or_else(invalid)?)
+                let ssid = SsidIdentity::from_encoded_bytes(&ssid).ok_or_else(invalid)?;
+                Self::MatchingGroup(HomeConditionGroup {
+                    network: GroupNetwork::Wifi(ssid),
+                    cidr: None,
+                })
             }
-            Reason::MatchingCidr(cidr) => {
-                Self::MatchingCidr(super::arg_from_str(&cidr, "invalid Home pause prefix")?)
-            }
+            Reason::MatchingCidr(cidr) => Self::MatchingGroup(HomeConditionGroup {
+                network: GroupNetwork::Any,
+                cidr: Some(super::arg_from_str(&cidr, "invalid Home pause prefix")?),
+            }),
+            Reason::MatchingGroup(group) => Self::MatchingGroup(group.try_into()?),
             Reason::NoMatch(()) => Self::NoMatch,
             Reason::Unknown(()) => Self::Unknown,
         })
@@ -159,6 +202,42 @@ impl TryFrom<proto::HomeConditionNetwork> for HomeConditionNetwork {
 mod tests {
     use super::*;
 
+    fn wifi() -> GroupNetwork {
+        GroupNetwork::Wifi(SsidIdentity::from_bytes(b"Home Wi-Fi".to_vec()).unwrap())
+    }
+
+    fn paused(network: GroupNetwork, cidr: Option<&str>) -> HomeTunnelState {
+        let cidr = cidr.map(|cidr| cidr.parse().unwrap());
+        HomeTunnelState::PausedByCondition {
+            reason: HomePauseReason::MatchingGroup(HomeConditionGroup { network, cidr }),
+        }
+    }
+
+    #[test]
+    fn old_clients_get_the_reasons_that_they_know() {
+        use proto::home_condition_pause::Reason;
+        let reason = |network, cidr| match paused(network, cidr) {
+            HomeTunnelState::PausedByCondition { reason } => {
+                proto::HomeConditionPause::from(reason).reason.unwrap()
+            }
+            _ => unreachable!(),
+        };
+        const RANGE: Option<&str> = Some("10.4.0.0/16");
+        assert!(matches!(reason(wifi(), None), Reason::MatchingSsidHex(_)));
+        assert!(matches!(
+            reason(GroupNetwork::Any, RANGE),
+            Reason::MatchingCidr(_)
+        ));
+        for (network, cidr) in [
+            (wifi(), RANGE),
+            (GroupNetwork::Ethernet, RANGE),
+            (GroupNetwork::Ethernet, None),
+            (GroupNetwork::AnyWifi, None),
+        ] {
+            assert!(matches!(reason(network, cidr), Reason::MatchingGroup(_)));
+        }
+    }
+
     #[test]
     fn home_tunnel_status_round_trips_all_observations() {
         for state in [
@@ -171,14 +250,11 @@ mod tests {
             HomeTunnelState::CarrierFailed,
             HomeTunnelState::WaitingForMullvad,
             HomeTunnelState::WaitingForNetwork,
-            HomeTunnelState::PausedByCondition {
-                reason: HomePauseReason::MatchingSsid(
-                    SsidIdentity::from_bytes(b"Home Wi-Fi".to_vec()).unwrap(),
-                ),
-            },
-            HomeTunnelState::PausedByCondition {
-                reason: HomePauseReason::MatchingCidr("10.4.200.0/24".parse().unwrap()),
-            },
+            paused(wifi(), None),
+            paused(GroupNetwork::Any, Some("10.4.200.0/24")),
+            paused(wifi(), Some("10.4.200.0/24")),
+            paused(GroupNetwork::AnyWifi, None),
+            paused(GroupNetwork::Ethernet, Some("10.4.200.0/24")),
             HomeTunnelState::PausedByCondition {
                 reason: HomePauseReason::NoMatch,
             },
@@ -189,6 +265,7 @@ mod tests {
             let status = HomeTunnelStatus {
                 revision: u64::MAX,
                 state,
+                problem: None,
                 network: Some(HomeConditionNetwork {
                     transport: HomeConditionTransport::Wifi,
                     ssid: SsidIdentity::from_bytes(b"Home Wi-Fi".to_vec()),
@@ -199,6 +276,32 @@ mod tests {
                 HomeTunnelStatus::try_from(proto::HomeTunnelStatus::from(status.clone())).unwrap(),
                 status
             );
+        }
+    }
+
+    #[test]
+    fn a_problem_that_is_not_known_here_is_left_out() {
+        use HomeTunnelProblem::*;
+        for known in [
+            None,
+            Some(KeysUnreadable),
+            Some(ServerNotFound),
+            Some(NoNetwork),
+            Some(NoAnswer),
+            Some(SystemRefused),
+            Some(ConfigurationUnusable),
+            Some(MullvadNotConnected),
+        ] {
+            let status = HomeTunnelStatus {
+                revision: 1,
+                state: HomeTunnelState::Connecting,
+                problem: known,
+                network: None,
+            };
+            let mut sent = proto::HomeTunnelStatus::from(status.clone());
+            assert_eq!(HomeTunnelStatus::try_from(sent.clone()).unwrap(), status);
+            sent.problem = 99;
+            assert_eq!(HomeTunnelStatus::try_from(sent).unwrap().problem, None);
         }
     }
 
@@ -222,7 +325,7 @@ mod tests {
                 HomeTunnelStatus::try_from(proto::HomeTunnelStatus {
                     revision,
                     state,
-                    network: None
+                    ..Default::default()
                 })
                 .is_err()
             );

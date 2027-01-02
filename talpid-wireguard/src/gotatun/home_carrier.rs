@@ -14,6 +14,7 @@ use std::{
 use gotatun::{
     device::{Device, DeviceTransports, Peer},
     noise::TimerParams,
+    x25519,
 };
 use ipnetwork::IpNetwork;
 use talpid_types::{
@@ -35,9 +36,7 @@ use super::to_gotatun_peer;
 
 mod amnezia;
 mod nested;
-#[cfg(any(target_os = "android", test))]
 pub(super) mod patience;
-#[cfg(any(target_os = "android", test))]
 pub(super) mod requests;
 mod wire;
 
@@ -171,7 +170,6 @@ pub(super) fn home_peer(
 
 /// Begin anew with a server, at the address where it was last heard. With a keepalive the engine
 /// asks it for a handshake now, without one only when an app sends something.
-#[cfg(any(target_os = "android", test))]
 pub(super) async fn restart_peer(device: &Device<impl DeviceTransports>, mut peer: Peer) -> bool {
     let restarted = device
         .write(async |device| {
@@ -187,6 +185,47 @@ pub(super) async fn restart_peer(device: &Device<impl DeviceTransports>, mut pee
         })
         .await;
     restarted.unwrap_or(false)
+}
+
+/// What an engine needs to begin anew with the same server.
+pub(super) struct Server {
+    pub peer: PeerConfig,
+    pub timer_params: Option<TimerParams>,
+}
+
+impl Server {
+    pub(super) fn with_keepalive(&self, keepalive: Option<u16>) -> Peer {
+        home_peer(&self.peer, keepalive, self.timer_params.clone())
+    }
+
+    /// As [`restart_peer`].
+    pub(super) async fn restart(
+        &self,
+        device: &Device<impl DeviceTransports>,
+        keepalive: Option<u16>,
+    ) {
+        if !restart_peer(device, self.with_keepalive(keepalive)).await {
+            log::warn!("The WireGuard server could not be asked again");
+        }
+    }
+
+    pub(super) async fn set_keepalive(
+        &self,
+        device: &Device<impl DeviceTransports>,
+        keepalive: Option<u16>,
+    ) {
+        let key = x25519::PublicKey::from(*self.peer.public_key.as_bytes());
+        let changed = device
+            .write(async |device| {
+                device
+                    .modify_peer(&key, |server| server.set_keepalive(keepalive))
+                    .await
+            })
+            .await;
+        if !changed.unwrap_or(false) {
+            log::warn!("The WireGuard tunnel's keepalive could not be set");
+        }
+    }
 }
 
 /// Time since the last authenticated handshake with the only peer, the Home peer.

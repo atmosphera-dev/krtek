@@ -1,6 +1,7 @@
 package net.mullvad.mullvadvpn.lib.grpc.mapper
 
 import java.time.Instant
+import mullvad_daemon.management_interface.HomeConditionGroup
 import mullvad_daemon.management_interface.HomeConditionNetwork as WireNetwork
 import mullvad_daemon.management_interface.HomeConditionPause
 import mullvad_daemon.management_interface.HomeTunnelStatus
@@ -16,9 +17,7 @@ internal fun HomeTunnelStatus.toDomainOrNull(): ModelHomeTunnelStatus? {
     val observed = network?.let { it.toDomainOrNull() ?: return null }
     return sample
         ?.takeIf { revision != 0L }
-        ?.let {
-            ModelHomeTunnelStatus(revision.toULong(), it, observed)
-        }
+        ?.let { ModelHomeTunnelStatus(revision.toULong(), it, observed) }
 }
 
 private fun HomeTunnelStatus.State.toTunnelState(): HomeTunnelState? =
@@ -46,15 +45,23 @@ private fun HomeTunnelStatus.Error.toFailureState(): HomeTunnelState? =
 private fun HomeConditionPause.toPauseReason(): HomePauseReason? =
     when (val reason = reason) {
         is HomeConditionPause.Reason.MatchingSsidHex ->
-            homeSsidFromHex(reason.value)?.let { HomePauseReason.MatchingSsid(it) }
+            HomeConditionGroup(HomeConditionGroup.Network.WIFI, ssid_hex = reason.value)
+                .toMatchingGroup()
         is HomeConditionPause.Reason.MatchingCidr ->
-            reason.value
-                .takeIf { normalizeIpv4Cidr(it) == it }
-                ?.let { HomePauseReason.MatchingCidr(it) }
+            HomeConditionGroup(HomeConditionGroup.Network.ANY, cidr = reason.value)
+                .toMatchingGroup()
+        is HomeConditionPause.Reason.MatchingGroup -> reason.value.toMatchingGroup()
         is HomeConditionPause.Reason.NoMatch -> HomePauseReason.NoMatch
         is HomeConditionPause.Reason.Unknown -> HomePauseReason.Unknown
         null -> null
     }
+
+/** The two older ways to name a group say the same as this one. */
+private fun HomeConditionGroup.toMatchingGroup(): HomePauseReason? {
+    val hasCanonicalRange = cidr?.let { normalizeIpv4Cidr(it) == it } != false
+    val group = toDomainOrNull()?.takeIf { hasCanonicalRange }
+    return group?.let { HomePauseReason.MatchingGroup(it) }
+}
 
 private fun WireNetwork.toDomainOrNull(): HomeConditionNetwork? {
     val transport =

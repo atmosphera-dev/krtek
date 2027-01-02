@@ -2,6 +2,7 @@ export * from './use-conditions-editor';
 export * from './use-local-network-access';
 export * from './use-local-rules';
 export * from './use-ranges-editor';
+export * from './use-ranges-unprotected';
 export * from './use-rule-editor';
 export * from './use-split-dns';
 export * from './use-split-dns-editor';

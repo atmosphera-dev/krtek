@@ -393,7 +393,7 @@ impl TunnelStateMachine {
         #[cfg(target_os = "linux")]
         let fwmark = args.linux_ids.fwmark;
         #[cfg(target_os = "linux")]
-        let connection_reporter = args.linux_ids.private_paths.connection_reporter();
+        let private_paths = args.linux_ids.private_paths.clone();
 
         let fw_args = FirewallArguments {
             #[cfg(not(target_os = "android"))]
@@ -418,6 +418,8 @@ impl TunnelStateMachine {
             runtime.clone(),
         )
         .map_err(Error::InitDnsMonitorError)?;
+        #[cfg(target_os = "linux")]
+        let dns_monitor = private_paths.system_dns(dns_monitor);
 
         let (offline_tx, mut offline_rx) = mpsc::unbounded();
         let initial_offline_state_tx = args.offline_state_tx.clone();
@@ -495,12 +497,14 @@ impl TunnelStateMachine {
             #[cfg(target_os = "linux")]
             connectivity_check_was_enabled: None,
             #[cfg(target_os = "linux")]
-            connection_reporter,
+            connection_reporter: private_paths.connection_reporter(),
             #[cfg(target_os = "macos")]
             filtering_resolver,
         };
 
         tokio::task::spawn_blocking(move || {
+            #[cfg(target_os = "linux")]
+            shared_values.dns_monitor.start();
             let (initial_state, _) =
                 DisconnectedState::enter(&mut shared_values, args.settings.reset_firewall);
 
@@ -586,7 +590,11 @@ struct SharedTunnelStateValues {
     excluded_packages: Vec<String>,
     runtime: tokio::runtime::Handle,
     firewall: Firewall,
+    #[cfg(not(target_os = "linux"))]
     dns_monitor: DnsMonitor,
+    /// Upstream's monitor, shared with Krtek's private paths.
+    #[cfg(target_os = "linux")]
+    dns_monitor: crate::private_paths::SystemDns,
     route_manager: RouteManagerHandle,
     _offline_monitor: offline::MonitorHandle,
     /// Should LAN access be allowed outside the tunnel.

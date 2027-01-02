@@ -1,29 +1,14 @@
-import styled, { css } from 'styled-components';
+import styled from 'styled-components';
 
-import { colors, spacings } from '../../../../foundations';
+import { spacings } from '../../../../foundations';
 import { MenuOptionItemIcon, MenuOptionItemLabel } from './components';
 
-export const StyledMenuOptionItem = styled.div<{ $disabled?: boolean }>`
-  ${({ $disabled }) => {
-    return css`
-      display: flex;
-      align-items: center;
-      gap: ${spacings.tiny};
-      width: 100%;
-
-      background-color: ${colors.blue40};
-      padding: ${spacings.tiny} ${spacings.small};
-
-      ${() => {
-        if ($disabled) {
-          return css`
-            background-color: ${colors.whiteOnBlue5};
-          `;
-        }
-        return null;
-      }}
-    `;
-  }}
+export const StyledMenuOptionItem = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px ${spacings.medium};
 `;
 
 export type MenuOptionItemProps = React.ComponentPropsWithoutRef<'div'>;

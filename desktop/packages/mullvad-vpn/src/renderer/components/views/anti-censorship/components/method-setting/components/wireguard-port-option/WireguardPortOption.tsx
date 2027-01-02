@@ -37,7 +37,7 @@ export function WireguardPortOption() {
             )}
           </SettingsListbox.Options.SplitOption.Label>
           {port && (
-            <Text variant="labelTinySemiBold" color="whiteAlpha60">
+            <Text variant="labelTiny" color="whiteAlpha60">
               {sprintf(subLabelTemplate, {
                 port: formatObfuscationPort(port),
               })}

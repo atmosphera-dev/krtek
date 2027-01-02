@@ -3077,6 +3077,79 @@ dependencies = [
 ]
 
 [[package]]
+name = "krtek-dns"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "hickory-net",
+ "hickory-proto",
+ "socket2",
+ "thiserror 2.0.19",
+ "tokio",
+]
+
+[[package]]
+name = "krtek-native-paths"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "hickory-net",
+ "hickory-proto",
+ "inotify 0.10.2",
+ "ipnetwork",
+ "krtek-dns",
+ "krtek-netfilter",
+ "krtek-netlink",
+ "krtek-private-paths",
+ "libc",
+ "log",
+ "mnl",
+ "mullvad-types",
+ "netlink-packet-core",
+ "netlink-packet-route",
+ "netlink-sys",
+ "nftnl",
+ "nix 0.31.3",
+ "rtnetlink",
+ "serde_json",
+ "socket2",
+ "talpid-core",
+ "talpid-dns",
+ "talpid-routing",
+ "talpid-tunnel",
+ "talpid-types",
+ "thiserror 2.0.19",
+ "tokio",
+]
+
+[[package]]
+name = "krtek-netfilter"
+version = "0.0.0"
+dependencies = [
+ "krtek-netlink",
+ "libc",
+ "mnl",
+ "netlink-sys",
+ "nftnl",
+ "nix 0.31.3",
+]
+
+[[package]]
+name = "krtek-netlink"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "libc",
+ "log",
+ "netlink-packet-core",
+ "netlink-packet-route",
+ "netlink-sys",
+ "nix 0.31.3",
+ "rtnetlink",
+ "tokio",
+]
+
+[[package]]
 name = "krtek-private-paths"
 version = "0.0.0"
 dependencies = [
@@ -3090,6 +3163,7 @@ dependencies = [
  "serde_json",
  "talpid-types",
  "thiserror 2.0.19",
+ "tokio",
  "uuid",
  "zeroize",
 ]
@@ -3484,19 +3558,25 @@ dependencies = [
  "clap_complete",
  "clap_complete_nushell",
  "futures",
+ "ipnetwork",
  "itertools 0.14.0",
  "mullvad-management-interface",
+ "mullvad-paths",
  "mullvad-types",
  "mullvad-version",
  "natord",
  "nix 0.31.3",
  "serde",
  "serde_json",
+ "talpid-cgroup",
  "talpid-types",
+ "tempfile",
  "thiserror 2.0.19",
  "tokio",
+ "uuid",
  "windows-sys 0.61.2",
  "winresource",
+ "zbus",
 ]
 
 [[package]]
@@ -3516,6 +3596,8 @@ dependencies = [
  "hickory-resolver",
  "insta",
  "ipnetwork",
+ "krtek-dns",
+ "krtek-native-paths",
  "krtek-private-paths",
  "libc",
  "log",
@@ -3560,6 +3642,7 @@ dependencies = [
  "tikv-jemallocator",
  "tokio",
  "tokio-stream",
+ "tracing",
  "tracing-appender",
  "tracing-subscriber",
  "uuid",
@@ -3861,6 +3944,7 @@ name = "mullvad-setup"
 version = "0.0.0"
 dependencies = [
  "clap",
+ "krtek-native-paths",
  "mullvad-api",
  "mullvad-daemon",
  "mullvad-management-interface",
@@ -5684,6 +5768,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha1_smol"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bbfa15b3dddfee50a0fff136974b3e1bde555604ba463834a7eb7deb6417705d"
+
+[[package]]
 name = "sha2"
 version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6096,10 +6186,10 @@ dependencies = [
  "insta",
  "ipnetwork",
  "jnix",
+ "krtek-netfilter",
  "libc",
  "log",
  "memoffset 0.6.5",
- "mnl",
  "nftnl",
  "nix 0.31.3",
  "parking_lot",
@@ -6261,6 +6351,7 @@ dependencies = [
  "futures",
  "ipnetwork",
  "jnix",
+ "krtek-netlink",
  "libc",
  "log",
  "netlink-packet-core",
@@ -7400,6 +7491,7 @@ dependencies = [
  "getrandom 0.4.2",
  "js-sys",
  "serde_core",
+ "sha1_smol",
  "wasm-bindgen",
 ]
 
@@ -8314,6 +8406,7 @@ dependencies = [
  "rustix 1.1.4",
  "serde",
  "serde_repr",
+ "tokio",
  "tracing",
  "uds_windows",
  "uuid",

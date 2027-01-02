@@ -22,8 +22,8 @@ export const StyledContent = styled.div({
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
-  height: '64px',
-  padding: '0 24px 0 12px',
+  height: 'var(--shell-title-bar-height)',
+  padding: '0 var(--page-margin-right) 0 calc(var(--page-margin-left) + 4px)',
   gap: spacings.medium,
 });
 

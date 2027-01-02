@@ -24,7 +24,7 @@ function DeviceListItemInner({ ...props }: Omit<SettingsToggleListItemProps, 'de
         <ListItem.Item>
           <FlexColumn>
             <ListItem.Item.Label>{formatDeviceName(device.name)}</ListItem.Item.Label>
-            <ListItem.Item.Text variant="footnoteMini">
+            <ListItem.Item.Text>
               {sprintf(
                 // TRANSLATORS: Label informing the user when a device was created.
                 // TRANSLATORS: Available placeholders:

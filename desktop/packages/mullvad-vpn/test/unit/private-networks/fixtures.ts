@@ -31,6 +31,7 @@ export function localRule(change: Partial<LocalRule> = {}): LocalRule {
 export function wireGuardTunnel(change: Partial<WireGuardTunnel> = {}): WireGuardTunnel {
   return {
     id: tunnelId,
+    importId: 'first-import',
     enabled: true,
     routeThroughMullvad: false,
     routedPrefixes: ['10.0.0.0/24'],
@@ -40,6 +41,7 @@ export function wireGuardTunnel(change: Partial<WireGuardTunnel> = {}): WireGuar
     endpointHost: 'vpn.example.net',
     endpointPort: 51820,
     dnsServers: [],
+    amneziaWg: false,
     ...change,
   };
 }
@@ -67,6 +69,7 @@ export function importPreview(change: Partial<ImportPreview> = {}): ImportPrevie
     endpointPort: 51820,
     dnsServers: ['10.8.0.1'],
     dnsSearch: [],
+    amneziaWg: false,
     ignored: [],
     ...change,
   };

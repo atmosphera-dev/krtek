@@ -7,7 +7,9 @@ mod custom_tunnel;
 mod device;
 mod features;
 mod local_network_access;
-pub use local_network_access::{local_policy_for_compare_set, local_policy_replacement};
+pub use local_network_access::{
+    keep_condition_groups, local_policy_for_compare_set, local_policy_replacement,
+};
 mod home_tunnel_status;
 mod local_network_status;
 mod location;
@@ -29,6 +31,9 @@ mod wireguard;
 pub enum FromProtobufTypeError {
     #[error("Invalid argument for type conversion: {0}")]
     InvalidArgument(String),
+    /// A range of the WireGuard tunnel is also one of a Local rule.
+    #[error("Range used twice: {0}")]
+    RangeUsedTwice(String),
 }
 
 impl FromProtobufTypeError {
@@ -73,6 +78,11 @@ impl From<FromProtobufTypeError> for crate::Status {
     fn from(err: FromProtobufTypeError) -> Self {
         match err {
             FromProtobufTypeError::InvalidArgument(err) => crate::Status::invalid_argument(err),
+            FromProtobufTypeError::RangeUsedTwice(err) => crate::Status::with_details(
+                crate::Code::InvalidArgument,
+                err,
+                crate::RANGE_USED_TWICE_DETAILS.into(),
+            ),
         }
     }
 }

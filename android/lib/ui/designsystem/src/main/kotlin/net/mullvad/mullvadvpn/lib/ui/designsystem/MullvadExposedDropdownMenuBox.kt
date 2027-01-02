@@ -44,11 +44,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -170,6 +173,10 @@ fun MullvadExposedDropdownMenuBox(
 internal fun canOpenDropdown(enabled: Boolean, hasEnabledOption: Boolean): Boolean =
     enabled && hasEnabledOption
 
+/** Only for a keyboard. After a touch, the focus says nothing to the user. */
+internal fun showsDropdownFocus(focused: Boolean, inputMode: InputMode): Boolean =
+    focused && inputMode == InputMode.Keyboard
+
 internal fun dropdownPosition(anchor: IntRect, window: IntSize, menu: IntSize): IntOffset {
     val x = anchor.left.coerceIn(0, (window.width - menu.width).coerceAtLeast(0))
     val y =
@@ -186,15 +193,18 @@ private fun DropdownAnchor(
     expanded: Boolean,
     modifier: Modifier,
 ) {
+    var focused by remember { mutableStateOf(false) }
+    val highlighted =
+        expanded || showsDropdownFocus(focused, LocalInputModeManager.current.inputMode)
     val colors = MaterialTheme.colorScheme
     val accent = colors.positive
     OutlinedPanel(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.onFocusChanged { focused = it.isFocused }.then(modifier).fillMaxWidth(),
         color = colors.surfaceContainer,
         border =
             BorderStroke(
-                if (expanded) 2.dp else 1.dp,
-                if (expanded) accent else colors.outlineVariant,
+                if (highlighted) 2.dp else 1.dp,
+                if (highlighted) accent else colors.outlineVariant,
             ),
     ) {
         Row(

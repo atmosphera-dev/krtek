@@ -2,6 +2,7 @@
 #![allow(rustdoc::private_intra_doc_links)]
 
 mod access_method;
+mod account_deletion;
 pub mod account_history;
 mod android_dns;
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
@@ -15,24 +16,31 @@ pub mod device;
 mod dns;
 pub mod exception_logging;
 mod geoip;
+mod keep_trying;
 mod leak_checker;
-#[cfg(any(target_os = "android", target_os = "linux"))]
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+#[cfg_attr(target_os = "linux", expect(dead_code))]
 mod local_delivery;
+// Android's own runtime. Linux has another one and only runs its tests.
+#[cfg(any(not(target_os = "linux"), test))]
+#[cfg_attr(target_os = "linux", expect(dead_code))]
 #[cfg_attr(
     not(any(target_os = "android", target_os = "linux")),
     path = "local_network_inert.rs"
 )]
 mod local_network;
 mod local_network_common;
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(target_os = "linux")]
 mod local_network_inert;
+#[cfg(target_os = "linux")]
+mod lockdown;
 pub mod logging;
 #[cfg(target_os = "macos")]
 mod macos;
 pub mod management_interface;
 mod migrations;
 #[cfg(target_os = "linux")]
-pub mod mullvad_service;
+mod native_paths;
 #[cfg(not(target_os = "android"))]
 pub mod rpc_uniqueness_check;
 pub mod runtime;
@@ -42,8 +50,12 @@ pub mod shutdown;
 #[cfg(any(target_os = "android", target_os = "linux"))]
 mod split_dns;
 mod target_state;
+#[cfg(any(target_os = "android", target_os = "linux"))]
+mod tools;
 mod tunnel;
 pub mod version;
+#[cfg(target_os = "linux")]
+pub mod watchdog;
 
 /// Default-off private native observation custody for Android test barriers.
 #[cfg(all(feature = "public-dns-diagnostics", target_os = "android"))]
@@ -62,6 +74,9 @@ use futures::{
 };
 use geoip::GeoIpHandler;
 use leak_checker::{LeakChecker, LeakInfo};
+#[cfg(not(target_os = "linux"))]
+use local_network::LocalNetworkRuntime;
+use local_network_common::{ConnectContinuation, TunnelPhase};
 use management_interface::ManagementInterfaceServer;
 use mullvad_api::{
     ApiEndpoint, CachedRelayList, access_mode::AccessMethodEvent, proxy::ApiConnectionMode,
@@ -104,6 +119,8 @@ use mullvad_types::{
 };
 #[cfg(not(target_os = "android"))]
 use mullvad_update::version::rollout::Rollout;
+#[cfg(target_os = "linux")]
+use native_paths::LocalNetworkRuntime;
 use settings::SettingsPersister;
 #[cfg(any(target_os = "windows", target_os = "android", target_os = "macos"))]
 use std::collections::HashSet;
@@ -162,6 +179,10 @@ pub enum Error {
 
     #[error("REST request failed")]
     RestError(#[source] mullvad_api::rest::Error),
+
+    #[cfg(target_os = "linux")]
+    #[error("Unable to take charge of the private paths")]
+    PrivatePaths(#[source] krtek_native_paths::Error),
 
     #[error("Management interface error")]
     ManagementInterfaceError(#[source] management_interface::Error),
@@ -277,11 +298,12 @@ pub enum DaemonCommand {
     GetAccountHistory(oneshot::Sender<Option<AccountNumber>>),
     /// Remove the last used account, if there is one
     ClearAccountHistory(ResponseTx<(), Error>),
+    /// Remove the last used account if it is the given one
+    ForgetAccount(AccountNumber),
     /// Get the list of countries and cities where there are relays.
     GetRelayLocations(oneshot::Sender<RelayList>),
-    /// Delete the account and log out the user
-    #[cfg(target_os = "android")]
-    DeleteAccount(ResponseTx<(), Error>),
+    /// Delete the account and log out the user, if the account is still the given one
+    DeleteAccount(ResponseTx<(), Error>, AccountNumber),
     /// Trigger an asynchronous relay list update. This returns before the relay list is actually
     /// updated.
     UpdateRelayLocations,
@@ -312,12 +334,12 @@ pub enum DaemonCommand {
     GetLocalNetworkStatus(
         oneshot::Sender<mullvad_types::settings::local_network_access::status::LocalNetworkStatus>,
     ),
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "linux"))]
     InspectPingRoute(
         oneshot::Sender<mullvad_management_interface::types::ToolRouteInfo>,
         std::net::IpAddr,
     ),
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "linux"))]
     RunDnsCheck(
         tokio::sync::oneshot::Sender<mullvad_management_interface::types::DnsCheckResponse>,
         hickory_proto::rr::Name,
@@ -328,7 +350,7 @@ pub enum DaemonCommand {
         >,
     ),
     /// Remove the sole Home profile if the confirmation still matches the policy.
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "linux"))]
     DeleteHomeTunnel(
         ResponseTx<(), settings::home_tunnel::DeleteError>,
         LocalNetworkAccess,
@@ -365,19 +387,19 @@ pub enum DaemonCommand {
     SetWireguardRotationInterval(ResponseTx<(), settings::Error>, Option<RotationInterval>),
     /// Get the daemon settings
     GetSettings(oneshot::Sender<Settings>),
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "linux"))]
     PreviewHomeImport(
         ResponseTx<settings::home_import::Preview, settings::home_import::ImportError>,
         settings::home_import::Draft,
     ),
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "linux"))]
     ConfirmHomeImport(
         ResponseTx<(), settings::home_import::ConfirmError>,
         uuid::Uuid,
         Option<Vec<String>>,
         Option<mullvad_types::settings::local_network_access::split_dns::SplitDnsPolicy>,
     ),
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "linux"))]
     CancelHomeImport(oneshot::Sender<()>, uuid::Uuid),
     /// Reset all daemon settings to the defaults
     ResetSettings(ResponseTx<(), settings::Error>, SettingsKeyList),
@@ -538,6 +560,9 @@ pub enum DaemonCommand {
 
 /// All events that can happen in the daemon. Sent from various threads and exposed interfaces.
 pub(crate) enum InternalDaemonEvent {
+    /// Not a command, since nobody uses Krtek because of it.
+    #[cfg(target_os = "linux")]
+    AreYouThere(watchdog::AreYouThere),
     /// Tunnel has changed state.
     TunnelStateTransition(TunnelStateTransition),
     /// A command sent to the daemon.
@@ -578,6 +603,13 @@ pub(crate) enum ExcludedPathsUpdate {
 impl From<TunnelStateTransition> for InternalDaemonEvent {
     fn from(tunnel_state_transition: TunnelStateTransition) -> Self {
         InternalDaemonEvent::TunnelStateTransition(tunnel_state_transition)
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl From<watchdog::AreYouThere> for InternalDaemonEvent {
+    fn from(question: watchdog::AreYouThere) -> Self {
+        InternalDaemonEvent::AreYouThere(question)
     }
 }
 
@@ -774,8 +806,8 @@ impl ShutdownFailure {
 }
 
 pub struct Daemon {
-    local_network: local_network::LocalNetworkRuntime,
-    local_connect: local_network::ConnectContinuation,
+    local_network: LocalNetworkRuntime,
+    local_connect: ConnectContinuation,
     tunnel_state: TunnelState,
     target_state: PersistentTargetState,
     #[cfg(target_os = "android")]
@@ -787,12 +819,17 @@ pub struct Daemon {
     rx: mpsc::UnboundedReceiver<InternalDaemonEvent>,
     tx: DaemonEventSender<InternalDaemonEvent>,
     reconnection_job: Option<AbortHandle>,
+    keep_trying: keep_trying::KeepTrying,
+    #[cfg(target_os = "linux")]
+    sleep: talpid_wireguard::home_native::SleepWatch,
+    #[cfg(target_os = "linux")]
+    firewall: lockdown::Firewall,
     management_interface: ManagementInterfaceServer,
     migration_complete: migrations::MigrationComplete,
     settings: SettingsPersister,
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "linux"))]
     home_vault: Arc<dyn settings::home_tunnel::Vault>,
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "linux"))]
     home_imports: settings::home_import::Imports,
     account_history: account_history::AccountHistory,
     device_checker: device::TunnelStateChangeHandler,
@@ -886,13 +923,26 @@ impl Daemon {
         persist_split_filter_migration_scenario(&migration_data, &config.cache_dir).await;
 
         #[cfg(target_os = "android")]
-        let mut settings = SettingsPersister::load_with_home_retirement(
-            &config.settings_dir,
-            config.home_vault.as_ref(),
-        )
-        .await;
-        #[cfg(not(target_os = "android"))]
+        let home_vault: Arc<dyn settings::home_tunnel::Vault> = config.home_vault.into();
+        #[cfg(target_os = "linux")]
+        let home_vault: Arc<dyn settings::home_tunnel::Vault> =
+            Arc::new(settings::file_vault::FileVault::new(&config.settings_dir));
+        #[cfg(any(target_os = "android", target_os = "linux"))]
+        let mut settings =
+            SettingsPersister::load_with_home_retirement(&config.settings_dir, home_vault.as_ref())
+                .await;
+        #[cfg(not(any(target_os = "android", target_os = "linux")))]
         let mut settings = SettingsPersister::load(&config.settings_dir).await;
+
+        // Before anything that takes time or uses the network.
+        #[cfg(target_os = "linux")]
+        let mut local_network =
+            LocalNetworkRuntime::new(&settings.local_network_access, home_vault.clone())
+                .map_err(Error::PrivatePaths)?;
+        #[cfg(target_os = "linux")]
+        local_network.block().await;
+        #[cfg(target_os = "linux")]
+        local_network.observe_networks();
 
         let relay_selector = {
             let (initial_relay_list, initial_bridge_list) = initial_relay_list
@@ -922,12 +972,11 @@ impl Daemon {
 
         let (internal_event_tx, internal_event_rx) = daemon_command_channel.destructure();
 
-        let local_network = local_network::LocalNetworkRuntime::new(
+        #[cfg(not(target_os = "linux"))]
+        let local_network = LocalNetworkRuntime::new(
             &settings.local_network_access,
             #[cfg(target_os = "android")]
             Some(config.android_context.local_network.clone()),
-            #[cfg(target_os = "linux")]
-            None,
             #[cfg(target_os = "android")]
             Arc::new(
                 talpid_tunnel::tun_provider::local_network::LocalNetworkPlatform::new(
@@ -1058,12 +1107,16 @@ impl Daemon {
 
         #[cfg(target_os = "linux")]
         let split_tunneling_pid_manager = split_tunnel::PidManager::default();
+        #[cfg(target_os = "linux")]
+        local_network.set_excluded_apps(&split_tunneling_pid_manager);
 
         let parameters_generator = tunnel::ParametersGenerator::new(
             account_manager.clone(),
             relay_selector.clone(),
             settings.relay_settings.clone(),
             settings.tunnel_options.clone(),
+            #[cfg(target_os = "linux")]
+            local_network.mullvad_addresses(),
         );
 
         let param_gen = parameters_generator.clone();
@@ -1101,6 +1154,8 @@ impl Daemon {
         )
         .await
         .map_err(Error::RouteManager)?;
+        #[cfg(target_os = "linux")]
+        local_network.set_route_manager(route_manager.clone());
 
         let (offline_state_tx, offline_state_rx) = mpsc::unbounded();
         #[cfg(target_os = "windows")]
@@ -1140,7 +1195,7 @@ impl Daemon {
                 table_id: mullvad_types::TUNNEL_TABLE_ID,
                 excluded_cgroup2: split_tunneling_pid_manager.excluded_cgroup(),
                 net_cls: split_tunneling_pid_manager.net_cls_classid(),
-                private_paths: Default::default(),
+                private_paths: local_network.hooks(),
             },
         )
         .await
@@ -1232,12 +1287,17 @@ impl Daemon {
             leak_checker
         };
 
+        #[cfg(target_os = "linux")]
+        let firewall =
+            lockdown::Firewall::new(local_network.hooks().openings, settings.lockdown_mode);
         let daemon = Daemon {
             local_network,
-            local_connect: local_network::ConnectContinuation::default(),
+            local_connect: ConnectContinuation::default(),
             tunnel_state: TunnelState::Disconnected {
                 location: None,
-                #[cfg(not(target_os = "android"))]
+                #[cfg(target_os = "linux")]
+                locked_down: firewall.is_locked_down(),
+                #[cfg(not(any(target_os = "android", target_os = "linux")))]
                 locked_down: settings.lockdown_mode,
             },
             target_state,
@@ -1250,12 +1310,17 @@ impl Daemon {
             rx: internal_event_rx,
             tx: internal_event_tx,
             reconnection_job: None,
+            keep_trying: keep_trying::KeepTrying::default(),
+            #[cfg(target_os = "linux")]
+            sleep: talpid_wireguard::home_native::SleepWatch::start(),
+            #[cfg(target_os = "linux")]
+            firewall,
             management_interface,
             migration_complete,
             settings,
-            #[cfg(target_os = "android")]
-            home_vault: config.home_vault.into(),
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "linux"))]
+            home_vault,
+            #[cfg(any(target_os = "android", target_os = "linux"))]
             home_imports: settings::home_import::Imports::default(),
             account_history,
             device_checker: device::TunnelStateChangeHandler::new(account_manager.clone()),
@@ -1291,6 +1356,12 @@ impl Daemon {
         Ok(daemon)
     }
 
+    /// For [`watchdog::start`].
+    #[cfg(target_os = "linux")]
+    pub fn watched(&self) -> DaemonEventSender<watchdog::AreYouThere> {
+        self.tx.to_specialized_sender()
+    }
+
     /// Get a [`DaemonCommand`] message sender.
     pub fn commands(&self) -> DaemonEventSender<DaemonCommand> {
         self.tx.to_specialized_sender()
@@ -1301,7 +1372,7 @@ impl Daemon {
     pub async fn run(mut self) -> Result<(), ShutdownFailure> {
         self.local_connect = self
             .local_network
-            .initialize_transport(local_network::TunnelPhase::from(&self.tunnel_state));
+            .initialize_transport(TunnelPhase::from(&self.tunnel_state));
         self.handle_initial_target_state();
         self.update_local_network_status().await;
         self.handle_events().await;
@@ -1392,6 +1463,8 @@ impl Daemon {
             tunnel_state_machine_handle,
             target_state,
             account_manager,
+            #[cfg(target_os = "linux")]
+            firewall,
             ..
         } = self;
 
@@ -1403,6 +1476,8 @@ impl Daemon {
         account_manager.shutdown().await;
 
         tunnel_state_machine_handle.try_join().await;
+        #[cfg(target_os = "linux")]
+        firewall.let_go();
         // Wait for the management interface server to shut down
         management_interface.stop().await;
 
@@ -1417,10 +1492,33 @@ impl Daemon {
             Owner,
             Broker,
             Home,
+            Network,
+            Slept,
+            Try,
+            ImportTooOld,
+            Firewall,
+            TryFirewall,
         }
         loop {
             let wake = {
                 let home_changed = self.local_network.home_status_notifier();
+                #[cfg(target_os = "linux")]
+                let other_network = Some(self.local_network.other_network_notifier());
+                #[cfg(not(target_os = "linux"))]
+                let other_network: Option<Arc<tokio::sync::Notify>> = None;
+                #[cfg(any(target_os = "android", target_os = "linux"))]
+                let import_too_old = self.home_imports.is_too_old();
+                #[cfg(not(any(target_os = "android", target_os = "linux")))]
+                let import_too_old = std::future::pending::<()>();
+                #[cfg(target_os = "linux")]
+                let (firewall, firewall_try) = self.firewall.changed_or_due();
+                #[cfg(not(target_os = "linux"))]
+                let (firewall, firewall_try) =
+                    (std::future::pending::<()>(), std::future::pending::<()>());
+                #[cfg(target_os = "linux")]
+                let slept = self.sleep.woke(self.keep_trying.is_waiting());
+                #[cfg(not(target_os = "linux"))]
+                let slept = std::future::pending::<()>();
                 let (feed, owner, broker) = self.local_network.notifications();
                 tokio::select! {
                     event = self.rx.next() => Wake::Event(event),
@@ -1433,6 +1531,17 @@ impl Daemon {
                             None => std::future::pending().await,
                         }
                     } => Wake::Home,
+                    _ = async {
+                        match other_network {
+                            Some(notifier) => notifier.notified().await,
+                            None => std::future::pending().await,
+                        }
+                    } => Wake::Network,
+                    _ = self.keep_trying.is_due() => Wake::Try,
+                    () = slept => Wake::Slept,
+                    _ = import_too_old => Wake::ImportTooOld,
+                    _ = firewall => Wake::Firewall,
+                    _ = firewall_try => Wake::TryFirewall,
                 }
             };
             match wake {
@@ -1451,11 +1560,27 @@ impl Daemon {
                 Wake::Home => {
                     self.home_tunnel_status();
                 }
+                Wake::Network | Wake::Slept => {
+                    self.keep_trying.start_over(tokio::time::Instant::now());
+                }
+                Wake::Try => self.try_mullvad_again(),
+                Wake::ImportTooOld => {
+                    #[cfg(any(target_os = "android", target_os = "linux"))]
+                    self.home_imports.forget();
+                }
+                Wake::Firewall => {
+                    #[cfg(target_os = "linux")]
+                    self.firewall_changed();
+                }
+                Wake::TryFirewall => {
+                    #[cfg(target_os = "linux")]
+                    self.firewall.try_again();
+                }
                 Wake::Owner => {
                     let status = self.local_network.owner_changed(
                         &self.settings.local_network_access,
                         *self.target_state,
-                        local_network::TunnelPhase::from(&self.tunnel_state),
+                        TunnelPhase::from(&self.tunnel_state),
                     );
                     if let Some(status) = status {
                         self.management_interface
@@ -1473,7 +1598,7 @@ impl Daemon {
     fn home_tunnel_status(
         &self,
     ) -> mullvad_types::settings::local_network_access::home_tunnel::HomeTunnelStatus {
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "linux"))]
         {
             let (sample, changed) = self.local_network.sample_home_status();
             if changed {
@@ -1483,7 +1608,7 @@ impl Daemon {
             }
             sample
         }
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "linux")))]
         {
             use mullvad_types::settings::local_network_access::home_tunnel::{
                 HomeTunnelState, HomeTunnelStatus,
@@ -1491,6 +1616,7 @@ impl Daemon {
             HomeTunnelStatus {
                 revision: 1,
                 state: HomeTunnelState::Inactive,
+                problem: None,
                 network: None,
             }
         }
@@ -1517,7 +1643,7 @@ impl Daemon {
             } else {
                 vec![]
             });
-        let phase = local_network::TunnelPhase::from(&self.tunnel_state);
+        let phase = TunnelPhase::from(&self.tunnel_state);
         let status = if external {
             self.local_network
                 .update(
@@ -1535,6 +1661,13 @@ impl Daemon {
                 )
                 .await
         };
+        self.publish_local_network_status(status);
+    }
+
+    fn publish_local_network_status(
+        &mut self,
+        status: Option<mullvad_types::settings::local_network_access::status::LocalNetworkStatus>,
+    ) {
         if let Some(status) = status {
             self.management_interface
                 .notifier()
@@ -1546,6 +1679,11 @@ impl Daemon {
         use self::InternalDaemonEvent::*;
         let mut should_stop = false;
         match event {
+            #[cfg(target_os = "linux")]
+            AreYouThere(question) => question.answer_and_pass_on(
+                self.tunnel_state_machine_handle.command_tx(),
+                self.settings.allow_lan,
+            ),
             TunnelStateTransition(transition) => {
                 self.handle_tunnel_state_transition(transition).await;
             }
@@ -1575,6 +1713,7 @@ impl Daemon {
             DeviceMigrationEvent(event) => self.handle_device_migration_event(event),
             LocationEvent(location_data) => self.handle_location_event(location_data),
             SettingsChanged => {
+                self.keep_trying.start_over(tokio::time::Instant::now());
                 self.update_feature_indicators_on_settings_changed();
                 self.update_local_network_status().await;
             }
@@ -1607,7 +1746,15 @@ impl Daemon {
             .handle_state_transition(&tunnel_state_transition);
 
         let tunnel_state = match tunnel_state_transition {
-            #[cfg(not(target_os = "android"))]
+            #[cfg(target_os = "linux")]
+            TunnelStateTransition::Disconnected { locked_down } => {
+                self.firewall.set_lockdown(locked_down);
+                TunnelState::Disconnected {
+                    location: None,
+                    locked_down: self.firewall.is_locked_down(),
+                }
+            }
+            #[cfg(not(any(target_os = "android", target_os = "linux")))]
             TunnelStateTransition::Disconnected { locked_down } => TunnelState::Disconnected {
                 location: None,
                 locked_down,
@@ -1656,6 +1803,9 @@ impl Daemon {
             self.api_handle.availability.resume_background();
         }
 
+        #[cfg(target_os = "linux")]
+        self.leave_out_repeats(&tunnel_state);
+
         log::debug!("New tunnel state: {:?}", tunnel_state);
 
         match tunnel_state {
@@ -1693,10 +1843,17 @@ impl Daemon {
             _ => {}
         }
 
+        // Not on the other systems yet. On Android, the cause can be another VPN app that the user has
+        // just turned on, and a try would take the VPN away from it.
+        if cfg!(target_os = "linux") {
+            self.keep_trying
+                .observe(&tunnel_state, tokio::time::Instant::now());
+        }
+
         self.tunnel_state = tunnel_state.clone();
         self.local_network.observe_transport(
             &mut self.local_connect,
-            local_network::TunnelPhase::from(&self.tunnel_state),
+            TunnelPhase::from(&self.tunnel_state),
         );
         self.management_interface
             .notifier()
@@ -1836,6 +1993,42 @@ impl Daemon {
         };
     }
 
+    /// Mullvad's state machine doesn't tell when the block of lockdown mode was refused. The status
+    /// has to, and also when it is in place later.
+    #[cfg(target_os = "linux")]
+    fn firewall_changed(&mut self) {
+        self.firewall.observe(tokio::time::Instant::now());
+        let status = self
+            .local_network
+            .mullvad_table_changed(&self.settings.local_network_access, self.firewall.problem());
+        self.publish_local_network_status(status);
+        let is_locked_down = self.firewall.is_locked_down();
+        if let TunnelState::Disconnected { locked_down, .. } = &mut self.tunnel_state
+            && *locked_down != is_locked_down
+        {
+            *locked_down = is_locked_down;
+            self.management_interface
+                .notifier()
+                .notify_new_state(self.tunnel_state.clone());
+        }
+        self.leave_out_repeats(&self.tunnel_state);
+    }
+
+    /// `keep_trying` and `firewall` try again every few seconds while the system refuses the
+    /// firewall, for as long as it lasts.
+    #[cfg(target_os = "linux")]
+    fn leave_out_repeats(&self, state: &TunnelState) {
+        let is_unblocked = keep_trying::is_unblocked(state) || self.firewall.is_refused();
+        logging::leave_out_repeats(is_unblocked);
+    }
+
+    fn try_mullvad_again(&mut self) {
+        log::info!("Trying again to connect to Mullvad");
+        // Another one is planned if this one fails, too.
+        self.keep_trying.pause_until_failure();
+        self.reconnect_tunnel();
+    }
+
     fn schedule_reconnect(&mut self, delay: Duration) {
         self.unschedule_reconnect();
 
@@ -1886,6 +2079,7 @@ impl Daemon {
             }
             GetAccountHistory(tx) => self.on_get_account_history(tx),
             ClearAccountHistory(tx) => self.on_clear_account_history(tx).await,
+            ForgetAccount(account_number) => self.on_forget_account(account_number).await,
             SetRelaySettings(tx, update) => self.on_set_relay_settings(tx, update).await,
             SetAllowLan(tx, allow_lan) => self.on_set_allow_lan(tx, allow_lan).await,
             SetLocalNetworkAccess(tx, policy, expected) => {
@@ -1913,6 +2107,33 @@ impl Daemon {
                 );
                 Self::oneshot_send(tx, route, "ping route response");
             }
+            #[cfg(target_os = "linux")]
+            InspectPingRoute(tx, destination) => {
+                let home = self.home_tunnel_status().state;
+                let route = self.local_network.inspect_ping_route(
+                    destination,
+                    &home,
+                    &self.settings,
+                    *self.target_state,
+                    &self.tunnel_state,
+                );
+                Self::oneshot_send(tx, route, "ping route response");
+            }
+            #[cfg(target_os = "linux")]
+            RunDnsCheck(mut tx, domain) => {
+                let check = self.local_network.dns_check(
+                    domain,
+                    &self.settings,
+                    *self.target_state,
+                    &self.tunnel_state,
+                );
+                tokio::spawn(async move {
+                    tokio::select! {
+                        _ = tx.closed() => {}
+                        response = check.run() => { let _ = tx.send(response); }
+                    }
+                });
+            }
             #[cfg(target_os = "android")]
             RunDnsCheck(mut tx, domain) => {
                 let check = self.local_network.dns_check(
@@ -1932,7 +2153,7 @@ impl Daemon {
             GetHomeTunnelStatus(tx) => {
                 Self::oneshot_send(tx, self.home_tunnel_status(), "Home tunnel status response");
             }
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "linux"))]
             DeleteHomeTunnel(tx, expected) => {
                 let result = self
                     .settings
@@ -1971,14 +2192,14 @@ impl Daemon {
                 self.on_set_wireguard_rotation_interval(tx, interval).await
             }
             GetSettings(tx) => self.on_get_settings(tx),
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "linux"))]
             PreviewHomeImport(tx, draft) => {
                 let result = self
                     .home_imports
                     .preview(draft, &self.settings.local_network_access);
                 Self::oneshot_send(tx, result, "preview_home_import response");
             }
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "linux"))]
             ConfirmHomeImport(tx, id, routes, split_dns) => {
                 let result = self
                     .home_imports
@@ -1992,7 +2213,7 @@ impl Daemon {
                     .await;
                 Self::oneshot_send(tx, result, "confirm_home_import response");
             }
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "linux"))]
             CancelHomeImport(tx, id) => {
                 self.home_imports.cancel(id);
                 Self::oneshot_send(tx, (), "cancel_home_import response");
@@ -2083,8 +2304,7 @@ impl Daemon {
             AppUpgradeAbort(tx) => self.on_app_upgrade_abort(tx).await,
             GetAppUpgradeCacheDir(tx) => self.on_get_app_upgrade_cache_dir(tx).await,
             GetBridges(tx) => self.on_get_bridges(tx),
-            #[cfg(target_os = "android")]
-            DeleteAccount(tx) => self.on_delete_account(tx),
+            DeleteAccount(tx, account_number) => self.on_delete_account(tx, account_number),
             GetMultihopMigration(tx) => self.on_get_multihop_migration(tx).await,
             DeleteMultihopMigration => self.on_delete_multihop_migration().await,
         }
@@ -2344,6 +2564,7 @@ impl Daemon {
 
     fn on_reconnect(&mut self, tx: oneshot::Sender<bool>) {
         if *self.target_state == TargetState::Secured || self.tunnel_state.is_in_error_state() {
+            self.keep_trying.stop();
             self.connect_tunnel();
             Self::oneshot_send(tx, true, "reconnect issued");
         } else {
@@ -2523,15 +2744,12 @@ impl Daemon {
         });
     }
 
-    #[cfg(target_os = "android")]
-    fn on_delete_account(&mut self, tx: ResponseTx<(), Error>) {
+    fn on_delete_account(&mut self, tx: ResponseTx<(), Error>, account_number: AccountNumber) {
         let account_manager = self.account_manager.clone();
+        let daemon_tx = self.tx.to_specialized_sender();
         tokio::spawn(async move {
-            let result = account_manager.delete().await.map_err(|error| {
-                log::error!("{}", error.display_chain_with_msg("Delete account failed"));
-                Error::DeleteAccountError(error)
-            });
-            Self::oneshot_send(tx, result, "delete_account response");
+            let deletion = account_manager.delete(account_number.clone());
+            account_deletion::delete_and_forget(deletion, account_number, daemon_tx, tx).await;
         });
     }
 
@@ -2623,6 +2841,15 @@ impl Daemon {
             .await
             .map_err(Error::AccountHistory);
         Self::oneshot_send(tx, result, "clear_account_history response");
+    }
+
+    async fn on_forget_account(&mut self, account_number: AccountNumber) {
+        if let Err(error) = self.account_history.forget(&account_number).await {
+            log::error!(
+                "{}",
+                error.display_chain_with_msg("Failed to forget the deleted account")
+            );
+        }
     }
 
     fn on_get_version_info(&mut self, tx: oneshot::Sender<Result<AppVersionInfo, Error>>) {
@@ -3757,6 +3984,10 @@ impl Daemon {
 
     #[cfg_attr(target_os = "android", expect(unused_variables))]
     fn on_trigger_shutdown(&mut self, user_init_shutdown: bool) {
+        #[cfg(target_os = "linux")]
+        if !user_init_shutdown {
+            self.local_network.keep_blocks();
+        }
         // Block all traffic before shutting down to ensure that no traffic can leak on boot or
         // shutdown.
         #[cfg(not(target_os = "android"))]
@@ -3801,6 +4032,8 @@ impl Daemon {
             ));
         }
         self.target_state.lock();
+        #[cfg(target_os = "linux")]
+        self.local_network.keep_blocks();
 
         if shutdown {
             let _ = self.tx.send(InternalDaemonEvent::TriggerShutdown(false));
@@ -3999,6 +4232,7 @@ impl Daemon {
                 self.dns_target.publish(new_state);
                 self.location_handler.abort_current_request();
             }
+            self.keep_trying.stop();
             self.target_state.set(new_state).await;
 
             match *self.target_state {
